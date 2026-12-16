@@ -278,11 +278,13 @@ module.exports = (step, T) => {
     await T.js(`const f = document.activeElement; f.value = 'w28-side'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     await statusSays('work: made w28-side.');
     assert.equal(git(fx.repo, 'branch', '--show-current'), 'w28-side');
+    git(fx.repo, 'commit', '-qam', 'w28 side');
+    fs.appendFileSync(path.join(fx.repo, 'app', 'reminders.js'), '// w28 again\n');
     await menu('Checkout to…');
     await T.until('every branch, local and remote, then the tags', `[...${dialog('branches')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id).join() === ${JSON.stringify([branch, 'w28-side', `origin/${branch}`, 'w28-tag'].join())}`, 10000);
     await T.shot('w28-checkout');
     await T.js(`${dialog('branches')}.querySelector('[data-id="${branch}"]').click()`);
-    await T.until('refused, with Stash offered', `${dialog('branches')}.querySelector('[data-branch-said]').textContent.startsWith('Not checked out: work has changes not committed') && !!${dialog('branches')}.querySelector('[data-branch-stash]')`);
+    await T.until('refused only because git would overwrite them, with Stash offered', `${dialog('branches')}.querySelector('[data-branch-said]').textContent.startsWith('Not checked out: work has changes that checking out') && !!${dialog('branches')}.querySelector('[data-branch-stash]')`);
     await T.js(`${dialog('branches')}.querySelector('[data-branch-stash]').click()`);
     await T.until('the stash dialog', `!!${dialog('stash')}?.querySelector('[data-word]')`);
   });

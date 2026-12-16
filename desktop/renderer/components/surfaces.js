@@ -23,6 +23,38 @@
     return svg;
   }
 
+  const lobes = (n, depth) => (t) => 1 - depth * (1 - Math.cos(n * t)) / 2;
+  const ellipse = (b, turn = 0) => (t) => 1 / Math.hypot(Math.cos(t - turn), Math.sin(t - turn) / b);
+  const LOADER = [lobes(10, 0.16), lobes(9, 0.12), lobes(5, 0.14), ellipse(0.62), lobes(8, 0.14), lobes(4, 0.1), ellipse(0.78, Math.PI / 4)];
+  const outline = (r) => {
+    const pts = Array.from({ length: 72 }, (_, i) => { const t = (i / 72) * 2 * Math.PI; return [Math.cos(t) * r(t), Math.sin(t) * r(t)]; });
+    const far = Math.max(...pts.map(([x, y]) => Math.hypot(x, y)));
+    return `polygon(${pts.map(([x, y]) => `${(50 + (50 * x) / far).toFixed(2)}% ${(50 + (50 * y) / far).toFixed(2)}%`).join(', ')})`;
+  };
+  const LOADER_FRAMES = [...LOADER, LOADER[0]].map((r, i) => ({ clipPath: outline(r), transform: `rotate(${(i * 1080) / LOADER.length}deg)`, easing: 'cubic-bezier(0.42, 1.67, 0.21, 0.9)' }));
+
+  function loadingIndicator({ contained = false, label = 'Loading', size = 48 } = {}) {
+    const shape = h('span', { class: `block ${contained ? 'bg-on-primary-container' : 'bg-primary'}`, style: { width: `${size * 0.79}px`, height: `${size * 0.79}px` } });
+    if (root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) shape.style.clipPath = LOADER_FRAMES[0].clipPath;
+    else shape.animate(LOADER_FRAMES, { duration: 650 * LOADER.length, iterations: Infinity });
+    return h('span', { role: 'progressbar', 'aria-label': label, class: `inline-grid shrink-0 place-items-center rounded-full ${contained ? 'bg-primary-container' : ''}`, style: { width: `${size}px`, height: `${size}px` } }, shape);
+  }
+  const loadingBlock = (label) => h('div', { role: 'status', class: 'flex flex-col items-center gap-3 px-6 py-10 text-center font-sans text-body-medium text-on-surface-variant' }, loadingIndicator({ label }), label);
+  function busyWhile(button, work) {
+    const shown = loadingIndicator({ size: 20, label: 'Refreshing' });
+    button.classList.add('spinning'); button.ariaBusy = 'true'; button.append(shown);
+    const done = () => { button.classList.remove('spinning'); button.ariaBusy = 'false'; shown.remove(); };
+    Promise.resolve(work).then(done, done);
+    return work;
+  }
+  function loadingOver(host, work, delay = 200) {
+    const veil = h('div', { 'data-loading': '', class: 'absolute inset-0 z-10 grid place-items-center' }, loadingIndicator({ contained: true }));
+    const timer = setTimeout(() => { if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.append(veil); }, delay);
+    const done = () => { clearTimeout(timer); veil.remove(); };
+    Promise.resolve(work).then(done, done);
+    return work;
+  }
+
   function header({ title, size = 'small', actions = [], level = 2 } = {}) {
     return h('div', { class: `flex min-h-9 items-center gap-1 font-sans ${size === 'headline' || size === 'large' ? 'px-4' : 'px-3'}` },
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
@@ -120,7 +152,7 @@
 
   function menu({ items = [], label, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
-      class: 'box-border flex min-w-44 flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
+      class: 'box-border flex min-w-44 max-w-md flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
     const rows = [];
     let sub = null;
     const closeSub = () => { sub?.close?.(); sub = null; };
@@ -139,7 +171,7 @@
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
         class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
-      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
+      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'min-w-0 flex-1 truncate', title: it.label, text: it.label }),
       it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
       it.selected && icon('check', { size: 18 }),
       it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
@@ -266,5 +298,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

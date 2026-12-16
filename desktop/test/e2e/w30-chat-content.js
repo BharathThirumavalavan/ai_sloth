@@ -68,7 +68,7 @@ module.exports = (step, T) => {
     ok(tool('coordinator', 'send_message', { text: '**Retry: where the wait is set**\n**What happened:**\n- The wait is read at app/names.js:2 now.\n**Nothing needed**' }));
     const chip = `${noteWith('The wait is read at')}?.querySelector('button.fileref')`;
     await T.until('the chip', `!!${chip}`, 15000);
-    const tabs = () => T.js(`return document.querySelectorAll('.egroup [data-key="file:app/names.js"]').length`);
+    const tabs = () => T.js(`return document.querySelectorAll('#doc-head [data-key="file:app/names.js"]').length`);
     const cursor = () => T.js(`const g = [...G.values()].find((x) => x.codeKey === 'file:app/names.js' && activeTab(x.id)?.key === 'file:app/names.js'); return g?.code?.getPosition()?.lineNumber ?? null`);
     const press = async (modifiers) => {
       await T.js(`go('chat')`);

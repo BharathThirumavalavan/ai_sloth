@@ -3,8 +3,8 @@ module.exports = (step, T) => {
   const NP = path.join(fx.root, 'notepads');
   const ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
-  const NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
-  const CHAT_TAB = '.egroup [data-key="chat"]';
+  const NAME = '#doc-head .doc-tab.on [data-part=label]';
+  const CHAT_TAB = '#doc-head [data-key="chat"]';
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;
   const PLANNING = '# Planning\n\nEvery plan names its rows.\n\n| Part | Rule |\n|---|---|\n| Scope | One issue at a time |\n| Tests | Each row has one |\n';
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
@@ -63,7 +63,7 @@ module.exports = (step, T) => {
     await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);
     assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['16px', '600', 'oklch(0.914 0.00205381 219.773)'], 'the heading reads as one, as in a Markdown file\'s preview');
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(NAME)}).textContent, [...document.querySelectorAll('#pad-body td')].map((c) => c.textContent),
-      document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').dataset.tip]`),
+      document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('#doc-head .doc-tab.on').dataset.tip]`),
       ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
   });
 
@@ -141,7 +141,7 @@ module.exports = (step, T) => {
     await T.until('the notepad shows', `${H1}?.textContent === 'Review'`);
     assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) [data-act]')].map((b) => [b.dataset.act, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
       [null, [['note-edit', 'Edit this note', 'edit']]]);
-    const [strip, body] = await T.boxes(['.egroup:has(#view-pad) .tab-bar', '#pad-body']);
+    const [strip, body] = await T.boxes(['#doc-head', '#pad-body']);
     assert.ok(body[1] - strip[3] <= 23, `the page starts under the tab row (gap ${body[1] - strip[3]}px)`);
     await T.click(ACT('note-edit'));
     await T.until('editing', `!!document.querySelector(${JSON.stringify(ACT('note-more'))})`);

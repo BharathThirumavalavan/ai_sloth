@@ -32,30 +32,30 @@
     <div id="side-scroll">
     <section class="group" data-group="steps">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
-      <div class="fold-body pane-body"><div class="fold-inner" id="grp-steps"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-steps" data-empty="No steps yet: they show once the task starts."></div></div>
     </section>
     <section class="group" data-group="search">
       <div id="search-panel" class="pane-body"></div>
     </section>
     <section class="group" data-group="repos">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Repositories</span><span class="fold-sum"></span></button>
-      <div class="fold-body pane-body"><div class="fold-inner" id="grp-repos"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-repos" data-empty="No repository in this task's folder."></div></div>
     </section>
     <section class="group" data-group="changes" data-fills>
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
-      <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes" data-empty="No changes."></div></div>
     </section>
     <section class="group" data-group="comments">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Comments</span><span class="fold-sum"></span></button>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-comments"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-comments" data-empty="No comments."></div></div>
     </section>
     <section class="group" data-group="editors">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Open editors</span><span class="fold-sum"></span></button>
-      <div class="fold-body pane-body"><div class="fold-inner" id="grp-editors"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-editors" data-empty="No open editors."></div></div>
     </section>
     <section class="group" data-group="team">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Team</span><span class="fold-sum"></span></button><button class="add" id="team-add" aria-label="Add member" title="Add member" aria-haspopup="dialog"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner" id="grp-team"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-team" data-empty="No one on the team yet: + adds a member."></div></div>
     </section>
     <section class="group" data-group="secrets">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
@@ -63,7 +63,7 @@
     </section>
     <section class="group" data-group="taskdocs">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button><button class="add" id="taskdoc-add" aria-label="New doc" title="New doc"></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs" data-empty="None yet: + makes one."></div></div>
     </section>
     <section class="group" data-group="notepads">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Guidelines</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New guideline" title="New guideline: rules every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
@@ -71,11 +71,11 @@
     </section>
     <section class="group" data-group="builtin">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Built into Claude Code</span><span class="fold-sum"></span></button>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-builtin"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-builtin" data-empty="None built in here."></div></div>
     </section>
     <section class="group" data-group="files" data-fills>
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Files</span><span class="fold-sum"></span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner" id="grp-files"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-files" data-empty="This folder is empty."></div></div>
     </section>
     </div>
   </aside>
@@ -218,6 +218,7 @@
 <script src="paneview.js"></script>
 <script src="shell.js"></script>
 <script src="docs.js"></script>
+<script src="tabgroup.js"></script>
 <script src="problems.js"></script>
 <script src="comments.js"></script>
 <script src="refs.js"></script>

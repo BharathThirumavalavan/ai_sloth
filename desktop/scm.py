@@ -1,4 +1,7 @@
+import itertools
 import re
+import stat
+import threading
 from pathlib import Path
 
 import filetree as FT
@@ -6,6 +9,9 @@ import group_read as R
 
 WROTE = [0]
 STATUS = {}
+STATUS_ARGS = ("status", "--porcelain=v2", "-z", "-uall")
+LOCKS = {}
+LOCKS_GUARD = threading.Lock()
 
 
 def status_raw(repo, refresh=False):
@@ -13,7 +19,7 @@ def status_raw(repo, refresh=False):
     cached = STATUS.get(key)
     if not refresh and cached and cached[0] == WROTE[0]:
         return cached[1]
-    raw = R.git(repo, "status", "--porcelain=v1", "-z", "-uall")
+    raw = R.git(repo, *STATUS_ARGS, "--branch")
     STATUS[key] = (WROTE[0], raw)
     return raw
 
@@ -39,33 +45,34 @@ def numstat(repo):
     return counts
 
 
-UNTRACKED_MAX = 2 * 1024 * 1024
+UNTRACKED_MAX = 256 * 1024
+UNTRACKED_COUNTED = 500
+
+
+def untracked_lines(file: Path) -> str:
+    try:
+        info = file.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > UNTRACKED_MAX:
+            return "?"
+        data = file.read_bytes()
+    except OSError:
+        return "?"
+    return "?" if b"\0" in data else str(len(data.splitlines()))
 
 
 def team_changes(repo, current):
     if current is None:
         return None
     counts, files = numstat(repo), {}
+    untracked = [f["path"] for f in current["files"] if f["letter"] == "U"]
+    lines = {p: untracked_lines(Path(repo) / p) for p in untracked[:UNTRACKED_COUNTED]}
     for item in current["staged"] + current["files"]:
         path = item["path"]
         added, removed = counts.get(path, ("0", "0"))
         if item["letter"] == "U":
-            try:
-                new = Path(repo) / path
-                added = "?" if new.stat().st_size > UNTRACKED_MAX else str(len(new.read_bytes().splitlines()))
-            except OSError:
-                added = "?"
+            added = lines.get(path, "?")
         files[path] = (path, item["letter"], added, removed)
     return sorted(files.values())
-
-
-def shown(repo, *paths):
-    try:
-        for p in paths:
-            FT.locate(repo, p)
-    except ValueError:
-        return False
-    return True
 
 
 def change(path, letter, old=None):
@@ -73,30 +80,47 @@ def change(path, letter, old=None):
 
 
 GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}
-CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
+FIELDS_BEFORE_PATH = {"1": 8, "2": 9, "u": 10, "?": 1}
 
 
-def changes_from_status(repo, raw):
+def name_status(raw: str | None) -> list[dict]:
+    files, it = [], iter((raw or "").split("\0"))
+    for status in it:
+        old = next(it, "") if status[:1] in ("R", "C") else None
+        path = next(it, "")
+        if status and status != "U":
+            files.append(change(path, GIT_LETTER.get(status[0], "M"), old))
+    return files
+
+
+def changes_from_status(raw: str | None) -> dict | None:
     if raw is None:
         return None
     out, it = {"staged": [], "files": []}, iter(raw.split("\0"))
     for rec in it:
-        xy, path = rec[:2], rec[3:]
-        old = next(it, "") if "R" in xy or "C" in xy else None
-        if len(rec) < 4 or not shown(repo, path, *([old] if old else [])):
+        kind = rec[:1]
+        if kind not in FIELDS_BEFORE_PATH:
             continue
-        if xy in CONFLICT or xy == "??":
-            out["files"].append(change(path, "C" if xy in CONFLICT else "U"))
+        fields = rec.split(" ", FIELDS_BEFORE_PATH[kind])
+        old = next(it, "") if kind == "2" else None
+        if kind in "?u":
+            out["files"].append(change(fields[-1], "U" if kind == "?" else "C"))
             continue
+        xy = fields[1]
         if xy[0] in GIT_LETTER:
-            out["staged"].append(change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None))
+            out["staged"].append(change(fields[-1], GIT_LETTER[xy[0]], old if xy[0] in "RC" else None))
         if xy[1] in GIT_LETTER:
-            out["files"].append(change(path, GIT_LETTER[xy[1]]))
+            out["files"].append(change(fields[-1], GIT_LETTER[xy[1]]))
     return out
 
 
+def branch_info(raw: str) -> dict:
+    heads = itertools.takewhile(lambda rec: rec.startswith("# "), raw.split("\0"))
+    return dict(rec[2:].split(" ", 1) for rec in heads if " " in rec[2:])
+
+
 def changes_of(repo, refresh=True):
-    return changes_from_status(repo, status_raw(repo, refresh=refresh))
+    return changes_from_status(status_raw(repo, refresh=refresh))
 
 
 def branch_of(repo):
@@ -112,7 +136,10 @@ def git_dir(repo):
 
 
 def state_of(repo):
-    gd = git_dir(repo)
+    return state_in(git_dir(repo))
+
+
+def state_in(gd: Path) -> str:
     return "rebase" if (gd / "rebase-merge").is_dir() or (gd / "rebase-apply").is_dir() else "merge" if (gd / "MERGE_HEAD").is_file() else ""
 
 
@@ -126,25 +153,28 @@ def rebasing_branch(gd):
 
 
 def merge_message(gd):
-    try:
-        raw = (gd / "MERGE_MSG").read_text(errors="replace")
-    except OSError:
+    found = [f for f in (gd / "MERGE_MSG", gd / "rebase-merge" / "message", gd / "rebase-apply" / "msg") if f.is_file()]
+    if not found:
         return ""
+    raw = found[0].read_text(errors="replace")
     lines = ["" if not line.strip() else line for line in raw.splitlines() if not line.lstrip().startswith("#")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def view(repo):
-    head = {"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}"}
-    changed = changes_of(repo, refresh=False)
+    head = {"repo": repo, "name": Path(repo).name}
+    raw = status_raw(repo)
+    changed = changes_from_status(raw)
     if changed is None:
         return {**head, "error": f"git cannot read {Path(repo).name}.", "staged": [], "files": []}
-    branch, state = branch_of(repo), state_of(repo)
-    gd = git_dir(repo) if state else None
-    ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
-    common = Path(repo, (R.git(repo, "rev-parse", "--git-common-dir") or ".git").strip()).resolve()
-    return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip(),
-            "detached": not branch, "upstream": upstream_of(repo), "state": state, "message": merge_message(gd) if state == "merge" else "", "worktree": common != (Path(repo) / ".git").resolve(), "ahead": int(ahead), "behind": int(behind), **changed}
+    info, own = branch_info(raw), (Path(repo) / ".git").resolve()
+    dirs = (R.git(repo, "rev-parse", "--absolute-git-dir", "--git-common-dir") or "").splitlines()
+    gd, common = (Path(dirs[0]), Path(repo, dirs[1]).resolve()) if len(dirs) == 2 else (Path(repo), own)
+    branch, state = info.get("branch.head", "").removeprefix("(detached)"), state_in(gd)
+    ahead, behind = info.get("branch.ab", "+0 -0").split()
+    return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or info.get("branch.oid", "").removeprefix("(initial)")[:7],
+            "detached": not branch, "upstream": info.get("branch.upstream", ""), "state": state,
+            "message": merge_message(gd) if state else "", "worktree": common != own, "main": str(common.parent) if common != own else "", "ahead": int(ahead), "behind": -int(behind), **changed}
 
 
 def commit_of(repo, commit):
@@ -160,13 +190,7 @@ def commit_files(repo, commit):
     found = commit_of(repo, commit)
     if not found:
         return {"error": "not a commit of this repository"}
-    files, it = [], iter((R.git(repo, "diff", "--name-status", "-z", "-M", found[1], found[0]) or "").split("\0"))
-    for status in it:
-        old = next(it, "") if status[:1] in ("R", "C") else None
-        path = next(it, "")
-        if status and shown(repo, path, *([old] if old else [])):
-            files.append(change(path, GIT_LETTER.get(status[0], "M"), old))
-    return {"files": files}
+    return {"files": name_status(R.git(repo, "diff", "--name-status", "-z", "-M", found[1], found[0]))}
 
 
 LOGIN_IN_LINK = re.compile(r"(\w+://)[^/@\s]+@")
@@ -174,15 +198,21 @@ NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permiss
               "Sign in to the remote with git in a terminal once, then try again."),
              (re.compile(r"no configured push destination|does not appear to be a git repository|no remote repository specified|no such remote", re.I),
               "Add a remote in a terminal (git remote add origin <address>), then try again."),
-             (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked C in Changes, then commit."),
+             (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked ! in Merge Changes, then Continue."),
              (re.compile(r"would be overwritten|commit your changes or stash them", re.I), "Commit or stash your changes, then try again."))
 NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
 LITERAL = "--literal-pathspecs"
 
 
+def repo_lock(repo: str) -> threading.Lock:
+    with LOCKS_GUARD:
+        return LOCKS.setdefault(str(git_dir(repo)), threading.Lock())
+
+
 def git_act(repo, done, *args, env=None):
-    WROTE[0] += 1
-    code, out, err = R.git_run(repo, *args, timeout=120, env=env)
+    with repo_lock(repo):
+        WROTE[0] += 1
+        code, out, err = R.git_run(repo, *args, timeout=120, env=env)
     said = LOGIN_IN_LINK.sub(r"\1", (out.strip() or err.strip()) if code == 0 else (err.strip() or out.strip()))
     if code != 0:
         said = said or "git failed and said nothing."
@@ -265,8 +295,6 @@ def commit(repo, message="", only=None, amend=False, signoff=False):
         return {"ok": False, "status": "Not committed: write a message first."}
     if any(f["letter"] == "C" for f in changed["files"]):
         return {"ok": False, "status": "Not committed: resolve the conflicts first."}
-    if key := next((p for p in (R.git(repo, "diff", "--cached", "--name-only", "-z") or "").split("\0") if p and FT.is_key(p)), None):
-        return {"ok": False, "status": f"Not committed: {key} looks like a key and is staged. Unstage it in a terminal first."}
     staged_only = only == "staged" or (only is None and changed["staged"])
     paths = [] if staged_only else [f["path"] for f in changed["files"]]
     if not changed["staged"] and not paths and not amend and not state:
@@ -296,39 +324,87 @@ def rebase_abort(repo):
     return git_act(repo, "aborted the rebase", "rebase", "--abort")
 
 
+def merge_abort(repo: str) -> dict:
+    if state_of(repo) != "merge":
+        return {"ok": False, "status": "Not aborted: no merge is in progress."}
+    return git_act(repo, "aborted the merge", "merge", "--abort")
+
+
 GROUP_NAME = {"files": "Changes", "staged": "Staged Changes"}
 
 
+def changes_in(repo: str, group: str, paths: list[str]) -> list[dict]:
+    if group == "staged":
+        return name_status(R.git(repo, "diff", "--cached", "--name-status", "-z", "-M"))
+    return (changes_from_status(R.git(repo, LITERAL, *STATUS_ARGS, "--", *paths)) or {"files": []})["files"]
+
+
 def pick_or_refuse(repo, group, paths, verb):
-    by = {f["path"]: f for f in (changes_of(repo) or {group: []})[group]}
-    if isinstance(paths, list) and paths and all(isinstance(p, str) and p in by for p in paths):
-        return [by[p] for p in paths], None
+    if isinstance(paths, list) and paths and all(isinstance(p, str) and p for p in paths):
+        by = {f["path"]: f for f in changes_in(repo, group, paths)}
+        if all(p in by for p in paths):
+            return [by[p] for p in paths], None
     return None, {"ok": False, "status": f"Not {verb}: that file is no longer in {GROUP_NAME[group]}."}
 
 
-def stage(repo, paths):
+CONFLICT_MARK = re.compile(rb"^(?:<{7}|>{7})(?: |\r?$)", re.M)
+
+
+def has_markers(file: Path) -> bool:
+    try:
+        return bool(CONFLICT_MARK.search(file.read_bytes()))
+    except OSError:
+        return False
+
+
+def stage(repo: str, paths: list, force: bool = False) -> dict:
     files, refused = pick_or_refuse(repo, "files", paths, "staged")
-    return refused or git_act(repo, "staged", LITERAL, "add", "-A", "--", *[f["path"] for f in files])
+    if refused:
+        return refused
+    marked = [] if force else [f["path"] for f in files if f["letter"] == "C" and has_markers(Path(repo) / f["path"])]
+    if marked:
+        return {"ok": False, "need": "force", "status": f"Not staged: {', '.join(marked)} still holds conflict markers "
+                "(<<<<<<< or >>>>>>>). Resolve them first, or stage anyway."}
+    return git_act(repo, "staged", LITERAL, "add", "-A", "--", *[f["path"] for f in files])
 
 
-def unstage(repo, paths):
+def unstage(repo: str, paths: list) -> dict:
     files, refused = pick_or_refuse(repo, "staged", paths, "unstaged")
-    return refused or git_act(repo, "unstaged", LITERAL, "restore", "--staged", "--", *[p for f in files for p in (f["path"], f.get("from")) if p])
+    if refused:
+        return refused
+    named_paths = [p for f in files for p in (f["path"], f.get("from")) if p]
+    if not R.git(repo, "rev-parse", "-q", "--verify", "HEAD"):
+        return git_act(repo, "unstaged", LITERAL, "rm", "-q", "--cached", "--", *named_paths)
+    return git_act(repo, "unstaged", LITERAL, "restore", "--staged", "--", *named_paths)
 
 
-def discard(repo, paths):
+def delete_untracked(repo: str, loose: list[Path]) -> list[str]:
+    WROTE[0] += 1
+    failed = []
+    for p in loose:
+        try:
+            p.unlink()
+        except OSError as e:
+            failed.append(f"{p.relative_to(repo)} ({e.strerror})")
+    return failed
+
+
+def discard(repo: str, paths: list) -> dict:
     files, refused = pick_or_refuse(repo, "files", paths, "discarded")
     if refused:
         return refused
     loose = [Path(repo) / f["path"] for f in files if f["letter"] == "U"]
     if folder := next((p for p in loose if p.is_dir() and not p.is_symlink()), None):
         return {"ok": False, "status": f"Not discarded: {folder.relative_to(repo)} is a folder with a git repository of its own. Delete it yourself if you mean to."}
-    tracked = [f["path"] for f in files if f["letter"] != "U"]
-    done = git_act(repo, "discarded", LITERAL, "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
-    if done["ok"]:
-        WROTE[0] += 1
-        for p in loose:
-            p.unlink()
+    tracked = [f["path"] for f in files if f["letter"] not in "UC"]
+    conflicted = [f["path"] for f in files if f["letter"] == "C"]
+    done = {"ok": True, "status": f"{Path(repo).name}: discarded."}
+    if tracked:
+        done = git_act(repo, "discarded", LITERAL, "restore", "--", *tracked)
+    if done["ok"] and conflicted:
+        done = git_act(repo, "discarded", LITERAL, "checkout", "HEAD", "--", *conflicted)
+    if done["ok"] and (failed := delete_untracked(repo, loose)):
+        return {"ok": False, "status": f"{Path(repo).name}: not discarded: {', '.join(failed)}."}
     return done
 
 
@@ -400,6 +476,16 @@ def branch_name_ok(repo, new):
     return named(new) and R.git(repo, "check-ref-format", "--branch", new) is not None
 
 
+OVERWRITTEN = re.compile(r"would be overwritten|commit your changes or stash them", re.I)
+
+
+def offer_stash(repo: str, branch: str, done: dict) -> dict:
+    if done["ok"] or not OVERWRITTEN.search(done["said"]):
+        return done
+    return {"ok": False, "dirty": True, "status": f"Not checked out: {Path(repo).name} has changes that checking out {branch} "
+            f"would overwrite. Stash them, then check out {branch}."}
+
+
 def checkout(repo, branch=None, new=None, start=None, detached=False):
     if new is not None:
         new = str(new).strip()
@@ -412,20 +498,18 @@ def checkout(repo, branch=None, new=None, start=None, detached=False):
         found = named(branch) and R.git(repo, "rev-parse", "-q", "--verify", "--end-of-options", f"{branch}^{{commit}}")
         if not found:
             return {"ok": False, "status": f"Not checked out: {Path(repo).name} has no branch, tag or commit '{branch}'."}
-        if R.git(repo, "status", "--porcelain", "--untracked-files=no"):
-            return {"ok": False, "dirty": True, "status": f"Not checked out: {Path(repo).name} has changes not committed. Stash them, then check out {branch}."}
-        return git_act(repo, f"checked out {branch} detached", "checkout", "-q", "--detach", found.strip())
+        return offer_stash(repo, branch, git_act(repo, f"checked out {branch} detached", "checkout", "-q", "--detach", found.strip()))
     local, remote = branch_names(repo, False), branch_names(repo, True)
     if branch not in local | remote and branch not in branches(repo)["tags"]:
         return {"ok": False, "status": "Not checked out: the repository has no such branch."}
-    if R.git(repo, "status", "--porcelain", "--untracked-files=no"):
-        return {"ok": False, "dirty": True, "status": f"Not checked out: {Path(repo).name} has changes not committed. Stash them, then check out {branch}."}
-    if branch not in local | remote:
-        return git_act(repo, f"checked out {branch}", "checkout", "-q", "--detach", f"refs/tags/{branch}")
-    if branch in remote and branch.split("/", 1)[1] not in local:
-        return git_act(repo, f"checked out {branch.split('/', 1)[1]}", "checkout", "-q", "--track", branch)
     name = branch.split("/", 1)[1] if branch in remote else branch
-    return git_act(repo, f"checked out {name}", "checkout", "-q", name, "--")
+    if branch not in local | remote:
+        how = ("--detach", f"refs/tags/{branch}")
+    elif branch in remote and name not in local:
+        how = ("--track", branch)
+    else:
+        how = (name, "--")
+    return offer_stash(repo, branch, git_act(repo, f"checked out {name}", "checkout", "-q", *how))
 
 
 def rename_branch(repo, new):
@@ -567,6 +651,6 @@ def worktree_remove(repo, path, force=False):
     return {**done, "need": "force"} if not done["ok"] and re.search(r"modified or untracked|use --force", done["said"]) else done
 
 
-ACTIONS = (pull, sync, fetch, remotes, push, commit, undo_commit, rebase_abort, branches, checkout, rename_branch, delete_branch,
+ACTIONS = (pull, sync, fetch, remotes, push, commit, undo_commit, rebase_abort, merge_abort, branches, checkout, rename_branch, delete_branch,
            delete_remote_branch, merge, rebase, remote_add, remote_remove, tag, tag_delete, push_tags, stashes, stash, stash_do,
            stash_files, stash_clear, worktrees, worktree_add, stage, unstage, discard, ignore, stage_block)

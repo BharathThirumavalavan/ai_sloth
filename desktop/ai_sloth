@@ -118,7 +118,8 @@ open_window() {  # open_window <group folder>
   # Electron's own sandbox needs its helper owned by root (sudo chown root + chmod 4755 on it); until then, without.
   [ "$(stat -c '%U %a' "$helper" 2>/dev/null)" = "root 4755" ] || flags+=(--no-sandbox)
   mkdir -p "$(dirname "$LOG")"
-  setsid -f "$ELECTRON" "${flags[@]}" "$APP" --group="$1" >>"$LOG" 2>&1 </dev/null
+  # A terminal inside VS Code passes on its own desktop name, and the window would show VS Code's icon.
+  CHROME_DESKTOP=ai_sloth.desktop setsid -f "$ELECTRON" "${flags[@]}" "$APP" --group="$1" >>"$LOG" 2>&1 </dev/null
 }
 # Sessions load the task's secrets by sourcing <task folder>/secrets.sh: a link to the app's one helper, which reads
 # the encrypted values beside wherever it was linked from.

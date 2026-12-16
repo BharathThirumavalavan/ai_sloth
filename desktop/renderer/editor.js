@@ -1,7 +1,7 @@
 (function (root) {
   let loading = null;
   const FONT = "'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace";
-  const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 14, lineHeight: 20, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
+  const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 13, lineHeight: 19, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
     scrollBeyondLastLine: false, fixedOverflowWidgets: true, padding: { top: 8, bottom: 8 }, renderLineHighlightOnlyWhenFocus: true, occurrencesHighlight: 'off',
     scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false }, overviewRulerBorder: false };
   const NO_TS = { completionItems: false, hovers: false, documentSymbols: false, definitions: false, references: false, documentHighlights: false,

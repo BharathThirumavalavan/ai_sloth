@@ -35,7 +35,7 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
     await T.js(`${editorOf}.setPosition({ lineNumber: 1, column: 1 })`);
     await T.until('the caret moved away: it goes out', `document.querySelectorAll('${LIT}').length === 0`, 3000);
-    await T.click('.egroup [data-key="chat"] button');
+    await T.click('#doc-head [data-key="chat"] button');
     await T.until('the chat\'s × closed it; the file stays', `!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
     await T.click('#activity [data-id="chat"]');
     await T.until('the Chat sidebar tab opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
@@ -96,9 +96,12 @@ module.exports = (step, T) => {
     await T.js(`Object.assign(REFS.open, window.__kept)`);
   });
 
-  step('w22 Ask in chat puts the selected lines into the message box', async () => {
+  step('w22 Ask in chat opens a box at the selection with the lines\' address; Esc closes it and the chat box is untouched', async () => {
     await T.js(`const ed = ${editorOf}; ed.setSelection(new monaco.Selection(5, 1, 7, 8)); msg.value = 'why'; ed.getAction('sloth.ask-chat').run();`);
-    assert.equal(await T.js(`return msg.value`), `why ${FILE}:5-7 `);
+    await T.until('the box with the address', `document.querySelector('.ask-inline')?.textContent.includes('file:${FILE}#L5-L7')`, 5000);
+    await T.js(`document.querySelector('.ask-inline textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
+    await T.until('closed', `!document.querySelector('.ask-inline')`);
+    assert.equal(await T.js(`return msg.value`), 'why');
     await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
     fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });
   });
