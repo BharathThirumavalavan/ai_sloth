@@ -81,7 +81,8 @@
       };
       fig.board = await open(host, { source, saved: kept.scene, onChange: save });
       fig.dataset.board = key;
-      fig.append(make('div', 'fig-bar mt-2', [root.M3.button({ label: 'Send to session', icon: 'send', variant: 'tonal', onClick: () => sendBoard(fig) })]));
+      fig.append(make('div', 'fig-bar mt-2 flex items-center gap-2', [root.M3.button({ label: 'Send to session', icon: 'send', variant: 'tonal', onClick: () => sendBoard(fig) }),
+        root.M3.fullScreenButton({ target: fig, size: 32 })]));
     } catch (e) {
       fig.replaceChildren(make('pre', 'fig-source', [source]), make('p', 'fig-error', [`The whiteboard could not open: ${String(e?.message || e).split('\n')[0]}`]));
     }

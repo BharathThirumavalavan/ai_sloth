@@ -51,6 +51,7 @@ let ACTIONS = [
     run: (t, gid, b) => M3.menu({ label: 'Review', items: diffMenu(t, gid) }).open(b, { side: 'above', align: 'end' }) },
   { id: 'diff-review', kind: 'diff', place: 'float', group: 'review', order: 60, icon: 'rate_review', variant: 'quiet', pressed: () => !!D.reviewing,
     title: () => (D.reviewing ? 'Comments: on, the margin comments on a line. Click to discard changes there instead' : 'Comments: click to comment on lines'), run: () => setReviewing(!D.reviewing) },
+  { id: 'full-screen', kind: '*', place: 'float', group: 'view', order: 40, when: (t) => t.kind === 'taskdoc' || t.kind === 'note', part: (t, gid) => M3.fullScreenButton({ target: G.get(gid).body, size: 48 }) },
   { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
   { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'vertical_split', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
   { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more_horiz', run: (t, gid, b) => tabList(gid, b) },
@@ -260,7 +261,7 @@ function showPage(g, tab, owner) {
     host = page;
   } else if (T) host = g.views[T.view] || (g.views[T.view] = g.body.appendChild(h('section', { class: `view view-${T.view}` })));
   else host = g.none || (g.none = g.body.appendChild(noTabs()));
-  for (const el of g.body.children) if (el !== g.overlay && el !== g.over) el.hidden = el !== host;
+  for (const el of g.body.children) if (el !== g.overlay && el !== g.over && !el.classList.contains('m3-float')) el.hidden = el !== host;
   if (g.shownKey !== undefined && g.shownKey !== tab?.key) M3.motion.fadeIn(host);
   g.shownKey = tab?.key;
   if (host === g.none || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
@@ -313,7 +314,7 @@ function paintActions(g, tab) {
     M3.iconButton({ icon, label: title, toggle: pressed !== null, selected: !!pressed, disabled: off }), null, { 'data-action': a.id })));
   const extended = ({ a, title, icon, text, off }) => M3.tooltip(withId(M3.button({ label: text, icon, size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone, 'aria-label': title, class: 'shadow-level-3' }), title);
   keyed(g.centre, [tab?.key, centre.map(({ a, title, icon, text, off }) => [a.id, title, icon, text, off])], () => centre.map(extended));
-  const inPill = ({ a, title, icon, text, pressed, off }) => (a.menu
+  const inPill = ({ a, title, icon, text, pressed, off }) => (a.part ? a.part(tab, g.id) : a.menu
     ? M3.tooltip(withId(M3.button({ label: text, variant: 'quiet', size: 48, disabled: off, trailing: 'keyboard_arrow_down' }), null, { 'data-action': a.id, 'aria-haspopup': 'menu' }), title)
     : withId(M3.iconButton({ icon, label: title, variant: a.variant, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone }));
   const names = [...new Set(float.map((x) => x.a.group))], was = new Set([...g.groups.children].map((el) => el.dataset.group));
@@ -329,7 +330,7 @@ function paintActions(g, tab) {
   }
   const spot = list.find((x) => x.a.place === 'edit'), spec = spot && { ...spot.a.edit(tab, g.id), disabled: spot.off };
   keyed(g.fab, [tab?.key, spec ?? null], () => (spec ? h('div', { class: 'contents', 'data-edit': spot.a.id }, M3.editActions(spec)) : []));
-  for (const { a, title, icon, text, pressed, off } of float) if (!text) g.groups.querySelector(`[data-action="${a.id}"]`).set({ selected: pressed ?? undefined, icon, label: title, disabled: off });
+  for (const { a, title, icon, text, pressed, off } of float) if (!text && !a.part) g.groups.querySelector(`[data-action="${a.id}"]`).set({ selected: pressed ?? undefined, icon, label: title, disabled: off });
 }
 function paintCrumbs(g, tab) {
   const segs = (tab && tabKind(tab).crumbs?.(tab)) || null;
