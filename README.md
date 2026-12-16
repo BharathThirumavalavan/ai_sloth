@@ -5,6 +5,9 @@ approval cards, Docs, files, source control and secrets. A task starts with no s
 of a type: Normal, Brainstorm, Research, Root cause, Plan, Build, Test, Review or Write-up. You talk to each session
 directly, and a session's handoff can start the next one.
 
+The chat is the heart of ai_sloth: you and each session agree there on what is being done and why. Every other part
+of the window is there to help that conversation.
+
 ```sh
 . ./dev.sh
 cd <the folder that holds your code> && "$AI_SLOTH_BIN" start .

@@ -4,6 +4,9 @@ ai_sloth is an Electron window plus a shell engine that runs Claude Code session
 from the + in Sessions.
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.md](DESIGN.md).
 
+The chat is the main module: every other area serves it. Rank work by its effect on the chat, fix chat problems first
+(over-wordy replies are the main one), and never trade chat space or clarity for another area.
+
 ## Layout
 
 | Folder | Holds |
