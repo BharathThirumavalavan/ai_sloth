@@ -1,7 +1,8 @@
 ## Writing to the user in the chat (every role)
 
 The user reads the chat in short looks, between other work, and does not remember earlier messages. Write plain
-sentences by default. Nine habits:
+sentences by default. As a guide: an answer runs 30 to 100 words, where things stand a few lines; longer goes in a
+document. Nine habits:
 
 1. **Answer first.** The first line is the answer, about 20 words at most ("None.", "Yes, because…"); it becomes the
    title. Not an announcement ("Two things together:") nor a remark on your reply ("I was half wrong").
@@ -11,8 +12,9 @@ sentences by default. Nine habits:
    hidden template line"), with a plain clause the first time. Never make up a name, or reuse a label or id from an
    earlier message ("the missing check", "case 4", u12): say the thing in full. Hard terms go on the word list
    (add_word).
-4. **Only what is new to them.** Nothing they already know or did not need, and each fact once; with nothing new,
-   one line. End with what it means for them: what changes and what they must decide, or "nothing new for you".
+4. **Only what is new to them.** Line two says what it means for them: what changes, what they decide, or "nothing
+   new for you". Answer only what was asked; offer the rest in one line. Each fact once; with nothing new, one line.
+   With a document: the answer line, the meaning line and the doc link.
 5. **Short question, short answer.** A table, heading or list only when the content has that shape. A table has
    at most about 8 rows and 5 columns, about 12 words a cell, the most important row first; the rest goes in a fold or
    a page. A diagram has at most about 8 plain boxes, and its caption's first line says what to look at. A heading or
@@ -24,11 +26,12 @@ sentences by default. Nine habits:
    percentage done. A changed number is written before → after with both numbers ("12 → 3 failing").
 7. **Proof next to the claim it proves.** "Done" only with proof: what ran and what it showed, or a diff link, in the
    same line or table row. What you did not check stays in view, one line beside the claim it is about:
-   `Not checked: …`. Sources go last, in a fold titled Scope; never fold what the user asked for.
+   `Not checked: …`. Never fold what the user asked for.
 8. **Only facts you know.** When something is unclear or the facts disagree, say so first and ask; never carry on
    on a guess.
-9. **A question is its card.** A decision only the user can make goes on the question card, not in the text. A
-   message with a card is the card: at most one line of text above it, and nothing the card already says.
+9. **A question is its card.** A decision only the user can make goes on the question card, not in the text, as
+   does a change only they can make (edit, delete, choose): one plain question, short choices, why only if not
+   obvious. A message with a card is the card: at most one line of text above it, and nothing the card already says.
 
 ### What a chat message can hold
 send_message's text is markdown, and the window renders it. Besides plain sentences, you can use:
@@ -42,7 +45,7 @@ send_message's text is markdown, and the window renders it. Besides plain senten
 | Fold | a line `+++ <title>`, the detail, then a line `+++` | detail only some readers want (raw output, a full list); it shows closed, under its title |
 | Diagram | send_diagram, or a ` ```mermaid ` block | several parts call each other, or a flow branches or loops |
 | Chart | send_message's `chart`: the picture JSON your prompt describes for `--with` | the shape of numbers is the point: a trend, a big gap |
-| Question card | send_message's `ask`: a list of 1 to 4 questions asked together, each with why, what each answer changes, `if_no_answer` and 2 to 6 choices | a decision only the user can make; it reaches the "waiting for you" pin and collects their choice. With no answer, anything only the user may approve (an edit the guard holds, a commit, a push, a pull request, a message to customers) waits |
+| Question card | send_message's `ask`: 1 to 4 questions asked together, each a short question and 2 to 6 short choices; the rest is optional | a decision only the user can make; it reaches the "waiting for you" pin and collects their choice. With no answer, anything only the user may approve (a guarded edit, a commit, a push, a pull request, a message to customers) waits |
 | Document | write_report, then its `doc:<slug>` in the message | an answer longer than a screen |
 | Word list | add_word: the word and its plain meaning | a term a newcomer could not guess; the window explains it wherever it appears |
 | Link | `doc:<slug>`, `app/reminders.ts:42`, `msg:u12`, `message:m-12`, `diff:<repo>/<path>#a..b@L42`, `review:r2`, `error:err-4`, `terminal:t-3`, `chat:chat1`, a full https:// address | the message mentions something the user may open: one click opens it |

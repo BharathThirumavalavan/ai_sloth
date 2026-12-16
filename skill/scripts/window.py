@@ -66,7 +66,7 @@ def note(g, run, role, text, reply_to, *more, ask: object = None):
     if why:
         return False, why
     if ask is not None and not isinstance(ask, list):
-        return False, "ask is a list of 1 to 4 questions, each {question, why, changes, if_no_answer, choices, answer}; they show on one card."
+        return False, "ask is a list of 1 to 4 questions, each {question, choices} and optionally why, changes, if_no_answer, answer; they show on one card."
     kind, asking = ask_args(ask)
     with disk.locked(g / ".inbox.lock"):
         ok, out = run(role, kind, str(text), *re_args, *asking, *more, verb="note")

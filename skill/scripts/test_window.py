@@ -54,14 +54,14 @@ ok("W0 the window tools are listed (lint_repo among them), with add_comment and 
 got = call("chat1", "send_message", text=NOTE, reply_to="u1")
 ok("W1 send_message: a note in the chat that answers u1; the answer is a short line naming it",
    got == (True, "Sent message n1") and inbox()[-1]["re"] == 1 and inbox()[-1]["text"].startswith("Job links"))
-ok("W1b send_message: a question to the user outside the question card, or a reply_to that is no user message, is refused",
-   not call("chat1", "send_message", text="Which colour should the button be?")[0] and len(inbox()) == 1
+ok("W1b send_message: a question to the user outside the question card is sent (advice comes with the next message); a reply_to that is no user message is refused",
+   call("chat1", "send_message", text="Which colour should the button be?")[0] and len(inbox()) == 2
    and call("chat1", "send_message", text=NOTE, reply_to="n1") == (False, "reply_to is a message of the user's in the chat, as u12; n1 is not one."))
 
 got = call("chat1", "send_diagram", mermaid="flowchart TD\n  job[Job] --> mail[Email]", caption=NOTE)
 ok("W2 send_diagram: the note carries the Mermaid text for the window", got[0] and inbox()[-1]["mermaid"] == "flowchart TD\n  job[Job] --> mail[Email]")
 ok("W2b send_diagram: a diagram with no type is refused, naming why", "The diagram: It starts with its type" in
-   call("chat1", "send_diagram", mermaid="job --> mail", caption=NOTE)[1] and len(inbox()) == 2)
+   call("chat1", "send_diagram", mermaid="job --> mail", caption=NOTE)[1] and len(inbox()) == 3)
 
 got = call("chat1", "ask_approval", card={"type": "approval", "kind": "commit"})
 ok("W3 ask_approval: a card goes through group.sh card and its checks", not got[0] and '"title" is missing' in got[1])
@@ -125,7 +125,7 @@ with ThreadPoolExecutor(4) as pool:
         {"file": "src/a.ts", "line": 2, "body": f"b, pass {i}", "kind": "info", "severity": "info"}])[1])["review"], range(4)))
     sent = list(pool.map(lambda i: call("chat1", "send_message", text=NOTE.replace("4 of 4", f"{i} of 4"))[1], range(3)))
 ok("W13 ids under a lock: reviews and messages sent at the same moment each get their own id",
-   sorted(reviews) == ["r2", "r3", "r4", "r5"] and sorted(sent) == ["Sent message n3", "Sent message n4", "Sent message n5"])
+   sorted(reviews) == ["r2", "r3", "r4", "r5"] and sorted(sent) == ["Sent message n4", "Sent message n5", "Sent message n6"])
 ok("W14 the guide fills in a folder whose name holds & and | as it is",
    "| Folder | /w/a&b|c |" in window.guide("t1", "builder", "/w/a&b|c") and "| You | builder |" in window.guide("t1", "builder", "/w/a&b|c"))
 LINK_FORMS = ["diff:<repo>/<path>#a..b@L42", "message:m-12", "error:err-4", "review:r2", "terminal:t-3", "chat:chat1"]
@@ -137,7 +137,7 @@ with (G / "talk-sent.jsonl").open("a") as f:
 got = call("chat1", "send_message", text=NOTE, reply_to="u2")
 u2 = next(m for m in json.loads(call("chat1", "list_messages")[1]) if m["id"] == "u2")
 ok("W15 a progress question answered with send_message is the reply: accepted, and the message reads as answered",
-   got == (True, "Sent message n6") and inbox()[-1]["re"] == 2 and u2["is_replied"] is True)
+   got == (True, "Sent message n7") and inbox()[-1]["re"] == 2 and u2["is_replied"] is True)
 
 import base64
 import http.server
@@ -281,9 +281,8 @@ ok("W20 send_message with ask: a question note whose card fields, what happens w
                                "answer": {"type": "one", "choices": ["Emails only", "Emails and texts"]}}])
 bad = call("chat1", "send_message", text="One question for you, on the card below.",
            ask=[{"question": "Which reminders?"}])
-ok("W20b send_message with ask: a card without why, what it changes or what happens with no answer is sent, with a hint naming each",
-   bad == (True, f"Sent message n{n0 + 2}\nHint: the card has no --why --changes --if-no-answer. The user often decides "
-           "faster seeing why you ask, what each answer changes and what happens with no answer."))
+ok("W20b send_message with ask: a card with only its question is sent, with no hint asking for more",
+   bad == (True, f"Sent message n{n0 + 2}"))
 back = call("chat1", "send_message", text="Done, see above.")
 ok("W20c send_message: a note that points back is sent, with a hint", back[0] and "\nHint: " in back[1])
 LONG = "The retry fix is built and tested. Great question!\n" + "\n".join(
@@ -311,8 +310,7 @@ ok("W23c several questions at once make one question note: each keeps its own ca
    got[0] and len(inbox()) == n1 + 2 and [(a["question"], a["answer"]["type"]) for a in inbox()[-1]["ask"]]
    == [(ASK["question"], "one"), (TEXTED["question"], "text")] and inbox()[-1]["ask"][1]["why"] == TEXTED["why"])
 got = call("chat1", "send_message", ask=[{**ASK, "why": ""}, {**TEXTED, "changes": ""}], text="Two questions for you, on the card below.")
-ok("W23d a hint names which question on the card lacks a field", got[0] and "Hint: question 1 on the card has no --why." in got[1]
-   and "Hint: question 2 on the card has no --changes." in got[1])
+ok("W23d questions with a field left out are sent with no hint about it", got[0] and "Hint" not in got[1])
 got = call("chat1", "send_message", ask=[TEXTED] * 5, text="Five questions for you.")
 ok("W23e a card holds 4 questions at most; a fifth is refused, saying to send the rest after the answers",
    not got[0] and "4 questions at most" in got[1] and len(inbox()) == n1 + 3)
