@@ -2,6 +2,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { markdown, inline, ansi, onLight, hm, firstChange } = require('../renderer/md.js');
 
+test('a status line, a stage strip and a not-checked line each get their own coloured part; plain lines stay plain', () => {
+  assert.deepEqual(markdown('Done: the web app starts.\n**Blocked:** browser tables')[0], ['p', { class: 'state' }, ['strong', { class: 'state-label done' }, 'Done'], ' ', 'the web app starts.']);
+  assert.deepEqual(markdown('**Blocked:** browser tables')[0][2], ['strong', { class: 'state-label blocked' }, 'Blocked']);
+  assert.deepEqual(markdown('Plan ✅ → Build ✅ → Test ⏳ → Merge')[0], ['div', { class: 'stages' },
+    ['span', { class: 'stage done' }, 'Plan'], ['span', { class: 'stage-arrow' }, '→'], ['span', { class: 'stage done' }, 'Build'],
+    ['span', { class: 'stage-arrow' }, '→'], ['span', { class: 'stage now' }, 'Test'], ['span', { class: 'stage-arrow' }, '→'], ['span', { class: 'stage later' }, 'Merge']]);
+  assert.deepEqual(markdown('Not checked: which reason is the real one.')[0][1], { class: 'unchecked' });
+  assert.deepEqual(markdown('Read a → b → c in the logs')[0], ['p', {}, 'Read a → b → c in the logs'], 'arrows with no stage mark are prose');
+  assert.deepEqual(markdown('Done and dusted, nothing more')[0], ['p', {}, 'Done and dusted, nothing more'], 'Done without a colon is prose');
+});
+
 test('a note line becomes text with bold, code, links and known terms', () => {
   assert.deepEqual(inline('**Done:** see [the run](https://x.test/1), `npm test` and the [plan](term:3).'), [
     ['strong', {}, 'Done:'], ' see ', ['a', { href: 'https://x.test/1' }, 'the run'], ', ', ['code', {}, 'npm test'],
@@ -332,27 +343,7 @@ test('discarding one change puts back only its lines: changed, added or taken ou
 });
 
 const Statusbar = require('../renderer/statusbar.js');
-const row = (who, state, doing, extra = {}) => ({ who, kind: 'session', parent: null, state, doing, rows: [], step: null, total: null, at: null, ...extra });
-const helper = (parent, doing) => ({ who: 'helper', kind: 'helper', parent, state: 'working', doing, rows: [], step: null, total: null, at: null });
-const PROGRESS = [row('coordinator', 'waiting', 'Answering: is it built?', { step: 2, total: 5 }),
-  row('builder', 'working', 'Adding the retry to the job updates path', { step: 3, total: 5 }),
-  helper('builder', 'Run unit tests'), helper('builder', 'Review the diff'), helper('builder', 'Read the logs'), row('tester', 'idle', 'Testing: job links (2)')];
-
-test('the status bar: one item per session, its words cut at 6, two helpers then +n, the plan count on the right', () => {
-  const { left, plan } = Statusbar.statusItems(PROGRESS);
-  assert.deepEqual(left.map((it) => it.text), ['Coordinator · Answering: is it built?', 'Builder · Adding the retry to the job…',
-    '↳ Run unit tests', '↳ Review the diff', '+1', 'Tester · idle']);
-  assert.deepEqual(left.map((it) => it.count || ''), ['', ' · 3 of 5', '', '', '', ''], 'the count is its own part, drawn whole after the words');
-  assert.deepEqual(left.map((it) => [it.role, !!it.helper]), [['coordinator', false], ['builder', false], ['builder', true], ['builder', true], ['builder', true], ['tester', false]]);
-  assert.equal(left[1].label, 'Builder, working, Adding the retry to the job updates path, step 3 of 5');
-  assert.equal(left[1].tip, 'Builder · Adding the retry to the job updates path · 3 of 5', 'the tooltip has the words in full');
-  assert.equal(plan, 'Plan 2 of 5 rows done');
-  const asked = Statusbar.statusItems(PROGRESS, true).left[0];
-  assert.deepEqual([left[0].state, asked.state, asked.text], ['waiting', 'question', 'Coordinator · asks you a question'], 'a question waiting for the user turns the coordinator red');
-  assert.equal(Statusbar.statusItems([row('coordinator', 'working', 'Answering: is it built?')], true).left[0].state, 'working', 'at work, it is working, question or not');
-});
-
-test('no progress line over the chat: "The coordinator is working" under the messages is the sign of work', () => {
+test('no progress line over the chat: "is working" under the messages is the sign of work', () => {
   assert.equal(Statusbar.lineState, undefined);
   assert.ok(!require('node:fs').readFileSync(require.resolve('../renderer/index.html'), 'utf8').includes('progress-line'));
 });
@@ -425,15 +416,17 @@ const allowed = () => new Set([...source('../main.js').match(/const COMMANDS = n
 
 test('every bridge action the page reaches by name is one main lets through', () => {
   const named = [...source('../preload.js').matchAll(/invoke\('bridge', '(\w+)'/g)].map((m) => m[1]);
-  for (const n of ['step_flow', 'step_start', 'step_back', 'step_glance', 'build_check']) assert.ok(named.includes(n), `${n} is in preload`);
+  assert.ok(named.length > 0, 'preload names its bridge actions');
   assert.deepEqual(named.filter((n) => !allowed().has(n)), []);
 });
 
-test('every bridge action is one main lets through, but tasks, which main calls itself', () => {
+test('every bridge action is one main lets through, or one main calls itself and the page cannot reach', () => {
   const keys = (file) => [...source(file).match(/^COMMANDS = \{([\s\S]*?)\}\n/m)[1].matchAll(/"(\w+)":/g)].map((m) => m[1]);
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
+  const mainOwn = new Set([...source('../main.js').matchAll(/bridge\.call\('(\w+)'/g)].map((m) => m[1]).filter((n) => !allowed().has(n)));
   for (const n of ['publish_card', 'publish_run']) assert.ok(actions.includes(n), `${n} is a bridge action`);
-  assert.deepEqual(actions.filter((n) => n !== 'tasks' && !allowed().has(n)), []);
+  assert.deepEqual([...mainOwn].sort(), ['tasks', 'terminal_record']);
+  assert.deepEqual(actions.filter((n) => !mainOwn.has(n) && !allowed().has(n)), []);
 });
 
 const watchFolder = async (t, ignore, before = () => {}) => {
@@ -459,6 +452,16 @@ test('a change in the group folder reaches the window as one event naming the ch
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(w.sent.length, 1, 'a burst of writes is one event');
   assert.equal(w.sent[0].filter((p) => p.startsWith('permissions/p')).length, 20);
+});
+
+test('writes that never stop (a dev server log) still reach the window, within the wait', async () => {
+  const sent = [], cb = require('../changes.js').gather('/g', (paths) => sent.push(paths), 75);
+  const tick = setInterval(() => cb(null, [{ path: '/g/server.log' }]), 20);
+  cb(null, [{ path: '/g/stage.json' }]);
+  await new Promise((r) => setTimeout(r, 400));
+  clearInterval(tick); cb.stop();
+  assert.ok(sent.length >= 3, `sent ${sent.length} times in 400 ms of steady writes`);
+  assert.ok(sent[0].includes('stage.json'));
 });
 
 test('the group watcher skips big folders (node_modules, dist, build, .venv, .git) as VS Code does', async (t) => {

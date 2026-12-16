@@ -33,7 +33,7 @@ const ImportSettings = (() => {
 
   function addSecret(name) {
     showSideTab('notes');
-    if (S.secretFor !== name) openSecretForm(name);
+    openSecretForm(S.secretList?.find((s) => s.name === name) ?? { name, missing: true });
   }
 
   async function restartAll() {

@@ -1,9 +1,9 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
-    progress: [], start: [], helpers: ['role'], issue: ['issue'], issues: [], comments: [], notes: [], help: [] };
+    progress: [], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], help: [] };
   const MAYBE = { diff: ['stage', 'commit', 'old'], settings: ['page'] };
-  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'notes', 'help']);
+  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'help']);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';
   const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;

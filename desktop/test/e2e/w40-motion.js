@@ -5,7 +5,7 @@ module.exports = (step, T) => {
     return T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: on ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [] });
   };
   const twoTabs = async () => {
-    await T.js(`return Settings.open('team')`); // waits for its go('settings'), so the chat tab click below is the last word
+    await T.js(`return Settings.open('part')`); // waits for its go('settings'), so the chat tab click below is the last word
     await T.until('the settings page', `!document.querySelector('#view-settings').hidden`);
     await T.js(`showChat()`);
     await T.click('#doc-head .doc-tabs [data-key="chat"]');

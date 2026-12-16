@@ -6,7 +6,7 @@ HELP = """The desktop app's only door to a group: the group reader (group_read.p
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
 Read only, except `send`, `answer`, the `files_*` writes, `replace`, the `scm_*` git actions and `publish_run`:
-each runs only on the user's own action in the window. What a line does is decided in group_read user_line.
+each runs only on the user's own action in the window.
 """
 import codecs
 import hashlib
@@ -33,13 +33,15 @@ import group_read as R
 import activity as A
 import task_docs as TD
 import comments as RC
+import ids
 import task_pad as TP
-import stages as ST
 import db as DB
 import publish as PB
 import scm as SCM
 import skills as SK
 import task_steps as TS
+import rules as RU
+import steps as S
 import calls as CL
 import lists as LS
 from note_words import known_terms
@@ -66,20 +68,6 @@ def log_error(source, detail):
         pass
 
 
-def plan_versions(g, current):
-    kept = {p["version"]: p for p in (R.read_plan(f) for f in g.glob("plans/*.md")) if p}
-    if current:
-        kept[current["version"]] = current
-    return [kept[v] for v in sorted(kept)]
-
-
-def started(g):
-    if R.jsonl(g / "plan-approvals.jsonl") or any(g.glob("approach/c*.base.json")):
-        return True
-    return not is_sloth(R.load(g / "group.json", {})) and any(
-        "Approved for local edits" in f.read_text(errors="replace") for f in g.glob("points/[0-9]*.md"))
-
-
 def is_sloth(j):
     return j.get("front") == "ai_sloth"
 
@@ -89,7 +77,7 @@ def helpers_of(j):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto", "step_states", "by")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto", "by")
 
 
 def cards_of(g):
@@ -125,74 +113,27 @@ def link_terms(text, terms, index, words):
     return text
 
 
-def stage_times(g, agreed_at, steps):
-    times = [R.sign_time(g, s["when"], agreed_at) for s in steps]
-    return [t if isinstance(t, str) else None for t in times]
-
-
 def team_words(text, own):
     return R.decorate(text, TERMS)
 
 
-REPORT_OF = re.compile(r"^point-(\d+)-(build|check)\.md$")
-REPORT_DID = {"build": ("builder", "finished building"), "check": ("tester", "finished checking")}
-REPORTS_SEEN = {}
-
-
-def report_events(g):
-    out, seen_file = [], g / "reports-seen.json"
-    key = str(g.resolve())
-    seen = REPORTS_SEEN.get(key)
-    if seen is None:
-        seen = R.load(seen_file, {})
-        REPORTS_SEEN[key] = seen if isinstance(seen, dict) else {}
-        seen = REPORTS_SEEN[key]
-    was = len(seen)
-    for f in g.glob("reports/point-*-*.md"):
-        m = REPORT_OF.match(f.name)
-        if not m:
-            continue
-        try:
-            at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        except OSError:
-            continue
-        at = seen.setdefault(f.name, at)
-        who, did = REPORT_DID[m[2]]
-        out.append({"at": at, "who": who, "did": did, "point": int(m[1]), "summary": human_line(f), "report": f"reports/{f.name}"})
-    if len(seen) != was:
-        try:
-            tmp = seen_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(seen))
-            os.replace(tmp, seen_file)
-        except OSError:
-            pass
-    return out
-
-
 def activity_item(row):
-    return {"type": "activity", "at": row["at"], "id": row["id"], "kind": row["kind"], "line": DB.chat_line(row),
+    return {"type": "activity", "at": row["at"], "id": row["id"], "kind": row["kind"], "from": row.get("session"), "line": DB.chat_line(row),
             "opens": None if row["kind"] == "permission" else f"activity:{row['id']}", "points_to": row["points_to"]}
 
 
-def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=(), now=None, updates=(), activity=()):
+def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=()):
     items, last_line, done = [], None, {r["points_to"] for r in activity}
     waits = {id(sent[u["n"] - 1]): u for u in R.unanswered(notes, sent, now, updates=updates)} if now else {}
     for what, x, msg in sorted([("note", n, f"n{k}") for k, n in enumerate(notes, 1) if f"msg:n{k}" not in done] + [("you", s, f"u{i}") for i, s in enumerate(sent, 1)]
                                + [("status", u, f"p{k}") for k, u in enumerate(updates, 1) if u.get("from_message")]
-                               + [("report", r, None) for r in reports] + [("activity", r, None) for r in activity]
-                               + [("plan", {"at": p["written"], "version": p["version"]}, None) for p in versions]
+                               + [("activity", r, None) for r in activity]
                                + [("permission", p, None) for p in perms if p["state"] not in ("allowed", "denied")], key=lambda t: t[1]["at"]):
         if what in ("permission", "activity"):
-            items.append({"type": "permission", "at": x["at"], "id": x["id"]} if what == "permission" else activity_item(x))
-            continue
-        if what == "report":
-            items.append({"type": "report", **x})
-            continue
-        if what == "plan":
-            items.append({"type": "plan", **x})
+            items.append({"type": "permission", "at": x["at"], "id": x["id"], "from": x.get("role")} if what == "permission" else activity_item(x))
             continue
         if what == "status":
-            items.append({"type": "status", "at": x["at"], "msg": msg, "author": x.get("agent"), "text": str(x.get("working_on", "")), "reply_to": x["from_message"]})
+            items.append({"type": "status", "at": x["at"], "msg": msg, "author": x.get("agent"), "from": x.get("agent"), "text": str(x.get("working_on", "")), "reply_to": x["from_message"]})
             continue
         if what == "you":
             last_line = str(x.get("text", ""))
@@ -201,16 +142,13 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
         if (found := R.chat_comments(x)) is not None:
-            items.append({"type": "comment", "at": x["at"], "msg": msg, "from": x.get("from"), "comments": found})
-            continue
-        if seen := R.chat_glance(x):
-            items.append({"type": "glance", "at": x["at"], "msg": msg, "from": x.get("from"), **seen})
-            continue
-        if x.get("kind") == "said":
-            items.append({"type": "said", "at": x["at"], "msg": msg, "from": x.get("from"), "text": blocks(str(x.get("text", "")))})
+            items.append({"type": "comment", "at": x["at"], "msg": msg, "from": x.get("from"), "to": x.get("to"), "comments": found})
             continue
         if x.get("kind") == "card":
             items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
+            continue
+        if x.get("kind") == "handoff":
+            items.append({"type": "handoff", "at": x["at"], "msg": msg, "from": x.get("from"), "file": x.get("file"), "doc": x.get("doc"), "label": x.get("label")})
             continue
         title, body = R.note_heading(x, task)
         body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())
@@ -237,23 +175,12 @@ def waiting_questions(notes, sent, asks):
     return pinned
 
 
-def plan_views(g, versions, plan, agreed, decorate, sloth):
-    def view(p):
-        lead, rows, details = R.plan_parts(p["body"])
-        yes = agreed if p is plan else R.approval(g, p["version"])
-        return {"version": p["version"], "at": p["written"], "lead": blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
-                "rows": rows, "details": details, "agreed": yes and yes.get("at"), "steps": point_steps(g, len(rows), yes and yes.get("at")) if p is plan else []}
-    return [view(p) for p in versions]
-
-
 def state(issue, g, since=None):
     j = R.load(g / "group.json", {})
     now_stamp = json.dumps(R.files_stamp(g))
     if since == now_stamp:
         return {"same": True}
     task = j.get("task_title")
-    plan = R.read_plan(g / "plan.md")
-    agreed = R.approval(g, plan["version"]) if plan else None
     notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
     asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
     sloth = is_sloth(j)
@@ -261,28 +188,23 @@ def state(issue, g, since=None):
     mine = {r["term"]: r["meaning"] for r in TM.store(g).values() if r.get("meaning") and r.get("status") != "dropped"} if sloth else {}
 
     def task_words(text, own):
-        return link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own}}, index, words)
+        return link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own or TM.W.used(t, text) >= 0}}, index, words)
     decorate = task_words if sloth else team_words
-    versions = plan_versions(g, plan)
     perms = C.permission_cards(g) if sloth else []
     lines = DB.list_activity(g) if sloth and (g / "ai_sloth.db").exists() else []
-    items = chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms,
-                       datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines)
+    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines)
     pinned = waiting_questions(notes, sent, asks)
-    plans = plan_views(g, versions, plan, agreed, decorate, sloth)
-    plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
     brand, name = next(((b, issue[len(p):]) for p, b in (("sloth-", "ai_sloth"), ("ai-plier-", "ai-plier")) if issue.startswith(p)),
                        ("claude-group", issue))
     cwds = j.get("cwd") or {}
     name = j.get("name") or name
     shown = R.SET.for_task(g)
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
-            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": stage_now(g, agreed, shown["steps"]), "agent_sign": agent_sign(g),
-            "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
+            "cwd": cwds.get("coordinator"),
+            "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"],
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
-            "sloth": sloth, "steps": TS.steps_list(issue, g).get("steps", []) if sloth else [], "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g),
+            "sloth": sloth, "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g),
             "files_shown": [e for e in R.jsonl(g / "window-events.jsonl") if e.get("kind") == "show_file"]}
 
 
@@ -290,8 +212,8 @@ MODELS = {}
 
 
 def model_of(issue, j, role):
-    m = (j.get("models") or {}).get(role)
-    if m:
+    m = (j.get("models") or {}).get(role) or (j.get("agents") or {}).get(role) or {}
+    if m.get("model") and m.get("effort"):
         return f"{m.get('model')} · {m.get('effort')}"
     name = f"{issue}-{role}"
     if name not in MODELS:
@@ -304,74 +226,29 @@ def model_of(issue, j, role):
     return MODELS[name]
 
 
-def notice_of(lines):
-    last = max((i for i, l in enumerate(lines) if l.lstrip().startswith(("●", "✻", "⎿"))), default=-1)
-    warn = next((l.strip() for l in lines[last + 1:] if l.strip().startswith("⚠")), None)
-    return " · ".join(warn.lstrip("⚠ ").split(" · ")[:2]) if warn else None
-
-
 USAGE = re.compile(r"(session\s+\d+%\s+resets\s+[^│|\n]+?)\s*[│|]\s*(weekly\s+\d+%\s+resets\s+[^│|\n]+)")
 
 
-def usage_of(issue):
-    m = USAGE.search(R.ANSI.sub("", R.hc("read", f"{issue}-coordinator") or ""))
-    return f"{m[1].strip()} │ {m[2].strip()}" if m else None
-
-
-def point_steps(g, n, agreed):
-    checked = R.checked_points(g, agreed or "")
-    since = datetime.fromisoformat(agreed.replace("Z", "+00:00")).timestamp() if agreed else 0
-    out = []
-    for i in R.row_points(g, n).values():
-        if i is None:
-            out.append({"step": "planned", "latest": "", "point": None})
-            continue
-        reps = sorted((f for f in {*g.glob(f"reports/point-{i}-*.md"), *g.glob(f"reports/{i}-*.md")} if f.stat().st_mtime >= since),
-                      key=lambda f: f.stat().st_mtime)
-        if i in checked:
-            step = "done"
-        elif any(f.name.endswith("-build.md") for f in reps):
-            step = "testing"
-        elif agreed and (g / "points" / f"{i}.md").exists():
-            step = "building"
-        else:
-            step = "planned"
-        out.append({"step": step, "latest": human_line(reps[-1]) if reps else "", "point": i})
-    return out
-
-
-def human_line(f):
-    try:
-        text = f.read_text(errors="replace")
-    except OSError:
-        return ""
-    m = re.search(r"^## For the human[ \t]*\n((?:[ \t]*\n)*)([^\n#][^\n]*)", text, re.M)
-    return re.sub(r"^[-*\s]+|\*\*", "", m[2]).strip()[:160] if m else ""
+def usage_of(issue: str, live: list) -> str | None:
+    for name in live:
+        m = USAGE.search(R.ANSI.sub("", R.hc("read", f"{issue}-{name}") or ""))
+        if m:
+            return f"{m[1].strip()} │ {m[2].strip()}"
+    return None
 
 
 def team(issue, g, cached_git=False):
     started = time.perf_counter()
     j = R.load(g / "group.json", {})
-    ok, snap = R.team_snapshot(issue, R.roles_of(j))
-    sessions, agents = j.get("sessions") or {}, j.get("agents") or {}
-    out = {}
-    for r in R.roles_of(j):
-        st, lines = snap[r]
-        asked = R.last_task(g, r)
-        out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
-                  "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in R.screen_helpers(lines)[:5]],
-                  "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r) or ((agents.get(r) or {}).get("step") and DB.step_session(g, r)),
-                  "asked": asked and asked[:2],
-                  "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
-                  "member": bool((agents.get(r) or {}).get("member")), **LS.board.session_step(agents, r)}
-    names = helpers_of(j)
-    _, hsnap = R.team_snapshot(issue, names) if names else (True, {})
+    agents, names = j.get("agents") or {}, helpers_of(j)
+    ok, hsnap = R.team_snapshot(issue, names)
+    facts = session_facts(g, j, names, hsnap, R.jsonl(g / "inbox.jsonl")) if names else {}
     chats = [{"name": n, "label": agents[n].get("label") or "Chat", "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
-              "handoff": agents[n].get("handoff"), "model": model_of(issue, j, n)} for n in names]
-    usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
-    folder = R.session_dir(j)
+              "handoff": agents[n].get("handoff"), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
+              "handed": bool(facts[n]["handoff"])} for n in names]
+    usage = usage_of(issue, [n for n in names if hsnap[n][0] != "stopped"])
     changes = None
-    repos = R.repositories(folder)
+    repos = R.repositories((j.get("cwd") or {}).get("coordinator"))
     if repos:
         changes = []
         for repo in repos:
@@ -385,28 +262,7 @@ def team(issue, g, cached_git=False):
         perf_log.record("tree_refresh_ms", round((time.perf_counter() - started) * 1000, 2))
     except ImportError:
         pass
-    return {"ok": ok, "team": out, "chats": chats, "links": R.group_links(g), "changes": tree, "usage": usage,
-            "progress": R.progress(g, issue, R.roles_of(j), snap),
-            "board": A.board(g)}
-
-
-CHANGES = {}
-WROTE = [0]
-
-
-def wrote(fn):
-    def run(*args, **kwargs):
-        WROTE[0] += 1
-        return fn(*args, **kwargs)
-    return run
-
-
-def changes_now(folder, states):
-    key = (WROTE[0], SCM.WROTE[0], int(time.time() // 30), tuple(states))
-    hit = CHANGES.get(folder)
-    if "working" in states or not hit or hit[0] != key:
-        CHANGES[folder] = hit = (key, R.changed_files(folder))
-    return hit[1]
+    return {"ok": ok, "chats": chats, "links": R.group_links(g), "changes": tree, "usage": usage}
 
 
 def running(issue, role):
@@ -441,7 +297,7 @@ def peek(issue, g, role):
 
 
 def repos_of(g):
-    return [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})), deep=True)]
+    return [str(r) for r in R.repositories(task_folder(g), deep=True)]
 
 
 def scm(issue, g, refresh=True):
@@ -560,16 +416,6 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
-def ask_qa(issue: str, g: Path, line: str, files: list | None) -> dict:
-    with SENDING:
-        n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
-        code, out, err = CL.group_sh(issue, g, ["qa", f"[from the user, message {n}] {line}" + attached(files)])
-        if code:
-            return {"ok": False, "status": f"Not sent to the Q&A agent: {CL.last_line(err, out)}"}
-        R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": "qa", **({"files": files} if files else {})})
-    return {"ok": True, "status": "Sent to the Q&A agent."}
-
-
 def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None) -> dict:
     with SENDING:
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
@@ -580,25 +426,107 @@ def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None) ->
     return {"ok": True, "status": "Sent."}
 
 
-@wrote
-def helper_new(issue, g, model, effort="medium"):
+def task_file(g: Path, path) -> Path | None:
+    f = Path(g, str(path or "")).resolve()
+    work = task_folder(g)
+    inside = [Path(g).resolve(), *([Path(work).resolve()] if work else [])]
+    return f if path and f.is_file() and any(f.is_relative_to(d) for d in inside) else None
+
+
+def helper_new(issue, g, model, effort="medium", type=None, after=None, code=None, label=None):
+    label = label.strip() if isinstance(label, str) else ""
+    if len(label) > 40 or "\n" in label or "\r" in label:
+        return {"ok": False, "status": "Not started: a session's name is up to 40 characters on one line."}
+    if code not in (None, "on", "off") or (code and not type):
+        return {"ok": False, "status": "Not started: may change code is on or off, and only for a session with a type."}
     if model not in ("opus", "sonnet", "haiku"):
         return {"ok": False, "status": "Not started: the model is opus, sonnet or haiku."}
     if effort not in ("low", "medium", "high", "xhigh", "max"):
         return {"ok": False, "status": "Not started: the effort is low, medium, high, xhigh or max."}
-    code, out, err = CL.group_sh(issue, g, ["helper", "new", model, effort])
-    return {"ok": True, "name": out.strip().splitlines()[-1]} if not code else {"ok": False, "status": f"The chat did not start: {CL.last_line(err, out)}"}
+    if type is not None and not re.fullmatch(r"[a-z][a-z-]*", str(type)):
+        return {"ok": False, "status": "Not started: the session type is a step id, such as plan."}
+    start = task_file(g, after) if after else None
+    if after and not (type and start):
+        return {"ok": False, "status": "Not started: a session starts from a file of this task, and only with a type."}
+    rest = [type, str(start) if start else "", code] if code else [x for x in (type, start and str(start)) if x]
+    rc, out, err = CL.group_sh(issue, g, ["helper", "new", model, effort, *rest])
+    if rc:
+        return {"ok": False, "status": f"The chat did not start: {CL.last_line(err, out)}"}
+    name = out.strip().splitlines()[-1]
+    if label:
+        CL.group_sh(issue, g, ["helper", "label", name, label])
+    RC.indexed(g, lambda c: ids.chat_opened(c, name, chat_label(g, name)))
+    return {"ok": True, "name": name}
 
 
-@wrote
+def chat_label(g: Path, name: str) -> str:
+    return ((R.load(g / "group.json", {}).get("agents") or {}).get(name) or {}).get("label") or name
+
+
 def helper_end(issue, g, name, handoff=False):
     if name not in helpers_of(R.load(g / "group.json", {})):
         return {"ok": False, "status": "This task has no chat of that name."}
     code, out, err = CL.group_sh(issue, g, ["helper", "end", name, *(["--handoff"] if handoff else [])])
+    if not code:
+        RC.indexed(g, lambda c: ids.closed(c, "chat", ids.chat(c, name), ids.USER))
     return {"ok": not code, "status": CL.last_line(err, out) if code else "The chat writes its handoff, then ends." if handoff else "The chat ended."}
 
 
-@wrote
+GOAL_END = re.compile(r"^\*\*By the end:\*\*\s*(.+)$", re.M)
+GOAL_CHECK = re.compile(r"^- \[([ x])\] (.+)$", re.M)
+
+
+def goal_of(g: Path, name: str) -> dict | None:
+    f = g / "docs" / "goals" / f"{name}.md"
+    text = f.read_text(errors="replace") if f.is_file() else ""
+    end = GOAL_END.search(text)
+    return {"by_end": end[1].strip(), "checks": [{"text": t.strip(), "done": d == "x"} for d, t in GOAL_CHECK.findall(text)]} if end else None
+
+
+def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dict:
+    agents = j.get("agents") or {}
+    handed = {x.get("from"): x.get("doc") for x in inbox if x.get("kind") == "handoff"}
+    taken = {Path(a["after"]).resolve() for a in agents.values() if isinstance(a, dict) and a.get("after")}
+    out = {}
+    for n in names:
+        goal, state = goal_of(g, n), snap[n][0]
+        checks = (goal or {}).get("checks") or []
+        done = bool(checks) and all(c["done"] for c in checks)
+        sent = Path(agents[n].get("handoff") or "/").resolve() in taken
+        group = ("working" if state == "working" else "needs_you" if state == "waiting" else "done" if done and sent
+                 else "review" if n in handed or done else "needs_you")
+        out[n] = {"state": state, "goal": goal, "handoff": handed.get(n), "group": group, "checks": [sum(c["done"] for c in checks), len(checks)]}
+    return out
+
+
+def sessions(issue: str, g: Path) -> dict:
+    j = R.load(g / "group.json", {})
+    agents, names = j.get("agents") or {}, helpers_of(j)
+    snap = R.team_snapshot(issue, names)[1] if names else {}
+    doing = {r.get("agent"): str(r.get("working_on") or "") for r in A.board(g)}
+    inbox = R.jsonl(g / "inbox.jsonl")
+    said = {x["from"]: R.note_title(x["text"], j.get("task_title"))[0] for x in inbox if x.get("from") in names and x.get("text") and x.get("kind") != "handoff"}
+    facts = session_facts(g, j, names, snap, inbox)
+    saved = {n: agents[n].get("model") and f"{agents[n]['model']} · {agents[n].get('effort')}" for n in names}
+    return {"ok": True, "sessions": [{"name": n, "label": agents[n].get("label") or "Chat", "step": agents[n].get("step"),
+                                      "model": model_of(issue, j, n) or saved[n], **facts[n], "now": doing.get(n) or said.get(n) or ""} for n in names]}
+
+
+def helper_handoff(issue, g, name):
+    if name not in helpers_of(R.load(g / "group.json", {})):
+        return {"ok": False, "status": "This task has no chat of that name."}
+    code, out, err = CL.group_sh(issue, g, ["helper", "handoff", name])
+    return {"ok": not code, "status": CL.last_line(err, out) if code else f"{chat_label(g, name)} writes its handoff; its card shows here when it is ready."}
+
+
+def handoff_give(issue, g, name, file):
+    f = task_file(g, file)
+    if name not in helpers_of(R.load(g / "group.json", {})) or not f:
+        return {"ok": False, "status": "Not sent: pick a running session and a file of this task."}
+    code, out, err = CL.group_sh(issue, g, ["helper", "give", name, str(f)])
+    return {"ok": not code, "status": CL.last_line(err, out) if code else f"Sent to {chat_label(g, name)}."}
+
+
 def helper_rename(issue: str, g: Path, name: str, label: str = "") -> dict:
     if name not in helpers_of(R.load(g / "group.json", {})):
         return {"ok": False, "status": "This task has no chat of that name."}
@@ -606,66 +534,17 @@ def helper_rename(issue: str, g: Path, name: str, label: str = "") -> dict:
     if len(label) > 40 or "\n" in label or "\r" in label:
         return {"ok": False, "status": "Not renamed: a chat's name is 1 to 40 characters on one line."}
     code, out, err = CL.group_sh(issue, g, ["helper", "label", name, label])
+    if not code:
+        RC.indexed(g, lambda c: ids.chat_renamed(c, name, chat_label(g, name)))
     return {"ok": not code, "status": CL.last_line(err, out) if code else "Renamed."}
 
 
-def step_role(g: Path) -> str:
-    j = R.load(g / "group.json", {})
-    agents = j.get("agents") or {}
-    live = [r for r in j.get("roles") or [] if (agents.get(r) or {}).get("step")]
-    return live[-1] if live else "coordinator"
-
-
-def quoted(text: str) -> str:
-    return "\n".join(f"> {line}" for line in str(text).splitlines())
-
-
-def qa_forward(issue: str, g: Path, n: int) -> dict:
-    notes = R.jsonl(g / "inbox.jsonl")
-    ok = isinstance(n, int) and not isinstance(n, bool) and 0 < n <= len(notes)
-    note = notes[n - 1] if ok else {}
-    if note.get("from") != "qa":
-        return {"ok": False, "status": "Not sent: that message is not an answer of the Q&A agent."}
-    text = ("I asked the Q&A agent about your work. Please read its answer and tell me what you make of it.\n"
-            f"My question:\n{quoted(note.get('asked') or '(not kept)')}\n"
-            f"The Q&A agent's answer:\n{quoted(note.get('text'))}")
-    return send(issue, g, text, role=step_role(g))
-
-
-@wrote
 def send(issue, g, line, files=None, role=None, plan_version=None):
-    if role == "qa":
-        return ask_qa(issue, g, line.strip(), files)
-    if role in helpers_of(R.load(g / "group.json", {})):
-        return ask_helper(issue, g, role, line.strip(), files)
-    line, to = line.strip(), role or "coordinator"
-    sloth = is_sloth(R.load(g / "group.json", {}))
-    with SENDING:
-        if sloth and not role and R.is_approval(line):
-            waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
-            if waiting:
-                return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
-        act = R.user_line(g, line, role=role, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
-                          shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
-        if act.get("refused") == "asking":
-            return {"ok": False, "asking": to, "status": f"Not sent. Answer the {to}'s question first"
-                    + (": use a button above." if role else ": the amber line above.")}
-        if act.get("refused") == "plan not shown":
-            return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Open the Chat tab, read the plan, then type yes."}
-        if act.get("refused"):
-            return {"ok": False, "status": f"The plan just changed to version {act['version']}. Read it, then type yes again."}
-        ok = R.hc_ok("send", f"{issue}-{to}", act["text"])
-        if ok:
-            for name, row in act["rows"]:
-                R.record(g, name, row)
-        if act["agreed"] is not None:
-            return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else
-                    "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
-        return {"ok": ok, "status": f"Sent to the {to}." if ok else
-                f"Not sent: the {to} is not running, or its session could not be reached."}
+    if role not in helpers_of(R.load(g / "group.json", {})):
+        return {"ok": False, "status": NO_CHAT}
+    return ask_helper(issue, g, role, line.strip(), files)
 
 
-@wrote
 def answer_question(issue, g, q, picked=None, text="", reject=False):
     notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
     asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
@@ -673,7 +552,8 @@ def answer_question(issue, g, q, picked=None, text="", reject=False):
         return {"ok": False, "status": f"Not sent: question {q} is answered already, or is no longer there."}
     note = asks[q - 1]
     if reject:
-        return question_activity(g, notes, note, "Rejected", send(issue, g, f"Q{q}: rejected — the user will not answer this question. Stop waiting for it and carry on without it."))
+        return question_activity(g, notes, note, "Rejected", send(issue, g, f"Q{q}: rejected — the user will not answer this question. Stop waiting for it and carry on without it.",
+                                                                  role=note.get("from")))
     form = note.get("answer") or {"type": "text", "choices": []}
     picked, text = [str(p) for p in picked or []], str(text or "").strip()
     if any(p not in form["choices"] for p in picked) or (form["type"] == "one" and len(picked) > 1):
@@ -681,7 +561,7 @@ def answer_question(issue, g, q, picked=None, text="", reject=False):
     if not picked and not text:
         return {"ok": False, "status": "Choose or type an answer first."}
     said = "; ".join(picked) + (" — " if picked and text else "") + text
-    return question_activity(g, notes, note, said, send(issue, g, f"Q{q}: {said}"))
+    return question_activity(g, notes, note, said, send(issue, g, f"Q{q}: {said}", role=note.get("from")))
 
 
 def question_activity(g, notes, note, said, sent):
@@ -689,27 +569,11 @@ def question_activity(g, notes, note, said, sent):
         question = R.question_parts(note)[0] or R.note_title(note.get("text", ""), None)[0] or "A question"
         msg = next(f"n{k}" for k, n in enumerate(notes, 1) if n is note)
         line = {"what": question, "answer": said, "points_to": f"msg:{msg}"}
-        DB.add_activity(g, "question", str(note.get("from") or "coordinator"), line)
+        DB.add_activity(g, "question", str(note.get("from") or ""), line)
     return sent
 
 
-def always_refused(g, card):
-    kind = card["kind"]
-    if kind in ("approach", "deviation", "waiver"):
-        return f"Every {kind} card is answered by you, in vibe mode too."
-    if R.SET.for_task(g)["permissions"].get(kind) != "ask":
-        return f"This task's permissions ask for every {kind} card each time."
-    if kind in ("push", "pull-request"):
-        e = card["exact"]
-        branch, remote = (e["branch"], e["remote"]) if kind == "push" else (e["base"], "origin")
-        head = C.git(e["repo"], "symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD") or ""
-        if branch in {"main", "master", head.split("/", 1)[-1]}:
-            return f"A {'push' if kind == 'push' else 'pull request'} to {branch} is asked every time, in vibe mode too."
-    return None
-
-
-@wrote
-def card_answer(issue, g, id, version, hash, choice, text="", vibe=None, steps=None):
+def card_answer(issue, g, id, version, hash, choice, text=""):
     text = str(text or "").strip()
     with SENDING:
         card = next((c for c in C.listing(g) if c["id"] == id and c["version"] == version), None)
@@ -717,50 +581,24 @@ def card_answer(issue, g, id, version, hash, choice, text="", vibe=None, steps=N
             return {"ok": False, "status": "Not recorded: this card changed or was answered already. Look at the card that is on screen now."}
         if choice not in ("approve", "change", "reject"):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
-        if choice == "change" and card["kind"] == "deviation":
-            return {"ok": False, "status": "Not recorded: a deviation card is answered Accept or Reject."}
         if choice == "change" and card["kind"] == "waiver":
             return {"ok": False, "status": "Not recorded: a waiver card is answered Approve or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
-        if steps is not None:
-            if card["kind"] != "approach":
-                return {"ok": False, "status": "Not recorded: only an approach card is answered step by step."}
-            ids = [str(s.get("step", n)) for n, s in enumerate(card["exact"]["steps"], 1)]
-            steps = {str(k): v for k, v in steps.items()} if isinstance(steps, dict) else None
-            if steps is None or set(steps) != set(ids) or not all(v in ("approve", "reject") for v in steps.values()):
-                return {"ok": False, "status": f"Not recorded: answer every step of this card ({', '.join(ids)}), each with approve or reject."}
-            if choice != ("approve" if "approve" in steps.values() else "reject"):
-                return {"ok": False, "status": "Not recorded: the card is approved when any step is, and rejected when every step is."}
-        auto = False
-        if vibe is not None:
-            why = "Only an approval can be given always." if choice != "approve" else always_refused(g, card)
-            if not why and not vibe.get("grant") and card["kind"] not in (vibe.get("always") or []):
-                why = f"You have not chosen Approve always for {card['kind']} cards."
-            if why:
-                return {"ok": False, "status": f"Not approved always: {why} Answer this card yourself."}
-            auto = not vibe.get("grant")
         R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": R.now(), "by": "always" if auto else "window", **({"steps": steps} if steps else {})})
+                                         "text": text, "at": R.now(), "by": "window"})
         if choice == "approve" and card["kind"] == "implement":
             R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
-        if steps:
-            said = [f"{'step' if len(got) == 1 else 'steps'} {', '.join(got)} {verb}" for answer, verb in (("approve", "approved"), ("reject", "rejected"))
-                    if (got := [i for i in ids if steps[i] == answer])]
-            them = "it" if list(steps.values()).count("reject") == 1 else "them"
-            words = f"{choice.capitalize()}: " + "; ".join(said) + (f", revise {them} before work on {them} starts" if "reject" in steps.values() else "")
-        if auto:
-            words += f" (automatic: the user's position for this run approves {card['kind']} cards)"
-        told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
-            "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
-        did = "Approved automatically" if auto else {"approve": "Accepted" if card["kind"] == "deviation" else "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
-        put_back = " The builder is asked to put back the files listed; the work stays paused." if card["kind"] == "deviation" and choice == "reject" else ""
-        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}.{put_back}" + (
-            "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
+        maker = str(card.get("by") or "").removeprefix("agent:")
+        to = maker if maker in helpers_of(R.load(g / "group.json", {})) else None
+        told = bool(to) and not R.at_prompt(R.hc("read", f"{issue}-{to}") or "") and R.hc_ok(
+            "send", f"{issue}-{to}", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
+        did = {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
+        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}." + (
+            "" if told else f" Your answer is recorded, but {chat_label(g, to) if to else 'the session that made the card'} could not be told right now; it sees it when it lists the cards.")}
 
 
-@wrote
 def permission_answer(issue, g, id, choice, scope="once"):
     if choice not in ("allow", "deny"):
         return {"ok": False, "status": "Not recorded: the answer is Allow or Deny."}
@@ -780,16 +618,6 @@ def permission_answer(issue, g, id, choice, scope="once"):
 
 def settings_get(issue, g):
     return CL.overview(g)
-
-
-def settings_card(issue, g, role, folder=None):
-    if role not in R.SET.ROLES:
-        return {"error": f"no role named {role}"}
-    home = Path(R.SET.presets_dir()).resolve()
-    own = Path(folder).resolve() if folder else None
-    if own and home not in own.parents:
-        return {"error": "that folder is not a preset folder"}
-    return {"text": R.SET.role_text(role, own), "changed": bool(own and (own / "roles" / f"{role}.md").is_file())}
 
 
 def settings_check(issue, g, preset=None):
@@ -815,7 +643,7 @@ def rules_show(issue, g):
     return {**out, "notepads": notepads_list(issue, g)["notepads"]}
 
 
-def lint_repo(issue, g, run=False, report=False):
+def lint_repo(issue: str, g: Path, run: bool = False, report: bool = False) -> dict:
     if not run:
         return R.load(g / "lint-repo.json", {}) or {"repos": []}
     ok, out = rules_cli("lint-repo", str(g), timeout=600)
@@ -824,7 +652,9 @@ def lint_repo(issue, g, run=False, report=False):
     if report:
         made, rep = rules_cli("lint-report", str(g))
         title = f"Lint report {rep['name'].removeprefix('lint-check-repo-')}" if made else ""
-        out["report"] = pad_add(issue, g, title, rep["text"]) if made else {"ok": False, "status": "The lint report could not be written."}
+        entry, why = (TD.add(g, "app", title, rep["text"], "", "report") if made
+                      else (None, "The lint report could not be written."))
+        out["report"] = {"ok": True, "id": entry["slug"]} if entry else {"ok": False, "status": why}
     return out
 
 
@@ -954,7 +784,8 @@ def notepad_remove(issue, g, name):
         kept = FT.delete(home, f.name, backups("notepads"))["kept"]
     except ValueError as e:
         return {"ok": False, "status": str(e)}
-    return {"ok": True, "status": f"Removed the guideline {f.stem}; a copy is kept.", "kept": kept}
+    bad = RU.map_steps(f.stem, [])
+    return {"ok": True, "status": f"Removed the guideline {f.stem}; a copy is kept." + "".join(f" {x}" for x in bad), "kept": kept}
 
 
 def notepad_rename(issue: str, g: Path, name: str, to: str) -> dict:
@@ -968,7 +799,25 @@ def notepad_rename(issue: str, g: Path, name: str, to: str) -> dict:
     if t.exists():
         return {"ok": False, "status": f"There is a guideline called {to} already."}
     f.rename(t)
-    return {"ok": True, "status": f"Renamed the guideline to {t.stem}.", "name": t.name}
+    bad = RU.map_rename(f.stem, t.stem)
+    return {"ok": True, "status": f"Renamed the guideline to {t.stem}." + "".join(f" {x}" for x in bad), "name": t.name}
+
+
+def guideline_steps_set(issue: str, g: Path, name: str, steps: list) -> dict:
+    try:
+        _, f = notepad_file(name)
+    except ValueError as e:
+        return {"ok": False, "status": str(e)}
+    if not f.exists():
+        return {"ok": False, "status": f"There is no guideline called {name}."}
+    have = S.offered()
+    unknown = [str(i) for i in steps if not isinstance(i, str) or i not in have] if isinstance(steps, list) else ["(not a list)"]
+    if unknown:
+        return {"ok": False, "status": f"Not changed: there is no step {', '.join(unknown)}."}
+    bad = RU.map_steps(f.stem, steps)
+    if bad:
+        return {"ok": False, "status": "Not changed: " + " ".join(bad)}
+    return {"ok": True, "status": f"{f.stem} goes to {', '.join(have[i].get('name') or i for i in steps) or 'every step'}.", "steps": steps}
 
 
 SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, digits and dashes."]}
@@ -1010,10 +859,6 @@ def skill_remove(issue, g, skill):
     return skills_cli("remove", skill) if skill_ok(skill) else SKILL_BAD
 
 
-def skill_usage(issue, g, skill):
-    return skills_cli("usage", skill) if skill_ok(skill) else SKILL_BAD
-
-
 def help_pages(issue: str, g: Path) -> dict:
     pages = []
     for f in sorted((SKILL / "app" / "help").glob("*.md")):
@@ -1023,7 +868,6 @@ def help_pages(issue: str, g: Path) -> dict:
     return {"ok": True, "pages": pages}
 
 
-@wrote
 def answer(issue, g, role, n, prompt_id):
     if not running(issue, role):
         return {"ok": False, "status": f"Not sent: the {role} is not running."}
@@ -1056,7 +900,7 @@ def files_paths(issue, g):
 
 def files_exist(issue, g, paths):
     folder = task_folder(g)
-    out = {}
+    out, found, every = {}, {}, None
     for p in (paths if isinstance(paths, list) else [])[:60]:
         if not isinstance(p, str) or not p or len(p) > 300:
             continue
@@ -1064,7 +908,13 @@ def files_exist(issue, g, paths):
             out[p] = bool(folder) and FT.locate(folder, p).is_file()
         except (ValueError, OSError):
             out[p] = False
-    return {"ok": True, "exist": out}
+        if folder and not out[p] and not p.startswith(("/", "..")):
+            # agents write a bare name or a tail of the path: link it when one file in the folder ends that way
+            every = every if every is not None else FT.paths(folder)
+            hits = [f for f in every if f == p or f.endswith("/" + p)]
+            if len(hits) == 1:
+                out[p], found[p] = True, hits[0]
+    return {"ok": True, "exist": out, "found": found}
 
 
 def files_read(issue, g, path, raw=False):
@@ -1081,7 +931,6 @@ def backups(issue):
     return Path(os.environ.get("AI_SLOTH_BACKUPS") or Path.home() / ".config/ai_sloth/backups") / issue
 
 
-@wrote
 def files_write(issue, g, path, text, hash=None, force=False):
     folder = task_folder(g)
     if not folder:
@@ -1096,7 +945,6 @@ def files_write(issue, g, path, text, hash=None, force=False):
         return {"error": f"{path} could not be saved: {e.strerror}."}
 
 
-@wrote
 def files_new(issue, g, path, folder=False):
     root = task_folder(g)
     if not root:
@@ -1107,7 +955,6 @@ def files_new(issue, g, path, folder=False):
         return {"error": str(e)}
 
 
-@wrote
 def files_move(issue, g, path, to):
     folder = task_folder(g)
     if not folder:
@@ -1118,7 +965,6 @@ def files_move(issue, g, path, to):
         return {"error": str(e)}
 
 
-@wrote
 def files_delete(issue, g, path):
     folder = task_folder(g)
     if not folder:
@@ -1139,7 +985,6 @@ def search(issue, g, query, regex=False, case=False, word=False, include="", exc
         return {"error": str(e)}
 
 
-@wrote
 def replace(issue, g, path, query, replacement, regex=False, case=False, word=False, line=None, start=None):
     folder = task_folder(g)
     if not folder:
@@ -1171,16 +1016,6 @@ def doc_read(issue, g, path):
     return {"error": said}
 
 
-def stage_now(g, agreed, steps):
-    return R.stage_of(g, bool(agreed), steps) if started(g) else 0
-
-
-def agent_sign(g):
-    s = ST.load(g)
-    signed = s and s is not ST.BROKEN and (s.get("signed") or {}).get("agent")
-    return f"Signed off stage {s['stage']} ({ST.name(s)}): {signed['what']}" if signed else None
-
-
 def tasks(issue, g):
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
@@ -1188,17 +1023,10 @@ def tasks(issue, g):
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}
-        live = {n: st for n, st in R.live_terminals(d.name)[1].items() if n not in shells}
-        states = list(live.values())
-        plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
-        agreed = R.approval(d, plan["version"]) if plan else None
-        waiting = LS.board.waiting(d)
-        s = ST.load(d)
-        s = s if s and s is not ST.BROKEN else None
-        out.append({"step_index": s and s["stage"], "step_total": s and ST.last(s), "step_name": s and ST.name(s), "issue": d.name, "waiting": waiting, "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d), "cwd": (j.get("cwd") or {}).get("coordinator"),
-                    "title": j.get("task_title"),
-                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle",
-                    "stage": steps[stage_now(d, agreed, steps)]["name"] if steps else None, "agents": [n.rsplit("-", 1)[-1][:1].upper() for n in live]})
+        states = [st for n, st in R.live_terminals(d.name)[1].items() if n not in shells]
+        out.append({"issue": d.name, "waiting": LS.board.waiting(d), "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d),
+                    "cwd": (j.get("cwd") or {}).get("coordinator"), "title": j.get("task_title"),
+                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
     return {"tasks": out}
 
 
@@ -1235,10 +1063,19 @@ COMMENT_OPEN = ("open", "replied", "resolved_by_ai")
 
 
 def comments_list(issue, g):
-    return {"ok": True, "comments": [{**c, "delivered": bool(c.get("delivered_at")), "edited": bool(c.get("edited_at"))} for c in RC.records(g) if c.get("status") != "deleted"]}
+    origin = DB.with_task(g, lambda c: ids.origins(c, "comment")) if (g / "ai_sloth.db").exists() else {}
+    return {"ok": True, "comments": [{**c, "delivered": bool(c.get("delivered_at")), "edited": bool(c.get("edited_at")), "origin": origin.get(c["id"])}
+                                     for c in RC.records(g) if c.get("status") != "deleted"]}
 
 
-def comment_add(issue, g, file, line, body, kind="review", end_line=None, side="new", commit=None, severity="minor", blocking=False):
+def chat_to(g, to):
+    return to if to in helpers_of(R.load(g / "group.json", {})) else None
+
+
+NO_CHAT = "Pick the session it goes to: open its chat, or start one with + in Sessions."
+
+
+def comment_add(issue, g, file, line, body, kind="review", end_line=None, side="new", commit=None, severity="minor", blocking=False, hold=False, to=None):
     body = (body or "").strip()
     if not body or len(body) > COMMENT_BODY_MAX:
         return {"ok": False, "error": "A comment needs words, and not more than 20000 characters."}
@@ -1249,13 +1086,16 @@ def comment_add(issue, g, file, line, body, kind="review", end_line=None, side="
         return {"ok": False, "error": "That kind of comment is not known."}
     if end_line is not None and (not isinstance(end_line, int) or end_line < line):
         end_line = None
+    target = None if hold else chat_to(g, to)
+    if not hold and not target:
+        return {"ok": False, "error": NO_CHAT}
     with RC.locked(g):
-        ids = [int(c["id"][1:]) for c in RC.records(g) if re.fullmatch(r"k\d+", c["id"])]
-        row = {"id": f"k{max(ids, default=0) + 1}", "at": R.now(), "by": "user", "file": file, "line": line,
+        taken = [int(c["id"][1:]) for c in RC.records(g) if re.fullmatch(r"k\d+", c["id"])]
+        row = {"id": f"k{max(taken, default=0) + 1}", "at": R.now(), "by": "user", "file": file, "line": line,
                "end_line": end_line, "side": side, "commit": commit, "kind": kind, "rule": None, "severity": "info" if kind == "info" else severity,
                "blocking": bool(blocking) and kind == "review", "body": body, "status": "open", "assignee": None, "replies": []}
         RC.write(g, row)
-    return {"ok": True, "comment": RC.queue_for_chat(g, row)}
+    return {"ok": True, "comment": row if hold else RC.queue_for_chat(g, row, target)}
 
 
 def own_comment_do(g, id, action, text):
@@ -1265,10 +1105,13 @@ def own_comment_do(g, id, action, text):
     return {"ok": False, "error": why} if why else {"ok": True, "comment": row}
 
 
-def comment_do(issue, g, id, action, text="", assignee=None):
+def comment_do(issue, g, id, action, text="", assignee=None, to=None):
     if action in ("edit", "delete", "undelete"):
         return own_comment_do(g, id, action, (text or "").strip())
-    if action == "assign" and assignee not in R.roles_of(R.load(g / "group.json", {})):
+    if action in ("resolve_with_comment", "send") and not chat_to(g, to):
+        return {"ok": False, "error": NO_CHAT}
+    j = R.load(g / "group.json", {})
+    if action == "assign" and assignee not in helpers_of(j):
         return {"ok": False, "error": "Pick a session of this task to assign it to."}
     text = (text or "").strip()
     with RC.locked(g):
@@ -1307,43 +1150,50 @@ def comment_do(issue, g, id, action, text="", assignee=None):
             row["status"] = "closed"
         elif action == "cancel":
             row["status"] = "cancelled"
+        elif action == "send":
+            pass
         elif action == "assign":
             row["assignee"] = assignee
         else:
             return {"ok": False, "error": "That action is not known."}
         RC.write(g, row)
     out = {"ok": True, "comment": row}
-    if action == "resolve_with_comment":
-        out["comment"] = RC.queue_for_chat(g, row)
+    if action in ("resolve_with_comment", "send"):
+        out["comment"] = RC.queue_for_chat(g, row, chat_to(g, to))
     if action == "assign":
         told = send(issue, g, f"fix review comment {id} on {row['file']}:{row['line']}: {row['body']}", role=assignee)
         out["told"] = told["status"]
     return out
 
 
-def review_submit(issue, g, verdict=None):
-    sent, why = RC.submit_user_review(g, verdict)
+def review_submit(issue, g, verdict=None, to=None):
+    if not chat_to(g, to):
+        return {"ok": False, "error": NO_CHAT}
+    sent, why = RC.submit_user_review(g, verdict, chat_to(g, to))
     return {"ok": False, "error": why} if why else {"ok": True, "sent": sent}
 
 
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?")
 
 
-def taskdocs_list(issue, g):
-    return {"ok": True, "docs": TD.index(g)}
+def taskdocs_list(issue: str, g: Path) -> dict:
+    return {"ok": True, "docs": TD.listing(g), "folders": TD.folders(g)}
 
 
-def taskdoc_read(issue, g, slug):
+def taskdoc_read(issue: str, g: Path, slug: str) -> dict:
     if not isinstance(slug, str) or not SLUG.fullmatch(slug):
         return {"ok": False, "error": "That is not a document."}
+    path = next((e["path"] for e in TD.listing(g) if e["slug"] == slug), None)
+    if path is None:
+        return {"ok": False, "error": "That document is not there."}
     try:
-        return {"ok": True, "text": (g / "docs" / f"{slug}.md").read_text()}
+        return {"ok": True, "text": (g / path).read_text()}
     except OSError:
         return {"ok": False, "error": "That document is not there."}
 
 
-def taskdoc_add(issue, g, title, text, summary=""):
-    entry, why = TD.add(g, "user", title, text, summary)
+def taskdoc_add(issue: str, g: Path, title: str, text: str, kind: str = "doc", path: str = "") -> dict:
+    entry, why = TD.add(g, "user", title, text, "", kind, str(path or ""))
     return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
 
 
@@ -1363,18 +1213,25 @@ def taskdoc_remove(issue: str, g: Path, slug: str) -> dict:
         if why:
             return {"ok": False, "error": why}
         try:
-            kept = FT.delete(g, f"docs/{slug}.md", backups(issue))["kept"]
+            kept = FT.delete(g, TD.file_of(g, slug).relative_to(g).as_posix(), backups(issue))["kept"]
         except ValueError as e:
             return {"ok": False, "error": str(e)}
         TD.drop(g, slug)
     return {"ok": True, "kept": kept}
 
 
+def terminal_record(issue: str, g: Path, name: str, event: str, cwd: str | None = None) -> dict:
+    if not isinstance(name, str) or not ids.TERMINAL.fullmatch(name) or event not in ("opened", "closed", "exited") or not isinstance(cwd, (str, type(None))):
+        return {"ok": False, "error": "A terminal is recorded as opened (with its folder), closed or exited, by its name."}
+    # exited: its shell ended by itself, so ai_sloth, not you, closed it
+    RC.indexed(g, lambda c: ids.terminal_opened(c, name, cwd, "user") if event == "opened" else ids.terminal_closed(c, name, "app" if event == "exited" else "user"))
+    return {"ok": True}
+
+
 def publish_card(issue, g):
     return PB.card(g)
 
 
-@wrote
 def publish_run(issue, g, choices):
     with SENDING:
         return PB.run(g, choices if isinstance(choices, dict) else {})
@@ -1385,19 +1242,22 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "help_pages": help_page
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,
+            "guideline_steps_set": guideline_steps_set,
             "taskdoc_rename": taskdoc_rename, "taskdoc_remove": taskdoc_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
-            "skill_remove": skill_remove, "skill_usage": skill_usage,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
+            "skill_remove": skill_remove,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
-            "qa_forward": qa_forward, "helper_new": helper_new, "helper_end": helper_end, "helper_rename": helper_rename}
+            "helper_new": helper_new, "helper_end": helper_end, "helper_rename": helper_rename,
+            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions,
+            "terminal_record": terminal_record}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 
 
 def call(issue, g, cmd, args):
     role = args.get("role")
     j = R.load(g / "group.json", {})
-    if role not in (None, "qa") and role not in R.roles_of(j) and role not in helpers_of(j):
+    if role is not None and role not in helpers_of(j):
         return {"ok": False, "error": "this task has no session of that name."}
     if (cmd.startswith("scm_") or cmd in REPO_ONLY) and args.get("repo") not in repos_of(g):
         return {"error": "not one of this group's repositories"}

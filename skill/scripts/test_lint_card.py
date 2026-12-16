@@ -108,7 +108,7 @@ good, said = answer("a4", 3)
 ok("C6c Leave it is kept for the Publish card; a finding with no file is named by its repository",
    good and "Publish card" in said and db.list_activity(G)[-1]["what"] == "Lint no-explicit-any at app")
 ok("C7 the tool is offered in Implement and listed in the tools spec",
-   "lint_cant_fix" in json.loads((card_tools.steps.ROOT / "steps" / "implement.json").read_text())["app_tools"]
+   "lint_cant_fix" in json.loads((Path(card_tools.__file__).resolve().parents[1] / "steps" / "implement.json").read_text())["app_tools"]
    and any(t["name"] == "lint_cant_fix" for t in notepad_mcp.TOOLS))
 
 print(f"test_lint_card: {len(passed)} passed, {len(failed)} failed")

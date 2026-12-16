@@ -1,0 +1,15 @@
+{
+  "title": "message",
+  "description": "A pointer to one chat turn (table messages): the transcript entry's own uuid and the transcript file. Never its text.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "uuid", "transcript"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "uuid": { "type": "string" },
+    "transcript": { "type": "string" }
+  }
+}

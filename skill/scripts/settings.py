@@ -6,37 +6,30 @@ Two files, both plain JSON the user edits by hand:
                                        below, which the user runs)
   <task folder>/<task id>.json         one task's record; its "overrides" change a rule for that task only
 
-A PRESET is one named set of three things:
-  agents    the sessions a task starts with: for each its name, its role card (coordinator, builder, tester or solo),
-            extra instructions, model, effort and the skills it is meant to use
-  steps     the steps the window lists, each with the sign that says the task reached it
-  side_bar  which groups the window's side bar shows, in which order
-Three presets are built in, and the window calls them by size: low (Small: one session that plans and builds), medium
-(Medium: coordinator, builder and tester) and high (Large: the three sessions on the strongest model). "custom" and any other name are the user's own, kept
-under "presets" in config.json. A preset that leaves a part out takes that part from medium.
+A PRESET is what a task's sessions get beyond their session type: its connections (the MCP servers they may use) and
+which groups the window's side bar shows, in which order. "default" is built in and adds nothing; any other name is
+the user's own, kept under "presets" in config.json. A preset that leaves a part out takes it from the default.
 
-The settings folder (~/.config/ai_sloth) also holds presets/, notepads/ (the global notepads, rules.py) and skills/ (skills.py). Until it has anything in it, the older
+The settings folder (~/.config/ai_sloth) also holds presets/, notepads/ (the global notepads, rules.py), skills/ (skills.py) and steps/ (the user's session types, steps.py). Until it has anything in it, the older
 ~/.config/claude-group is read; the first change copies that folder's files into the new one (never moves or deletes).
 
 A preset may also be a folder, presets/<name>/ beside config.json (settings.py install copies one there):
-  preset.json   the parts above, plus what only a folder preset holds: connections ({tools: [MCP server names
-                its sessions may use]}), allow and deny (extra tool rules), mcp (extra MCP
-                servers, --mcp-config shape), hooks (extra hook entries; {preset} is the folder), includes (files
-                appended to a role card's prompt), report_rules (skills a report must name)
-  roles/<card>.md   replaces the built-in role card (or approvals.md) in full; a session's instructions follow it
+  preset.json   the parts above, plus what only a folder preset holds: allow and deny (extra tool rules), mcp (extra
+                MCP servers, --mcp-config shape), hooks (extra hook entries; {preset} is the folder)
+  roles/approvals.md   replaces the built-in rules on what needs the user's yes
   sections/*.md     extra prompt sections, in name order
 A preset only adds: it can allow only the tools it names, and never a command the engine denies.
 
-    settings.py launch [preset]            the sessions to start, as JSON (checked; refused in words when wrong)
+    settings.py launch [preset]            the preset a new task starts with, as JSON (checked; refused in words when wrong)
     settings.py show [preset]              one preset in full, as JSON
-    settings.py list                       every preset: its name, where it comes from, its sessions
+    settings.py list                       every preset: its name, where it comes from, its connections
     settings.py save <name> [group folder] keep a preset under that name: a running task's own, or a copy of the default
     settings.py rm <name>                  delete a saved preset
     settings.py path                       where config.json is
     settings.py command                    what starts each session: claude or ccs claude (session_command)
     settings.py folders                    the settings folder in use, then the older one it is copied from
     settings.py parts <group folder>       what the task's preset adds to its sessions' prompts and permissions, checked
-    settings.py check [preset]             the skills and tools a preset names that this machine lacks (a warning only)
+    settings.py check [preset]             the tools a preset names that this machine lacks (a warning only)
     settings.py install <folder> [--replace]   copy a preset folder in; one of that name is replaced only with --replace
     settings.py --selftest
 """
@@ -67,52 +60,33 @@ def own_folder():
         shutil.copytree(OLD_DIR, SETTINGS_DIR, dirs_exist_ok=True, symlinks=True)
         CONFIG = SETTINGS_DIR / "config.json"
 
-ROLES = ("coordinator", "builder", "tester", "solo")
-CARDS_DIR = Path(__file__).resolve().parent.parent / "roles"
+
+def presets_dir():
+    return CONFIG.parent / "presets"
+
+
+def notepads_dir():
+    return CONFIG.parent / "notepads"
+
+
+def skills_dir():
+    return CONFIG.parent / "skills"
+
+
+def steps_dir():
+    return CONFIG.parent / "steps"
+
+
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-NAME = re.compile(r"[a-z][a-z0-9]{0,10}")
-
-SIGNS = {
-    "start": "always: the first step",
-    "plan_agreed": "the user approved the plan",
-    "building": "a piece of work was approved for edits on this machine",
-    "built": "every piece of work in the plan has its build report (reports/point-<n>-build.md); without a plan, any one",
-    "tested": "every piece of work in the plan has its check report (reports/point-<n>-check.md); without a plan, any one",
-    "done": "the full run's report is in, or a pull request of the task is merged",
-    "pull_request_open": "the task has a pull request",
-    "pull_request_merged": "a pull request of the task is merged",
-}
-import steps as _ST
-
-
-def step_signs(ids):
-    files = _ST.load()[0]
-    return [{"name": (files.get(i) or {}).get("name") or i, "when": f"step:{i}"} for i in ids]
-
-
-STEPS = step_signs(_ST.flow_steps("feature", "journey")[0] or []) or [{"name": "Chat", "when": "start"}]
-OLD_NAMES = {"pre-plan": "start", "build": "building", "done": "done"}
-TALK_STEPS = [{"name": "Pre-plan", "when": "start"}, {"name": "Plan", "when": "plan_agreed"}, {"name": "Build", "when": "building"},
-              {"name": "Test", "when": "built"}, {"name": "Review", "when": "tested"}, {"name": "Done", "when": "done"}]
-SIDE_BAR = ["steps", "changes", "team", "secrets", "pad", "files", "tasks"]
+SIDE_BAR = ["changes", "secrets", "pad", "files", "tasks"]
+RETIRED_GROUPS = ("steps", "team")
 
 KINDS = ("implement", "commit", "push", "pull-request", "pull-request-edit")
-RETIRED = ("task_platform", "messages", "issue_pattern", "linear-comment", "slack-message")
-PERMISSIONS = ("ask", "ask-each-time", "deny")
+RETIRED = ("task_platform", "messages", "issue_pattern", "linear-comment", "slack-message", "agents", "steps", "includes", "report_rules")
+PERMISSIONS = ("ask", "deny")
 
-BUILTIN = {
-    "low": {"words": "Small", "about": "I'm printing hello world.",
-            "agents": [{"name": "coordinator", "role": "solo", "model": "sonnet", "effort": "medium"}]},
-    "medium": {"words": "Medium", "about": "I'm shipping a feature people will use.",
-               "agents": [{"name": "coordinator", "role": "coordinator", "model": "opus", "effort": "high"},
-                          {"name": "builder", "role": "builder", "model": "opus", "effort": "medium"},
-                          {"name": "tester", "role": "tester", "model": "sonnet", "effort": "medium"}]},
-    "high": {"words": "Large", "about": "I'm building systems for national defence contracts.",
-             "agents": [{"name": "coordinator", "role": "coordinator", "model": "opus", "effort": "high"},
-                        {"name": "builder", "role": "builder", "model": "opus", "effort": "high"},
-                        {"name": "tester", "role": "tester", "model": "opus", "effort": "medium"}]},
-}
-DEFAULTS = {"preset": "medium", "presets": {},
+BUILTIN = {"default": {"words": "Default", "about": "No connections of its own."}}
+DEFAULTS = {"preset": "default", "presets": {},
             "pull_requests": {"match_task_id": True, "match_in": ["title", "description", "branch"], "made_in_task": "mine",
                               "ignore_branches": ["main", "master", "dev-main"]},
             "artifacts": {"record": True}, "session_command": "claude",
@@ -139,18 +113,6 @@ def load(path, default):
         return default
 
 
-def presets_dir():
-    return CONFIG.parent / "presets"
-
-
-def notepads_dir():
-    return CONFIG.parent / "notepads"
-
-
-def skills_dir():
-    return CONFIG.parent / "skills"
-
-
 BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramming", "batch", "claude-api", "claude-approvals",
                   "claude-in-chrome", "code-review", "dataviz", "debug", "deep-research", "design", "design-sync", "doctor",
                   "fewer-permission-prompts", "init", "keybindings-help", "loop", "plugin-authoring", "run", "run-skill-generator",
@@ -160,8 +122,7 @@ BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramm
 
 NO_CONNECTIONS = {"tools": []}
 NEVER_ALLOWED = ("git commit", "git push", "gh pr create", "gh pr merge", "herdr-core send", "hc send")
-FOLDER_KEYS = {"name", "about", "words", "agents", "steps", "side_bar", "connections", "allow", "deny", "mcp", "hooks", "includes",
-               "report_rules", *RETIRED}
+FOLDER_KEYS = {"name", "about", "words", "side_bar", "connections", "allow", "deny", "mcp", "hooks", *RETIRED}
 STAGED = {}
 
 
@@ -181,8 +142,8 @@ def folder_preset(name):
     except ValueError as e:
         raise Wrong(f"{tilde(f)} is not valid JSON: {mistake_at(e)}") from e
     if not isinstance(p, dict) or set(p) - FOLDER_KEYS:
-        raise Wrong(f"{tilde(f)} must be one object with any of: {', '.join(sorted(FOLDER_KEYS))}")
-    return d, p
+        raise Wrong(f"{tilde(f)} must be one object with any of: {', '.join(sorted(FOLDER_KEYS - set(RETIRED)))}")
+    return d, current(p)
 
 
 def connections(c, where):
@@ -212,10 +173,9 @@ def parts(g):
         cfg = config()
     except Wrong:
         cfg = {}
-    name = j.get("preset") or cfg.get("preset") or "medium"
+    name = j.get("preset") or cfg.get("preset") or "default"
     kept = ((cfg.get("presets") or {}).get(name) or {}) if isinstance((cfg.get("presets") or {}).get(name), dict) else {}
-    out = {"name": name, "dir": None, "connections": dict(NO_CONNECTIONS), "allow": [], "deny": [], "mcp": {}, "hooks": {}, "includes": {},
-           "report_rules": [], "roles": {}, "sections": []}
+    out = {"name": name, "dir": None, "connections": dict(NO_CONNECTIONS), "allow": [], "deny": [], "mcp": {}, "hooks": {}, "roles": {}, "sections": []}
     found = folder_preset(name)
     if "connections" in kept:
         out["connections"] = connections(kept["connections"], name)
@@ -233,44 +193,26 @@ def parts(g):
     hooks = p.get("hooks") or {}
     if not isinstance(hooks, dict) or not all(isinstance(v, list) and all(isinstance(h, dict) for h in v) for v in hooks.values()):
         raise Wrong(f"preset {name}: hooks is {{<event>: [{{\"matcher\": ..., \"hooks\": [{{\"type\": \"command\", \"command\": ...}}]}}]}}")
-    includes = p.get("includes") or {}
-    if not isinstance(includes, dict) or set(includes) - set(ROLES) or not all(
-            isinstance(v, list) and all(isinstance(i, dict) and isinstance(i.get("file"), str) and isinstance(i.get("sections", []), list) for i in v)
-            for v in includes.values()):
-        raise Wrong(f'preset {name}: includes is {{<role card>: [{{"file": "<path>", "sections": ["<heading pattern>"], "name": "<label>"}}]}}')
-    rules = p.get("report_rules") or []
-    if not isinstance(rules, list) or not all(isinstance(r, dict) and isinstance(r.get("reports"), list) and isinstance(r.get("pattern"), str)
-                                              and isinstance(r.get("say"), str) for r in rules):
-        raise Wrong(f'preset {name}: report_rules is [{{"reports": ["*-build.md"], "pattern": "<what Skills used must name>", "say": "<the refusal>"}}]')
-    home = lambda f: str(Path(f).expanduser())
+    approvals = d / "roles" / "approvals.md"
     out.update(dir=str(d), connections=conn, allow=[allowed(a, servers, name) for a in p.get("allow") or []], deny=deny, mcp=mcp,
                hooks=json.loads(json.dumps(hooks).replace("{preset}", str(d))),
-               includes={k: [{"name": i.get("name", ""), "file": home(i["file"]), "sections": i.get("sections", [])} for i in v] for k, v in includes.items()},
-               report_rules=rules,
-               roles={c: str(d / "roles" / f"{c}.md") for c in (*ROLES, "approvals") if (d / "roles" / f"{c}.md").is_file()},
+               roles={"approvals": str(approvals)} if approvals.is_file() else {},
                sections=[str(f) for f in sorted((d / "sections").glob("*.md"))])
     return out
-
-
-def role_text(role, folder=None):
-    own = Path(folder) / "roles" / f"{role}.md" if folder else None
-    return (own if own and own.is_file() else CARDS_DIR / f"{role}.md").read_text()
 
 
 def installed():
     home = Path(os.environ.get("AI_SLOTH_CLAUDE_HOME", "~/.claude")).expanduser()
     skills = {f"{f.parents[2].name}:{f.parent.name}" for f in skills_dir().glob("*/skills/*/SKILL.md") if not f.parents[2].name.startswith(".")}
-    skills |= set(BUNDLED_SKILLS)
     tools = set()
     for f in (home.parent / ".claude.json", home / ".claude.json") if "AI_SLOTH_CLAUDE_HOME" not in os.environ else (home / ".claude.json",):
         tools |= set((load(f, {}) or {}).get("mcpServers") or {})
-    return {"skills": sorted(skills), "tools": sorted(tools)}
+    return {"skills": sorted(skills | set(BUNDLED_SKILLS)), "tools": sorted(tools)}
 
 
 def check(name=None):
     p, have = preset(name), installed()
-    want = list(dict.fromkeys(s for a in p["agents"] for s in a["skills"]))
-    return {"missing_skills": [s for s in want if s not in have["skills"]], "missing_tools": [t for t in p["connections"]["tools"] if t not in have["tools"]]}
+    return {"missing_tools": [t for t in p["connections"]["tools"] if t not in have["tools"]]}
 
 
 def install(src, replace=False):
@@ -283,7 +225,7 @@ def install(src, replace=False):
     except (ValueError, AttributeError) as e:
         raise Wrong(f"{tilde(src / 'preset.json')} is not one JSON object") from e
     if not isinstance(name, str) or not PRESET_NAME.fullmatch(name) or name in BUILTIN:
-        raise Wrong(f"{name!r} cannot be a folder preset's name: small letters, digits and dashes, and not low, medium or high")
+        raise Wrong(f"{name!r} cannot be a folder preset's name: small letters, digits and dashes, and not default")
     dest = presets_dir() / name
     if dest.exists() and not replace:
         raise Wrong(f"there is already a preset {name} in {tilde(presets_dir())}; nothing was copied")
@@ -357,21 +299,24 @@ def record_of(g):
     return r
 
 
+def default_of(cfg):
+    return cfg.get("preset") if cfg.get("preset") in names(cfg) else "default"
+
+
 def preset(name=None, cfg=None):
     cfg = config() if cfg is None else cfg
-    name = name or cfg.get("preset") or "medium"
+    name = name or default_of(cfg)
     own = (cfg.get("presets") or {}).get(name)
     folder = folder_preset(name)
     if name not in BUILTIN and own is None and folder is None:
-        hint = " `ai_sloth preset save custom` makes one for you to edit." if name == "custom" else ""
-        raise Wrong(f"no preset named {name}. There are: {', '.join(names(cfg))}.{hint}")
+        raise Wrong(f"no preset named {name}. There are: {', '.join(names(cfg))}.")
     if own is not None and not isinstance(own, dict):
-        raise Wrong(f"preset {name} must be an object with any of: agents, steps, side_bar")
+        raise Wrong(f"preset {name} must be an object with any of: about, connections, side_bar")
     every = side_bar(cfg["side_bar"], "config.json") if "side_bar" in cfg else SIDE_BAR
-    p = merged(merged(merged({"agents": BUILTIN["medium"]["agents"], "steps": STEPS, "side_bar": every}, BUILTIN.get(name)), folder[1] if folder else None), own)
-    return {"name": name, "words": BUILTIN.get(name, {}).get("words", "") or str(p.get("words") or ""), "about": str(p.get("about") or ""), "agents": agents(p["agents"], name),
-            "steps": steps(p["steps"], f"preset {name}"), "side_bar": side_bar(p["side_bar"], f"preset {name}"),
-            "connections": connections(p.get("connections"), name), "folder": str(folder[0]) if folder else None}
+    p = merged(merged(merged({"side_bar": every}, BUILTIN.get(name)), folder[1] if folder else None), current(own))
+    return {"name": name, "words": str(p.get("words") or ""), "about": str(p.get("about") or ""),
+            "side_bar": side_bar(p["side_bar"], f"preset {name}"), "connections": connections(p.get("connections"), name),
+            "folder": str(folder[0]) if folder else None}
 
 
 def names(cfg=None):
@@ -380,69 +325,8 @@ def names(cfg=None):
     return list(dict.fromkeys([*BUILTIN, *[n for n in (cfg.get("presets") or {}) if n not in BUILTIN], *folders]))
 
 
-def agents(listed, where):
-    if not isinstance(listed, list) or not listed:
-        raise Wrong(f"preset {where}: agents must be a list with at least one session")
-    out = []
-    for a in listed:
-        if not isinstance(a, dict):
-            raise Wrong(f"preset {where}: each agent is an object such as {{\"role\": \"builder\", \"model\": \"opus\", \"effort\": \"medium\"}}")
-        role = a.get("role") or a.get("name")
-        if role not in ROLES:
-            raise Wrong(f"preset {where}: role {role!r} is not one of {', '.join(ROLES)}")
-        name = a.get("name") or ("coordinator" if role == "solo" else role)
-        if not isinstance(name, str) or not NAME.fullmatch(name):
-            raise Wrong(f"preset {where}: a session's name is 1 to 11 small letters and digits, starting with a letter (got {name!r})")
-        effort, model, extra = a.get("effort") or "medium", a.get("model") or "sonnet", a.get("instructions") or ""
-        if effort not in EFFORTS:
-            raise Wrong(f"preset {where}: {name}'s effort {effort!r} is not one of {', '.join(EFFORTS)}")
-        if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}", model):
-            raise Wrong(f"preset {where}: {name}'s model {model!r} is not a model name (for example opus, sonnet, haiku)")
-        if not isinstance(extra, str) or len(extra) > 4000:
-            raise Wrong(f"preset {where}: {name}'s instructions must be text, 4000 characters at most")
-        skills = a.get("skills") or []
-        if not isinstance(skills, list) or not all(isinstance(k, str) and re.fullmatch(r"[\w.:-]{1,80}", k) for k in skills):
-            raise Wrong(f"preset {where}: {name}'s skills are a list of skill names, such as [\"review:how\"]")
-        out.append({"name": name, "role": role, "model": model, "effort": effort, "instructions": extra, "skills": list(dict.fromkeys(skills))})
-    seen = [a["name"] for a in out]
-    if len(set(seen)) != len(seen):
-        raise Wrong(f"preset {where}: two sessions share a name ({', '.join(sorted({n for n in seen if seen.count(n) > 1}))}); give each its own \"name\"")
-    lead = [a for a in out if a["role"] in ("coordinator", "solo")]
-    if len(lead) != 1 or lead[0]["name"] != "coordinator":
-        raise Wrong(f"preset {where}: exactly one session talks to the user, with role coordinator or solo, and its name is coordinator")
-    if lead[0]["role"] == "solo" and len(out) > 1:
-        raise Wrong(f"preset {where}: a solo session plans and builds alone; use role coordinator to give it a builder or a tester")
-    if lead[0]["role"] == "coordinator" and not any(a["role"] == "builder" for a in out):
-        raise Wrong(f"preset {where}: a coordinator writes no code, so it needs at least one session with role builder")
-    return out
-
-
-def steps(listed: object, where: str) -> list:
-    if not isinstance(listed, list) or not listed:
-        raise Wrong(f"{where}: steps must be a list with at least one step")
-    out = []
-    for s in listed:
-        s = {"name": s} if isinstance(s, str) else s
-        if not isinstance(s, dict) or not isinstance(s.get("name"), str) or not 0 < len(s["name"].strip()) <= 24:
-            raise Wrong(f"{where}: each step has a name of 24 characters at most, such as {{\"name\": \"Review\", \"when\": \"tested\"}}")
-        when = s.get("when") or next((d["when"] for d in STEPS if d["name"].lower() == s["name"].strip().lower()), None) \
-            or OLD_NAMES.get(s["name"].strip().lower())
-        if isinstance(when, str) and when.startswith("step:"):
-            if when[5:] not in _ST.load()[0]:
-                raise Wrong(f"{where}: step {s['name']}: there is no step file with the id {when[5:]}")
-        elif isinstance(when, dict):
-            if not isinstance(when.get("file"), str) or not when["file"] or when["file"].startswith(("/", "~")) or ".." in when["file"]:
-                raise Wrong(f"{where}: step {s['name']}: \"file\" is a pattern inside the task's notes folder, such as reports/staging.md")
-            when = {"file": when["file"], **({"text": str(when["text"])} if when.get("text") else {})}
-        elif when not in SIGNS:
-            raise Wrong(f"{where}: step {s['name']}: \"when\" must be one of {', '.join(SIGNS)}, \"step:<step id>\", or {{\"file\": \"<pattern>\"}}")
-        out.append({"name": s["name"].strip(), "when": when})
-    if len({s["name"].lower() for s in out}) != len(out):
-        raise Wrong(f"{where}: two steps share a name")
-    return out
-
-
 def side_bar(listed, where):
+    listed = [x for x in listed if x not in RETIRED_GROUPS] if isinstance(listed, list) else listed
     if not isinstance(listed, list) or any(x not in SIDE_BAR for x in listed):
         raise Wrong(f"{where}: side_bar is a list of any of: {', '.join(SIDE_BAR)}")
     return list(dict.fromkeys(listed))
@@ -450,6 +334,8 @@ def side_bar(listed, where):
 
 def permissions(own, where):
     own = current(own)
+    if isinstance(own, dict):
+        own = {k: "ask" if v == "ask-each-time" else v for k, v in own.items()}
     if not isinstance(own, dict) or any(k not in KINDS or v not in PERMISSIONS for k, v in own.items()):
         raise Wrong(f"{where}: permissions name any of {', '.join(KINDS)}, each as one of {', '.join(PERMISSIONS)}")
     return {**DEFAULTS["permissions"], **own}
@@ -460,18 +346,14 @@ def for_task(g):
     j = load(g / "group.json", {})
     try:
         cfg = config()
-        name = j.get("preset") if j.get("preset") in names(cfg) else None
-        p = preset(name or cfg.get("preset"), cfg) if name or cfg.get("preset") in names(cfg) else preset("medium", cfg)
+        p = preset(j.get("preset") if j.get("preset") in names(cfg) else None, cfg)
         over = record_of(g).get("overrides") or {}
-        own = load(g / "stage.json", {})
-        own = step_signs(own["steps"]) if isinstance(own, dict) and isinstance(own.get("steps"), list) and own["steps"] else None
-        return {"preset": j.get("preset") or p["name"], "steps": own or (steps(over["steps"], "this task's overrides") if "steps" in over else p["steps"]),
+        return {"preset": j.get("preset") or p["name"],
                 "side_bar": side_bar(over["side_bar"], "this task's overrides") if "side_bar" in over else p["side_bar"],
                 "permissions": permissions({**permissions(cfg.get("permissions") or {}, "config.json"), **(over.get("permissions") or {})}, "this task's overrides"),
                 "problem": None}
     except Wrong as e:
-        return {"preset": j.get("preset") or "medium", "steps": STEPS, "side_bar": SIDE_BAR,
-                "permissions": {k: "ask-each-time" for k in KINDS}, "problem": str(e)}
+        return {"preset": j.get("preset") or "default", "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": str(e)}
 
 
 PRESET_NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
@@ -511,23 +393,24 @@ def own_file():
     return own
 
 
+def source_of(n, cfg):
+    return "built in" if n in BUILTIN and n not in (cfg.get("presets") or {}) else "built in, changed by you" if n in BUILTIN else "yours"
+
+
 def overview(g=None):
-    out = {"path": str(CONFIG), "roles": list(ROLES), "efforts": list(EFFORTS), "signs": SIGNS, "groups": SIDE_BAR, "kinds": list(KINDS),
-           "permission_values": list(PERMISSIONS), "usual_steps": STEPS, "problem": None, "presets": [], "task": None}
+    out = {"path": str(CONFIG), "efforts": list(EFFORTS), "groups": SIDE_BAR, "kinds": list(KINDS), "problem": None, "presets": [], "task": None}
     try:
         cfg = config()
     except Wrong as e:
         cfg, out["problem"] = merged(DEFAULTS, {}), str(e)
-    out["default"] = cfg.get("preset") if cfg.get("preset") in names(cfg) else "medium"
+    out["default"] = default_of(cfg)
     out["installed"] = installed()
     for n in names(cfg):
-        source = "built in" if n in BUILTIN and n not in (cfg.get("presets") or {}) else "built in, changed by you" if n in BUILTIN else "yours"
         try:
-            p = preset(n, cfg)
-            out["presets"].append({**p, "agents": [{**a, **instructions_of(a, p["folder"])} for a in p["agents"]], "source": source, "problem": None})
+            out["presets"].append({**preset(n, cfg), "source": source_of(n, cfg), "problem": None})
         except Wrong as e:
-            out["presets"].append({"name": n, "words": BUILTIN.get(n, {}).get("words", ""), "about": "", "agents": [], "steps": STEPS, "side_bar": SIDE_BAR,
-                                   "connections": dict(NO_CONNECTIONS), "folder": None, "source": source, "problem": str(e)})
+            out["presets"].append({"name": n, "words": BUILTIN.get(n, {}).get("words", ""), "about": "", "side_bar": SIDE_BAR,
+                                   "connections": dict(NO_CONNECTIONS), "folder": None, "source": source_of(n, cfg), "problem": str(e)})
     for key, check, usual in (("side_bar", lambda v: side_bar(v, "config.json"), SIDE_BAR), ("permissions", lambda v: permissions(v, "config.json"), DEFAULTS["permissions"]),
                               ("pull_requests", pull_requests, DEFAULTS["pull_requests"]), ("session_command", session_command, "claude")):
         try:
@@ -545,8 +428,8 @@ def overview(g=None):
             over = record_of(g).get("overrides") or {}
         except Wrong:
             over = {}
-        out["task"] = {"id": task_id(g.name), "file": str(g / f"{task_id(g.name)}.json"), "preset": shown["preset"], "steps": shown["steps"], "side_bar": shown["side_bar"],
-                       "permissions": shown["permissions"], "own": sorted(k for k in ("steps", "side_bar", "permissions") if k in over), "problem": shown["problem"]}
+        out["task"] = {"id": task_id(g.name), "file": str(g / f"{task_id(g.name)}.json"), "preset": shown["preset"], "side_bar": shown["side_bar"],
+                       "permissions": shown["permissions"], "own": sorted(k for k in ("side_bar", "permissions") if k in over), "problem": shown["problem"]}
     return out
 
 
@@ -592,39 +475,6 @@ def outside_refusal(service):
     return f"{name} is switched off in ai_sloth's settings (Outside services); nothing was sent." if chosen is False else None
 
 
-def instructions_of(a, folder):
-    card = role_text(a["role"], folder)
-    return {"role_text": card, "instructions_full": card.rstrip("\n") + (f"\n\n{a['instructions']}" if a["instructions"] else ""),
-            "instructions_changed": bool(folder) and (Path(folder) / "roles" / f"{a['role']}.md").is_file()}
-
-
-def save_folder(name, data):
-    found = folder_preset(name)
-    d, old = found if found else (presets_dir() / name, {"name": name})
-    listed = data.get("agents")
-    team = agents(listed, name)
-    new = {**old, "agents": [{k: v for k, v in a.items() if v not in ("", [])} for a in team], "steps": steps(data.get("steps"), f"preset {name}")}
-    if "connections" in data:
-        new["connections"] = connections(data["connections"], name)
-    cards = {}
-    for a, raw in zip(team, listed):
-        t = raw.get("role_text")
-        if t is None:
-            continue
-        if not isinstance(t, str) or not t.strip() or len(t) > 200000:
-            raise Wrong(f"preset {name}: {a['name']}'s role card must be text")
-        if cards.setdefault(a["role"], t) != t:
-            raise Wrong(f"preset {name}: sessions with role {a['role']} share one role card; give them the same text")
-    (d / "roles").mkdir(parents=True, exist_ok=True)
-    for role, t in cards.items():
-        f = d / "roles" / f"{role}.md"
-        if t == (CARDS_DIR / f"{role}.md").read_text():
-            f.unlink(missing_ok=True)
-        else:
-            f.write_text(t)
-    disk.save(d / "preset.json", json.dumps(new, indent=2) + "\n")
-
-
 def act(action, data, g=None):
     data = data if isinstance(data, dict) else {}
     name = data.get("name")
@@ -635,7 +485,7 @@ def act(action, data, g=None):
         path = Path(g) / f"{task_id(Path(g).name)}.json"
         record = record_of(g)
         over = dict(record.get("overrides") or {})
-        for key, check in (("steps", lambda v: steps(v, "this task")), ("side_bar", lambda v: side_bar(v, "this task")), ("permissions", lambda v: permissions(v, "this task"))):
+        for key, check in (("side_bar", lambda v: side_bar(v, "this task")), ("permissions", lambda v: permissions(v, "this task"))):
             if key in data:
                 if data[key] is None:
                     over.pop(key, None)
@@ -651,32 +501,19 @@ def act(action, data, g=None):
     if action in ("preset_save", "preset_copy", "preset_rename", "preset_import") and (not isinstance(name, str) or not PRESET_NAME.fullmatch(name)):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
     folder = folder_preset(name) if isinstance(name, str) else None
-    changed = lambda a: isinstance(a, dict) and isinstance(a.get("role_text"), str) and a.get("role") in ROLES and a["role_text"] != role_text(a["role"], folder and folder[0])
-    if action == "preset_save" and (folder or any(changed(a) for a in data.get("agents") or [])):
-        if name in BUILTIN:
-            raise Wrong(f"{name} is built in: connections and role cards belong to a preset of your own. Copy it under another name first")
-        save_folder(name, data)
+    if action == "preset_save" and folder:
+        p = json.loads((folder[0] / "preset.json").read_text())
+        disk.save(folder[0] / "preset.json", json.dumps({**p, "connections": connections(data.get("connections"), name)}, indent=2) + "\n")
         presets.pop(name, None)
         said = f"Saved preset {name}. It applies to tasks you start next."
-    elif action == "instructions_reset":
-        if not folder:
-            raise Wrong(f"{name} has no role cards of its own")
-        if data.get("role") not in (*ROLES, "approvals"):
-            raise Wrong(f"role is one of {', '.join(ROLES)} or approvals")
-        (folder[0] / "roles" / f"{data['role']}.md").unlink(missing_ok=True)
-        return f"The {data['role']} card of {name} is the built-in one again."
     elif action == "preset_delete" and folder and name not in presets:
         shutil.rmtree(folder[0])
         if own.get("preset") == name:
             del own["preset"]
         said = f"Deleted preset {name}."
     elif action == "preset_save":
-        kept = presets.get(name) if isinstance(presets.get(name), dict) else {}
-        new = {**kept, "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in agents(data.get("agents"), name)],
-               "steps": steps(data.get("steps"), f"preset {name}")}
-        if "connections" in data:
-            new["connections"] = connections(data["connections"], name)
-        presets[name] = new
+        kept = current(presets.get(name)) if isinstance(presets.get(name), dict) else {}
+        presets[name] = {**kept, "connections": connections(data.get("connections"), name)}
         said = f"Saved preset {name}. It applies to tasks you start next."
     elif action in ("preset_copy", "preset_rename"):
         src = data.get("from")
@@ -699,18 +536,19 @@ def act(action, data, g=None):
             said = f"Renamed {src} to {name}."
         else:
             p = preset(src, merged(DEFAULTS, own))
-            presets[name] = {"about": f"Copy of {src}", "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in p["agents"]], "steps": p["steps"]}
+            presets[name] = {"about": f"Copy of {src}", "connections": p["connections"]}
             said = f"Copied {src} to {name}."
     elif action == "preset_import":
         p = data.get("preset")
         if not isinstance(p, dict):
-            raise Wrong('an imported preset is one JSON object, such as {"name": "mine", "agents": [{"role": "coordinator"}, {"role": "builder"}]}')
-        if set(p) - {"name", "about", "agents", "steps", "side_bar"}:
-            raise Wrong(f"an imported preset may hold name, about, agents, steps and side_bar, not: {', '.join(sorted(set(p) - {'name', 'about', 'agents', 'steps', 'side_bar'}))}")
+            raise Wrong('an imported preset is one JSON object, such as {"name": "mine", "connections": {"tools": ["sentry"]}}')
+        p = current(p)
+        if set(p) - {"name", "about", "connections", "side_bar"}:
+            raise Wrong(f"an imported preset may hold name, about, connections and side_bar, not: {', '.join(sorted(set(p) - {'name', 'about', 'connections', 'side_bar'}))}")
         if name in names(merged(DEFAULTS, own)):
             raise Wrong(f"there is already a preset named {name}. Give this one another name, or delete that one first")
-        new = {"about": str(p.get("about") or "")[:200], "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in agents(p.get("agents"), name)]}
-        for key, check in (("steps", lambda v: steps(v, f"preset {name}")), ("side_bar", lambda v: side_bar(v, f"preset {name}"))):
+        new = {"about": str(p.get("about") or "")[:200]}
+        for key, check in (("connections", lambda v: connections(v, name)), ("side_bar", lambda v: side_bar(v, f"preset {name}"))):
             if key in p:
                 new[key] = check(p[key])
         presets[name] = new
@@ -726,7 +564,7 @@ def act(action, data, g=None):
         if g is None:
             raise Wrong("no task is open")
         save(name, g)
-        return f"Saved this task's team, steps and side bar as preset {name}."
+        return f"Saved this task's connections and side bar as preset {name}."
     elif action == "default":
         if name not in names(merged(DEFAULTS, own)):
             raise Wrong(f"no preset named {name}")
@@ -772,19 +610,17 @@ def act(action, data, g=None):
 
 
 def save(name, group=None):
-    if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", name):
+    if not PRESET_NAME.fullmatch(name):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
-    if name in BUILTIN and group is None:
+    if name in BUILTIN:
         raise Wrong(f"{name} is built in. Save under another name, or edit \"presets\" in {CONFIG} by hand to change it.")
     if group:
-        j, shown = load(Path(group) / "group.json", {}), for_task(group)
-        listed = [{"name": n, **{k: a.get(k) for k in ("role", "model", "effort", "instructions") if a.get(k)}} for n, a in (j.get("agents") or {}).items() if not a.get("member")]
-        if not listed:
-            listed = [{"name": r, "role": "solo" if j.get("card") == "solo" else r, **(j.get("models") or {}).get(r, {})} for r in j.get("roles") or []]
-        new = {"about": f"Saved from task {task_id(Path(group).name)}", "agents": agents(listed, name), "steps": shown["steps"], "side_bar": shown["side_bar"]}
+        shown = for_task(group)
+        p = preset(shown["preset"] if shown["preset"] in names() else None)
+        new = {"about": f"Saved from task {task_id(Path(group).name)}", "connections": p["connections"], "side_bar": shown["side_bar"]}
     else:
         p = preset(None)
-        new = {"about": f"Copy of {p['name']}", "agents": p["agents"], "steps": p["steps"], "side_bar": p["side_bar"]}
+        new = {"about": f"Copy of {p['name']}", "connections": p["connections"], "side_bar": p["side_bar"]}
     own = load(CONFIG, {}) if CONFIG.exists() else {}
     if not isinstance(own, dict):
         raise Wrong(f"{CONFIG} must hold one JSON object")
@@ -814,255 +650,136 @@ def listing(cfg=None):
     rows = []
     for n in names(cfg):
         try:
-            p = preset(n, cfg)
-            who = ", ".join(f"{a['name']} ({a['model']}, {a['effort']})" for a in p["agents"])
+            who = ", ".join(preset(n, cfg)["connections"]["tools"]) or "none"
         except Wrong as e:
             who = f"cannot be used: {e}"
-        source = "built in" if n in BUILTIN and n not in (cfg.get("presets") or {}) else "built in, changed by you" if n in BUILTIN else "yours"
-        rows.append((n + (" *" if n == cfg.get("preset") else ""), source, who))
+        rows.append((n + (" *" if n == default_of(cfg) else ""), source_of(n, cfg), who))
     return rows
+
+
+def must_fail(call, said):
+    try:
+        call()
+    except Wrong as e:
+        assert said in str(e), (said, str(e))
+        return
+    raise AssertionError(f"accepted, expected a refusal naming: {said}")
 
 
 def selftest():
     global CONFIG
     import tempfile
     keep = CONFIG
-    CONFIG = Path(tempfile.gettempdir()) / f"no-settings-{os.getpid()}" / "config.json"
-    cfg = merged(DEFAULTS, {})
-    assert [a["name"] for a in preset("medium", cfg)["agents"]] == ["coordinator", "builder", "tester"]
-    assert preset("medium", cfg)["agents"][0] == {"name": "coordinator", "role": "coordinator", "model": "opus", "effort": "high", "instructions": "", "skills": []}
-    assert preset("low", cfg)["agents"] == [{"name": "coordinator", "role": "solo", "model": "sonnet", "effort": "medium", "instructions": "", "skills": []}]
-    assert preset("medium", cfg)["connections"] == NO_CONNECTIONS and preset("medium", cfg)["folder"] is None
-    assert preset(None, cfg)["name"] == "medium" and preset("high", cfg)["steps"] == STEPS and preset("low", cfg)["side_bar"] == SIDE_BAR
-    mine = merged(cfg, {"preset": "pair", "presets": {
-        "pair": {"agents": [{"role": "coordinator", "model": "sonnet"}, {"role": "builder"}, {"name": "builder2", "role": "builder", "instructions": "Only the frontend."}],
-                 "steps": ["Plan", {"name": "Staging", "when": {"file": "reports/staging.md"}}], "side_bar": ["team", "steps"]},
-        "medium": {"agents": [{"role": "coordinator"}, {"role": "builder", "model": "haiku"}]}}})
-    p = preset(None, mine)
-    assert p["name"] == "pair" and [a["name"] for a in p["agents"]] == ["coordinator", "builder", "builder2"] and p["agents"][2]["instructions"] == "Only the frontend."
-    assert p["steps"] == [{"name": "Plan", "when": "step:plan"}, {"name": "Staging", "when": {"file": "reports/staging.md"}}] and p["side_bar"] == ["team", "steps"]
-    assert [s["when"] for s in STEPS] == ["step:brainstorm", "step:plan", "step:implement", "step:test", "step:review", "step:publish"]
-    assert steps([{"name": "Build"}], "t") == [{"name": "Build", "when": "building"}], "a preset saved before the step files still reads"
-    assert preset("medium", mine)["agents"][1]["model"] == "haiku", "the user's preset of a built-in's name wins"
-    assert names(mine) == ["low", "medium", "high", "pair"]
-    assert agents([{"role": "coordinator"}, {"role": "builder", "name": "b" * 11}], "t")[1]["name"] == "b" * 11
-    for bad, said in (([{"role": "coordinator"}, {"role": "builder", "name": "b" * 12}], "1 to 11 small letters"),
-                      ([{"role": "builder"}], "exactly one session talks to the user"), ([{"role": "coordinator"}], "needs at least one session with role builder"),
-                      ([{"role": "solo"}, {"role": "builder"}], "plans and builds alone"), ([{"role": "coordinator"}, {"role": "builder"}, {"role": "builder"}], "share a name"),
-                      ([{"role": "coordinator"}, {"role": "builder", "effort": "huge"}], "effort"), ([{"role": "coordinator"}, {"role": "builder", "name": "Bad Name"}], "small letters"),
-                      ([{"role": "coordinator"}, {"role": "wizard"}], "not one of"), ([{"name": "lead", "role": "coordinator"}, {"role": "builder"}], "its name is coordinator"),
-                      ([{"role": "coordinator"}, {"role": "builder", "model": "x; rm -rf"}], "not a model name")):
-        try:
-            agents(bad, "t")
-            raise AssertionError(f"accepted: {bad}")
-        except Wrong as e:
-            assert said in str(e), (said, str(e))
-    for bad in ([], [{"name": "X", "when": "never"}], [{"name": "A", "when": {"file": "../x"}}], ["Plan", "plan"], [{"name": "A" * 30, "when": "start"}]):
-        try:
-            steps(bad, "t")
-            raise AssertionError(f"accepted: {bad}")
-        except Wrong:
-            pass
-    try:
-        preset("nope", cfg)
-        raise AssertionError("an unknown preset was accepted")
-    except Wrong as e:
-        assert "no preset named nope" in str(e)
     with tempfile.TemporaryDirectory() as d:
         CONFIG = Path(d) / "config.json"
+        cfg = merged(DEFAULTS, {})
+        assert preset(None, cfg) == {"name": "default", "words": "Default", "about": "No connections of its own.", "side_bar": SIDE_BAR,
+                                     "connections": NO_CONNECTIONS, "folder": None}
+        old = merged(cfg, {"preset": "medium", "side_bar": ["steps", "team", "files"], "presets": {"pair": {"agents": [{"role": "coordinator"}], "steps": ["Plan"],
+                                                                                                         "connections": {"tools": ["sentry"]}}}})
+        assert preset(None, old)["name"] == "default", "a default that is no preset any more falls back to the built-in one"
+        assert preset("pair", old) == {"name": "pair", "words": "", "about": "", "side_bar": ["files"], "connections": {"tools": ["sentry"]}, "folder": None}, \
+            "the parts a preset no longer holds are ignored, and so are the side bar groups that are gone"
+        must_fail(lambda: preset("nope", cfg), "no preset named nope")
+        must_fail(lambda: side_bar(["nope"], "t"), "side_bar is a list of")
         g = Path(d) / "sloth-abc-9"
         g.mkdir()
-        (g / "group.json").write_text(json.dumps({"preset": "low", "roles": ["coordinator"], "card": "solo",
-                                                  "agents": {"coordinator": {"role": "solo", "model": "sonnet", "effort": "medium", "instructions": ""}}}))
-        assert for_task(g) == {"preset": "low", "steps": STEPS, "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
-        CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "commit": "deny", "slack-message": "deny", "linear-comment": "deny"}}))
+        (g / "group.json").write_text(json.dumps({"preset": "medium"}))
+        assert for_task(g) == {"preset": "medium", "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
+        CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "commit": "deny", "slack-message": "deny"}}))
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"commit": "ask"}}}))
-        assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "pull-request": "ask", "pull-request-edit": "ask"}, "the task's own over the file's over the default; a retired kind is dropped"
+        assert for_task(g)["permissions"] == {k: "ask" for k in KINDS}, "the task's own over the file's over the default; a retired kind is dropped"
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"commit": "sometimes"}}}))
-        assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "permissions name any of" in for_task(g)["problem"], "a mistake never loosens: all asked each time"
-        CONFIG.unlink()
-        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan", "Done"]}}))
-        assert for_task(g)["side_bar"] == ["files"] and [s["name"] for s in for_task(g)["steps"]] == ["Plan", "Done"]
-        (g / "stage.json").write_text(json.dumps({"stage": 1, "steps": ["research"]}))
-        assert for_task(g)["steps"] == [{"name": "Research", "when": "step:research"}], "a task with a flow shows its own steps"
-        (g / "stage.json").unlink()
-        try:
-            steps([{"name": "X", "when": "step:nope"}], "t")
-            raise AssertionError("a step id with no step file was accepted")
-        except Wrong as e:
-            assert "no step file" in str(e)
-        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["nope"]}}))
-        assert for_task(g)["side_bar"] == SIDE_BAR and "side_bar is a list of" in for_task(g)["problem"], "a mistake falls back and is named"
+        assert set(for_task(g)["permissions"].values()) == {"ask"} and "permissions name any of" in for_task(g)["problem"], "a mistake allows nothing by itself"
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan"]}}))
+        assert for_task(g)["side_bar"] == ["files"]
         (g / "abc-9.json").write_text("{not json")
-        assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "abc-9.json in the task's notes folder is not valid JSON" in for_task(g)["problem"]
+        assert "abc-9.json in the task's notes folder is not valid JSON" in for_task(g)["problem"]
         (g / "abc-9.json").unlink()
-        assert save("quick", g)["agents"][0]["role"] == "solo" and preset("quick")["agents"][0]["model"] == "sonnet"
-        assert save("mine")["agents"] == preset("medium")["agents"] and names() == ["low", "medium", "high", "quick", "mine"]
-        remove("quick")
-        assert names() == ["low", "medium", "high", "mine"]
         CONFIG.write_text("{not json")
-        try:
-            config()
-            raise AssertionError("broken JSON was accepted")
-        except Wrong as e:
-            assert "not valid JSON: the mistake is at line " in str(e) and "Expecting" not in str(e), "said in a reader's words"
-        assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"] and set(for_task(g)["permissions"].values()) == {"ask-each-time"}
-    with tempfile.TemporaryDirectory() as d:
-        CONFIG = Path(d) / "config.json"
-        g = Path(d) / "sloth-abc-9"
-        g.mkdir()
-        (g / "group.json").write_text(json.dumps({"preset": "medium", "roles": ["coordinator", "builder", "tester"]}))
+        must_fail(config, "not valid JSON: the mistake is at line ")
+        must_fail(lambda: act("default", {"name": "default"}), "nothing was saved")
+        assert CONFIG.read_text() == "{not json" and "not valid JSON" in overview(g)["problem"]
+        CONFIG.unlink()
         o = overview(g)
-        assert [p["name"] for p in o["presets"]] == ["low", "medium", "high"] and o["default"] == "medium" and o["task"]["own"] == [] and o["problem"] is None
-        team = [{"role": "coordinator", "model": "sonnet", "effort": "high"}, {"role": "builder", "instructions": "Only the api."}, {"name": "builder2", "role": "builder"}]
-        assert act("preset_save", {"name": "pair", "agents": team, "steps": ["Plan", {"name": "Staging", "when": {"file": "reports/s.md"}}]}) == "Saved preset pair. It applies to tasks you start next."
-        saved = json.loads(CONFIG.read_text())["presets"]["pair"]
-        assert [a["name"] for a in saved["agents"]] == ["coordinator", "builder", "builder2"] and "instructions" not in saved["agents"][0] and saved["agents"][1]["instructions"] == "Only the api."
-        for bad in ({"name": "Bad Name", "agents": team, "steps": ["Plan"]}, {"name": "x", "agents": [{"role": "builder"}], "steps": ["Plan"]}, {"name": "x", "agents": team, "steps": []}):
-            try:
-                act("preset_save", bad)
-                raise AssertionError(f"saved: {bad}")
-            except Wrong:
-                pass
-        assert "x" not in json.loads(CONFIG.read_text())["presets"], "a change that is wrong in one part saves nothing"
+        assert [p["name"] for p in o["presets"]] == ["default"] and o["default"] == "default" and o["task"]["own"] == [] and o["problem"] is None
+        assert act("preset_save", {"name": "pair", "connections": {"tools": ["sentry"]}}) == "Saved preset pair. It applies to tasks you start next."
+        assert json.loads(CONFIG.read_text())["presets"]["pair"] == {"connections": {"tools": ["sentry"]}}
+        must_fail(lambda: act("preset_save", {"name": "Bad Name", "connections": NO_CONNECTIONS}), "small letters")
         act("default", {"name": "pair"})
         act("preset_copy", {"from": "pair", "name": "pair-two"})
-        z = {"name": "came-in", "about": "From a file", "agents": [{"role": "coordinator"}, {"role": "builder", "instructions": "Only the api."}]}
-        assert act("preset_import", {"preset": z}) == "Imported preset came-in. It applies to tasks you start next."
-        assert preset("came-in")["agents"][1]["instructions"] == "Only the api." and preset("came-in")["steps"] == STEPS, "a part the file leaves out is medium's"
-        for bad, why in (({"preset": z}, "already a preset named came-in"), ({"preset": {**z, "name": "x1", "tools": []}}, "not: tools"), ({"preset": {"name": "x2", "agents": [{"role": "builder"}]}}, "exactly one session talks to the user")):
-            try:
-                act("preset_import", bad)
-                raise AssertionError(f"imported: {bad}")
-            except Wrong as e:
-                assert why in str(e), str(e)
+        assert preset("pair-two")["connections"] == {"tools": ["sentry"]}
+        assert act("preset_import", {"preset": {"name": "came-in", "about": "From a file", "agents": [], "side_bar": ["files"]}}) == "Imported preset came-in. It applies to tasks you start next."
+        assert preset("came-in")["side_bar"] == ["files"] and preset("came-in")["connections"] == NO_CONNECTIONS
+        must_fail(lambda: act("preset_import", {"preset": {"name": "x1", "tools": []}}), "not: tools")
+        must_fail(lambda: act("preset_import", {"preset": {"name": "came-in"}}), "already a preset named came-in")
         act("preset_delete", {"name": "came-in"})
         act("preset_rename", {"from": "pair", "name": "duo"})
-        o = overview()
-        assert [p["name"] for p in o["presets"]] == ["low", "medium", "high", "duo", "pair-two"] and o["default"] == "duo", "a renamed default stays the default"
-        act("preset_save", {"name": "low", "agents": [{"name": "coordinator", "role": "solo", "model": "haiku", "effort": "low"}], "steps": ["Plan", "Done"]})
-        assert next(p for p in overview()["presets"] if p["name"] == "low")["source"] == "built in, changed by you"
-        assert act("preset_delete", {"name": "low"}) == "low is back to how it is built in." and preset("low")["agents"][0]["model"] == "sonnet"
+        assert [p["name"] for p in overview()["presets"]] == ["default", "duo", "pair-two"] and overview()["default"] == "duo", "a renamed default stays the default"
+        act("preset_save", {"name": "default", "connections": {"tools": ["linear"]}})
+        assert next(p for p in overview()["presets"] if p["name"] == "default")["source"] == "built in, changed by you"
+        assert act("preset_delete", {"name": "default"}) == "default is back to how it is built in." and preset("default")["connections"] == NO_CONNECTIONS
         act("preset_delete", {"name": "duo"})
-        assert overview()["default"] == "medium", "deleting the default falls back to medium"
-        for wrong in (("preset_rename", {"from": "medium", "name": "m2"}), ("preset_copy", {"from": "pair-two", "name": "high"}), ("preset_delete", {"name": "high"}), ("default", {"name": "nope"})):
-            try:
-                act(*wrong)
-                raise AssertionError(f"done: {wrong}")
-            except Wrong:
-                pass
-        act("every_task", {"side_bar": ["team", "steps"], "permissions": {"push": "ask-each-time"}, "pull_requests": {"made_in_task": "off"}, "artifacts": {"record": False}})
+        assert overview()["default"] == "default", "deleting the default falls back to the built-in one"
+        for wrong in (("preset_copy", {"from": "pair-two", "name": "default"}), ("preset_delete", {"name": "default"}), ("default", {"name": "nope"})):
+            must_fail(lambda: act(*wrong), "")
+        act("every_task", {"side_bar": ["files", "changes"], "permissions": {"push": "deny"}, "pull_requests": {"made_in_task": "off"}, "artifacts": {"record": False}})
         o = overview(g)
-        assert o["side_bar"] == ["team", "steps"] and o["permissions"]["push"] == "ask-each-time" and o["pull_requests"]["made_in_task"] == "off" and o["artifacts"] == {"record": False}
-        assert o["task"]["side_bar"] == ["team", "steps"] and preset("pair-two")["side_bar"] == ["team", "steps"], "the side bar set for every task reaches a task and a preset without its own"
-        assert set(o["user"]) == {"name", "email", "about"} and o["user"]["about"] == "", "with nothing saved the profile is git's name and email"
+        assert o["side_bar"] == ["files", "changes"] and o["permissions"]["push"] == "deny" and o["pull_requests"]["made_in_task"] == "off" and o["artifacts"] == {"record": False}
+        assert o["task"]["side_bar"] == ["files", "changes"], "the side bar set for every task reaches a task without its own"
         assert act("user", {"name": " Ada Lovelace ", "email": "ada@example.com", "about": "Reviews the plans"}) == "Saved your profile."
         assert overview()["user"] == {"name": "Ada Lovelace", "email": "ada@example.com", "about": "Reviews the plans"}
-        assert overview()["session_command"] == "claude" and act("every_task", {"session_command": "ccs claude"}) and own_file()["session_command"] == "ccs claude"
-        try:
-            act("every_task", {"session_command": "rm -rf ~"})
-            raise AssertionError("a session command other than the two is refused")
-        except Wrong as e:
-            assert "Sessions start with" in str(e) and own_file()["session_command"] == "ccs claude"
-        assert overview()["theme"] == {}, "with nothing saved the window keeps its own colours"
-        assert act("theme", {"primary": "#6750A4", "background": "#1c1b1f"}) == "Saved the colours."
-        assert overview()["theme"] == {"primary": "#6750a4", "background": "#1c1b1f"}
-        for bad in ({"primary": "red"}, {"accent": "#ffffff"}, {"secondary": "#fff"}):
-            try:
-                act("theme", bad)
-                raise AssertionError(f"saved: {bad}")
-            except Wrong as e:
-                assert "like #51d7ef" in str(e), str(e)
-        assert act("theme", {}) == "The colours are the default again." and "theme" not in own_file() and overview()["theme"] == {}
-        try:
-            act("user", {"name": "x" * 81})
-            raise AssertionError("a name of 81 characters was saved")
-        except Wrong as e:
-            assert "80 characters" in str(e), str(e)
-        assert act("task", {"side_bar": ["files"], "steps": ["Plan", "Done"], "permissions": {"commit": "deny"}}, g) == "Saved for this task only."
+        assert act("every_task", {"session_command": "ccs claude"}) and own_file()["session_command"] == "ccs claude"
+        must_fail(lambda: act("every_task", {"session_command": "rm -rf ~"}), "Sessions start with")
+        assert act("theme", {"primary": "#6750A4"}) == "Saved the colours." and overview()["theme"] == {"primary": "#6750a4"}
+        must_fail(lambda: act("theme", {"accent": "#ffffff"}), "like #51d7ef")
+        assert act("theme", {}) == "The colours are the default again." and "theme" not in own_file()
+        assert act("task", {"side_bar": ["files"], "permissions": {"commit": "deny"}}, g) == "Saved for this task only."
         o = overview(g)["task"]
-        assert o["own"] == ["permissions", "side_bar", "steps"] and o["side_bar"] == ["files"] and o["permissions"]["commit"] == "deny" and o["permissions"]["push"] == "ask-each-time"
-        (g / "abc-9.json").write_text(json.dumps({**json.loads((g / "abc-9.json").read_text()), "pull_requests": [{"url": "u"}]}))
+        assert o["own"] == ["permissions", "side_bar"] and o["side_bar"] == ["files"] and o["permissions"]["commit"] == "deny"
         act("task", {"side_bar": None}, g)
-        kept = json.loads((g / "abc-9.json").read_text())
-        assert "side_bar" not in kept["overrides"] and kept["pull_requests"] == [{"url": "u"}] and overview(g)["task"]["side_bar"] == ["team", "steps"], "the task's record keeps the rest"
+        assert overview(g)["task"]["side_bar"] == ["files", "changes"]
         act("preset_from_task", {"name": "from-task"}, g)
-        assert [a["name"] for a in preset("from-task")["agents"]] == ["coordinator", "builder", "tester"]
-        CONFIG.write_text("{not json")
-        try:
-            act("default", {"name": "medium"})
-            raise AssertionError("saved over a file that cannot be read")
-        except Wrong as e:
-            assert "nothing was saved" in str(e) and CONFIG.read_text() == "{not json"
-        assert "not valid JSON" in overview(g)["problem"]
+        assert preset("from-task")["side_bar"] == ["files", "changes"]
+        remove("from-task")
+        must_fail(lambda: save("default"), "built in")
     with tempfile.TemporaryDirectory() as d:
         CONFIG = Path(d) / "config.json"
         src = Path(d) / "src" / "team"
         (src / "roles").mkdir(parents=True)
         (src / "sections").mkdir()
-        base = {"name": "team", "about": "Ours", "connections": {"task_platform": "linear", "messages": None, "tools": ["helper"]}, "issue_pattern": "^x$",
-                "agents": [{"role": "coordinator", "skills": ["review:how"]}, {"role": "builder", "instructions": "Only the api."}],
-                "allow": ["mcp__helper", "Bash(make test*)"], "deny": ["Bash(rm -rf*)"], "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "{preset}/scripts/x.sh"}]}]},
-                "includes": {"builder": [{"file": "~/rules.md"}]}, "report_rules": [{"reports": ["*-build.md"], "pattern": "lint", "say": "build report: name lint"}]}
+        base = {"name": "team", "about": "Ours", "connections": {"messages": None, "tools": ["helper"]}, "agents": [{"role": "coordinator"}],
+                "allow": ["mcp__helper", "Bash(make test*)"], "deny": ["Bash(rm -rf*)"], "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "{preset}/scripts/x.sh"}]}]}}
         (src / "preset.json").write_text(json.dumps(base))
-        (src / "roles" / "builder.md").write_text("# Our builder\n")
+        (src / "roles" / "approvals.md").write_text("# Ours\n")
         (src / "sections" / "b.md").write_text("B")
         (src / "sections" / "a.md").write_text("A")
         assert install(src) == "team" and "team" in names()
-        try:
-            install(src)
-            raise AssertionError("installed over an existing preset")
-        except Wrong as e:
-            assert "already a preset team" in str(e)
+        must_fail(lambda: install(src), "already a preset team")
         g = Path(d) / "sloth-x"
         g.mkdir()
         (g / "group.json").write_text(json.dumps({"preset": "team"}))
         pt, home = parts(g), presets_dir() / "team"
-        assert pt["connections"] == {"tools": ["helper"]} and pt["allow"] == ["mcp__helper", "Bash(make test*)"]
-        assert pt["roles"] == {"builder": str(home / "roles/builder.md")} and pt["sections"] == [str(home / "sections/a.md"), str(home / "sections/b.md")]
-        assert pt["hooks"]["Stop"][0]["hooks"][0]["command"] == f"{home}/scripts/x.sh" and pt["includes"]["builder"][0]["file"] == str(Path.home() / "rules.md")
-        (g / "group.json").write_text(json.dumps({"preset": "medium"}))
+        assert pt["connections"] == {"tools": ["helper"]} and pt["allow"] == ["mcp__helper", "Bash(make test*)"] and pt["roles"] == {"approvals": str(home / "roles/approvals.md")}
+        assert pt["sections"] == [str(home / "sections/a.md"), str(home / "sections/b.md")] and pt["hooks"]["Stop"][0]["hooks"][0]["command"] == f"{home}/scripts/x.sh"
+        (g / "group.json").write_text(json.dumps({"preset": "default"}))
         assert parts(g)["connections"] == NO_CONNECTIONS and parts(g)["roles"] == {} and parts(g)["allow"] == []
-        o = next(p for p in overview()["presets"] if p["name"] == "team")
-        b = o["agents"][1]
-        assert b["instructions_changed"] and b["instructions_full"] == "# Our builder\n\nOnly the api." and o["agents"][0]["skills"] == ["review:how"]
-        assert not o["agents"][0]["instructions_changed"] and o["agents"][0]["role_text"] == (CARDS_DIR / "coordinator.md").read_text()
-        for bad, why in ((["Bash(git push*)"], "refused"), (["Bash(git *)"], "refused"), (["Bash(*)"], "refused"), (["Edit(/etc/**)"], "refused"),
-                         (["mcp__claude_ai_Linear__save_issue"], "refused"), (["mcp__other"], "refused"), (["Bash(/usr/bin/herdr-core send x*)"], "refused")):
+        for bad in (["Bash(git push*)"], ["Bash(*)"], ["Edit(/etc/**)"], ["mcp__claude_ai_Linear__save_issue"], ["mcp__other"], ["Bash(/usr/bin/herdr-core send x*)"]):
             (home / "preset.json").write_text(json.dumps({**base, "allow": bad}))
-            try:
-                parts_for("team")
-                raise AssertionError(f"allowed: {bad}")
-            except Wrong as e:
-                assert why in str(e) and "never loosen" in str(e), str(e)
+            must_fail(lambda: parts_for("team"), "never loosen")
         (home / "preset.json").write_text(json.dumps(base))
-        team = [{"role": "coordinator", "role_text": "# Lead\n", "skills": ["review:why"]}, {"role": "builder", "role_text": (CARDS_DIR / "builder.md").read_text()}]
-        act("preset_save", {"name": "team", "agents": team, "steps": ["Plan"], "connections": {"messages": "slack", "tools": []}})
+        act("preset_save", {"name": "team", "connections": {"tools": []}})
         saved = json.loads((home / "preset.json").read_text())
-        assert saved["connections"] == {"tools": []} and saved["allow"] == base["allow"] and saved["agents"][0]["skills"] == ["review:why"], "the rest of the folder stays"
-        assert (home / "roles/coordinator.md").read_text() == "# Lead\n" and not (home / "roles/builder.md").exists(), "a card equal to the built-in is the built-in again"
-        assert act("instructions_reset", {"name": "team", "role": "coordinator"}) == "The coordinator card of team is the built-in one again." and not (home / "roles/coordinator.md").exists()
-        try:
-            act("preset_save", {"name": "medium", "agents": team, "steps": ["Plan"], "connections": NO_CONNECTIONS})
-            raise AssertionError("a built-in got connections")
-        except Wrong:
-            pass
-        act("preset_save", {"name": "medium", "agents": [{"role": "coordinator"}, {"role": "builder"}], "steps": ["Plan"], "connections": {"tools": ["sentry"]}})
-        assert json.loads(CONFIG.read_text())["presets"]["medium"]["connections"]["tools"] == ["sentry"] and preset("medium")["connections"]["tools"] == ["sentry"], "a built-in keeps its connections in config.json"
-        (g / "group.json").write_text(json.dumps({"preset": "medium"}))
-        assert parts(g)["connections"]["tools"] == ["sentry"] and parts(g)["roles"] == {} and not (presets_dir() / "medium").exists()
-        act("preset_delete", {"name": "medium"})
+        assert saved["connections"] == {"tools": []} and saved["allow"] == base["allow"], "the rest of the folder stays"
         act("preset_copy", {"from": "team", "name": "team-two"})
-        assert json.loads((presets_dir() / "team-two/preset.json").read_text())["name"] == "team-two" and preset("team-two")["connections"] == {"tools": []}
+        assert json.loads((presets_dir() / "team-two/preset.json").read_text())["name"] == "team-two"
         assert act("preset_delete", {"name": "team-two"}) == "Deleted preset team-two." and not (presets_dir() / "team-two").exists()
-        (Path(d) / "claude/skills/kept").mkdir(parents=True)
-        (Path(d) / "claude/skills/kept/SKILL.md").write_text("x")
+        (Path(d) / "claude").mkdir()
+        (Path(d) / "claude/.claude.json").write_text(json.dumps({"mcpServers": {"helper": {}}}))
+        act("preset_save", {"name": "team", "connections": {"tools": ["helper", "gone"]}})
         os.environ["AI_SLOTH_CLAUDE_HOME"] = str(Path(d) / "claude")
         try:
-            assert check("team") == {"missing_skills": ["review:why"], "missing_tools": []}, "a skill only ~/.claude has is missing for a session"
-            (skills_dir() / "review/skills/why").mkdir(parents=True)
-            (skills_dir() / "review/skills/why/SKILL.md").write_text("x")
-            assert check("team")["missing_skills"] == [], "a skill in the skills folder is there"
+            assert check("team") == {"missing_tools": ["gone"]}
         finally:
             del os.environ["AI_SLOTH_CLAUDE_HOME"]
     CONFIG = keep
@@ -1076,11 +793,11 @@ def main(argv):
         elif argv[:1] == ["launch"] and len(argv) <= 2:
             p = preset(argv[1] if len(argv) == 2 else None)
             parts_for(p["name"])
-            print(json.dumps({"preset": p["name"], "agents": p["agents"]}))
+            print(json.dumps({"preset": p["name"]}))
         elif argv[:1] == ["show"] and len(argv) <= 2:
             print(json.dumps(preset(argv[1] if len(argv) == 2 else None), indent=2))
         elif argv == ["list"]:
-            rows = [("PRESET", "FROM", "SESSIONS"), *listing()]
+            rows = [("PRESET", "FROM", "CONNECTIONS"), *listing()]
             w = [max(len(r[i]) for r in rows) for i in (0, 1)]
             print("\n".join(f"{r[0]:<{w[0]}}  {r[1]:<{w[1]}}  {r[2]}" for r in rows) + "\n* the one a new task starts with")
         elif argv[:1] == ["save"] and 2 <= len(argv) <= 3:

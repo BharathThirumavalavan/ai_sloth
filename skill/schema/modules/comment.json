@@ -1,0 +1,19 @@
+{
+  "title": "comment",
+  "description": "A comment's searchable part (table comments). Its body, replies and history stay in comments.jsonl under the same handle.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "anchor", "status"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "on_entity": { "$ref": "entity.json#/$defs/ref", "description": "doc:<uid> it is on; empty for a line of code" },
+    "anchor": { "type": "string", "description": "L12 or L12-L20 in the doc, or file:<path>#L42" },
+    "review": { "$ref": "entity.json#/$defs/ref", "description": "review:<uid> for a review finding" },
+    "level": { "type": ["string", "null"], "enum": ["blocker", "major", "minor", "info", null] },
+    "status": { "type": "string", "enum": ["open", "replied", "resolved", "resolved_by_ai", "closed", "cancelled", "deleted"] },
+    "links": { "type": "array", "items": { "$ref": "link.json" } }
+  }
+}

@@ -1,21 +1,10 @@
 const labelled = (control, words, hooks) => h('label', { class: 'flex min-h-10 cursor-pointer items-center gap-3' }, withId(control, null, hooks), words);
 const Settings = (() => {
-  const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
-  const PAGES = [['team', 'Team', 'groups'], ['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
+  const SS = { data: null, page: 'part', preset: null, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
+  const PAGES = [['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
   const presetWords = (p) => p.words || p.name;
-  const notInUse = () => withId(M3.statusBadge({ role: 'neutral', label: 'Not in use', icon: null, small: true }), null, { 'data-not-in-use': '' });
-  const ON_THIS_MACHINE = new Set(['implement', 'commit']);
-  const LEVELS = [
-    { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
-    { id: 'moderate', words: 'Moderate', about: 'Approves plan and commits; asks before sending out', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
-    { id: 'vibe', words: 'Vibe frenzy', about: 'Approves plan and commits; asks once per kind', want: () => 'ask' }];
-  const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
-    tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
-    pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
-  const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Guidelines', files: 'Files', tasks: 'Tasks' };
+  const GROUP_WORDS = { changes: 'Changed files', secrets: 'Secrets', pad: 'Guidelines', files: 'Files', tasks: 'Tasks' };
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
-  const PERMISSION_WORDS = { ask: 'Follows the slider', 'ask-each-time': 'Always ask me', deny: 'Never allow' };
-  const SOURCE_WORDS = { yours: 'made by you' };
   const copy = (x) => JSON.parse(JSON.stringify(x));
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
   const dirty = () => !!SS.data && edited() !== SS.saved;
@@ -30,27 +19,27 @@ const Settings = (() => {
   function drafts() {
     const d = SS.data, p = cur();
     SS.preset = p.name;
-    SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { tools: [] }) };
-    for (const a of SS.draft.agents) a.card0 = a.role_text;
-    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;
+    SS.draft = { connections: copy(p.connections || { tools: [] }) };
+    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask'])) : d.permissions;
     SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts), session_command: d.session_command };
-    SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
+    SS.task = d.task ? { side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
     SS.saved = edited();
   }
 
   async function open(page) {
     SS.data = await api.call('settings_get');
     if (SS.data.error) return status(`Could not read the settings: ${SS.data.error}`, 'bad');
-    Object.assign(SS, { page: page || SS.page, open: null, sub: null, said: null, big: false });
-    if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.task?.preset && SS.data.presets.some((p) => p.name === SS.data.task.preset) ? SS.data.task.preset : SS.data.default;
-    drafts();
+    if (Layout.groupOf(S.layout, 'settings') && dirty()) SS.page = page || SS.page;
+    else {
+      Object.assign(SS, { page: page || SS.page, sub: null, said: null, cat: null, step: null });
+      if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.task?.preset && SS.data.presets.some((p) => p.name === SS.data.task.preset) ? SS.data.task.preset : SS.data.default;
+      drafts();
+    }
     if (!S.layout.sideOpen) setLayout({ ...S.layout, sideOpen: true });
     go('settings');
   }
 
   async function act(action, data, then) {
-    const half = action === 'preset_save' && (data.agents || []).find((a) => !a.name || !a.role);
-    if (half) { SS.said = { ok: false, text: `Not saved: a new session needs ${!half.name && !half.role ? 'a name and a role' : !half.name ? 'a name' : 'a role'}.` }; return paint(); }
     const r = await api.call('settings_do', { action, data });
     if (r.error) { SS.said = { ok: false, text: `Not saved: ${r.error}` }; return paint(); }
     SS.said = { ok: r.ok, text: r.status };
@@ -81,51 +70,13 @@ const Settings = (() => {
   const repaint = (change) => () => { change(); paint(); };
   function scopeSwitch(allWords) {
     if (!hasTask()) return null;
-    const own = SS.data.task.own, part = { steps: 'steps', part: 'permissions', tasks: 'side_bar' }[SS.page];
+    const own = SS.data.task.own, part = { part: 'permissions', tasks: 'side_bar' }[SS.page];
     return h('div', { class: 'st-scope' }, M3.connectedGroup({ label: 'Where this applies', selected: SS.scope, options: [{ id: 'all', label: allWords }, { id: 'task', label: `This task only (${SS.data.task.id})` }],
-      onChange: (v) => repaint(() => { SS.scope = v; SS.open = null; })() }),
+      onChange: (v) => repaint(() => { SS.scope = v; })() }),
     SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'Same as every task until you save.' }) : null,
     SS.scope === 'task' && own.includes(part) ? tool('restart_alt', 'Reset to every task', () => act('task', { [part]: null }), { 'data-task-reset': part }) : null);
   }
 
-  function retitle(i, name, words) {
-    const r = document.querySelector(`#view-settings [data-row="${i}"]`);
-    r.querySelector('b').textContent = name;
-    r.querySelector('.st-v').textContent = words;
-  }
-  const sessionWords = (a) => (a.role ? `${capital(a.role)} · ${a.model || 'no model yet'}, ${a.effort} effort` : 'no role yet');
-  function setCard(a, text, edited) {
-    for (const b of SS.draft.agents) if (b.role === a.role) Object.assign(b, { role_text: text, edited });
-  }
-
-  function bigEditor(a) {
-    const counted = (t) => `${t.length} characters`;
-    const close = (keep) => { if (!keep) setCard(a, SS.big.was, SS.big.edited); SS.big = null; paint(); document.querySelector('[data-big="open"]')?.focus(); };
-    const count = h('span', { class: 'st-hint', text: counted(a.role_text || '') });
-    const box = h('div', { class: 'st-big-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Instructions for ${a.name}` },
-      h('div', { class: 'st-actions' }, h('h1', { class: 'm-0 text-title-medium-emphasized text-on-surface', text: `Instructions for ${a.name}` }), count),
-      h('textarea', { class: 'st-in st-text', 'aria-label': `Instructions for ${a.name}`, text: a.role_text || '', oninput: (e) => { setCard(a, e.target.value, true); count.textContent = counted(e.target.value); } }),
-      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint' }),
-        btn('Cancel', () => close(false), { 'data-big': 'cancel' }, 'quiet'),
-        btn('Done', () => close(true), { 'data-big': 'use' }, 'filled')));
-    return h('div', { class: 'st-big', onkeydown: (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); return close(false); }
-      if (e.key !== 'Tab') return;
-      const stops = [...box.querySelectorAll('textarea, button')];
-      e.preventDefault(); e.stopPropagation();
-      stops[(stops.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
-    } }, box);
-  }
-
-  async function cardOf(a, p) {
-    if (a.role_text != null || !a.role) return;
-    const role = a.role, r = await api.call('settings_card', { role, folder: p.folder });
-    if (a.role !== role || a.role_text != null || typeof r?.text !== 'string') return;
-    Object.assign(a, { role_text: r.text, card0: r.text, edited: false, instructions_changed: !!r.changed });
-    paint();
-  }
-  const agentsOut = (list) => list.map(({ role_text, instructions_full, instructions_changed, edited, card0, ...a }) => (edited && role_text !== card0 ? { ...a, role_text } : a));
-  const builtIn = (p) => p.source === 'built in';
   const have = (kind) => SS.data.installed?.[kind] || [];
   function chips(list, kind, what, locked) {
     const missing = (n) => !have(kind).includes(n);
@@ -141,148 +92,157 @@ const Settings = (() => {
     return add;
   }
 
-  const presetJson = (p) => JSON.stringify({ name: p.name, about: p.about, agents: p.agents.map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => ['name', 'role', 'model', 'effort', 'instructions', 'skills'].includes(k) && (!['instructions', 'skills'].includes(k) || v.length)))), steps: p.steps, side_bar: p.side_bar }, null, 2);
-  function importPreset() {
-    let preset;
-    try { preset = JSON.parse(SS.importText || ''); } catch (e) {
-      SS.said = { ok: false, text: `Not imported: the text is not valid JSON (${e.message}).` };
-      return paint();
-    }
-    return act('preset_import', { preset }, () => { SS.preset = preset.name; SS.importText = ''; SS.sub = null; });
-  }
-
-  async function switchSession(role, on) {
-    SS.switching = role;
-    paint();
-    say(await (on ? api.restartSession(role, null) : api.stopSession(role)));
-    await refreshTeam();
-    SS.switching = null;
-    paint();
-  }
-  function taskSessions() {
-    const team = S.team?.ok && S.team.team;
-    if (!hasTask() || !team) return null;
-    const on = (role) => team[role].state !== 'stopped';
-    return [h('p', { class: 'st-sub', text: `In this task (${SS.data.task.id})` }), h('div', { class: 'st-list', 'data-sessions': '' }, Object.keys(team).map((role) => {
-      const alone = role === 'coordinator' && on(role) && !Object.keys(team).some((r) => r !== role && on(r));
-      const row = h('div', { class: 'st-row static', 'data-session': role }, h('span', { text: capital(role) }),
-        withId(M3.switchControl({ selected: on(role), disabled: alone || !!SS.switching, label: `${capital(role)}: on or off`, onChange: (v) => switchSession(role, v) }), null, { 'data-session-switch': role }));
-      if (alone) M3.tooltip(row, 'The coordinator is the only session running: turned off, nobody would be left on the task. Stop the whole task from the task list instead.');
-      return row;
-    }))];
-  }
-
-  function sessionsChanged() {
-    const box = document.querySelector('#view-settings [data-sessions]'), fresh = box && taskSessions()?.[1];
-    if (fresh && fresh.innerHTML !== box.innerHTML) box.replaceWith(fresh);
-  }
-
-  function pageTeam() {
-    const p = cur(), d = SS.draft;
-    const nameOf = (a) => capital(a.name || '(no name)');
-    const sessions = d.agents.flatMap((a, i) => [
-      row(i, [h('b', { text: nameOf(a) }), i === 0 ? h('span', { class: 'st-dim', text: 'talks to you' }) : null,
-        h('span', { class: 'st-v mono', text: sessionWords(a) })], SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; SS.big = null; })),
-      SS.open === i ? h('div', { class: 'st-edit' },
-        h('div', { class: 'st-grid4' },
-          field('Name', input(a.name, (v) => { a.name = v; retitle(i, nameOf(a), sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
-          field('Role', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, capital(r)]), (v) => {
-            const same = d.agents.find((b) => b !== a && b.role === v);
-            Object.assign(a, { role: v, role_text: same ? same.role_text : undefined, card0: same?.card0, edited: same ? same.edited : false, instructions_changed: same ? same.instructions_changed : false });
-            paint();
-            cardOf(a, p);
-          }, { placeholder: 'Choose a role…' })),
-          field('Model', input(a.model, (v) => { a.model = v; retitle(i, nameOf(a), sessionWords(a)); }, { list: 'st-models' })),
-          field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, nameOf(a), sessionWords(a)); }))),
-        !a.role ? h('p', { class: 'st-sub small', text: 'Choose a role to see its instructions and skills.' }) : [field('Instructions', h('textarea', { class: 'st-in st-text', rows: 6, 'data-card': a.role, readonly: builtIn(p) || a.role_text == null, text: a.role_text ?? '',
-          oninput: (e) => setCard(a, e.target.value, true) })),
-        h('span', { class: 'st-hint', text: builtIn(p) ? 'Built in; copy the preset to edit' : a.role_text == null ? 'Loading the instructions…'
-          : d.agents.filter((b) => b.role === a.role).length > 1 ? `Every ${a.role} shares these.` : '' }),
-        field('Added for this member only (optional)', h('textarea', { class: 'st-in st-text', rows: 2, maxlength: 4000, 'data-extra': '', text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
-        field('Skills', chips(a.skills || (a.skills = []), 'skills', 'skill'))],
-        h('div', { class: 'st-actions' }, builtIn(p) || a.role_text == null ? null : tool('open_in_full', 'Open in a large editor', () => { SS.big = { was: a.role_text, edited: !!a.edited }; paint(); document.querySelector('.st-big textarea').focus(); }, { 'data-big': 'open' }),
-          a.instructions_changed && !a.edited ? tool('restart_alt', 'Reset to built in', () => act('instructions_reset', { name: SS.preset, role: a.role }), { 'data-card-reset': a.role }) : null,
-          i > 0 ? h('span', { class: 'ml-auto' }, tool('delete', `Remove ${a.name || 'this session'}`, repaint(() => { d.agents.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) })) : null)) : null]);
-    const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    const head = pageHead('Team', 'Who works on tasks from this preset');
-    head.querySelector('h1').append(' ', notInUse());
-    return [head, taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
-      p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
-      h('div', { class: 'st-list' }, sessions),
-      h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
-      h('div', { class: 'st-actions' },
-        btn('Add a session', repaint(() => {
-          d.agents.push({ name: '', role: '', model: '', effort: 'medium', instructions: '', skills: [] });
-          SS.open = d.agents.length - 1;
-        }), { 'data-add': 'session' })),
-      saveBar(d.agents.length > 5 ? 'Over 5 sessions: each is a real session' : 'Applies to tasks you start next.',
-        () => act('preset_save', { name: SS.preset, agents: agentsOut(d.agents), steps: SS.draft.steps })),
-      h('div', { class: 'st-list' },
-        row('manage', [h('span', { text: 'Rename, copy or delete this preset' }), h('span', { class: 'st-v', text: SOURCE_WORDS[p.source] || p.source })], SS.sub === 'manage', repaint(() => { SS.sub = SS.sub === 'manage' ? null : 'manage'; })),
-        SS.sub === 'manage' ? h('div', { class: 'st-edit' }, field('New name', nameBox('newName', 'small letters, digits, dashes')),
-          h('div', { class: 'st-actions' },
-            tool('content_copy', 'Copy as a new preset with this name', () => act('preset_copy', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }), { 'data-preset': 'copy' }),
-            p.source === 'yours' ? tool('edit', 'Rename to this name', () => act('preset_rename', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }), { 'data-preset': 'rename' }) : null,
-            SS.data.default !== SS.preset ? tool('star', 'Use for new tasks', () => act('default', { name: SS.preset }), { 'data-preset': 'default' })
-              : tool('star', 'New tasks start with this one', null, { 'data-preset': 'default' }, true),
-            tool('share', 'Copy to share: this preset as text you can keep, share and import again', () => api.copy(presetJson(p)), { 'data-preset': 'json' }),
-            p.source !== 'built in' ? h('span', { class: 'ml-auto' }, tool(p.source === 'yours' ? 'delete' : 'restart_alt', p.source === 'yours' ? 'Delete this preset' : 'Reset to built in', () => act('preset_delete', { name: SS.preset }), { 'data-preset': 'delete' })) : null)) : null,
-        row('import', [h('span', { text: 'Import a preset' })], SS.sub === 'import', repaint(() => { SS.sub = SS.sub === 'import' ? null : 'import'; })),
-        SS.sub === 'import' ? h('div', { class: 'st-edit' },
-          field('Paste the preset here', h('textarea', { class: 'st-in st-text st-import mono', spellcheck: 'false', 'data-import': '', text: SS.importText || '', placeholder: '{ "name": "mine", "agents": [ { "role": "coordinator" }, { "role": "builder" } ] }', oninput: (e) => { SS.importText = e.target.value; } })),
-          h('div', { class: 'st-actions' },
-            btn('Choose a file…', (e) => e.currentTarget.nextSibling.click()),
-            h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { const f = e.target.files[0]; if (f) { SS.importText = await f.text(); paint(); } } }),
-            btn('Import', importPreset, { 'data-preset': 'import' }, 'filled'))) : null,
-        hasTask() ? row('from-task', [h('span', { text: `Save the team of this task (${SS.data.task.id}) as a preset` })], SS.sub === 'from', repaint(() => { SS.sub = SS.sub === 'from' ? null : 'from'; })) : null,
-        hasTask() && SS.sub === 'from' ? h('div', { class: 'st-edit' }, field('Name of the new preset', nameBox('fromName', 'small letters, digits, dashes')),
-          h('div', { class: 'st-actions' }, btn('Save as a preset', () => act('preset_from_task', { name: SS.fromName }, () => { SS.preset = SS.fromName; SS.fromName = ''; }), { 'data-preset': 'from-task' }))) : null)];
-  }
-
   function pagePart() {
-    const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions, mode = S.mode || { vibe: false };
+    const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions;
     const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');
-    const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
     return [pageHead('Human intervention', 'What a task may do without asking'), scopeSwitch('Every task'),
-      h('div', { class: `st-slider${level ? '' : ' mix'}` },
-        h('input', { type: 'range', min: '0', max: String(LEVELS.length - 1), step: '1', value: String(level ? LEVELS.indexOf(level) : 0), 'data-level-slider': '', 'data-level': level ? level.id : 'none',
-          'aria-label': 'The most a task may do by itself', 'aria-valuetext': level ? level.words : 'Your own mix',
-          oninput: (e) => { const l = LEVELS[Number(e.target.value)]; for (const k of live) mine[k] = l.want(k); paint(); document.querySelector('[data-level-slider]').focus(); } }),
-        h('div', { class: 'st-stops', 'aria-hidden': 'true' }, LEVELS.map((l) => h('span', { class: level === l ? 'on' : null, text: l.words }))),
-        h('p', { class: 'st-sub text-body-small', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
       h('div', { class: 'st-list' },
-        row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
+        row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: live.length ? 'Asks you' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
         SS.sub === 'kinds' ? [SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
-          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { variant: 'pill', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
+          withId(M3.switchControl({ selected: mine[k] !== 'deny', label: `${KIND_LABELS[k]}: may ask you`, onChange: (on) => { mine[k] = on ? 'ask' : 'deny'; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); } }), null, { 'data-kind': k }))),
         ] : null,
         h('div', { class: 'st-row static' }, M3.icon('lock', { size: 20, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
   }
 
+  const HARNESS_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash', 'Agent', 'WebSearch', 'WebFetch'];
+  const NEW_STEP = { name: '', kind: 'builder', goal: '', pushes_back_when: [], instruction: [], custom_instruction: '', skills: [], mcp_tools: [], tools: ['Read', 'Grep', 'Glob'],
+    app_tools: ['progress', 'push_back', 'handoff_read', 'handoff_write', 'add_word', 'decision_add'], model: '', effort: 'medium', may_change_code: false, checks: [], done_when: [] };
+  const NEW_ID = '\0new';
+  const stepTag = (r) => (r.removed ? ['Removed', 'neutral'] : r.edited ? ['Edited', 'info'] : r.made_by === 'user' ? ['Yours', 'success'] : ['Shipped', 'neutral']);
+  const kindWords = (s) => (s.kind === 'app' ? 'Done by the app' : `${modelName(s.model) || 'No model'} · ${STEP_EFFORTS.find(([v]) => v === (s.effort || 'medium'))?.[1] || s.effort} effort`);
+  const stem = (file) => file.replace(/\.(md|html)$/, '');
+  const lines = (v) => v.split('\n').map((x) => x.trim()).filter(Boolean);
+
+  async function loadCatalog() {
+    const r = await api.call('steps_catalog');
+    SS.cat = r.ok ? r : { error: r.error || r.status || 'The steps could not be read.' };
+    paint();
+  }
+  function pickChips(field, items, { words = (x) => x, choices = [], add, onAdd, onRemove, locked = () => false, note = () => null }) {
+    const more = choices.filter((c) => !items.includes(c));
+    const button = withId(M3.button({ label: add, icon: 'add', variant: 'text', size: 28, disabled: !more.length,
+      onClick: () => M3.menu({ label: add, items: more.map((c) => ({ label: words(c), value: c, onClick: () => onAdd(c) })) }).open(button) }), null, { 'data-add-chip': field });
+    return h('div', { class: 'st-chips', 'data-chips': field },
+      items.map((x) => withId(M3.inputChip({ label: words(x), detail: note(x), onRemove: locked(x) ? null : () => onRemove(x) }), null, { 'data-chip': x })), button);
+  }
+  const openStep = (r) => { SS.step = SS.step?.id === r.step.id ? null : { id: r.step.id, row: r, draft: copy(r.step), map: copy(SS.cat.guideline_steps), said: null }; paint(); };
+  function newStep() {
+    const used = {};
+    for (const r of SS.cat.steps) if (r.step.model) used[r.step.model] = (used[r.step.model] || 0) + 1;
+    const model = Object.keys(used).sort((a, b) => used[b] - used[a])[0] || '';
+    SS.step = { id: null, isNew: true, row: null, draft: { ...copy(NEW_STEP), model }, map: copy(SS.cat.guideline_steps), said: null };
+    paint();
+    document.querySelector('#view-settings [data-step-editor="new"] input')?.focus();
+  }
+
+  async function saveStep() {
+    const st = SS.step, s = { ...st.draft, name: st.draft.name.trim() };
+    if (!s.name) { st.said = 'A step needs a name.'; return paint(); }
+    if (st.isNew) s.id = s.name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '');
+    const r = await api.call('step_save', { step: s, new: !!st.isNew });
+    if (!r.ok) { st.said = r.status || r.error; return paint(); }
+    const files = Object.fromEntries(SS.cat.guidelines.map((g) => [stem(g), g]));
+    for (const [g, ids] of Object.entries(st.map)) {
+      const now = ids.map((x) => (x === NEW_ID ? s.id : x));
+      if (JSON.stringify(now) === JSON.stringify(SS.cat.guideline_steps[g] || [])) continue;
+      const done = await api.call('guideline_steps_set', { name: files[g], steps: now });
+      if (!done.ok) status(done.status, 'bad');
+    }
+    status(r.status, 'ok');
+    SS.step = null;
+    return loadCatalog();
+  }
+  async function stepAction(r, call, ask) {
+    if (ask && !(await M3.choose(ask))) return;
+    const done = await call();
+    say(done);
+    if (done.ok) SS.step = null;
+    await loadCatalog();
+  }
+  async function removeStep(r) {
+    const id = r.step.id, had = Object.entries(SS.cat.guideline_steps).filter(([, ids]) => ids.includes(id)), files = SS.cat.guidelines;
+    const done = await api.call('step_remove', { step: id });
+    if (!done.ok) return say(done);
+    SS.step = null;
+    await loadCatalog();
+    return status(done.status, 'ok', { action: 'Undo', ms: 10000, onAction: async () => {
+      const { removed, ...s } = r.step;
+      say(await api.call(r.made_by === 'user' ? 'step_save' : 'step_reset', { step: r.made_by === 'user' ? s : id }));
+      for (const [g, ids] of had) await api.call('guideline_steps_set', { name: files.find((f) => stem(f) === g), steps: ids });
+      await loadCatalog();
+    } });
+  }
+  const askReset = (r) => stepAction(r, () => api.call('step_reset', { step: r.step.id }), { icon: 'restart_alt', headline: `Reset ${r.step.name} to the shipped step?`,
+    body: 'Your changes to this step go, and ai_sloth\'s own version is used from its next session.', choices: [{ label: 'Cancel', value: false, variant: 'text' }, { label: 'Reset', value: true, variant: 'filled' }] });
+  const putBack = (r) => stepAction(r, () => { const { removed, ...s } = r.step; return api.call('step_save', { step: s }); });
+
+  function stepEditor() {
+    const st = SS.step, s = st.draft, r = st.row, cat = SS.cat, app = s.kind === 'app', me = st.id || NEW_ID;
+    const redo = (change) => () => { change(); paint(); };
+    const text = (key, label, value, on, opts) => withId(M3.textField({ label, value, onInput: on, ...opts }), null, { 'data-field': key });
+    const listChips = (key, list, choices, add) => pickChips(key, list, { choices, add, onAdd: (x) => redo(() => list.push(x))(), onRemove: (x) => redo(() => list.splice(list.indexOf(x), 1))() });
+    const skillChip = (n, own) => withId(M3.inputChip({ label: n, detail: own ? 'you install it' : null, onRemove: redo(() => { const l = own ? s.user_skills : s.skills; l.splice(l.indexOf(n), 1); }) }), null, { 'data-chip': n });
+    const addSkill = withId(M3.iconButton({ icon: 'add', label: 'Add an installed skill', onClick: () => M3.menu({ label: 'Add a skill',
+      items: cat.skills.filter((n) => !s.skills.includes(n)).map((n) => ({ label: n, value: n, onClick: redo(() => s.skills.push(n)) })) }).open(addSkill) }), null, { 'data-add-chip': 'skills' });
+    const skills = withId(M3.chipField({ label: 'Skills', chips: [...s.skills.map((n) => skillChip(n, false)), ...(s.user_skills || []).map((n) => skillChip(n, true))], end: addSkill }), null, { 'data-chips': 'skills' });
+    skills.input.placeholder = 'A skill you install yourself';
+    skills.input.addEventListener('keydown', (e) => {
+      const n = skills.input.value.trim();
+      if (e.key !== 'Enter' || !n) return;
+      e.preventDefault();
+      const list = cat.skills.includes(n) ? s.skills : (s.user_skills ||= []);
+      if (!list.includes(n)) list.push(n);
+      paint();
+      document.querySelector('#view-settings [data-chips="skills"] textarea')?.focus();
+    });
+    const reaching = cat.guidelines.filter((g) => !st.map[stem(g)] || st.map[stem(g)].includes(me));
+    const guides = pickChips('guidelines', reaching, { words: stem, choices: cat.guidelines.filter((g) => st.map[stem(g)]), add: 'Add a guideline',
+      note: (g) => (st.map[stem(g)] ? null : 'every step'), locked: (g) => !st.map[stem(g)] || st.map[stem(g)].join() === me,
+      onAdd: (g) => redo(() => { st.map[stem(g)] = [...st.map[stem(g)], me]; })(), onRemove: (g) => redo(() => { st.map[stem(g)] = st.map[stem(g)].filter((x) => x !== me); })() });
+    const models = [...new Set([s.model, ...cat.steps.map((x) => x.step.model)].filter(Boolean))];
+    const more = r && withId(M3.iconButton({ icon: 'more_vert', label: 'More actions', onClick: () => M3.menu({ label: `Actions on ${r.step.name}`, items: [
+      r.removed ? { label: 'Put back', icon: 'undo', value: 'put-back', onClick: () => putBack(r) } : { label: 'Remove', icon: 'delete', value: 'remove', onClick: () => removeStep(r) },
+      r.edited && { label: 'Reset to shipped', icon: 'restart_alt', value: 'reset', onClick: () => askReset(r) }].filter(Boolean) }).open(more) }), null, { 'data-step-more': '' });
+    return h('div', { class: 'st-edit flex flex-col gap-4', 'data-step-editor': st.id || 'new', onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveStep(); } },
+      h('div', { class: 'flex gap-3' }, withId(text('name', 'Name', s.name, (v) => { s.name = v; }, { maxlength: 40 }), null, { class: 'min-w-0 flex-1' }),
+        field('Kind', select(s.kind, app ? [['app', 'Done by the app']] : [['builder', 'Builder: thinks, may change code'], ['tester', 'Tester: runs cases, never changes code']],
+          (v) => { s.kind = v; }, { disabled: app, 'aria-label': 'Kind' }), 'w-72')),
+      text('goal', 'Goal', s.goal, (v) => { s.goal = v; }, { rows: 2 }),
+      text('instruction', 'Instruction', [s.instruction].flat().join('\n\n'), (v) => { s.instruction = v.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean); }, { rows: 6 }),
+      text('custom', 'Your own instructions', s.custom_instruction || '', (v) => { s.custom_instruction = v; }, { rows: 3 }),
+      field('Skills', skills),
+      field('Guidelines', guides),
+      app ? null : h('div', { class: 'flex flex-col gap-2', 'data-permissions': '' }, h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Permissions' }),
+        labelled(M3.switchControl({ selected: s.may_change_code, label: 'May change code', onChange: (v) => { s.may_change_code = v; } }), 'May change code', { 'data-may-change-code': '' }),
+        field('Tools it may use', listChips('tools', s.tools, [...new Set([...HARNESS_TOOLS, ...cat.steps.flatMap((x) => x.step.tools || [])])], 'Add a tool')),
+        field('ai_sloth tools', listChips('app-tools', s.app_tools, cat.app_tools, 'Add an ai_sloth tool'))),
+      app ? null : h('div', { class: 'flex gap-3' },
+        field('Model', select(s.model, models.map((m) => [m, m]), (v) => { s.model = v; }, { 'aria-label': 'Model' }), 'flex-1'),
+        field('Effort', select(s.effort, SS.data.efforts.map((e) => [e, capital(e)]), (v) => { s.effort = v; }, { 'aria-label': 'Effort' }), 'flex-1')),
+      text('done', 'Done when (one per line)', s.done_when.join('\n'), (v) => { s.done_when = lines(v); }, { rows: 3 }),
+      st.said ? h('div', { class: 'st-said bad', role: 'alert', text: st.said }) : null,
+      h('div', { class: 'st-actions' }, more, h('span', { class: 'ml-auto' }),
+        withId(M3.button({ label: 'Cancel', variant: 'text', onClick: redo(() => { SS.step = null; }) }), null, { 'data-step-cancel': '' }),
+        withId(M3.button({ label: 'Save', variant: 'filled', icon: 'check', onClick: saveStep }), null, { 'data-step-save': '' })));
+  }
+
   function pageSteps() {
-    const list = SS.scope === 'task' && SS.task ? SS.task.steps : SS.draft.steps;
-    const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
-    const signWords = (w) => SIGN_WORDS[w] || (w.startsWith('step:') ? `When the ${capital(w.slice(5))} step starts` : w);
-    const signChoices = (s) => [...Object.entries(SIGN_WORDS), ...(SIGN_WORDS[signOf(s)] ? [] : [[signOf(s), signWords(signOf(s))]])];
-    const stepWords = (s) => signWords(signOf(s)) + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
-    const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
-    return [pageHead('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
-      h('div', { class: 'st-list' }, list.flatMap((s, i) => [
-        row(i, [h('span', { class: 'st-n', text: String(i + 1) }), h('b', { text: s.name || '(no name)' }), h('span', { class: 'st-v', text: stepWords(s) })],
-          SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; })),
-        SS.open === i ? h('div', { class: 'st-edit' },
-          h('div', { class: 'st-grid3' },
-            field('Name', input(s.name, (v) => { s.name = v; retitle(i, v || '(no name)', stepWords(s)); }, { maxlength: 24 })),
-            field('Reached when', select(signOf(s), signChoices(s),(v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); }), signOf(s) === 'file' ? '' : 'wide'),
-            signOf(s) === 'file' && field('File in the task\'s notes', input(s.when.file, (v) => { s.when.file = v; retitle(i, s.name || '(no name)', stepWords(s)); }, { class: 'st-in mono', placeholder: 'reports/staging.md' }))),
-          h('div', { class: 'st-actions' },
-            tool('arrow_upward', 'Move up', move(i, -1), {}, i === 0),
-            tool('arrow_downward', 'Move down', move(i, 1), {}, i === list.length - 1),
-            h('span', { class: 'ml-auto' }, tool('delete', 'Remove step', repaint(() => { list.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) }, list.length === 1)))) : null])),
-      h('div', { class: 'st-actions' },
-        withId(M3.button({ label: 'Add a step', icon: 'add', onClick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }), null, { 'data-add': 'step' }),
-        btn('Reset the steps', repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }), { 'data-usual': 'steps' })),
-      saveBar('Can change while a task runs.', () => (SS.scope === 'task' ? act('task', { steps: list }) : act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: list })))];
+    const head = pageHead('Steps', 'Shipped with ai_sloth, edited by you, or yours.');
+    if (!SS.cat) {
+      if (!SS.catLoading) { SS.catLoading = true; loadCatalog().finally(() => { SS.catLoading = false; }); }
+      return [head, M3.loadingBlock('Reading the steps…')];
+    }
+    if (SS.cat.error) return [head, h('div', { class: 'st-alert', role: 'alert', text: SS.cat.error })];
+    return [head, SS.cat.problems.length ? h('div', { class: 'st-alert', role: 'alert', text: SS.cat.problems.join(' ') }) : null,
+      h('div', { class: 'st-list', 'data-step-list': '' }, SS.cat.steps.flatMap((r) => {
+        const [tag, role] = stepTag(r);
+        return [withId(row(r.step.id, [h('b', { class: r.removed ? 'text-outline' : null, text: r.step.name || r.step.id }), tag === 'Shipped' ? null : M3.statusBadge({ role, label: tag, icon: null, small: true }),
+          r.newer ? M3.statusBadge({ role: 'warn', label: 'Newer version', icon: 'update', small: true }) : null,
+          h('span', { class: 'st-v', text: kindWords(r.step) })], SS.step?.id === r.step.id, () => openStep(r)), null, { 'data-step': r.step.id, 'data-tag': tag }),
+        SS.step?.id === r.step.id ? stepEditor() : null];
+      }), SS.step?.isNew ? stepEditor() : null),
+      h('div', { class: 'st-actions' }, withId(M3.button({ label: 'Add a step', icon: 'add', variant: 'outlined', disabled: !!SS.step?.isNew, onClick: newStep }), null, { 'data-add': 'step' }))];
   }
 
   function pageTasks() {
@@ -326,10 +286,10 @@ const Settings = (() => {
 
   function pageConnections() {
     const c = SS.draft.connections;
-    return [pageHead('Connections', 'Outside services this team may use.'),
+    return [pageHead('Connections', 'Outside services this preset may use.'),
       h('div', { class: 'st-list st-conn' },
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
-      saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];
+      saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, connections: c }))];
   }
 
   const COLOURS = [['primary', 'Primary'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary'], ['background', 'Background']];
@@ -381,13 +341,13 @@ const Settings = (() => {
   function paint() {
     if (!SS.data) return;
     if (!hasTask()) SS.scope = 'all';
-    const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
-    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '', trailing: id === 'team' ? notInUse() : null })),
+    const usesPreset = SS.page === 'connections';
+    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '' })),
       onSelect: (id) => { if (id !== SS.page) showPage(id); } });
-    const showPage = (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); };
+    const showPage = (id) => { Object.assign(SS, { page: id, sub: null, said: null, scope: 'all', cat: null, step: null }); paint(); };
     const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
     $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-1' }, h('span', { class: 'flex-1 text-title-small-emphasized text-primary', text: 'Settings' }), importButton),
-      field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
+      field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
       h('div', { class: 'st-menu-label px-2 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
@@ -395,7 +355,7 @@ const Settings = (() => {
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
-        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance, lint: LintSettings.page, import: ImportSettings.page }[SS.page](),
+        { part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance, lint: LintSettings.page, import: ImportSettings.page }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);
@@ -412,5 +372,5 @@ const Settings = (() => {
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, dirty, page: () => SS.page, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, sessionsChanged, applyTheme };
+  return { open, paint, dirty, page: () => SS.page, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, applyTheme };
 })();

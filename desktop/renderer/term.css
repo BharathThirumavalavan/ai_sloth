@@ -1,4 +1,5 @@
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
 :root { --bg: #1a1b1e; --side: #17181b; --band: #2b2d31; --edge: #33353a; --text: #e6e6e6; --body: #b8bbc0; --dim: #8a8d93; --accent: #167d8d; }
 html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }

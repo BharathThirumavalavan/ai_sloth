@@ -1,0 +1,20 @@
+{
+  "title": "doc",
+  "description": "A task document (table docs). Its text is the markdown file at path, never the database. Its slug is its handle.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "kind", "title", "path"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "kind": { "type": "string", "enum": ["doc", "report", "plan", "handoff"] },
+    "title": { "type": "string" },
+    "path": { "type": "string", "description": "Relative to the task folder, as docs/plan.md" },
+    "summary": { "type": "string" },
+    "updated_by": { "type": ["string", "null"] },
+    "updated_at": { "type": ["string", "null"] },
+    "links": { "type": "array", "items": { "$ref": "link.json" } }
+  }
+}

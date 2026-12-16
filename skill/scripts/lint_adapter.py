@@ -12,7 +12,6 @@ import rules
 
 LINT_HOME = Path(os.environ.get("AI_SLOTH_LINT_HOME") or Path.home() / ".config" / "ai_sloth" / "lint")
 DEFAULT_FILE = {"react": "eslint.config.mjs", "python": "ruff.toml"}
-SETS = ("built_in", "repository", "yours")
 CHECK = {"built_in": "the app's lint check", "repository": "the repository's lint command", "yours": "your lint rules"}
 PLAIN = re.compile(r"^(?P<path>[^\s:]*[./\\][^\s:]*):(?P<line>\d+)(?::\d+)?:?\s+(?P<message>.+)$")
 CODE = re.compile(r"^([A-Z]{1,4}\d{2,5}|[a-z][\w-]*/[\w-]+)\b")
@@ -199,7 +198,7 @@ def run_set(repo: Path, lint_set: str, args: list) -> tuple:
 
 
 def lint_commands(repo: Path) -> list:
-    return [c for kind, c in rules.repo_commands(str(repo)) if kind == "lint"]
+    return [c for c in [rules.repo_lint_command(str(repo))] if c]
 
 
 def repository(repo: Path) -> tuple:

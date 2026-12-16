@@ -51,6 +51,7 @@ module.exports = (step, T) => {
       await T.shot('w35-lint-rules');
       await T.click('#status button');
       await T.until('Open shows the report', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('Findings')`, 10000);
+      assert.deepEqual(await T.js(`return TD.docs.filter((d) => d.title.startsWith('Lint report')).map((d) => [d.kind, d.by])`), [['report', 'app']], 'listed under Reports, written by the app');
       fs.rmSync(path.join(BIN, 'eslint'));
       await T.js(`openRules()`);
       await T.click(BTN);

@@ -1,4 +1,4 @@
-The Task board shows every task as a card, in one column per step, so you see where each task stands.
+The Task board shows every task as a card, in one column per kind of work, so you see where each task stands.
 
 ## Open the Task board
 
@@ -8,9 +8,11 @@ The Task board shows every task as a card, in one column per step, so you see wh
 
 ## Read a task card
 
-Each card shows the task's title, or its folder when it has no title. It also shows the step's name and where that step sits, as **Step 2 of 6**. A task that waits for you shows **Waiting for you**.
+Each card shows the task's title, or its folder when it has no title, and the type of its newest running session. A
+task that waits for you shows **Waiting for you**.
 
-The columns go in step order. **Chat** comes first, for tasks with no steps yet. A step's column shows only when a task is on that step.
+The columns are **Chat**, **Plan**, **Build**, **Test**, **Review** and **Done**. A task sits in the column of its
+newest running session's type; a task with no session yet sits in **Chat**.
 
 ## Open a task
 
@@ -24,6 +26,6 @@ The columns go in step order. **Chat** comes first, for tasks with no steps yet.
 
 ## Done column and archived tasks
 
-**Done** is the last column: tasks whose last step is approved, or whose Publish has run.
+**Done** is the last column: tasks whose Publish has run.
 
 Archived tasks are hidden. Press **Show archived (N)** at the top of the board to see them in their columns, and **Hide archived (N)** to hide them again.

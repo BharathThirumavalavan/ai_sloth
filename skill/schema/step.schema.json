@@ -1,10 +1,10 @@
 {
   "title": "ai_sloth step file",
-  "description": "One step of a task. Layer 2 of every session: app/instructions.md, then this file, then the user's instructions, then the handoff. The user owns this file; sessions read it and never change it. Keywords used: type, required, properties, items, enum (the app's small checker).",
+  "description": "One step of a task. Layer 2 of every session: app/instructions.md, then this file, then the user's instructions, then the handoff. The user owns this file; sessions read it and never change it. Shipped files are the defaults; a file of the same id in the user's steps folder replaces one. Keywords used: type, required, properties, items, enum (the app's small checker).",
   "type": "object",
   "required": ["id", "name", "kind", "goal", "pushes_back_when", "instruction", "skills", "mcp_tools", "tools", "app_tools", "model", "effort", "may_change_code", "checks", "done_when"],
   "properties": {
-    "id": { "type": "string", "description": "Stable name used in flows.json, step instances and handoffs; lowercase letters and dashes, e.g. implement" },
+    "id": { "type": "string", "description": "Stable name used by sessions of this type and their handoffs; lowercase letters and dashes, e.g. implement" },
     "name": { "type": "string", "description": "What the user sees, e.g. Implement" },
     "kind": { "type": "string", "enum": ["builder", "tester", "app"], "description": "builder: a session that thinks and may change code. tester: a session that runs cases and records evidence, never changes code. app: done by ai_sloth itself, no session (Publish)" },
     "goal": { "type": "string", "description": "The session's primary goal. It argues for this goal when a request clashes with it, then the user decides" },
@@ -19,6 +19,10 @@
     "effort": { "type": "string", "enum": ["", "low", "medium", "high", "xhigh", "max"], "description": "Reasoning effort; empty when kind is app" },
     "may_change_code": { "type": "boolean", "description": "false: the guard refuses edits and shell writes in the task's repositories during this step" },
     "checks": { "type": "array", "items": { "type": "string" }, "description": "Checks the app runs during this step, e.g. lint (app/lint.json)" },
-    "done_when": { "type": "array", "items": { "type": "string" }, "description": "What must be true at the step's last approval, which carries the handoff. Anything not true is listed under Not verified yet; never a lock" }
+    "done_when": { "type": "array", "items": { "type": "string" }, "description": "What must be true at the step's last approval, which carries the handoff. Anything not true is listed under Not verified yet; never a lock" },
+    "custom_instruction": { "type": "string", "description": "The user's own words for this step. Added after the step's instruction in its session's prompt (layer 3: the user's instructions). Empty when none" },
+    "removed": { "type": "boolean", "description": "Only in the user's steps folder. true hides a shipped step from the new-session menu; sessions already using it keep it" },
+    "made_by": { "type": "string", "enum": ["app", "user"], "description": "app: shipped with ai_sloth. user: made or edited in the window. Set by the app, never typed" },
+    "based_on": { "type": "string", "description": "For an edited shipped step: the shipped version it was copied from (a hash of the shipped step), so the window can say 'ai_sloth has a newer version of this step'" }
   }
 }

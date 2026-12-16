@@ -1,9 +1,9 @@
 const { ipcMain } = require('electron');
 
-const CARD = { id: 'q7', kind: 'lint', title: 'Can\'t fix a lint finding', by: 'agent:builder', answer: null,
+const CARD = { id: 'q7', kind: 'lint', title: 'Can\'t fix a lint finding', by: 'agent:chat1', answer: null,
   options: ['Add an ignore line for this rule', 'Fix it another way', 'Leave it'],
   body: { finding: 'lf-3', rule: 'no-explicit-any', path: 'src/reminder.ts', line: 42, message: 'Unexpected any. Specify a different type.', set: 'built_in',
-    repository: 'sense-frontend', why: 'Fixing this changes the reminder API other screens call.', session: 'builder' } };
+    repository: 'sense-frontend', why: 'Fixing this changes the reminder API other screens call.', session: 'chat1' } };
 const LINE = { type: 'activity', at: '2026-12-06T14:02:00Z', id: 'a-91', kind: 'question', line: 'Lint no-explicit-any at src/reminder.ts:42: Fix it another way',
   opens: 'activity:a-91', points_to: 'lint:lf-3' };
 
@@ -30,14 +30,14 @@ module.exports = (step, T) => {
     try {
       fakeBridge(T, asked);
       await T.openTab('chat');
-      await T.js(`reloadDock(); await refreshState(true)`);
+      await T.js(`go('chat'); reloadDock(); await refreshState(true)`);
       await T.until('the lint card', `document.querySelector('${CARD_SEL}')?.getAttribute('aria-label') === "Can't fix a lint finding"`);
       assert.deepEqual(await T.js(`const c = document.querySelector('${CARD_SEL}'); return [c.querySelector('h3').textContent, c.querySelector('[data-link]').dataset.link, c.querySelector('div.font-mono').textContent, c.querySelector('p').textContent]`),
         ['Can\'t fix a lint finding', 'src/reminder.ts:42', 'no-explicit-any · Unexpected any. Specify a different type.', 'Fixing this changes the reminder API other screens call.']);
       assert.deepEqual(await rows(T), CARD.options.map((o) => [o, 'false']), 'three choices, nothing picked');
       assert.deepEqual(await T.js(`return [${sendButton}.textContent, ${sendButton}.disabled, !!document.querySelector('${CARD_SEL} textarea:not([hidden])')?.offsetParent]`), ['Pick one', true, false]);
       await T.js(`const box = document.querySelector('#card');
-        box.append(withId(permDock({ id: 'p9', role: 'builder', tool: 'Bash', description: 'Run the tests', what: 'npm test' }), null, { 'data-other': 'perm' }),
+        box.append(withId(permDock({ id: 'p9', role: 'chat1', tool: 'Bash', description: 'Run the tests', what: 'npm test' }), null, { 'data-other': 'perm' }),
           withId(dock({ kind: 'Approval', title: 'Commit the fix', meta: null, body: h('div', { class: 'ap-body' }, cardBody({ kind: 'push', why: 'The fix is ready to go out', exact: { repo: 'web', remote: 'origin', branch: 'fix', commit: 'abc123' } })),
             actions: [M3.button({ label: 'Approve', size: 32 })] }), null, { 'data-other': 'approval' }))`);
       const look = (sel) => T.js(`const el = document.querySelector(${JSON.stringify(sel)}), s = getComputedStyle(el); return [s.fontSize, s.fontWeight, s.lineHeight]`);

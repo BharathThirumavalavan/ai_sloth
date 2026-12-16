@@ -177,22 +177,4 @@ module.exports = (step, T) => {
     await T.statusIs('approved', `Approved: ${spec.title}.`);
     assert.deepEqual((({ id, choice }) => [id, choice])(fx.rows('card-answers.jsonl').at(-1)), [made.id, 'approve']);
   });
-
-  step('W18 a deviation card names each broken rule with its file, lines and text', async () => {
-    const pinned = async (card) => {
-      await T.js(`S.st = { ...S.st, cards: [${JSON.stringify({ id: 'w18x', version: 1, hash: '0'.repeat(64), state: 'waiting', newest: true, invalid: false, scope: 'main issue', what_will_happen: [], ...card })}, ...S.st.cards] }; paintCard(); return 1`);
-      await T.until(`the ${card.kind} card is drawn`, `document.querySelector('#card h3')?.textContent === ${JSON.stringify(card.title)}`);
-      return T.js(`return [...document.querySelectorAll('#card .ap-rule')].map((r) => [r.querySelector('.section-label').textContent, ...[...r.querySelectorAll('.kv')].map((k) => k.firstChild.textContent + ': ' + k.lastChild.textContent), r.querySelector('pre')?.textContent || null])`);
-    };
-    const rows = await pinned({ kind: 'deviation', title: 'The build broke a rule', why: 'A build step left debugging output',
-      exact: { approach: 'c1', check: 'after step 2', items: [{ kind: 'rule', rule: 'C3', what: 'debugging output: console.log', repo: fx.repo, path: 'app/reminders.js', lines: [4, 4], text: "console.log('sent');", source: 'rules' },
-        { kind: 'rule', rule: 'C3', what: 'a print left in', evidence: 'names.js prints every technician', source: 'sonnet' }, { kind: 'file', what: 'names.js was not in the approach', evidence: 'git status' }] } });
-    assert.deepEqual(rows, [
-      ['Breaks C3: No debugging output left in.', 'What: debugging output: console.log', `File: app/reminders.js, line 4 in ${fx.repo}`, "console.log('sent');"],
-      ['Breaks C3: No debugging output left in.', 'What: a print left in', 'Evidence: names.js prints every technician', null]], 'each broken rule readable: its id and words, where, the very lines');
-    assert.equal(await T.js(`return [...document.querySelectorAll('#card table td')].map((c) => c.textContent).includes('names.js was not in the approach')`), true, 'the other differences stay in their table');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card button')].map((b) => b.textContent)`), ['Reject', 'checkAccept']);
-    await T.shot('w18-deviation-rules-1600');
-    await T.js(`refreshState(true); return 1`);
-  });
 };

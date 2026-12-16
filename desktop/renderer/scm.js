@@ -515,7 +515,7 @@ function repoRow(repo, shown, depth = 0) {
   branch.classList.replace('shrink-0', 'shrink');
   return row(`${repo.repo} · ${repo.branch} · ${sync}`, null,
   h('span', { class: 'contents' },
-    rowChip(branch, 'scm-branch min-w-20 max-w-32 shrink-[3] overflow-hidden', `${repo.branch}: Checkout to…`),
+    rowChip(branch, 'scm-branch min-w-20 max-w-32 shrink-3 overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
       ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync shrink-0', `Sync Changes: ${sync}`)
       : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish shrink-0' }))),

@@ -20,8 +20,8 @@
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Bash"],
   "app_tools": ["browser", "push_back", "progress", "evidence_add", "add_word", "learning_add", "comment_add", "read", "list", "handoff_read", "handoff_write"],
-  "model": "claude-haiku-5-5",
-  "effort": "low",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
   "may_change_code": false,
   "checks": [],
   "done_when": [

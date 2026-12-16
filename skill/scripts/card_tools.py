@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
+import re
 import subprocess
 from pathlib import Path
 
 import db
 import lint_adapter
-import stages
-import steps
 import task_docs
 
 TEXT = {"type": "string"}
@@ -30,11 +29,6 @@ TOOLS = [
          "files": {"type": "array", "items": {"type": "object", "required": ["address", "why"], "properties": {"address": TEXT, "why": TEXT}}},
          "slices": {"type": "array", "items": {"type": "object", "required": ["title", "cases"], "properties": {
              "title": TEXT, "cases": {"type": "array", "items": TEXT}}}}}}},
-    {"name": "step_change",
-     "description": "Ask the user on a card to add or remove a step of this task; only step files the user has. Nothing changes unless they say yes.",
-     "inputSchema": {"type": "object", "required": ["action", "step_id", "reason"], "properties": {
-         "action": {"type": "string", "enum": ["add", "remove"]}, "step_id": {**TEXT, "description": "A step file's id, as test"},
-         "after": {"type": "integer", "description": "For add: the stage number it comes after"}, "reason": TEXT}}},
     {"name": "request_throwaway",
      "description": "Ask the user on a card for a throwaway branch of a repository, to try something out. Only on their yes does the app "
                     "make it, as a folder of its own inside the task's folder; the answer names it.",
@@ -74,8 +68,11 @@ def cases_card(g: Path, role: str, a: dict) -> tuple:
         return False, bad
     changes = ["The cases are saved as progress items of kind case; later steps check each one",
                "Nothing is saved; you say in the chat what to change"]
+    n, about = len(a["cases"]), a.get("about")
+    # The count the agent writes can drift from the cases it sends; the cases are the truth.
+    about = re.sub(r"\b\d+ cases?\b", f"{n} case{'s' if n != 1 else ''}", about) if isinstance(about, str) else about
     return card(g, role, "cases", "Are these the cases?", {"cases": a["cases"], "show": SHOWN}, ["Approve the cases", "Change them"],
-                context=asked(a, changes))
+                context=asked({**a, "about": about}, changes))
 
 
 def plan_problems(a: dict) -> list:
@@ -103,28 +100,6 @@ def plan_card(g: Path, role: str, a: dict) -> tuple:
     changes += ["Nothing is saved; you say in the chat what to change"] * (len(options) - len(ways))
     return card(g, role, "plan", "Which way do we build it?", body, options, f"Go with {a['recommended']}" if a.get("recommended") else None,
                 asked(a, changes))
-
-
-def step_change(g: Path, role: str, a: dict) -> tuple:
-    s, files = stages.load(g), steps.load()[0]
-    action, sid, why = a.get("action"), str(a.get("step_id") or ""), str(a.get("reason") or "").strip()
-    if s is None or s is stages.BROKEN:
-        return False, "This task runs no steps yet; the user picks a flow and a size first."
-    if action not in ("add", "remove") or not why:
-        return False, "step_change needs action (add or remove), step_id and reason."
-    if action == "add" and sid not in files:
-        return False, f"There is no step file {sid}; the user has {', '.join(files)}."
-    later = stages.ids(s)[s["stage"]:]
-    if action == "remove" and sid not in later:
-        return False, f"{sid} is not a step still to come; those are {', '.join(later) or 'none'}."
-    after = a.get("after")
-    if action == "add" and not (type(after) is int and s["stage"] <= after <= len(stages.ids(s))):
-        return False, f"after is a stage number from {s['stage']} (the stage the task is at) to {len(stages.ids(s))}."
-    body = {"action": action, "step_id": sid, "after": after if action == "add" else None, "reason": why}
-    title = f"Add the {sid} step after stage {after}?" if action == "add" else f"Remove the {sid} step?"
-    context = {"about": f"The {sid} step; this task's steps now: {', '.join(stages.ids(s))}", "why": why,
-               "changes": [f"The {sid} step is {'added after stage ' + str(after) if action == 'add' else 'removed'}", "The steps stay as they are"]}
-    return card(g, role, "step_change", title, body, ["Add it" if action == "add" else "Remove it", "Keep the steps as they are"], context=context)
 
 
 def answer_cases(g: Path, b: dict, n: int, typed: str) -> tuple:
@@ -155,25 +130,6 @@ def answer_plan(g: Path, b: dict, n: int, typed: str) -> tuple:
     for address in [f"doc:{entry['slug']}", *[f"progress:{p}" for p in made]]:
         db.add_change(g, "user", address, "update" if address == "doc:plan" and "plan" in have else "create")
     return True, f"The user chose {ways[n - 1]['name']}; the plan is doc:{entry['slug']}" + (f", its slices {', '.join(made)}." if made else ".")
-
-
-def answer_step_change(g: Path, b: dict, n: int, typed: str) -> tuple:
-    if n != 1:
-        return True, f"The user keeps the steps as they are ({b['action']} {b['step_id']} not done)."
-    with stages.locked(g):
-        s = stages.load(g)
-        order = stages.ids(s)
-        if b["action"] == "add" and not s["stage"] <= b["after"] <= len(order):
-            return False, f"The task is at stage {s['stage']} of {len(order)} now; stage {b['after']} is no longer a place to add {b['step_id']}."
-        if b["action"] == "add":
-            order.insert(b["after"], b["step_id"])
-        elif b["step_id"] in order[s["stage"]:]:
-            order.pop(s["stage"] + order[s["stage"]:].index(b["step_id"]))
-        else:
-            return False, f"{b['step_id']} is no longer a step still to come."
-        stages.save(g, {**s, "steps": order})
-    db.add_change(g, "user", f"task:{Path(g).name}", "update")
-    return True, f"The steps are now: {', '.join(order)}. The task stays at stage {s['stage']}."
 
 
 def task_repositories(g: Path) -> dict:
@@ -250,7 +206,5 @@ def answer_lint(g: Path, b: dict, n: int, typed: str) -> tuple:
     return True, f"The user leaves {b['rule']} at {where} for the Publish card; go on with the next finding."
 
 
-HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "step_change": step_change,
-            "request_throwaway": request_throwaway, "lint_cant_fix": lint_cant_fix}
-ANSWERS = {"cases": answer_cases, "plan": answer_plan, "step_change": answer_step_change, "throwaway": answer_throwaway,
-           "lint": answer_lint}
+HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "request_throwaway": request_throwaway, "lint_cant_fix": lint_cant_fix}
+ANSWERS = {"cases": answer_cases, "plan": answer_plan, "throwaway": answer_throwaway, "lint": answer_lint}

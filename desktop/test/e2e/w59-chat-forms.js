@@ -27,8 +27,8 @@ module.exports = (step, T) => {
   step('W59 a free-form message: its first line is the title, a checklist shows ticked and empty boxes, a fold is closed with its title and opens on a click', async () => {
     const group = path.join(fx.g, 'group.json');
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
-    ok(tool('coordinator', 'send_message', { text: FREE }));
-    await T.closeStart();
+    ok(tool(T.SESSION,'send_message', { text: FREE }));
+    await T.openSession();
     await T.openTab('chat');
     const NOTE = noteWith('The wait before a retry is 2 seconds');
     await T.until('the message in the chat', `!!${NOTE}?.querySelector('details.fold-section')`, 15000);
@@ -60,17 +60,42 @@ module.exports = (step, T) => {
     await zoom(NOTE, 'w59-fold-open-zoom');
   });
 
+  step('W59 Reply size sits in the chat\'s Model and effort menu, Auto by default; Medium adds one line to the messages sent; no size buttons under replies', async () => {
+    const group = path.join(fx.g, 'group.json');
+    fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
+    ok(tool(T.SESSION,'send_message', { text: FREE }));
+    await T.openSession();
+    await T.openTab('chat');
+    const NOTE = noteWith('The wait before a retry is 2 seconds');
+    await T.until('the reply in the chat', `!!${NOTE}`, 15000);
+    assert.equal(await T.js(`return document.querySelectorAll('#items .note-sizes').length`), 0, 'no size buttons under replies');
+    await T.js(`prefs.replySize = ''; document.querySelector('#chat-tune').click(); return 1`);
+    const item = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.textContent.includes('Reply size'))`;
+    await T.until('the Reply size line', `!!${item}`);
+    assert.ok((await T.js(`return ${item}.textContent`)).includes('Reply size: Auto'), 'Auto by default');
+    assert.ok(await T.js(`const r = ${item}.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth`), 'the menu line sits on screen');
+    await T.js(`${item}.click(); return 1`);
+    await T.until('the sizes', `!!document.querySelector('[role=menu] [data-value="medium"]')`);
+    await T.shot('w59-reply-size-menu');
+    await T.js(`document.querySelector('[role=menu] [data-value="medium"]').click(); return 1`);
+    assert.equal(await T.js(`return prefs.replySize`), 'medium');
+    await T.js(`msg.value = 'How long is the wait?'; msg.dispatchEvent(new Event('input')); submit(); return 1`);
+    const sent = path.join(fx.g, 'talk-sent.jsonl');
+    for (let i = 0; i < 60 && !(fs.existsSync(sent) && fs.readFileSync(sent, 'utf8').includes('How long is the wait')); i++) await T.sleep(100);
+    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'How long is the wait?\n\nReply size: medium.', 'the message carries the size');
+    await T.js(`prefs.replySize = ''; savePrefs(); return 1`);
+  });
+
   step('W59 a question sent with its card fields reaches the question card under the message and the "waiting for you" pin', async () => {
-    ok(tool('coordinator', 'send_message', { text: 'The retry works for emails; one question for you, on the card below.', ask: ASK }));
+    ok(tool(T.SESSION,'send_message', { text: 'The retry works for emails; one question for you, on the card below.', ask: ASK }));
     const NOTE = noteWith('one question for you, on the card below');
     const CARD = `${NOTE}?.querySelector('.answer > [data-q]')`;
     await T.until('the question with its card', `!!${CARD}?.querySelector('.ask-question')`, 15000);
     await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);
     await T.sleep(400);
-    const card = await T.js(`const f = ${CARD}, steps = !!stepList();
+    const card = await T.js(`const f = ${CARD};
       return [f.querySelector('.ask-question').textContent, [...f.querySelectorAll('.ask-about p:not(.ask-question)')].map((p) => p.textContent),
-        steps ? ASKED_IN_BOX : [...f.querySelectorAll('.ask-choice')].map((c) => c.textContent), waitingItems().filter((w) => w.key.startsWith('Q')).map((w) => w.detail).at(-1)]`
-      .replace('ASKED_IN_BOX', JSON.stringify(ASK.choices)));
+        [...f.querySelectorAll('.ask-choice')].map((c) => c.textContent), waitingItems().filter((w) => w.key.startsWith('Q')).map((w) => w.detail).at(-1)]`);
     assert.deepEqual(card, [ASK.question, [`Why I ask: ${ASK.why}`, `What each answer changes: ${ASK.changes}`, `With no answer: ${ASK.if_no_answer}`], ASK.choices, ASK.question],
       'the card says the question, why, what each answer changes and what happens with no answer (with its choices when it is answered there); the pin names the question');
     const inside = await T.js(`const f = ${CARD}.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(); return [f.right <= c.right + 1, f.bottom <= innerHeight, [f.left, f.right, c.right].map(Math.round)]`);
@@ -111,7 +136,7 @@ module.exports = (step, T) => {
   });
 
   step('W59 a long test-run message shows whole: its table\'s statuses are chips with the word, its number columns sit right in equal-width digits, its named folds stay closed under their headings', async () => {
-    ok(tool('coordinator', 'send_message', { text: RUN }));
+    ok(tool(T.SESSION,'send_message', { text: RUN }));
     const NOTE = noteWith('the two failures go back to the build');
     await T.until('the message with its folds and sources', `!!${NOTE}?.querySelector('details.fold-section') && !!${NOTE}.querySelector('[data-sources]')`, 20000);
     await T.js(`${NOTE}.scrollIntoView({ block: 'start' })`);
@@ -138,7 +163,7 @@ module.exports = (step, T) => {
   step('W59 a message with a Sources list: one row of link chips under a quiet label, an icon by kind, a plain line stays words, and a click on a file line opens it beside the chat', async () => {
     fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, 'review/sources.js'), 'const wait = 2000;\nconst tries = 2;\nexport { wait, tries };\n');
-    ok(tool('coordinator', 'send_message', { text: SOURCED }));
+    ok(tool(T.SESSION,'send_message', { text: SOURCED }));
     const NOTE = noteWith('the plan agreed on it'), ROW = `${NOTE}.querySelector('[data-sources]')`;
     await T.until('every source is a chip in the row', `${NOTE}?.querySelectorAll('[data-sources] button').length === 5 && !!${NOTE}.querySelector('[data-sources] button[data-line="2"]')`, 20000);
     await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);
@@ -154,8 +179,25 @@ module.exports = (step, T) => {
     'a quiet Sources label, no bullets or heading, one row: file lines, a document, a web page and a commit, each a chip with its icon on screen; the plain line stays words');
     await T.shot('w59-sources');
     await zoom(NOTE, 'w59-sources-zoom');
+    const line = await T.js(`const b = ${ROW}.querySelector('button[data-line="2"]'); b.style.textDecorationLine = 'underline'; const s = getComputedStyle(b.querySelector('.truncate'));
+      return [s.textDecorationSkipInk, parseFloat(s.lineHeight) - parseFloat(s.fontSize) >= parseFloat(s.textUnderlineOffset) + 1]`);
+    await zoom(NOTE, 'w59-sources-underline-zoom');
+    await T.js(`${ROW}.querySelector('button[data-line="2"]').style.textDecorationLine = ''`);
+    assert.deepEqual(line, ['none', true], 'a hovered chip is underlined in one unbroken line, through letters that hang below it and inside the chip text box');
     await T.js(`${ROW}.querySelector('button[data-line="3"]').click()`);
     await T.until('the file opens beside the chat', `!!document.querySelector('.doc-tab[data-key="file:review/sources.js"]')`, 15000);
+  });
+
+  step('W59 a link on a message\'s first line is a chip that opens, not the raw [words](address)', async () => {
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    ok(tool(T.SESSION,'send_message', { text: 'Here is the page: [What the two agents share](https://example.com/page).\nIt has one diagram.' }));
+    const NOTE = noteWith('It has one diagram'), TITLE = `${NOTE}.querySelector('.head .title')`;
+    await T.until('the first line is drawn', `!!${NOTE}?.querySelector('.head .title')`, 20000);
+    const got = await T.js(`const t = ${TITLE}, b = t.querySelector('button[data-kind="web"]'); return [t.textContent.includes(']('), b?.dataset.link, b?.textContent.includes('What the two agents share')]`);
+    assert.deepEqual(got, [false, 'https://example.com/page', true], 'the first line shows the link\'s words as a web chip with its address, and no markdown');
+    await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);
+    await T.sleep(300);
+    await zoom(NOTE, 'w59-title-link-zoom');
   });
 
   step('W59 a chart sent with send_message is drawn under its message', async () => {
@@ -163,7 +205,7 @@ module.exports = (step, T) => {
       tag: 'illustrative', mark: 'bar', data: { values: [{ part: 'Job', ms: 120 }, { part: 'Custom fields', ms: 1840 }, { part: 'Customer', ms: 310 }] },
       encoding: { x: { field: 'part', type: 'nominal', title: 'Lookup' }, y: { field: 'ms', type: 'quantitative', title: 'Milliseconds' } } };
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
-    ok(tool('coordinator', 'send_message', { text: 'Custom fields make the reminder slow', chart }));
+    ok(tool(T.SESSION,'send_message', { text: 'Custom fields make the reminder slow', chart }));
     const NOTE = noteWith('Custom fields make the reminder slow');
     await T.until('the chart is drawn', `!!${NOTE}?.querySelector('.note-picture svg')`, 20000);
     await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);

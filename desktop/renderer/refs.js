@@ -1,11 +1,25 @@
 'use strict';
 
+const openRecord = (kind) => (id, how) => openAddress(`${kind}:${id}`, how);
 const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, opened: null, read: window.sloth?.address, open: { msg: goToMessage,
-  decision: (id, how) => openAddress(`decision:${id}`, how), activity: (id, how) => openAddress(`activity:${id}`, how), progress: () => openProgress() } };
+  decision: openRecord('decision'), activity: openRecord('activity'), progress: () => openProgress(), message: (id) => openMessage(id), diff: (id) => openDiffAt(id),
+  error: openRecord('error'), review: openRecord('review'), user: openRecord('user'), app: openRecord('app'), terminal: (id, how) => openTerminal(id, how),
+  chat: (id) => byHandle('chat', id, async (name) => { const to = isSession(name) ? name : await sessionToSend(); if (to) pickChat(to); }),
+  session: (id, how) => byHandle('session', id, (role) => (isSession(role) ? Tabs.open(sessionTab(role)) : openAddress(`session:${role}`, how))),
+  evidence: () => openProgress(), lint: () => Panel.show('problems') } };
 
-async function openAddress(address, how = {}) {
+async function readAddress(address) {
   const r = REFS.read ? await REFS.read(address).catch(() => null) : null;
-  if (!r?.ok) return status(r?.status || `This ${address.slice(0, address.indexOf(':'))} can't be opened yet`, 'bad');
+  if (!r?.ok) status(r?.status || `This ${address.slice(0, address.indexOf(':'))} can't be opened yet`, 'bad');
+  return r?.ok ? r : null;
+}
+async function byHandle(kind, id, go) {
+  const handle = /^[0-9a-f]{8}-/.test(id) ? (await readAddress(`${kind}:${id}`))?.[kind]?.handle : id;
+  return handle && go(handle);
+}
+async function openAddress(address, how = {}) {
+  const r = await readAddress(address);
+  if (!r) return null;
   REFS.opened = { address, ...r };
   for (const el of document.querySelectorAll('#items [data-activity]')) {
     if (el.dataset.link === address) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
@@ -51,13 +65,13 @@ async function lightLines(key, line, end) {
   }
 }
 
-function openRef(ref, how = {}) {
+async function openRef(ref, how = {}) {
   const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
   if (kind === 'comment') {
-    const c = CM.list.find((x) => x.id === id);
+    const c = CM.list.find((x) => x.id === id) || (await readAddress(`comment:${id}`))?.comment?.record;
     if (!c) return status('This comment is not there any more', 'bad');
     if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);
-    return openFileBeside(c.file, c.line, c.end_line, how);
+    return c.file.startsWith('doc:') ? REFS.open.doc(`${c.file.slice(4)}#L${c.line}`, how) : openFileBeside(c.file, c.line, c.end_line, how);
   }
   if (REFS.open[kind]) return REFS.open[kind](id, how);
   return status(`${kind === 'note' ? 'Notes' : 'Docs'} can't be opened here yet`, 'bad');
@@ -77,6 +91,7 @@ function markRefs() {
     const have = REFS.exists.get(el.dataset.path);
     if (have === undefined) { paths.push(el.dataset.path); continue; }
     el.dataset.marked = '';
+    if (typeof have === 'string') el.dataset.path = have;
     if (have) makeLink(el);
   }
   if (paths.length) askExists(paths);
@@ -102,10 +117,55 @@ async function askExists(paths) {
     const batch = [...REFS.queued].slice(0, 50);
     batch.forEach((p) => REFS.queued.delete(p));
     const r = await api.call('files_exist', { paths: batch });
-    for (const p of batch) REFS.exists.set(p, !!r?.exist?.[p]);
+    for (const p of batch) REFS.exists.set(p, r?.found?.[p] || !!r?.exist?.[p]);
   }
   REFS.asking = false;
   markRefs();
+}
+
+async function openMessage(id) {
+  const m = (await readAddress(`message:${id}`))?.message;
+  if (!m) return null;
+  const chat = /^chat:(chat\d+)$/.exec(m.origin.made_in || '')?.[1], mine = m.origin.by === 'user:local', t = Date.parse(m.at);
+  const near = chat && (S.st?.items || []).filter((it) => it.msg && chatOf(it) === chat && (it.type === 'you') === mine)
+    .sort((a, b) => Math.abs(Date.parse(a.at) - t) - Math.abs(Date.parse(b.at) - t))[0];
+  if (!near) return status('That message is not in a chat here.', 'bad');
+  if (S.chatWith !== chat) pickChat(chat);
+  return goToMessage(near.msg);
+}
+async function openDiffAt(id) {
+  const d = (await readAddress(`diff:${id}`))?.diff;
+  if (!d) return;
+  showDiff({ repo: d.repo, path: d.path, letter: 'M', commit: d.range?.split('..').pop() || null });
+  for (let i = 0; i < 40 && (d.line || d.hunk); i++) {
+    const ed = S.diff?.path === d.path && D.diffFor?.key === S.diff.key && D.diff.getModifiedEditor(), changes = ed && D.diff.getLineChanges();
+    const at = d.hunk ? changes?.[d.hunk - 1]?.modifiedStartLineNumber : ed && d.line;
+    if (at) { ed.revealLineInCenter(at); ed.setPosition({ lineNumber: at, column: 1 }); ed.focus(); return; }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+async function openTerminal(id, how) {
+  const [key, line] = id.split('#L'), r = await readAddress(`terminal:${key}`);
+  if (!r) return null;
+  const name = r.terminal.name, tab = shellTab(name), g = Layout.groupOf(S.layout, tab.key);
+  if (r.terminal.closed_at || !(g || Panel.has(shellId(name)))) { REFS.opened = { address: `terminal:${key}`, ...r }; return openBeside({ kind: 'progress', key: 'progress' }, how); }
+  if (g) showTab(tab.key, g.id); else Panel.show(shellId(name));
+  if (line) frameOf(name)?.contentWindow.termLine?.(Number(line));
+  return null;
+}
+
+const refParts = (ref) => [String(ref).slice(0, String(ref).indexOf(':')), String(ref).slice(String(ref).indexOf(':') + 1)];
+function placeWords(ref) {
+  const [kind, key] = refParts(ref);
+  return kind === 'chat' ? `chat ${roleName(key)}` : `${kind} ${key}`;
+}
+function originLine(o, ...more) {
+  if (!o) return null;
+  const [kind, key] = refParts(o.by || 'app:ai_sloth'), place = o.made_in && refParts(o.made_in);
+  const chip = (k, ref, label) => M3.linkChip({ kind: k, ref, label, quiet: true, onClick: (_, e) => openRef(`${k}:${ref}`, howOpened(e)) });
+  const where = place ? [' in ', chip(...place, placeWords(o.made_in))] : [];
+  return h('div', { class: 'font-sans text-label-small text-on-surface-variant', 'data-origin': '' }, chip(kind, key, { user: 'You', session: 'Agent' }[kind] || 'ai_sloth'),
+    ...where, ' · ', !place && kind === 'session' && !o.isPlace ? 'made before origins were kept' : MD.hm(o.at), ...more);
 }
 
 addEventListener('DOMContentLoaded', () => {

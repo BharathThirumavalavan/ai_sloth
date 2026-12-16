@@ -20,7 +20,7 @@
   "tools": ["Read", "Grep", "Glob"],
   "app_tools": ["browser","push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "read", "list", "handoff_read", "handoff_write"],
   "model": "claude-opus-5-5",
-  "effort": "high",
+  "effort": "medium",
   "may_change_code": false,
   "checks": [],
   "done_when": [

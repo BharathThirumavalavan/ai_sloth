@@ -10,7 +10,7 @@ module.exports = (step, T) => {
   const PANEL = '[aria-label="Notifications"][role=region]';
 
   step('W55 the chat reads wide: its column grows with the window, 24px from each side on a narrow one, never past 1400px; Settings keeps its 800px page', async () => {
-    await T.closeStart();
+    await T.openSession();
     await T.js(`showChat()`);
     const was = T.win.getContentSize(), widths = {};
     for (const [w, h] of [[1100, 800], [1600, 1000], [2400, 1200]]) {
@@ -32,7 +32,7 @@ module.exports = (step, T) => {
     await T.openTab('code');
     await T.until('the chat on screen, the side bar on Files', `chatShown() && S.layout.activity === 'code' && S.layout.sideOpen`);
     const before = await T.js(`return [S.unread || 0, document.querySelector('#sb-messages').getAttribute('aria-label')]`);
-    await T.js(`newMessages([{ type: 'note', from: 'coordinator', title: 'W55 note', text: 'seen already' }])`);
+    await T.js(`newMessages([{ type: 'note', from: '${T.SESSION}', title: 'W55 note', text: 'seen already' }])`);
     await T.sleep(300);
     assert.deepEqual(await T.js(`return [S.unread || 0, document.querySelector('#sb-messages').getAttribute('aria-label'), !!document.querySelector('[data-notice-pop]')]`), [...before, false], 'no count, no pop-up');
 
@@ -144,17 +144,19 @@ module.exports = (step, T) => {
     for (const n of names) await T.js(`closeShell('${n}')`);
 
     const log = path.join(fx.root, 'back.log'), fake = path.join(fx.root, 'fake-back.sh'), sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8');
+    const gj = path.join(fx.g, 'group.json'), gjWas = fs.readFileSync(gj, 'utf8');
     fs.writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${log}\n`, { mode: 0o755 });
     process.env.AI_SLOTH_CLI = fake;
-    fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(was), coordinator: undefined }));
-    assert.deepEqual(await T.js(`return window.sloth.sessionsBack()`), { ok: true, back: ['coordinator'] }, 'a session that is not running comes back');
-    assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} coordinator\n`, 'by the usual resume, with its history');
-    await T.js(`return window.sloth.stopSession('coordinator')`);
-    assert.deepEqual(await T.js(`return window.sloth.sessionsBack()`), { ok: true, back: [] }, 'one the user stopped stays stopped');
-    await T.js(`return window.sloth.restartSession('coordinator', null)`);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'stopped.json'), 'utf8')), [], 'resumed by hand, it is no longer held');
-    delete process.env.AI_SLOTH_CLI;
-    fs.writeFileSync(sf, was);
+    fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(gjWas), sessions: { [T.SESSION]: 's1' } }));
+    fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(was), [T.SESSION]: undefined }));
+    try {
+      assert.deepEqual(await T.js(`return window.sloth.sessionsBack()`), { ok: true, back: [T.SESSION] }, 'a session that is not running comes back');
+      assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} ${T.SESSION}\n`, 'by the usual resume, with its history');
+    } finally {
+      delete process.env.AI_SLOTH_CLI;
+      fs.writeFileSync(sf, was);
+      fs.writeFileSync(gj, gjWas);
+    }
   });
 
   step('W55 a doc with long tables shows each table whole, one under the other, none squeezed', async () => {
@@ -162,7 +164,7 @@ module.exports = (step, T) => {
     const text = ['# Tables', ...[30, 25, 20].map((n) => `| Name | Value |\n|---|---|\n${rows(n)}`)].join('\n\n'), page = '.view-taskdoc .fv-md';
     const group = T.path.join(T.fx.g, 'group.json');
     T.fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(T.fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
-    const { slug } = JSON.parse(T.tool('coordinator', 'add_doc', { title: 'W55 tables', text, summary: 'Long tables' }).text);
+    const { slug } = JSON.parse(T.tool(T.SESSION, 'add_doc', { title: 'W55 tables', text, summary: 'Long tables' }).text);
     await T.openTab('notes');
     await T.until('listed', `!!document.querySelector('#grp-taskdocs [data-id="${slug}"]')`, 15000);
     await T.click(`#grp-taskdocs [data-id="${slug}"]`);
@@ -233,11 +235,14 @@ module.exports = (step, T) => {
 
   step('W55 the chat\'s tune button changes the session\'s model or effort: it restarts with its history; the start page has an Effort picker per step', async () => {
     const { fx, fs, path } = T, log = path.join(fx.root, 'tune.log'), fake = path.join(fx.root, 'fake-tune.sh');
-    fs.writeFileSync(fake, `#!/bin/sh\necho "$@|$CLAUDE_GROUP_MODEL_COORDINATOR|$CLAUDE_GROUP_EFFORT_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
+    const gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), j = JSON.parse(was);
+    fs.writeFileSync(fake, `#!/bin/sh\necho "$@|$CLAUDE_GROUP_MODEL_CHAT1|$CLAUDE_GROUP_EFFORT_CHAT1" >> ${log}\n`, { mode: 0o755 });
     process.env.AI_SLOTH_CLI = fake;
     try {
-      await T.until('the team read', `!!S.team?.team?.coordinator`, 10000);
-      await T.js(`showChat(); S.team.team.coordinator ={ ...S.team.team.coordinator, model: 'opus · high', state: 'idle' }`);
+      fs.writeFileSync(gj, JSON.stringify({ ...j, front: 'ai_sloth', agents: { ...j.agents, chat1: { role: 'helper', helper: true, model: 'opus', effort: 'high', label: 'Plan', step: 'plan' } } }));
+      await T.js('return readTeam()');
+      await T.until('the team read', `!!S.team?.chats?.some((c) => c.name === 'chat1')`, 10000);
+      await T.js(`pickChat('chat1'); S.team.chats = S.team.chats.map((c) => (c.name === 'chat1' ? { ...c, model: 'opus · high', state: 'idle' } : c))`);
       await press('#chat-tune', 'the tune button by +');
       const items = `[...document.querySelectorAll('[role=menu] [role^=menuitem]')]`;
       await T.until('the menu: Model and Effort, each saying what it is now', `${items}.map((b) => b.textContent).join('|').includes('Model: Opus') && ${items}.some((b) => b.textContent.includes('Effort: High'))`);
@@ -246,7 +251,7 @@ module.exports = (step, T) => {
       await T.until('the efforts, High checked', `${items}.some((b) => b.getAttribute('aria-checked') === 'true' && b.textContent.startsWith('High'))`);
       await T.js(`${items}.find((b) => b.textContent.startsWith('Max')).click()`);
       for (let i = 0; i < 50 && !fs.existsSync(log); i++) await T.sleep(100);
-      assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} coordinator||max\n`, 'restarted with its history, on the new effort, the model kept');
+      assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} chat1||max\n`, 'restarted with its history, on the new effort, the model kept');
       await T.js(`Tabs.open({ kind: 'start', key: 'start' })`);
       await T.until('the start page', `!!document.querySelector('#start-body [data-kind]')`);
       await T.js(`document.querySelector('#start-body [data-kind="feature"]').click()`);
@@ -254,11 +259,22 @@ module.exports = (step, T) => {
       await T.until('the steps', `!!document.querySelector('#start-advanced')`, 8000);
       await T.click('#start-advanced');
       await T.until('an Effort picker beside each Model picker', `document.querySelectorAll('#start-body [aria-label^="Effort for"]').length > 0 && document.querySelectorAll('#start-body [aria-label^="Effort for"]').length === document.querySelectorAll('#start-body [aria-label^="Model for"]').length`);
+      const columns = await T.js(`const col = (w) => [...document.querySelectorAll('#start-body [aria-label^="' + w + ' for"]')].map((d) => [Math.round(d.getBoundingClientRect().left), Math.round(d.getBoundingClientRect().width)]);
+        const one = (list) => new Set(list.map(String)).size === 1, head = document.querySelector('[data-start-steps]').firstChild;
+        return [one(col('Model')), one(col('Effort')), document.querySelector('#start-body [aria-label^="Model for"]').classList.contains('rounded-full'),
+          !document.querySelector('#start-body thead'), getComputedStyle(head).backgroundColor, [...head.children].map((c) => c.textContent).join()]`);
+      assert.deepEqual(columns, [true, true, true, true, 'rgba(0, 0, 0, 0)', 'Step,Model,Effort,'], 'quiet pill pickers, one width and one left edge per column, under a plain label row');
+      const remove = `[...document.querySelectorAll('#start-body [data-step-toggle="remove"]')].at(-1)`;
+      assert.equal(await T.js(`return getComputedStyle(${remove}).opacity`), '0', 'Remove waits for the pointer');
+      await T.js(`${remove}.focus()`);
+      await T.until('Remove shows on keyboard focus', `getComputedStyle(${remove}).opacity === '1'`);
       await T.shot('w55-start-effort');
       await T.js(`Tabs.close('start', Layout.groupOf(S.layout, 'start').id)`);
     } finally {
       delete process.env.AI_SLOTH_CLI;
       fs.rmSync(log, { force: true });
+      fs.writeFileSync(gj, was);
+      await T.js('return readTeam()');
     }
     assert.equal(await T.js(`Tabs.open({ kind: 'start', key: 'start' }); return document.querySelector('#start-body').textContent.includes('null')`), false, 'no stray "null" on the start page');
     await T.js(`Tabs.close('start', Layout.groupOf(S.layout, 'start').id)`);
@@ -375,56 +391,37 @@ module.exports = (step, T) => {
     for (const n of names) fs.rmSync(path.join(fx.repo, n));
   });
 
-  step('W55 Chats above Steps: Sloth pinned first, a helper chat one line with ×; picking it shows only its messages; × asks, with the handoff path and its tick box on, and ends it', async () => {
+  step('W55 Sessions: a session is one line with ×, opened on its own; its chat shows only its messages; × asks, with the handoff path and its tick box on, and ends it', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), hand = path.join(fx.g, 'docs', 'handoffs', 'chat1.md');
     const j = JSON.parse(was);
-    fs.writeFileSync(gj, JSON.stringify({ ...j, agents: { ...j.agents, chat1: { role: 'helper', helper: true, model: 'haiku', label: 'Why the build flakes', handoff: hand } } }));
+    fs.writeFileSync(gj, JSON.stringify({ ...j, front: 'ai_sloth', agents: { ...j.agents, chat1: { role: 'helper', helper: true, model: 'haiku', label: 'Why the build flakes', handoff: hand } } }));
     try {
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       const onScreen = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}), r = e?.getBoundingClientRect(); return !!r && r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`;
-      await T.until('the helper chat in the Chats menu, on screen', onScreen('#grp-chats [data-end="chat1"]'), 8000);
-      assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).slice(0, 2),
+      await T.until('the session in Sessions, on screen', onScreen('#grp-chats [data-end="chat1"]'), 8000);
+      assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)[0],
         [...document.querySelectorAll('#grp-chats [data-chat]')].map((r) => [r.dataset.chat, r.querySelector('.truncate').textContent]),
-        ${onScreen('#chat-new')}, ${onScreen('#grp-chats [data-chat="sloth"]')}, !!chatRow('chat9', 'x', true, { label: 'x' }).querySelector('[aria-label="Working"]')]`),
-      [['chats', 'steps'], [['sloth', 'Sloth'], ['chat1', 'Why the build flakes']], true, true, true], 'Chats sits above Steps; Sloth first, then the helper; + and the rows are on screen; a working chat gets the dot');
-      const look = `(() => { const f = document.querySelector('#grp-chats [data-chat="sloth"] .sloth-face'), shown = (s) => getComputedStyle(f.querySelector(s)).display !== 'none'; return [f.dataset.look, shown('.sloth-awake'), shown('.sloth-sleepy'), getComputedStyle(f.querySelector('.sloth-eyes-open')).animationName, f.getBoundingClientRect().width]; })()`;
-      assert.deepEqual(await T.js(`return ${look}`), ['focused', true, false, 'none', 20], 'Sloth picked: its logo is happy, eyes open and still, same size');
-      await T.shot('w55-sloth-focused');
-      await T.click('#grp-chats [data-chat="chat1"]');
-      assert.deepEqual(await T.js(`return [S.chatWith, activeTab()?.key, [...document.querySelectorAll('#items > *')].every((e) => !e.getClientRects().length), document.querySelector('#chat-empty').getClientRects().length > 0, document.querySelector('#chat-empty .ce-title').textContent]`),
-        ['chat1', 'chat', true, true, 'Nothing here yet'], 'the helper chat shows only its own messages: none yet, so the sleepy sloth on its branch');
-      const scene = (s) => `(() => { const e = document.querySelector('#chat-empty'), z = getComputedStyle(e.querySelector('.ce-z text')), r = e.querySelector('.ce-scene').getBoundingClientRect();
-        return [e.querySelector('.sloth-face').dataset.look, getComputedStyle(e.querySelector('.ce-z')).display !== 'none', z.animationName, getComputedStyle(e.querySelector('.ce-sloth')).animationName, r.width > 100 && r.left >= 0 && r.right <= innerWidth]; })()`;
-      assert.deepEqual(await T.js(`return ${scene()}`), ['sleepy', true, 'ce-z', 'ce-sway', true], 'asleep: its z\'s drift up and it sways, whole on screen');
-      await T.shot('w55-empty-chat');
-      await T.js(`msg.value = 'hi'; msg.dispatchEvent(new Event('input'))`);
-      assert.deepEqual((await T.js(`return ${scene()}`)).slice(0, 2), ['focused', false], 'typing wakes it: eyes open, no z\'s');
-      await T.shot('w55-empty-chat-awake');
-      await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input'))`);
-      assert.deepEqual(await T.js(`return ${look}`), ['sleepy', false, true, 'none', 20], 'another chat picked: the Sloth logo is sleepy and sad, eyes shut');
+        ${onScreen('#chat-new')}, S.chatWith, !!chatRow({ name: 'chat9', label: 'x', state: 'working', checks: [0, 0] }).querySelector('[aria-label="Working"]')]`),
+      ['chats', [['chat1', 'Why the build flakes']], true, 'chat1', true], 'Sessions first; only the session, no Sloth row; the only session opens on its own; + and the row are on screen; a working session gets the dot');
+      assert.deepEqual(await T.js(`return [activeTab()?.key, [...document.querySelectorAll('#items > *')].every((e) => !e.getClientRects().length), document.querySelector('#chat-empty').hidden, msg.disabled]`),
+        ['chat', true, true, false], 'its chat shows only its own messages, none yet; the empty state is only for no session at all');
       await T.shot('w55-chats');
-      const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
-      T.states({ coordinator: 'working' });
-      await T.until('Sloth working: its logo has the working look', `(${look})[0] === 'working' || void refreshTeam()`, 15000);
-      assert.deepEqual(await T.js(`return ${look}`), ['working', true, false, 'sloth-blink', 20], 'Sloth working: happy, eyes open and blinking, even when another chat is picked');
-      await T.shot('w55-sloth-working');
-      assert.equal(await T.js(`return ${look}[0]`), 'working', 'the shot shows the working look');
-      fs.writeFileSync(statesFile, statesWere);
-      await T.until('it stops when Sloth stops working', `(${look})[0] === 'sleepy' || void refreshTeam()`, 15000);
       await T.click('#grp-chats [data-end="chat1"]');
       await T.until('the end dialog', `!!document.querySelector('[data-scm-dialog="chat-end"]')?.textContent.includes('Write the handoff before ending')`);
       assert.deepEqual(await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); return [d.textContent.includes(${JSON.stringify(hand)}), d.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'true']`),
         [true, true], 'the dialog names the handoff file; "Write the handoff before ending" is ticked');
       await T.shot('w55-chat-end');
       await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); d.querySelector('[role=checkbox]').click(); [...d.querySelectorAll('button')].find((b) => b.textContent.includes('End session')).click()`);
-      await T.until('unticked, it ends at once: gone from the Chats menu, the chat is Sloth again', `!document.querySelector('#grp-chats [data-chat="chat1"]') && S.chatWith === 'sloth'`, 15000);
+      await T.until('unticked, it ends at once: gone from Sessions, no session open, the empty state', `!document.querySelector('#grp-chats [data-chat="chat1"]') && S.chatWith === null && !document.querySelector('#chat-empty').hidden`, 15000);
       assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents.chat1, undefined, 'removed from the task for good');
       await T.click('#chat-new');
+      await T.until('+ offers the types, Normal first', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
+      await T.click('[role=menu] [data-value="normal"]');
       const NEW = `document.querySelector('[data-scm-dialog="chat-new"]')`;
-      await T.until('+ asks the model and the effort', `!!${NEW}?.querySelector('#chat-new-model') && !!${NEW}.querySelector('#chat-new-effort')`);
+      await T.until('Normal asks the model and the effort', `!!${NEW}?.querySelector('#chat-new-model') && !!${NEW}.querySelector('#chat-new-effort')`);
       assert.deepEqual(await T.js(`const d = ${NEW}; return [document.querySelector('[data-group="chats"] .fold-name').textContent, ...['#chat-new-model', '#chat-new-effort'].map((s) => d.querySelector(s).textContent.replace('expand_more', '').trim()),
-        ...[...d.querySelectorAll('#chat-new-model, #chat-new-effort, button')].map((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })]`),
-        ['Sessions', 'ModelSonnet', 'EffortMedium', true, true, true, true], 'named Sessions; the dialog starts on Sonnet and Medium, every control on screen');
+        [...d.querySelectorAll('#chat-new-model, #chat-new-effort, button')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })]`),
+        ['Sessions', 'ModelSonnet', 'EffortMedium', true], 'named Sessions; a Normal session starts on Sonnet and Medium, every control on screen');
       await T.shot('w55-session-new');
       await T.js(`[...${NEW}.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click()`);
       await T.until('Cancel closes it, nothing started', `!${NEW}`);
@@ -433,11 +430,10 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W55 a new chat is called Chat N; Rename in its right-click menu, F2 or a double click names it in place: Enter keeps it on the row and the tab, Esc goes back, empty brings Chat N back; Sloth has no Rename', async () => {
+  step('W55 a new Normal session is called Normal; Rename in its right-click menu, F2 or a double click names it in place: Enter keeps it on the row and the tab, Esc goes back, empty brings Normal back', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
     const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
     fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(was), front: 'ai_sloth' }));
-    T.states({ coordinator: 'waiting' });
     const row = (n) => `document.querySelector('#grp-chats [data-chat="${n}"]')`, field = `document.querySelector('#grp-chats input')`;
     const shown = (n) => `[${row(n)}?.querySelector('.truncate')?.textContent, document.querySelector('#doc-head [data-key="chat"] [data-part=label]')?.textContent]`;
     const menuAt = (n) => T.js(`const r = ${row(n)}.getBoundingClientRect(); ${row(n)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
@@ -447,17 +443,18 @@ module.exports = (step, T) => {
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the task reads as an ai_sloth one', 'S.st?.sloth === true', 8000);
       await T.click('#chat-new');
+      await T.until('+ offers the types', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
+      await T.click('[role=menu] [data-value="normal"]');
       await T.until('the new session dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-model')`);
       await T.js(`document.querySelector('[data-scm-dialog="chat-new"] [data-yes]').click()`);
       await T.until('the new chat picked', `/^chat\\d+$/.test(S.chatWith) && !!document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"]')`, 20000);
       name = await T.js('return S.chatWith');
-      const n = name.slice(4);
-      assert.deepEqual(await T.js(`return ${shown(name)}`), [`Chat ${n}`, `Chat ${n}`], 'a new chat is "Chat N" on its row and its tab, not its id');
+      assert.deepEqual(await T.js(`return ${shown(name)}`), ['Normal', 'Normal'], 'a new session is named for its type on its row and its tab, not its id');
       await menuAt(name);
       await T.until('its right-click menu', `!!document.querySelector('[role=menu]')`);
-      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Rename', 'End session'], 'the menu has Rename and End session');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Rename', 'Hand off', 'End session'], 'the menu has Rename, Hand off and End session');
       await T.js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.querySelector('.flex-1').textContent === 'Rename').click()`);
-      await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === 'Chat ${n}'`);
+      await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === 'Normal'`);
       await T.js(`${field}.value = 'Build watch'`);
       await T.shot('w55-chat-rename');
       await typeIn('Build watch', 'Enter');
@@ -471,10 +468,7 @@ module.exports = (step, T) => {
       await T.js(`${row(name)}.querySelector('.truncate').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
       await T.until('a double click on the name edits it too', `document.activeElement === ${field}`);
       await typeIn('', 'Enter');
-      await T.until('an empty name brings back Chat N', `!${field} && JSON.stringify(${shown(name)}) === '["Chat ${n}","Chat ${n}"]'`, 10000);
-      await menuAt('sloth');
-      await T.js(`${row('sloth')}.focus(); ${row('sloth')}.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true })); ${row('sloth')}.querySelector('.truncate').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-      assert.deepEqual(await T.js(`return [!!document.querySelector('[role=menu]'), !!${field}]`), [false, false], 'Sloth has no Rename: no menu, F2 and a double click do nothing');
+      await T.until('an empty name brings back the type\'s name', `!${field} && JSON.stringify(${shown(name)}) === '["Normal","Normal"]'`, 10000);
     } finally {
       fs.writeFileSync(gj, was);
       fs.writeFileSync(statesFile, statesWere);

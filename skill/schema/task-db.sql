@@ -75,27 +75,6 @@ CREATE TABLE notes (
   at     TEXT NOT NULL
 );
 
--- Comments: on a document, a diff or file line, or a progress item; review findings are comments with a level.
--- address comment:<id>. A new user comment is delivered to the chat session at its next turn, with its id.
--- A review finding (user, 5 Dec): Reply saves the user's answer as a draft (status replied); Resolve with comment sends
--- one now; Submit review sends every drafted reply to the chat at once and resolves them; Close saves closed, nothing
--- else changes. Open findings stay open next round. The window always shows each comment's status.
-CREATE TABLE comments (
-  id              TEXT PRIMARY KEY,            -- e.g. c-17
-  target          TEXT NOT NULL,               -- an address, e.g. doc:plan#slices or file:backend/auth.ts#L12
-  by              TEXT NOT NULL,               -- 'user' or a session id
-  body            TEXT NOT NULL,
-  level           TEXT CHECK (level IN ('critical','major','minor','good-to-have')),  -- review findings only
-  review_round    INTEGER,                     -- review findings only: 1 for the first review, 2 for the next
-  status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','replied','resolved','closed')),
-  resolve_note    TEXT,                        -- the user's answer: a draft while replied, sent to the chat when resolved
-  delivered_at    TEXT,                        -- when the chat session received it; empty = not received yet
-  delivered_to    TEXT,                        -- session id it was sent to
-  at              TEXT NOT NULL,
-  resolved_by     TEXT,
-  resolved_at     TEXT
-);
-
 -- Progress: the "where we are" list. address progress:<id>
 CREATE TABLE progress (
   id         TEXT PRIMARY KEY,                 -- e.g. p-8

@@ -20,7 +20,7 @@ module.exports = (step, T) => {
     for (const k of ['openExternal', 'openPath', 'showItemInFolder']) shell[k] = async () => { calls.push({ at: Date.now(), what: `shell:${k}` }); return ''; };
     dialog.showOpenDialog = async () => { calls.push({ at: Date.now(), what: 'dialog:open' }); return { canceled: true, filePaths: [] }; };
   }
-  const POLLS = new Set(['tasks:list', 'bridge:team', 'bridge:state', 'bridge:peek', 'bridge:comments_list', 'bridge:taskdocs_list', 'shell:list', 'secrets:list', 'term:size', 'syntax:check', 'mode:get', 'notify']);
+  const POLLS = new Set(['tasks:list', 'bridge:team', 'bridge:state', 'bridge:peek', 'bridge:comments_list', 'bridge:taskdocs_list', 'shell:list', 'secrets:list', 'term:size', 'syntax:check','notify']);
 
   const PAGE = `window.__bt = window.__bt || (() => {
     const CLICKABLE = 'button, [role=button], [role^=menuitem], a, [role=tab], [role=option], [role=switch], [role=checkbox], [role=radio], [role=treeitem], summary, input[type=checkbox], input[type=radio], input[type=color], select, [data-href]';
@@ -87,7 +87,7 @@ module.exports = (step, T) => {
     // a box scrolled that does not hold the control (scrolling the control into view is the test's own)
     addEventListener('scroll', (e) => { if (clicked && e.target.nodeType === 1 && !e.target.contains(clicked)) scrolled = true; }, true);
     function surfaces() {
-      return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #tasks, #secret, #member, #mode, #help, #viewer, #links-panel')]
+      return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #secret, #member, #help, #viewer, #links-panel')]
         .filter((el) => shown(el)).map(pathOf);
     }
     const beyondLayout = () => JSON.stringify(Object.entries(localStorage).map(([k, v]) => (k === 'sloth-prefs' ? [k, { ...JSON.parse(v), layout: null, sideTab: null, side: null }] : [k, v])));
@@ -132,7 +132,10 @@ module.exports = (step, T) => {
   const js = (code) => T.js(code);
   let LS = null, LAYOUT = null;
   const snapRepo = path.join(fx.root, 'w38-repo'), snapGroup = path.join(fx.root, 'w38-group'), snapHc = path.join(fx.root, 'w38-hc');
-  const copyDir = (from, to) => { fs.rmSync(to, { recursive: true, force: true }); fs.cpSync(from, to, { recursive: true }); };
+  // keep every folder that is in the copy (.git too): the window's watches stay on the folders they started with
+  const prune = (from, to) => { for (const n of fs.readdirSync(to)) { const a = path.join(from, n), b = path.join(to, n);
+    if (fs.lstatSync(b).isDirectory() && fs.existsSync(a) && fs.lstatSync(a).isDirectory()) prune(a, b); else if (!fs.existsSync(a) || fs.lstatSync(b).isDirectory()) fs.rmSync(b, { recursive: true, force: true }); } };
+  const copyDir = (from, to) => { fs.mkdirSync(to, { recursive: true }); prune(from, to); fs.cpSync(from, to, { recursive: true }); };
 
   async function hardReset() {
     await js(`localStorage.clear(); for (const [k, v] of ${LS}) localStorage.setItem(k, v);`);
@@ -144,7 +147,7 @@ module.exports = (step, T) => {
   async function base() {
     for (let i = 0; i < 2; i++) { T.key('Escape'); await T.sleep(40); }
     await js(`document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-      for (const f of [toggleTasks, toggleMode, toggleHelp, toggleSecret, toggleMember, toggleLinks]) { try { f(false); } catch {} }
+      for (const f of [toggleHelp, toggleLinks]) { try { f(false); } catch {} }
       document.getElementById('viewer').hidden = true;
       try { if (Board.isOpen()) Board.toggle(false); } catch {}
       document.querySelectorAll('body > [role=menu]').forEach((m) => m.remove());
@@ -262,7 +265,7 @@ module.exports = (step, T) => {
   let GLOBAL = new Set(), START = Date.now();
   const tab = (name) => () => T.openTab(name);
   const rowClick = async (sel) => { await T.until(`a row ${sel}`, `!!document.querySelector(${JSON.stringify(sel)})`, 8000); await T.click(sel); await T.sleep(400); };
-  const SETTINGS = [['team', 'Team'], ['part', 'Human intervention'], ['steps', 'Steps'], ['connections', 'Connections'], ['tasks', 'Tasks'], ['appearance', 'Appearance']];
+  const SETTINGS = [['part', 'Human intervention'], ['steps', 'Steps'], ['connections', 'Connections'], ['tasks', 'Tasks'], ['appearance', 'Appearance']];
   const search = async () => { await T.openTab('search'); await js(`SR.folded = {}; SR.gone.clear(); const i = document.querySelector('#search-panel input'); i.value = 'technician'; i.dispatchEvent(new Event('input', { bubbles: true }))`); await T.sleep(900); };
   const SCENES = [
     { name: 'chat', open: tab('chat') },
@@ -275,7 +278,7 @@ module.exports = (step, T) => {
     { name: 'skills', open: tab('skills') },
     { name: 'file', open: async () => { await T.openTab('code'); await js(`openFile('app/reminders.js', null, { preview: false })`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
     { name: 'diff', open: async () => { await T.openTab('scm'); await rowClick('#grp-changes .scm-file[data-path="app/reminders.js"]'); await T.until('the diff', `!!document.querySelector('.egroup.focus [data-action]')`, 10000); } },
-    { name: 'session', open: async () => { await T.openTab('chat'); await js(`showPeek('builder')`); await T.sleep(800); } },
+    { name: 'session', open: async () => { await T.openTab('chat'); await js(`showPeek('${T.SESSION}')`); await T.sleep(800); } },
     { name: 'doc', open: async () => { await T.openTab('notes'); await js(`openDoc(TD.docs[0].slug)`); await T.sleep(600); } },
     { name: 'rules page', open: async () => { await T.openTab('rules'); await js(`openRules()`); await T.sleep(800); } },
     { name: 'skill page', open: async () => { await T.openTab('skills'); await rowClick('[data-group^="skills:"] [role=option], #side-scroll .skill-row'); } },
@@ -292,20 +295,6 @@ module.exports = (step, T) => {
 
   const tipOf = (sel) => js(`return document.querySelector(${JSON.stringify(sel)})?.dataset.tip ?? null`);
   const opacity = (sel) => js(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).opacity`);
-
-  step('w38 the mode box: Use for the level in use is off and says why; another level turns it on', async () => {
-    await T.openTab('chat');
-    await T.js('toggleMode(true); return 1');
-    const use = '#mode-box .ap-buttons button:last-child';
-    await T.until('the mode box', `!document.querySelector('#mode').hidden && !!document.querySelector(${JSON.stringify(use)})`);
-    assert.deepEqual(await js(`const b = document.querySelector(${JSON.stringify(use)}); return [b.disabled, b.dataset.variant, getComputedStyle(b).cursor]`), [true, 'filled', 'default'], 'off, in the filled button\'s off colours');
-    assert.match(await tipOf(use), /is the mode now: pick another level to switch$/);
-    await T.click('#mode-box .mode-level:nth-child(2)');
-    await T.until('another level picked', `!document.querySelector(${JSON.stringify(use)}).disabled`);
-    assert.deepEqual([await opacity(use), await tipOf(use)], ['1', ''], 'on, with no reason to give');
-    await T.click('#mode-box [data-mode="cancel"]');
-    await T.until('the mode box closed', `document.querySelector('#mode').hidden`);
-  });
 
   step('w38 Checkout to…: picking the branch it is on closes the picker, as VS Code\'s does', async () => {
     await T.openTab('scm');
@@ -334,29 +323,18 @@ module.exports = (step, T) => {
     await js(`setLayout(Layout.layoutOf(null))`);
     const split = '#doc-head .group-actions [data-action="split"]';
     await T.until('the chat alone', `Layout.group(S.layout, S.layout.focus)?.tabs.length === 1 && !!document.querySelector(${JSON.stringify(split)})`);
-    assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(split)}).disabled`), await tipOf(split)], [true, 'Split Right: Sloth is the only tab here, so it stays']);
+    assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(split)}).disabled`), await tipOf(split)], [true, 'Split Right: Build is the only tab here, so it stays']);
     await js(`openFile('app/reminders.js', null, { preview: false })`);
     await T.until('a file beside it, Split Right on', `document.querySelector(${JSON.stringify(split)})?.disabled === false`, 10000);
     assert.equal(await tipOf(split), 'Split Right (ctrl+\\)');
     await js(`closeTab('file:app/reminders.js')`);
   });
 
-  step('w38 the stage card: with nothing waiting, Approve and Send back are off and say why', async () => {
-    await T.openTab('chat');
-    const buttons = `[...document.querySelectorAll('#items .plan-item button')].filter((b) => ['Approve', 'Send back'].includes(b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')))`;
-    await T.until('the stage card', `${buttons}.length === 2`, 10000);
-    const got = await js(`return ${buttons}.map((b) => [b.disabled, b.dataset.tip])`);
-    assert.deepEqual(got.map(([off]) => off), [true, true]);
-    for (const [, tip] of got) assert.match(tip, /^(Nothing in this step waits for your approval|Type yes in the message box to agree the plan)$/);
-  });
-
   step('w38 buttons made by hand take the M3 shape: round at rest, 8px corners while pressed', async () => {
     const shape = (sel) => js(`const b = document.querySelector(${JSON.stringify(sel)}); return [Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius), b.offsetHeight / 2), b.offsetHeight / 2]`);
     const press = async (sel, on) => { await js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new PointerEvent(${JSON.stringify(on ? 'pointerdown' : 'pointerup')}, { bubbles: true }))`); await T.sleep(900); };
     await T.openTab('code');
-    await T.js('toggleMode(true); return 1');
-    await T.until('the mode box', `!document.querySelector('#mode').hidden`);
-    for (const sel of ['#files-add', '#mode-box [data-mode="cancel"]']) {
+    for (const sel of ['#files-add']) {
       const [rest, half] = await shape(sel);
       assert.equal(rest, half, `${sel} is round at rest`);
       await press(sel, true);
@@ -364,7 +342,6 @@ module.exports = (step, T) => {
       await press(sel, false);
       assert.equal((await shape(sel))[0], half, `${sel} is round again`);
     }
-    await T.click('#mode-box [data-mode="cancel"]');
   });
 
   step('w38 every button, chip, tab, row and menu item does something', async () => {

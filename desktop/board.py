@@ -2,14 +2,12 @@ from pathlib import Path
 
 import calls
 import cards
-import db
 import group_read
-import stages
 import steps
 
 
 def role_of(by: object) -> str:
-    return str(by or "").removeprefix("agent:") or "coordinator"
+    return str(by or "").removeprefix("agent:")
 
 
 def waiting_items(d: Path) -> list:
@@ -31,45 +29,27 @@ def waiting(d: Path) -> int:
     return len(waiting_items(d))
 
 
-def session_step(agents: dict, role: str) -> dict:
-    sid = (agents.get(role) or {}).get("step")
-    name = step_name(steps.load()[0], sid) if sid else None
-    return {"step": sid, "step_name": name, "label": name or (agents.get(role) or {}).get("label") or "ai_sloth"}
+STAGE_OF = {"brainstorm": "plan", "identify": "plan", "plan": "plan", "research": "plan",
+            "implement": "build", "test": "test", "review": "review", "write-up": "review"}
 
 
-def workflow_order() -> list:
-    f, _ = steps.read(steps.ROOT / "flows.json")
-    flows = (f or {}).get("flows") or []
-    lists = [got for fl in flows for got in (fl.get("steps") or {}).values() if isinstance(got, list) and got]
-    places, first = {}, []
-    for got in lists:
-        for i, sid in enumerate(got):
-            places.setdefault(sid, []).append(i / len(got))
-            if sid not in first:
-                first.append(sid)
-    return sorted(first, key=lambda sid: (sum(places[sid]) / len(places[sid]), first.index(sid)))
+def changed_at(d: Path) -> float:
+    return max((f.stat().st_mtime for f in d.iterdir() if f.is_file()), default=0)
 
 
-def last_step_done(d: Path, sid: str) -> bool:
-    if not (d / "ai_sloth.db").exists():
-        return False
-    sql = "SELECT 1 FROM steps WHERE step_id = ? AND status = 'done'"
-    return bool(db.with_task(d, lambda c: db.rows(c, sql, (sid,))))
+def running_step(d: Path, j: dict) -> str | None:
+    live = group_read.live_terminals(d.name)[1]
+    typed = [(int(n[4:]), a["step"]) for n, a in (j.get("agents") or {}).items()
+             if isinstance(a, dict) and a.get("helper") and a.get("step") and n[4:].isdigit() and f"{d.name}-{n}" in live]
+    return max(typed)[1] if typed else None
 
 
 def card(d: Path, j: dict) -> dict:
-    s = stages.load(d)
-    row = {"id": j.get("name") or d.name[len("sloth-"):], "issue": d.name,
-           "title": j.get("task_title") or j.get("name") or d.name, "folder": str(d),
-           "archived": bool(j.get("archived_at")), "waiting_for_you": waiting(d),
-           "column": "chat", "step_id": None, "step_name": None, "step_index": None, "step_count": None}
-    if not s or s is stages.BROKEN:
-        return row
-    ids, n = stages.ids(s), s["stage"]
-    done = (d / "published.json").exists() or (n == len(ids) and last_step_done(d, ids[-1]))
-    row.update(step_id=stages.current(s), step_name=stages.name(s), step_index=n, step_count=len(ids))
-    row["column"] = "done" if done else row["step_id"]
-    return row
+    sid = running_step(d, j)
+    stage = "done" if (d / "published.json").exists() else STAGE_OF.get(sid, "build") if sid else "chat"
+    return {"id": j.get("name") or d.name[len("sloth-"):], "issue": d.name, "title": j.get("task_title") or j.get("name") or d.name,
+            "folder": str(d), "archived": bool(j.get("archived_at")), "waiting_for_you": waiting(d), "at": changed_at(d) * 1000,
+            "stage": stage, "step_name": step_name(steps.load()[0], sid) if sid else None}
 
 
 def step_name(files: dict, sid: str) -> str:
@@ -82,11 +62,7 @@ def board(issue: str, g: Path) -> dict:
         j = group_read.load(d / "group.json", {})
         if isinstance(j, dict) and j.get("front") == "ai_sloth":
             tasks.append(card(d, j))
-    files, order = steps.load()[0], workflow_order()
-    used = {t["column"] for t in tasks} - {"chat", "done"}
-    used_steps = sorted(used, key=lambda sid: order.index(sid) if sid in order else len(order))
-    return {"ok": True, "steps": [{"id": sid, "name": step_name(files, sid)} for sid in used_steps],
-            "tasks": tasks, "archived_count": sum(1 for t in tasks if t["archived"])}
+    return {"ok": True, "tasks": tasks, "archived_count": sum(1 for t in tasks if t["archived"])}
 
 
 COMMANDS = {"board": board}

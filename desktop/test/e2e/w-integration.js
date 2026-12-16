@@ -9,28 +9,30 @@ module.exports = (step, T) => {
   let keptGroup = null;
   const json = (r) => JSON.parse(r.text);
   const gs = (...a) => execFileSync(GS, a, { env: env(), encoding: 'utf8' });
-  const py = (code) => execFileSync('python3', ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(SKILL)})\n${code}`], { env: env(), encoding: 'utf8' }).trim();
   const comment = (id) => JSON.parse(gs('comment', fx.issue, 'list')).concat([]).find((c) => c.id === id)
     ?? fs.readFileSync(path.join(fx.g, 'comments.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.id === id).at(-1);
-  const guard = (kind, call) => JSON.parse(execFileSync('python3', [path.join(SKILL, 'cards.py'), 'gate', fx.g, fx.issue, GS, kind],
-    { input: JSON.stringify(call), env: env(), encoding: 'utf8' }) || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';
   const { commentCard: CARD, pressOnComment: press } = T;
   const resolveInList = async (id) => {
     await T.js(`openFindings()`);
-    await T.until(`finding ${id} in Review comments`, `[...document.querySelectorAll('[data-finding="${id}"] button')].some((b) => b.textContent === 'Resolve')`, 15000);
-    await T.js(`[...document.querySelectorAll('[data-finding="${id}"] button')].find((b) => b.textContent === 'Resolve').click()`);
+    const button = (label) => `[...document.querySelectorAll('[data-finding="${id}"] button')].find((b) => b.textContent === '${label}')`;
+    await T.until(`finding ${id} in Review comments`, `!!${button('Resolve with comment')}`, 15000);
+    await T.js(`${button('Resolve with comment')}.click()`);
+    await T.until('the box for how to fix it', `!!document.querySelector('[data-finding="${id}"] textarea')`);
+    await T.js(`const t = document.querySelector('[data-finding="${id}"] textarea'); t.value = 'Keep it as it is.'; t.dispatchEvent(new Event('input', { bubbles: true })); ${button('Resolve')}.click()`);
   };
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
+  const REVIEW = 'chat2';
   let review, info;
 
   step('integration: a stand-in reviewer\'s add_comment (review and info) through its own tool server shows on the line in the window', async () => {
     keptGroup = fs.readFileSync(GROUP, 'utf8');
-    fs.writeFileSync(GROUP, JSON.stringify({ ...JSON.parse(keptGroup), front: 'ai_sloth' }));
+    const kept = JSON.parse(keptGroup);
+    fs.writeFileSync(GROUP, JSON.stringify({ ...kept, front: 'ai_sloth', agents: { ...kept.agents, [REVIEW]: { helper: true, label: 'Review', step: 'review', model: 'opus' } } }));
     fs.rmSync(path.join(fx.g, 'comments.jsonl'), { force: true });
     fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, FILE), "import { useEffect } from 'react';\nconst userName = 1;\nuseEffect(() => go());\nexport { userName };\n");
-    review = json(tool('tester', 'add_comment', { file: FILE, line: 2, body: 'userName breaks the naming rule', severity: 'major', reviewer: 'thermos' }));
-    info = json(tool('tester', 'add_comment', { file: FILE, line: 4, body: 'Exported for the tests only', kind: 'info' }));
+    review = json(tool(REVIEW, 'add_comment', { file: FILE, line: 2, body: 'userName breaks the naming rule', severity: 'major', reviewer: 'thermos' }));
+    info = json(tool(REVIEW, 'add_comment', { file: FILE, line: 4, body: 'Exported for the tests only', kind: 'info' }));
     assert.deepEqual([review.by, review.blocking, info.blocking], ['reviewer:thermos', true, false]);
     await T.openTab('code');
     await T.js(`dispatchEvent(new Event('focus'))`);
@@ -42,48 +44,24 @@ module.exports = (step, T) => {
     await T.shot('wi-comments');
   });
 
-  step('integration: the engine holds Review while the comment is open; the user\'s Resolve in the window lets it move on', async () => {
-    py(`import stages, json\ng = ${JSON.stringify(fx.g)}\ns = stages.start(g)\nstages.save(g, {**s, "stage": 6})\nstages.sign(g, "review done")`);
-    const held = py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(" ".join(stages.problems(stages.load(g), 6, 7, "reviewed", [], g)))`);
-    assert.match(held, new RegExp(`blocking review comment is still open \\(${review.id}\\)`));
+  step('integration: the user\'s Resolve in the window is the resolved status the engine reads', async () => {
     await resolveInList(review.id);
     await wait('the window wrote the user\'s Resolve', () => comment(review.id)?.status === 'resolved');
-    assert.equal(py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(stages.problems(stages.load(g), 6, 7, "reviewed", [], g))`), '[]');
-  });
-
-  step('integration: the agent\'s sign_stage shows on the step now: its Agent mark and the stage card say signed, with what it checked', async () => {
-    const signed = tool('coordinator', 'sign_stage', { stage: 6, what: 'every finding fixed' });
-    assert.equal(signed.error, false, signed.text);
-    const mark = '#grp-steps [aria-current=step] [role=img][aria-label="Agent: signed"]';
-    await T.until('the Agent mark of the step now is signed', `document.querySelector('${mark}')?.title === 'Signed off stage 6 (Review): every finding fixed'`, 10000);
-    for (let i = 0; i < 2; i++) await T.js(`document.querySelector('#grp-steps [aria-current=step] > button').click()`);
-    await T.until('the stage card\'s Agent badge says Signed', `[...document.querySelectorAll('#chat, #step-notes')].some((e) => /Agent:\\s*Signed/.test(e.textContent))`);
-    await T.shot('wi-agent-signed');
-    await T.js(`S.stepShown = null; paintStep()`);
   });
 
   step('integration: an agent\'s resolved_by_ai shows as an AI fix to accept; Accept in the window ends it for the engine', async () => {
-    const k = json(tool('tester', 'add_comment', { file: FILE, line: 3, body: 'useEffect has no dependency list', severity: 'major', reviewer: 'thermos' }));
-    const marked = json(tool('builder', 'mark_resolved_by_ai', { id: k.id, body: 'Added [] as its dependencies.' }));
+    const k = json(tool(REVIEW, 'add_comment', { file: FILE, line: 3, body: 'useEffect has no dependency list', severity: 'major', reviewer: 'thermos' }));
+    const marked = json(tool(T.SESSION, 'mark_resolved_by_ai', { id: k.id, body: 'Added [] as its dependencies.' }));
     assert.equal(marked.status, 'resolved_by_ai');
-    assert.equal(py(`import comments\nprint([c["id"] for c in comments.open_blocking(${JSON.stringify(fx.g)})])`), `['${k.id}']`, 'it still holds Review');
     await T.until('the window shows the comment', `document.querySelector('${CARD(k.id)} [data-role]')?.textContent === 'resolved'`, 15000);
     await resolveInList(k.id);
     await wait('accepted', () => comment(k.id)?.status === 'resolved');
-    assert.equal(py(`import comments\nprint(comments.open_blocking(${JSON.stringify(fx.g)}))`), '[]');
   });
 
   step('integration: the window\'s Delete on an info comment is a "deleted" line the engine reads', async () => {
     await press(info.id, 'Delete');
     await wait('deleted', () => comment(info.id)?.status === 'deleted');
     assert.equal(JSON.parse(gs('comment', fx.issue, 'list')).some((c) => c.id === info.id), false, 'gone from the list, kept in the store');
-  });
-
-  step('integration: a code edit is refused outside Implementation and Revisions, and allowed to reach the approach cards in Revisions', async () => {
-    const edit = { tool_name: 'Write', tool_input: { file_path: path.join(fx.repo, FILE), content: 'x' }, cwd: fx.repo };
-    assert.match(guard('builder', edit), /stage 6 \(Review\)/);
-    py(`import stages, json\ng = ${JSON.stringify(fx.g)}\ns = stages.load(g)\nstages.save(g, {**s, "stage": 5})`);
-    assert.doesNotMatch(guard('builder', edit), /is at stage/);
   });
 
   step('integration: a lint rule with a stand-in ESLint becomes a blocking comment the window shows', async () => {
@@ -108,11 +86,11 @@ module.exports = (step, T) => {
   });
 
   step('integration: a doc the stand-in adds with add_doc appears in the window without a reload, and doc: and file links in chat are links', async () => {
-    const d = json(tool('coordinator', 'add_doc', { title: 'Integration notes', text: '# Integration notes\n\nThe stages and the window agree.\n', summary: 'What the integration test found' }));
+    const d = json(tool(T.SESSION, 'add_doc', { title: 'Integration notes', text: '# Integration notes\n\nThe engine and the window agree.\n', summary: 'What the integration test found' }));
     await T.openTab('notes');
     await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="${d.slug}"]')`, 15000);
     const text = ['**Integration: where to look**', '**What happened:**', `- The hook is at ${FILE}:3 and the export at ${FILE}:2-4.`, `- See comment:${review.id} and doc:${d.slug}.`, '**Nothing needed**'].join('\n');
-    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
     await T.until('the file links are looked up', `[...document.querySelectorAll('#chat button.fileref')].filter((e) => e.dataset.path === '${FILE}').length === 2`, 20000);
     await T.until('comment: and doc: are links', `['comment:${review.id}', 'doc:${d.slug}'].every((r) => [...document.querySelectorAll('#chat button.ref')].some((e) => e.dataset.ref === r))`, 10000);
@@ -122,7 +100,7 @@ module.exports = (step, T) => {
 
   step('integration: put the shared fixture back', async () => {
     fs.writeFileSync(GROUP, keptGroup);
-    for (const f of ['comments.jsonl', 'stage.json']) fs.rmSync(path.join(fx.g, f), { force: true });
+    fs.rmSync(path.join(fx.g, 'comments.jsonl'), { force: true });
     fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });
-  });
+  }, true);
 };

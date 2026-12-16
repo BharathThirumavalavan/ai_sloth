@@ -110,6 +110,14 @@ if (process.argv.includes('--baseline')) {
     assert.deepEqual(bare, [], 'add data-empty with the words to show, such as "No changes."');
   });
 
+  test('no two window scripts declare the same top-level name: the later script would replace the earlier one', () => {
+    const owners = new Map();
+    for (const file of windowFiles().filter((f) => f.endsWith('.js'))) {
+      for (const m of fs.readFileSync(path.join(RENDERER, file), 'utf8').matchAll(/^(?:async )?(?:function|const|let|class) (\w+)/gm)) owners.set(m[1], [...(owners.get(m[1]) || []), file]);
+    }
+    assert.deepEqual([...owners].filter(([, files]) => files.length > 1).map(([name, files]) => `${name}: ${files.join(', ')}`), []);
+  });
+
   test('no window file breaks a code rule more than it did when the rule was added', () => {
     const before = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : {};
     const { grown, shrunk } = changes(currentCounts(), before);

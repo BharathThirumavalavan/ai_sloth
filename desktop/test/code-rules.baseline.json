@@ -2,15 +2,15 @@
   "app.css": {
     "comments": 1,
     "colour-outside-theme": 10,
-    "font-outside-theme": 9
+    "font-outside-theme": 10
   },
   "app.js": {
-    "calls-itself": 5,
-    "hand-made-control": 8
+    "calls-itself": 4,
+    "hand-made-control": 6
   },
   "cards.js": {
-    "calls-itself": 3,
-    "hand-made-control": 2
+    "calls-itself": 1,
+    "hand-made-control": 1
   },
   "comments.js": {
     "hand-made-control": 1
@@ -39,7 +39,7 @@
     "font-outside-theme": 1
   },
   "index.html": {
-    "hand-made-control": 20
+    "hand-made-control": 17
   },
   "layout.js": {
     "calls-itself": 2
@@ -55,12 +55,7 @@
     "hand-made-control": 1
   },
   "peek.js": {
-    "calls-itself": 1,
     "hand-made-control": 1
-  },
-  "plan.js": {
-    "calls-itself": 2,
-    "hand-made-control": 3
   },
   "problems.js": {
     "hand-made-control": 1
@@ -79,7 +74,7 @@
   },
   "settings.js": {
     "calls-itself": 1,
-    "hand-made-control": 9
+    "hand-made-control": 3
   },
   "shell.js": {
     "hand-made-control": 1
@@ -97,7 +92,7 @@
   "term.css": {
     "comments": 1,
     "colour-outside-theme": 2,
-    "font-outside-theme": 5
+    "font-outside-theme": 6
   },
   "term.html": {
     "hand-made-control": 1

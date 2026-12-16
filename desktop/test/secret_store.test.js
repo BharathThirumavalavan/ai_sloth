@@ -1,0 +1,49 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai_sloth-secret-store-'));
+const gnupg = path.join(root, 'gnupg'), task = path.join(root, 'task-1');
+fs.mkdirSync(gnupg, { mode: 0o700 });
+fs.mkdirSync(task);
+Object.assign(process.env, { GNUPGHOME: gnupg, PYTHON_KEYRING_BACKEND: 'fake_keyring.Keyring', FAKE_KEYRING_FILE: path.join(root, 'keyring.json'),
+  PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) });
+const keyringHolds = () => { try { return JSON.parse(fs.readFileSync(process.env.FAKE_KEYRING_FILE, 'utf8')); } catch { return {}; } };
+const decrypt = (file) => execFileSync('gpg', ['--quiet', '--batch', '--decrypt', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const store = require('../secret_store')(path.join(__dirname, '../../python/bin/python3'));
+
+test.after(() => {
+  execFileSync('gpgconf', ['--homedir', gnupg, '--kill', 'gpg-agent'], { stdio: 'ignore' });
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('the first save makes the missing gpg key itself, with no terminal and no passphrase prompt', async () => {
+  assert.equal(fs.readdirSync(gnupg).some((f) => f.endsWith('.kbx')), false, 'no key before the save');
+  assert.deepEqual(await store.save({ folder: task }, 'FIRST_TOKEN', 'first-value-123', false), { ok: true });
+  assert.deepEqual(fs.readdirSync(path.join(task, 'credentials')).sort(), ['FIRST_TOKEN.gpg', 'FIRST_TOKEN.keyring']);
+  assert.equal(decrypt(path.join(task, 'credentials', 'FIRST_TOKEN.gpg')), 'first-value-123');
+  assert.equal(keyringHolds()['ai_sloth|task-1/FIRST_TOKEN'], 'first-value-123');
+});
+
+test('a save that fails at gpg leaves nothing in the keyring or the folder', async () => {
+  const broken = path.join(root, 'not-a-gnupg-home');
+  fs.writeFileSync(broken, '');
+  process.env.GNUPGHOME = broken;
+  const r = await store.save({ folder: task }, 'SECOND_TOKEN', 'second-value-456', true);
+  process.env.GNUPGHOME = gnupg;
+  assert.match(r.error, /^Could not (make the encryption key|encrypt it)/);
+  assert.deepEqual(Object.keys(keyringHolds()).filter((k) => k.includes('SECOND_TOKEN')), [], 'nothing in the keyring');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'shared-secrets')), [], 'no .keyring, .gpg or .tmp file');
+});
+
+test('removing a task deletes its own secrets from the keyring, hints too, and keeps the ones for every task', async () => {
+  assert.deepEqual(await store.save({ folder: task }, 'TRIAL_TOKEN', 'trial-value-7890', false), { ok: true });
+  assert.deepEqual(await store.save({ folder: task }, 'EVERY_TOKEN', 'every-value-7890', true), { ok: true });
+  await store.removeTask({ folder: task });
+  assert.deepEqual(Object.keys(keyringHolds()).sort(), ['ai_sloth|shared/EVERY_TOKEN', 'ai_sloth|shared/EVERY_TOKEN#hint']);
+  assert.deepEqual(fs.readdirSync(path.join(task, 'credentials')), []);
+});

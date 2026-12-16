@@ -1,6 +1,6 @@
 {
   "id": "identify",
-  "name": "Identify",
+  "name": "Root cause",
   "kind": "builder",
   "goal": "Find the real root cause, with evidence, so the user understands what happened and why before any fix is planned.",
   "pushes_back_when": [
@@ -20,9 +20,9 @@
   "skills": ["systematic-debugging", "why", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Bash", "Agent"],
-  "app_tools": ["browser","cases_card", "push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "evidence_add", "step_change", "skill_request", "read", "list", "handoff_read", "handoff_write"],
+  "app_tools": ["browser","cases_card", "push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "evidence_add","skill_request", "read", "list", "handoff_read", "handoff_write"],
   "model": "claude-opus-5-5",
-  "effort": "high",
+  "effort": "medium",
   "may_change_code": false,
   "checks": [],
   "done_when": [

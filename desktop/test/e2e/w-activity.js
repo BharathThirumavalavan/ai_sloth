@@ -22,7 +22,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
     await T.js(`go('chat')`);
     await T.js(`window.__acts = ${JSON.stringify(ACTS)};
-      if (!window.__actsOn) { const was = paintState; paintState = () => { S.st.items = [...S.st.items.filter((i) => i.type !== 'activity'), ...window.__acts]; return was(); }; window.__actsOn = true; }
+      if (!window.__paintWas) { const was = window.__paintWas = paintState; paintState = () => { S.st.items = [...S.st.items.filter((i) => i.type !== 'activity'), ...window.__acts]; return was(); }; }
       await refreshState(true); return true`);
     await T.until('five activity lines', `document.querySelectorAll('#items [data-activity]').length === 5`, 15000);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#items [data-activity]')].map((l) => [l.tagName, l.querySelector('.icon').textContent, l.children[1].textContent, l.querySelector('[data-role]')?.dataset.role, l.querySelector('time').textContent])`),
@@ -33,25 +33,29 @@ module.exports = (step, T) => {
     await T.shot('w-activity-lines');
   });
 
-  step('w-activity without the address reader, a click says so in the status bar and opens nothing', async () => {
+  step('w-activity an activity the address reader does not know: a click says so in the status bar and opens nothing', async () => {
     const before = await T.js(`return S.layout.groups.length`);
     await T.js(`${LINE('a-2')}.click()`);
-    await T.until('the status bar says it', `document.querySelector('#status').textContent.includes('This activity can\\'t be opened yet') || document.querySelector('#status').textContent.includes('Not opened')`, 5000);
+    await T.until('the status bar says it', `document.querySelector('#status').textContent.includes('There is no activity a-2 in this task.')`, 5000);
     assert.equal(await T.js(`return S.layout.groups.length`), before, 'no tab opened');
   });
 
   step('w-activity Tab reaches a line, Enter opens its card in Progress beside the chat; the line stays marked', async () => {
-    await T.js(`const read = ${JSON.stringify(READ)};
-      REFS.read = async (a) => read[a] || { ok: false, status: 'There is no activity ' + a.split(':')[1] + ' in this task.' }; return true`);
-    await T.js(`${LINE('a-1')}.focus()`);
-    T.key('Tab');
-    await T.until('Tab moved to the next line', `document.activeElement === ${LINE('a-2')}`, 3000);
-    T.key('Enter');
-    await T.until('Progress opened beside the chat with the card', `!!document.querySelector('[data-opened="activity:a-2"]') && Layout.groupOf(S.layout, 'progress')?.id !== Layout.groupOf(S.layout, 'chat')?.id`, 10000);
-    assert.deepEqual(await T.js(`const c = document.querySelector('[data-opened="activity:a-2"]'); return [c.querySelector('h3').textContent, c.textContent.includes('Approved by you'), c.textContent.includes('One shared name lookup'), c.textContent.includes('Slice 2: reminder uses it')]`),
-      ['Plan v2', true, true, true]);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#items [data-activity][aria-current="true"]')].map((l) => l.dataset.link)`), ['activity:a-2'], 'only the opened line is marked');
-    await T.shot('w-activity-open');
+    await T.js(`const read = ${JSON.stringify(READ)}, real = REFS.read;
+      window.realRead = real; REFS.read = async (a) => read[a] || real(a); return true`);
+    try {
+      await T.js(`${LINE('a-1')}.focus()`);
+      T.key('Tab');
+      await T.until('Tab moved to the next line', `document.activeElement === ${LINE('a-2')}`, 3000);
+      T.key('Enter');
+      await T.until('Progress opened beside the chat with the card', `!!document.querySelector('[data-opened="activity:a-2"]') && Layout.groupOf(S.layout, 'progress')?.id !== Layout.groupOf(S.layout, 'chat')?.id`, 10000);
+      assert.deepEqual(await T.js(`const c = document.querySelector('[data-opened="activity:a-2"]'); return [c.querySelector('h3').textContent, c.textContent.includes('Approved by you'), c.textContent.includes('One shared name lookup'), c.textContent.includes('Slice 2: reminder uses it')]`),
+        ['Plan v2', true, true, true]);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('#items [data-activity][aria-current="true"]')].map((l) => l.dataset.link)`), ['activity:a-2'], 'only the opened line is marked');
+      await T.shot('w-activity-open');
+    } finally {
+      await T.js(`REFS.read = window.realRead; return true`);
+    }
   });
 
   step('w-activity an address the backend refuses shows its status as an error', async () => {
@@ -64,7 +68,7 @@ module.exports = (step, T) => {
 
   step('w-activity decision:, activity:, secret: and web links in a message are chips coloured by where they open', async () => {
     fs.mkdirSync(path.join(fx.g, 'notes'), { recursive: true });
-    const sent = tool('coordinator', 'send_message', { text: '**Retry: the links I used**\n**What happened:**\n- That follows decision:d-1 and the run is activity:a-2.\n- The test mail server uses secret:SMTP_TEST_PASSWORD. Name joining follows [str.join](https://docs.python.org/3/library/stdtypes.html#str.join).\n**Nothing needed**' });
+    const sent = tool(T.SESSION,'send_message', { text: '**Retry: the links I used**\n**What happened:**\n- That follows decision:d-1 and the run is activity:a-2.\n- The test mail server uses secret:SMTP_TEST_PASSWORD. Name joining follows [str.join](https://docs.python.org/3/library/stdtypes.html#str.join).\n**Nothing needed**' });
     assert.ok(!sent.error, sent.text);
     await T.js(`go('chat')`);
     await T.until('the message', `!!${NOTE}`, 15000).catch(async (e) => { console.log(await T.js(`return [...document.querySelectorAll('#items .item')].map((i) => i.className + ': ' + i.textContent.slice(0, 80)).join('\\n')`)); throw e; });
@@ -100,4 +104,8 @@ module.exports = (step, T) => {
     await T.until('a plain line offers Copy', `${menuWords}.join() === 'content_copyCopy'`, 3000);
     T.key('Escape');
   });
+
+  step('w-activity: the chat shows the task\'s own activity lines again', async () => {
+    await T.js(`if (window.__paintWas) { paintState = window.__paintWas; window.__paintWas = null; } await refreshState(true); return true`);
+  }, true);
 };

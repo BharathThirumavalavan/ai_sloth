@@ -31,7 +31,7 @@ module.exports = (step, T) => {
     for (let i = 0; i < 20; i++) { why = await T.js(`return ${expr}`); if (why === '') return; await sleep(100); }
     assert.equal(why, '', what);
   };
-  const mark = (scope, sel) => T.js(`let n = 0; return [...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => ${scope}(e) && __ui.shown(e) && __ui.inView(e)).map((e) => (e.dataset.basics = String(++n)))`);
+  const mark = (scope, sel) => T.js(`for (const e of document.querySelectorAll('[data-basics]')) delete e.dataset.basics; let n = 0; return [...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => ${scope}(e) && __ui.shown(e) && __ui.inView(e)).map((e) => (e.dataset.basics = String(++n)))`);
 
   async function dropdown(sel, label, pick) {
     await T.until('its dialog has stopped moving', `!(document.querySelector(${JSON.stringify(sel)}).closest('dialog')?.getAnimations({ subtree: true }) || []).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)`);
@@ -55,6 +55,8 @@ module.exports = (step, T) => {
     await T.js(UI);
     await home();
     await press('#chat-new');
+    await T.until('+ offers the session types', `!!__ui.menu()?.querySelector('[data-value="normal"]')`, 10000);
+    await press('[role=menu] [data-value="normal"]');
     await T.until('the New session dialog opens', `!!document.querySelector('dialog[open]')`);
     await settled('the dialog is on top', `__ui.reach(document.querySelector('dialog[open]').panel, 1)`);
     const ids = await mark(`((e) => !!e.closest('dialog[open]'))`, '[aria-haspopup=menu], [aria-haspopup=listbox]');
@@ -114,17 +116,17 @@ module.exports = (step, T) => {
     await T.js(`showSidePart('scm'); return 1`);
     await sleep(400);
     const twice = await T.js(`const seen = {}; for (const e of document.querySelectorAll('[id]:not([id=""])')) seen[e.id] = (seen[e.id] || 0) + 1; return Object.keys(seen).filter((k) => seen[k] > 1)`);
-    const face = await T.js(`const t = document.querySelector('#doc-head [data-key=chat]'), f = t.querySelector('svg.sloth-face'); return [f?.dataset.look, f && getComputedStyle(f).color === getComputedStyle(t).color]`);
+    const tab = await T.js(`const t = document.querySelector('#doc-head [data-key=chat]'); return [!!t.querySelector('svg.sloth-face'), t.querySelector('[data-part=label]')?.textContent === (S.chatWith ? roleName(S.chatWith) : 'Chat')]`);
     await home();
     assert.deepEqual(twice, [], 'every id is used once');
-    assert.deepEqual(face, ['focused', true], 'the Sloth tab shows the smiling face in the tab\'s own colour');
+    assert.deepEqual(tab, [false, true], 'the chat tab has no sloth face; it is named after the open session, or Chat with none');
   });
 
   step('BASICS every button on the main screen sits inside the window and nothing covers it', async () => {
     await T.js(UI);
     await home();
     await sleep(500);
-    const bad = await T.js(`return [...document.querySelectorAll('button, [role=button], [role=tab]')].filter((e) => __ui.shown(e) && __ui.inView(e)).map((e) => __ui.reach(e)).filter(Boolean)`);
+    const bad = await T.js(`return [...document.querySelectorAll('button, [role=button], [role=tab]')].filter((e) => __ui.shown(e) && __ui.inView(e) && getComputedStyle(e).pointerEvents !== 'none').map((e) => __ui.reach(e)).filter(Boolean)`);
     assert.deepEqual(bad, [], 'no button is cut off or covered');
   });
 };

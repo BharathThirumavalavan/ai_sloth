@@ -1,12 +1,9 @@
 'use strict';
 const SK = { list: null, open: new Map(), naming: null };
-const SAYS_WHEN = 'Sessions get changes when they restart.';
 const skillKey = (full) => `skill:${full}`;
 const shownSkill = () => { const t = Tabs.active(); return t?.kind === 'skill' ? t.full : null; };
 const skillState = (t) => SK.open.get(t.full);
 const skillWriting = (t) => skillState(t)?.draft != null;
-const skillAsking = (t) => !!skillState(t)?.asking;
-const byPreset = (rows) => [...new Set(rows.map((r) => r.preset))].map((p) => `${p} (${rows.filter((r) => r.preset === p).map((r) => r.role).join(', ')})`);
 
 async function refreshSkills() {
   const r = await api.call('skills_list', {});
@@ -54,14 +51,13 @@ function paintSkills() {
   foldSum('builtin', on.length ? `${on.length} on` : '', true);
   keyed($('#grp-builtin'), [on, problems, !!SK.list], () => [
     problems.map((p) => h('div', { class: 'quiet rule-problems', text: p })),
-    on.map((b) => h('div', { class: 'skill-row mx-2 flex h-7 items-center gap-2 px-3 font-sans text-label-large text-on-surface-variant', 'data-builtin': b.name, title: `${b.name}: turned on by ${byPreset(b.by).join(' · ')}. Read only` },
-      M3.icon('bolt', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: b.name }), skillRoles(b.by.length))),
-    SK.list && !on.length && !problems.length ? h('div', { class: 'side-empty', text: 'None is on: a preset turns one on by naming it.' }) : null]);
+    on.map((b) => h('div', { class: 'skill-row mx-2 flex h-7 items-center gap-2 px-3 font-sans text-label-large text-on-surface-variant', 'data-builtin': b.name, title: `${b.name}: read only` },
+      M3.icon('bolt', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: b.name }))),
+    SK.list && !on.length && !problems.length ? h('div', { class: 'side-empty', text: 'None is on: a session type turns one on by naming it.' }) : null]);
   skillExtras();
   paintSkillLists();
   if (S.st) paintSideBar();
 }
-const skillRoles = (n) => h('span', { class: 'skill-roles shrink-0 text-label-small text-on-surface-variant', text: plural(n, 'role') });
 
 function paintSkillLists() {
   const shown = shownSkill();
@@ -71,7 +67,7 @@ function paintSkillLists() {
     if (!inner) continue;
     keyed(inner, [p.skills, naming, shown], () => [naming ? namingRow() : null,
       p.skills.length ? M3.list({ label: p.plugin, selected: shown, onSelect: (full) => openSkill(full),
-        items: p.skills.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', title: s.description ? `${s.full}: ${s.description}` : s.full, trailing: s.roles ? skillRoles(s.roles) : null })) })
+        items: p.skills.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', title: s.description ? `${s.full}: ${s.description}` : s.full })) })
         : naming ? null : h('div', { class: 'side-empty', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
   }
   filterSkills();
@@ -110,39 +106,11 @@ function openSkill(full, edit = false) {
   Tabs.open({ kind: 'skill', key: skillKey(full), full });
 }
 
-const teamOf = (d) => [d.task?.preset, d.default].map((n) => d.presets?.find((p) => p.name === n && !p.problem)).find(Boolean) || null;
-
 async function readSkill(full, s) {
-  const [r, u, d] = await Promise.all([api.call('skill_read', { skill: full }), api.call('skill_usage', { skill: full }), api.call('settings_get')]);
-  Object.assign(s, { text: r.text ?? null, file: r.file, problems: r.problems || null, usage: u.problems ? null : u, team: teamOf(d), read: true });
+  const r = await api.call('skill_read', { skill: full });
+  Object.assign(s, { text: r.text ?? null, file: r.file, problems: r.problems || null, read: true });
   if (s.edit && s.text != null) s.draft = s.text;
   Tabs.repaint(skillKey(full));
-}
-
-async function giveSkill(full, member, on) {
-  const s = SK.open.get(full), p = s.team;
-  const agents = p.agents.map(({ role_text, instructions_full, instructions_changed, ...a }) => (a.name !== member ? a : { ...a, skills: on ? [...a.skills, full] : a.skills.filter((x) => x !== full) }));
-  s.saving = true;
-  Tabs.repaint(skillKey(full));
-  const r = await api.call('settings_do', { action: 'preset_save', data: { name: p.name, agents, steps: p.steps } });
-  status(r.status || r.error, r.ok ? 'ok' : 'bad');
-  s.saving = false;
-  await readSkill(full, s);
-  refreshSkills();
-}
-
-function usesBox(full, s) {
-  const u = s.usage, p = s.team, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-small text-on-surface-variant`, text });
-  const others = byPreset((u?.named_by || []).filter((r) => r.preset !== p?.name));
-  return h('div', { class: 'skill-uses flex shrink-0 flex-col gap-2 border-b border-outline-variant px-6 py-4 font-sans', 'aria-label': 'Who uses it' },
-    h('div', { class: 'skill-named flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Who uses it' }),
-      p ? [p.agents.map((a) => withId(M3.filterChip({ label: capital(a.name), selected: a.skills.includes(full), disabled: !!s.saving, onChange: (on) => giveSkill(full, a.name, on) }), null, { 'data-member': a.name })),
-        h('span', { class: 'skill-team text-label-medium text-on-surface-variant', text: `Team of ${p.name}` })] : null,
-      !u ? line('', 'Who uses it could not be read.') : !p && !others.length ? line('', 'No preset names it.') : null),
-    others.length ? h('div', { class: 'skill-others flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Also named by' }),
-      others.map((label) => M3.assistChip({ label, icon: 'groups', onClick: () => Settings.open('team') }))) : null,
-    u ? line('skill-required', u.required_by.length ? `Required by ${u.required_by.map((r) => `${r.preset}: ${r.reports.join(', ')} must name it`).join(' · ')}` : 'No report rule requires it.') : null,
-    line('skill-when', SAYS_WHEN));
 }
 
 function skillPreview(full, text) {
@@ -165,25 +133,20 @@ function skillWriter(full, s) {
 const skillDirty = (s) => s?.draft != null && s.draft !== s.text;
 const endWriter = (s) => { s?.writer?.dispose(); if (s) s.writer = s.host = null; };
 
-function removeQuestion(full, s) {
-  const named = byPreset(s.usage?.named_by || []);
-  return `Remove ${full}?${named.length ? ` Still named by ${named.join(' · ')}: those sessions start without it.` : ' No preset names it.'}`;
-}
-
 function paintSkillTab(t, host) {
   let s = SK.open.get(t.full);
   if (!s) SK.open.set(t.full, s = {});
   if (!s.read && !s.reading) { s.reading = true; readSkill(t.full, s); }
   paintSkillLists();
   if (s.text == null) return host.replaceChildren(h('div', { class: 'empty', text: s.problems ? s.problems.join(' ') : '' }));
-  return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' }, s.asking ? h('div', { class: 'skill-asking mx-6 mt-4 shrink-0 font-sans text-body-medium text-fail-icon', role: 'alert', text: removeQuestion(t.full, s) }) : null,
-    usesBox(t.full, s), s.draft == null ? skillPreview(t.full, s.text) : skillWriter(t.full, s)));
+  return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' },
+    s.draft == null ? skillPreview(t.full, s.text) : skillWriter(t.full, s)));
 }
 
 function editSkill(full, on) {
   const s = SK.open.get(full);
   endWriter(s);
-  Object.assign(s, { draft: on ? s.text : null, said: '', asking: false });
+  Object.assign(s, { draft: on ? s.text : null, said: '' });
   Tabs.repaint(skillKey(full));
 }
 
@@ -200,27 +163,25 @@ async function saveSkill(full) {
 }
 
 async function removeSkill(full) {
+  const yes = await M3.choose({ icon: 'delete', headline: `Remove ${full}?`,
+    choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Yes, remove', variant: 'error', value: true }] });
+  if (!yes) return;
   const r = await api.call('skill_remove', { skill: full });
-  if (r.problems) { SK.open.get(full).asking = false; Tabs.repaint(skillKey(full)); status(r.problems.join(' '), 'bad'); return; }
-  const still = byPreset(r.still_named_by);
+  if (r.problems) { status(r.problems.join(' '), 'bad'); return; }
   SK.open.delete(full);
   const g = Layout.groupOf(S.layout, skillKey(full));
   if (g) Tabs.close(skillKey(full), g.id);
-  status(`Removed ${full}; its copy is kept in the skills folder's .prev.${still.length ? ` Still named by ${still.join(' · ')}.` : ''}`, 'ok');
+  status(`Removed ${full}; its copy is kept in the skills folder's .prev.`, 'ok');
   refreshSkills();
 }
 
 Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
   icon: () => Files.iconFor('SKILL.md'), paint: (t, { host }) => paintSkillTab(t, host), dirty: (t) => skillDirty(skillState(t)),
   reveal: () => setLayout({ ...S.layout, activity: 'skills', sideOpen: true }) });
-const removeTitle = (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; };
-const askRemoveSkill = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
 Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t) => skillState(t)?.text == null,
   edit: (t) => ({ id: 'skill', label: 'Edit this skill', editing: skillWriting(t), saveTitle: 'Save (ctrl+s)', onEdit: () => editSkill(t.full, true), onSave: () => saveSkill(t.full),
     menu: [{ value: 'skill-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => editSkill(t.full, false) }, 'divider',
-      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => askRemoveSkill(t, true) }],
-    question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', icon: 'check', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
-      { id: 'skill-remove-no', icon: 'close', title: 'No, keep it', onClick: () => askRemoveSkill(t, false) }] } }) });
+      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => removeSkill(t.full) }] }) });
 
 function wireSkills() {
   $('#side-scroll').addEventListener('click', (e) => { if (e.target.closest('[data-skill-new]')) { SK.naming = { value: '', problem: '' }; paintSkills(); } });

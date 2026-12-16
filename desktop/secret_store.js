@@ -9,10 +9,11 @@ let PYTHON = process.env.AI_SLOTH_PY;
 function gpg(args, input) {
   return new Promise((resolve) => {
     const p = spawn('gpg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+    const stop = setTimeout(() => p.kill(), 20000);
     let err = '';
     p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => resolve({ ok: false, err: e.message }));
-    p.on('exit', (code) => resolve({ ok: code === 0, err: err.trim().split('\n').pop() || '' }));
+    p.on('error', (e) => { clearTimeout(stop); resolve({ ok: false, err: e.message }); });
+    p.on('exit', (code) => { clearTimeout(stop); resolve({ ok: code === 0, err: err.trim().split('\n').pop() || '' }); });
     p.stdin.on('error', () => {});
     p.stdin.end(input || '');
   });
@@ -56,11 +57,12 @@ function decrypt(file) {
 }
 
 const moveTried = new Set();
+const namesIn = (files) => [...new Set(files.filter((f) => /\.(gpg|keyring)$/.test(f)).map((f) => f.replace(/\.(gpg|keyring)$/, '')))].filter((n) => SECRET_NAME.test(n)).sort();
 async function secretsOf(ctx) {
   const up = await hasKeyring();
   const list = async (shared) => {
     const dir = secretDir(ctx, shared), files = await fs.promises.readdir(dir).catch(() => []);
-    const names = [...new Set(files.filter((f) => /\.(gpg|keyring)$/.test(f)).map((f) => f.replace(/\.(gpg|keyring)$/, '')))].filter((n) => SECRET_NAME.test(n)).sort();
+    const names = namesIn(files);
     return Promise.all(names.map(async (name) => {
       const old = path.join(dir, `${name}.gpg`), mark = path.join(dir, `${name}.keyring`);
       let stuck = false;
@@ -89,15 +91,18 @@ async function save(ctx, name, value, shared) {
   if (!SECRET_NAME.test(name)) return { error: 'Use letters, digits and _ only, starting with a letter.' };
   if (!value) return { error: 'Nothing to save: the value is empty.' };
   await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-  const file = path.join(dir, `${name}.gpg`), keyed = await hasKeyring();
-  if (keyed && !(await toKeyring(ctx, !!shared, name, value))) return { error: 'The desktop keyring did not keep it, so nothing was saved. Is the keyring unlocked?' };
+  const file = path.join(dir, `${name}.gpg`), tmp = `${file}.${process.pid}.tmp`;
   if (!(await gpg(['--list-keys', KEY])).ok) {
-    const made = await gpg(['--quick-gen-key', KEY, 'default', 'default', 'never']);
+    const made = await gpg(['--batch', '--passphrase', '', '--quick-gen-key', KEY, 'default', 'default', 'never']);
     if (!made.ok) return { error: `Could not make the encryption key: ${made.err}` };
   }
-  const tmp = `${file}.${process.pid}.tmp`;
   const done = await gpg(['--batch', '--yes', '--trust-model', 'always', '-e', '-r', KEY, '-o', tmp], value);
   if (!done.ok) { await fs.promises.rm(tmp, { force: true }); return { error: `Could not encrypt it: ${done.err}` }; }
+  const keyed = await hasKeyring();
+  if (keyed && !(await toKeyring(ctx, !!shared, name, value))) {
+    await fs.promises.rm(tmp, { force: true });
+    return { error: 'The desktop keyring did not keep it, so nothing was saved. Is the keyring unlocked?' };
+  }
   await fs.promises.chmod(tmp, 0o600);
   await fs.promises.rename(tmp, file);
   if (!keyed) await fs.promises.rm(path.join(dir, `${name}.keyring`), { force: true });
@@ -113,6 +118,10 @@ async function remove(ctx, name, shared) {
   return { ok: true };
 }
 
+async function removeTask(ctx) {
+  for (const name of namesIn(await fs.promises.readdir(secretDir(ctx, false)).catch(() => []))) await remove(ctx, name, false);
+}
+
 async function cli([verb, folder, ...rest]) {
   const ctx = { folder: path.resolve(folder || '.') }, shared = rest.includes('--shared'), name = rest.find((a) => a !== '--shared');
   if (verb === 'list') {
@@ -124,5 +133,5 @@ async function cli([verb, folder, ...rest]) {
   return r.error ? 1 : 0;
 }
 
-module.exports = (python) => { PYTHON = python; return { list: secretsOf, save, remove }; };
+module.exports = (python) => { PYTHON = python; return { list: secretsOf, save, remove, removeTask }; };
 if (require.main === module) cli(process.argv.slice(2)).then((code) => process.exit(code));

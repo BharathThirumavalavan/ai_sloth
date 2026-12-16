@@ -110,6 +110,21 @@ ok("run: the base branch is never pushed", not res["ok"] and "base branch" in re
 res = P.run(g, {"yes": "yes", "repos": [{"repo": str(T), "commit": True, "message": "x"}]})
 ok("run: a folder that is not one of the task's repositories is refused", not res["ok"] and "not one of this task's repositories" in res["status"])
 
+said = [{"id": "k1", "file": "app/a.txt", "line": 1, "kind": "review", "status": "open", "blocking": False},
+        {"id": "k2", "file": "doc:plan", "line": 1, "kind": "review", "status": "open", "blocking": False},
+        {"id": "k3", "file": "app/a.txt", "line": 2, "kind": "info", "status": "open", "blocking": False},
+        {"id": "k4", "file": "app/a.txt", "line": 3, "kind": "review", "status": "resolved", "blocking": False}]
+(g / "comments.jsonl").write_text("".join(json.dumps(x) + "\n" for x in said))
+ok("card: an open review comment on the code is listed; one on a doc, a note and a resolved one are not",
+   [x["id"] for x in P.card(g)["open_comments"]] == ["k1"])
+(repo / "c.txt").write_text("c\n")
+head = sh(repo, "rev-parse", "HEAD")
+res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "commit": True, "message": "x"}]})
+ok("run: an open review comment on the code holds publishing back, and nothing is committed",
+   not res["ok"] and res["need"] == "comments" and "still open (1)" in res["status"] and sh(repo, "rev-parse", "HEAD") == head)
+(g / "comments.jsonl").unlink()
+(repo / "c.txt").unlink()
+
 out = subprocess.run([sys.executable, str(HERE / "publish.py"), "card", str(g)], capture_output=True, text=True)
 ok("cli: card prints the card as JSON", out.returncode == 0 and json.loads(out.stdout)["repos"][0]["branch"] == "main")
 ok("clean: a footer line of AI attribution is removed, the rest kept", P.clean("Fix it\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n") == "Fix it")

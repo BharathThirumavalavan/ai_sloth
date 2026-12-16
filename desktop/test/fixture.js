@@ -40,14 +40,10 @@ function makeFixture() {
   fs.writeFileSync(path.join(repo, 'app/names.js'), 'export function currentTechnicians(job) {\n  return job.assignments.filter(a => a.active).map(a => a.technician);\n}\n');
 
   const cwd = Object.fromEntries(['coordinator', 'builder', 'tester'].map((r) => [r, repo]));
-  fs.mkdirSync(path.join(root, 'presets/connected'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { tools: ['playwright'] } }));
-  fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ preset: 'connected' }));
-  fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
-    task_title: TASK, cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
-    models: { coordinator: { model: 'opus', effort: 'high' }, tester: { model: 'sonnet', effort: 'medium' } } }));
+  fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), front: 'ai_sloth', task_title: TASK, cwd,
+    agents: { chat1: { helper: true, label: 'Build', step: 'implement', model: 'opus' } }, models: { chat1: { model: 'opus', effort: 'high' } } }));
   const projects = path.join(root, 'projects');
-  const note = (m, kind, text, extra = {}) => ({ at: at(m), from: 'coordinator', kind, text, report: null, by: 'test', ...extra });
+  const note = (m, kind, text, extra = {}) => ({ at: at(m), from: 'chat1', kind, text, report: null, by: 'test', ...extra });
   const jl = (name, rows) => fs.writeFileSync(path.join(g, name), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   jl('inbox.jsonl', [
     note(-110, 'info', `**${TASK}: I understood the problem, no plan yet**\n**What happened:**\n- Reminder emails show the first technician assigned.\n- Main issue: the email reads a stale saved name.\n**Nothing needed**`),
@@ -55,7 +51,7 @@ function makeFixture() {
     note(-80, 'info', `**${TASK}: all three changes are built**\n**What happened:**\n- Built on this machine. Test: 6 of 6 passed.\n- See https://example.com/run/42 for the run.\n**Nothing needed**`),
     note(-10, 'question', `**${TASK}: the change is ready, one decision for you**\n**What happened:**\n- All three changes are built, tested and reviewed. Nothing is committed.\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| 1. Commit and open a pull request? | Committing leaves this machine | Yes: I commit and open a pull request. No: the change stays on this machine | Wait; nothing is committed |`),
   ]);
-  jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes' }, { at: at(-90), text: 'what does shared name lookup mean?' }]);
+  jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes', to: 'chat1' }, { at: at(-90), text: 'what does shared name lookup mean?', to: 'chat1' }]);
   jl('plan-approvals.jsonl', [{ version: 1, at: at(-98), text: 'yes' }]);
   fs.writeFileSync(path.join(g, 'plan.md'), `version: 1\nwritten: ${at(-100)}\n---\n${PLAN}\n`);
   fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
@@ -63,8 +59,8 @@ function makeFixture() {
   fs.writeFileSync(path.join(g, 'reports/point-1-test.md'), 'tested\n');
   fs.writeFileSync(path.join(g, 'prs.json'), JSON.stringify([{ number: 7, state: 'open', url: 'https://example.com/pr/7' }]));
 
-  fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ coordinator: 'working', builder: 'blocked', tester: 'idle' }));
-  fs.writeFileSync(path.join(hc, `${issue}-coordinator.screen`),
+  fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ chat1: 'working', builder: 'blocked', tester: 'idle' }));
+  fs.writeFileSync(path.join(hc, `${issue}-chat1.screen`),
     '❯ [from the user] yes\n\n\x1b[1m● I\'ll commit the three changes.\x1b[0m\n\n● Bash(git diff --stat)\n  ⎿  \x1b[32m3 files changed\x1b[0m, 61 insertions(+), \x1b[31m8 deletions(-)\x1b[0m\n\n\x1b[38;5;215m✻ Writing the pull request summary…\x1b[0m (esc to interrupt)\n  ◯ general-purpose  review the change for mistakes\n');
   fs.writeFileSync(path.join(hc, `${issue}-builder.screen`),
     '● Edit app/names.js\n  +9 −2\n● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');

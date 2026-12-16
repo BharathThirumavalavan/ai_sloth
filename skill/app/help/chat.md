@@ -1,4 +1,4 @@
-Chat is where you talk with the coordinator, the session that works with you on the task.
+Chat is where you talk with a session of the task. Each session has its own chat; start one with **Start a session** (+).
 
 ## Send a message
 

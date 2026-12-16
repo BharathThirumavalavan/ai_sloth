@@ -59,10 +59,8 @@ ok("B5 the window's refusal is passed on as an error", reply == (False, "Nothing
 
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 (T / "task").mkdir()
-(T / "task" / "group.json").write_text(json.dumps({"agents": {"step3": {"step": "test"}, "step4": {"step": "implement"}}}))
+(T / "task" / "group.json").write_text(json.dumps({"agents": {"step3": {"helper": True, "step": "test"}, "step4": {"helper": True, "step": "implement"}}}))
 db.APP_DB = T / "app.db"
-db.start_step(T / "task", "step3", "test", 3, "s-3", "tester")
-db.start_step(T / "task", "step4", "implement", 4, "s-4", "builder")
 
 
 def listed(role: str) -> set:
@@ -75,12 +73,12 @@ def called(role: str, tool: str) -> dict:
 
 
 with_session = {k for k, s in steps.load()[0].items() if s.get("kind") != "app"}
-ok("S1 every step with a session lists browser and its session is offered it, as is a session that is no step",
+ok("S1 every session type lists browser and its session is offered it",
    with_session and all("browser" in steps.load()[0][k]["app_tools"] for k in with_session)
-   and "browser" in listed("step3") and "browser" in listed("step4") and "browser" in listed("coordinator"))
+   and "browser" in listed("step3") and "browser" in listed("step4"))
 ok("S2 a step whose file does not list a tool cannot call it",
    called("step4", "plan_card")["isError"] and "does not list plan_card" in called("step4", "plan_card")["content"][0]["text"])
-ok("S3 tools outside the spec's list stay offered to every step", "say" in listed("step4") and "lint_run" in listed("step4"))
+ok("S3 tools outside the spec's list stay offered to every step", "show_file" in listed("step4") and "lint_run" in listed("step4"))
 ok("S4 a step session's harness tools are its step file's, plus Skill when it names skills",
    steps.harness_tools({"tools": ["Read"], "skills": ["handoff"]}) == ["Read", "Skill"]
    and steps.harness_tools({"tools": ["Read"]}) == ["Read"])

@@ -43,6 +43,8 @@ async function refreshComments() {
   paintFindings();
   paintChatComments();
   paintScmComments();
+  paintDocComments();
+  paintNoteComments();
   paintScm();
   Tabs.paint();
 }
@@ -101,8 +103,12 @@ function addZone(ed, info, after, content) {
 
 const who = (by) => (by === 'user' ? 'You' : capital(String(by).replace(/^(agent|reviewer):/, '').replaceAll('-', ' ')));
 
+const CM_SENDS = ['resolve_with_comment', 'send'];
+
 async function act(id, action, extra = {}) {
-  const r = await api.call('comment_do', { id, action, ...extra });
+  const to = CM_SENDS.includes(action) ? await sessionToSend() : null;
+  if (CM_SENDS.includes(action) && !to) return false;
+  const r = await api.call('comment_do', { id, action, ...(to ? { to } : {}), ...extra });
   if (!r?.ok) { status(r?.error || 'That did not work.', 'bad'); return false; }
   if (r.told) status(r.told, 'ok');
   CM.key = '';
@@ -111,7 +117,7 @@ async function act(id, action, extra = {}) {
 }
 
 const CM_STATES = { open: ['open', 'neutral'], replied: ['replied · draft', 'info'], sent: ['sent to chat · waiting', 'warn'], resolved: ['resolved', 'success'], closed: ['closed', 'neutral'] };
-const findingState = (c) => (c.status === 'replied' ? 'replied' : c.status === 'resolved' && (c.delivered || c.delivered_to) ? 'sent'
+const findingState = (c) => (c.status === 'replied' ? 'replied' : c.status === 'resolved' && c.delivered_to && !c.delivered ? 'sent'
   : ['resolved', 'resolved_by_ai'].includes(c.status) ? 'resolved' : ['closed', 'cancelled'].includes(c.status) ? 'closed' : 'open');
 const stateChip = (c) => { const [label, role] = CM_STATES[findingState(c)]; return M3.statusBadge({ role, label, icon: null, small: true }); };
 const mdOf = (text) => h('div', { class: 'md min-w-0 text-body-medium text-on-surface' }, MD.markdown(text).map((n) => Files.dom(n)));
@@ -133,13 +139,13 @@ function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Co
   return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns' }, cancel || null, ok));
 }
 
-function commentView({ author, at, badge, body, onEdit, onDelete, extra = [] }) {
+function commentView({ author, at, origin, badge, body, onEdit, onDelete, extra = [] }) {
   const words = mdOf(body);
   const card = h('div', { class: 'group relative ml-10 mr-4 flex max-w-2xl flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 font-sans' },
     onDelete && h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' },
       M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
     h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
-      h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto' }, badge)),
+      origin ? originLine(origin) : h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto' }, badge)),
     words, ...extra);
   if (onEdit) {
     words.classList.add('cursor-text', 'rounded-small', 'hover:bg-surface-container-high');
@@ -163,9 +169,9 @@ async function deleteOwn(c) {
 function commentCard(c) {
   const author = who(c.by), own = ownEditable(c);
   const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
-    : commentView({ author, at: c.at, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
+    : commentView({ author, at: c.at, origin: c.origin, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
       extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${capital(c.assignee)}` })] });
-  if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c));
+  if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c), originLine(c.origin) || '');
   return h('div', { class: 'cm-card my-1 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
 }
 
@@ -176,7 +182,9 @@ function startComment(ed, kind) {
   const plain = kind === 'info';
   const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: myInitials(), size: 24 }), `New ${plain ? 'information' : 'comment'} on line ${line}`);
   const box = commentEditor({ head, placeholder: plain ? 'Leave information: no action needed, never blocks' : 'Leave a comment', label: plain ? 'Add information' : 'Comment', onCancel: stop, onSave: async (text) => {
-    const r = await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
+    const to = await sessionToSend();
+    if (!to) return;
+    const r = await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side, to });
     if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return; }
     CM.adding = null;
     CM.key = '';
@@ -244,7 +252,7 @@ function findingRow(c) {
   return h('div', { class: 'flex flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 outline-primary focus:outline-2', 'data-finding': c.id, tabindex: -1 },
     h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}`, onClick: openChip }), h('span', { class: 'ml-auto' }, stateChip(c))),
     mdOf(c.body),
-    h('div', { class: 'text-body-small text-on-surface-variant', text: `${who(c.by)} · ${capital(c.severity || 'minor')}` }),
+    c.origin ? originLine(c.origin, ` · ${capital(c.severity || 'minor')}`) : h('div', { class: 'text-body-small text-on-surface-variant', text: `${who(c.by)} · ${capital(c.severity || 'minor')}` }),
     ...repliesOf(c),
     !writing && c.status === 'replied' && c.resolve_note && h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface', text: c.resolve_note }),
     editor || (CM_SHOWN.includes(c.status) && h('div', { class: 'mt-1 flex flex-wrap gap-1.5' },
@@ -255,7 +263,9 @@ function findingRow(c) {
 }
 
 async function submitFindings(verdict) {
-  const r = await api.call('review_submit', { verdict });
+  const to = await sessionToSend();
+  if (!to) return null;
+  const r = await api.call('review_submit', { verdict, to });
   if (!r?.ok) return status(r?.error || 'The review was not sent.', 'bad');
   const sent = r.sent?.length || 0;
   status(`Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, 'ok');
@@ -263,7 +273,7 @@ async function submitFindings(verdict) {
   return refreshComments();
 }
 
-const liveComment = (x) => ({ delivered_to: 'coordinator', ...x, ...CM.list.find((k) => k.id === x.id) });
+const liveComment = (x) => ({ ...x, ...CM.list.find((k) => k.id === x.id) });
 function chatComment(x) {
   const c = liveComment(x);
   return h('div', { class: 'cm-chat flex max-w-2xl flex-col gap-1 rounded-large border border-solid border-outline-variant bg-transparent px-3 py-2.5 font-sans', 'data-comment': x.id },
@@ -280,4 +290,4 @@ function paintChatComments() {
     if (c) el.querySelector('.ml-auto').replaceChildren(stateChip(liveComment(c)));
   }
 }
-addChatItemType('comment', (it) => ({ el: h('div', { class: 'item comment-item flex flex-col gap-2', 'data-at': it.at || null }, (it.comments || []).map(chatComment)) }));
+addChatItemType('comment', (it) => ({ el: h('div', { class: 'item comment-item flex flex-col gap-2', 'data-at': it.at || null }, (it.comments || []).map((c) => chatComment({ delivered_to: it.to, ...c }))) }));

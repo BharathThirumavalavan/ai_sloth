@@ -133,44 +133,21 @@ module.exports = (step, T) => {
     await T.until('Esc closes it', `!document.querySelector('[role=menu]')`);
   });
 
-  step('w-inputs right click on a step row: Copy name, Open progress, Open terminal; Shift+F10 opens the same menu and Esc closes it', async () => {
+  step('w-inputs right click on a session row: Rename, Hand off, End session; Shift+F10 opens the same menu and Esc closes it', async () => {
     await toChat();
-    const ROW = '#grp-steps [aria-current=step] > button';
-    await T.until('the step now', `!!document.querySelector('${ROW}')`, 15000);
-    const name = await T.js(`return document.querySelector('${ROW} .flex-1').textContent`);
+    const ROW = `#grp-chats [data-chat="${T.SESSION}"]`;
+    await T.until('the session row', `!!document.querySelector('${ROW}')`, 15000);
     await rightClick(ROW);
-    assert.deepEqual(await items(), ['Open terminal', 'Open progress', 'Copy name']);
-    await T.shot('w-inputs-step-menu');
-    await clipboard.writeText('-');
-    await pick('Copy name');
-    await clipIs(name);
-    await rightClick(ROW);
-    await pick('Open progress');
-    await T.until('the progress tab', `!!Layout.groupOf(S.layout, 'progress')`);
-    await toChat();
-    const role = await T.js(`return stepRole(stepList().find((s) => s.state === 'now').id)`);
-    await rightClick(ROW);
-    await pick('Open terminal');
-    await T.until('the step\'s terminal', `S.role === ${JSON.stringify(role)}`);
-    await T.js(`hideSession(${JSON.stringify(role)}); go('chat')`);
-    await toChat();
+    assert.deepEqual(await items(), ['Rename', 'Hand off', 'End session']);
+    await T.shot('w-inputs-session-menu');
+    T.key('Escape');
+    await T.until('Esc closes it', `!document.querySelector('[role=menu]')`);
     await T.js(`document.querySelector('${ROW}').focus()`);
     T.key('F10', ['shift']);
     await T.until('Shift+F10 opens the menu', `!!document.querySelector('[role=menu]')`);
-    assert.deepEqual(await items(), ['Open terminal', 'Open progress', 'Copy name']);
+    assert.deepEqual(await items(), ['Rename', 'Hand off', 'End session']);
     T.key('Escape');
     await T.until('Esc closes it', `!document.querySelector('[role=menu]')`);
-  });
-
-  step('w-inputs right click on a Decision/Progress row opens the progress tab', async () => {
-    await toChat();
-    await T.js(`const g = Layout.groupOf(S.layout, 'progress'); if (g) closeTab('progress', g.id)`);
-    await T.until('a decision row', `!!document.querySelector('#grp-steps [data-decision]')`, 15000);
-    await rightClick('#grp-steps [data-decision]');
-    assert.equal((await items())[0], 'Open progress');
-    await pick('Open progress');
-    await T.until('the progress tab', `!!Layout.groupOf(S.layout, 'progress')`);
-    await toChat();
   });
 
   step('w-inputs right click on a docked card offers its buttons and Fold, and each one runs', async () => {
@@ -211,22 +188,7 @@ module.exports = (step, T) => {
     await T.js(`document.getElementById('e2e-finding').remove()`);
   });
 
-  step('w-inputs right click on a Notes row presses its Change button and copies the row', async () => {
-    await T.js(`const host = document.createElement('div'); host.id = 'e2e-notes'; host.className = 'view-notes'; Object.assign(host.style, { position: 'fixed', left: '200px', top: '200px', width: '500px', zIndex: 50 });
-      host.append(...NOTE_PAINT.words([{ word: 'stale', meaning: 'an old saved copy' }])); document.body.append(host);
-      window.__pressed = []; host.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { __pressed.push(b.textContent); e.stopImmediatePropagation(); } }, true)`);
-    await rightClick('#e2e-notes b');
-    assert.deepEqual(await items(), ['Change', 'Copy']);
-    await clipboard.writeText('-');
-    await pick('Copy');
-    await clipIs('stale\nan old saved copy');
-    await rightClick('#e2e-notes b');
-    await pick('Change');
-    assert.deepEqual(await T.js(`return __pressed`), ['Change'], 'the item pressed the row\'s Change button');
-    await T.js(`document.getElementById('e2e-notes').remove()`);
-  });
-
-  step('w-inputs right click on a secret row: the pencil\'s Edit and Delete, then Copy name; Edit opens its form, Delete asks first', async () => {
+  step('w-inputs right click on a secret row offers only Copy name: replace and delete live in the form a click opens', async () => {
     assert.ok((await T.js(`return api.saveSecret('MENU_TOKEN', 'abc123', false)`))?.error == null, 'saved');
     await T.openTab('notes');
     await T.js(`paintSecrets()`);
@@ -234,19 +196,15 @@ module.exports = (step, T) => {
     await T.until('the secret row', `[...document.querySelectorAll('${ROW}')].some((r) => r.textContent.includes('MENU_TOKEN') && r.getClientRects().length)`, 15000);
     const row = `[...document.querySelectorAll('${ROW}')].find((r) => r.textContent.includes('MENU_TOKEN'))`;
     await rightClickAt(`${row}.querySelector('.grow')`);
-    assert.deepEqual(await items(), ['Edit', 'Delete', 'Copy name']);
+    assert.deepEqual(await items(), ['Copy name']);
     await clipboard.writeText('-');
     await pick('Copy name');
     await clipIs('MENU_TOKEN');
-    await rightClickAt(`${row}.querySelector('.grow')`);
-    await pick('Delete');
-    await T.until('it asks first', `document.querySelector('dialog[open] h2')?.textContent === 'Delete MENU_TOKEN?'`);
-    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Cancel').click()`);
-    await T.until('kept', `!document.querySelector('dialog[open]') && ${row} !== undefined`);
-    await rightClickAt(`${row}.querySelector('.grow')`);
-    await pick('Edit');
-    await T.until('its form opens', `S.secretFor === 'MENU_TOKEN' && !!document.querySelector('#secret-small-value')`);
-    await T.js(`openSecretForm('MENU_TOKEN')`);
+    await T.js(`${row}.querySelector('.grow').click()`);
+    await T.until('a click opens its replace form, with Delete', `document.querySelector('dialog[open] h2')?.textContent === 'Replace MENU_TOKEN' && !!document.querySelector('dialog[open] #secret-delete')`);
+    T.key('Escape');
+    await T.until('Esc shuts it', `!document.querySelector('dialog[open]')`);
+    await T.js(`deleteSecret(S.secretList.find((s) => s.name === 'MENU_TOKEN'))`);
     await toChat();
   });
 

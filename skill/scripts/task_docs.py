@@ -5,10 +5,11 @@ with {slug, title, by, at, summary, kind, updated_by, updated_at}; kind is doc, 
 through their tools, so every change says who made it and when. A docs/index.json from before the database is read
 into it once, then renamed to *.migrated. The old task notepad (notepad.jsonl) and notes (notes.jsonl, the notes
 table) are moved once: notepad entries and notes on no line become documents, notes on a line become info comments;
-a copy of the old data is kept in the backups folder (AI_SLOTH_BACKUPS/<group>/migrated).
+a copy of the old data is kept in the backups folder (AI_SLOTH_BACKUPS/<group>/migrated). Each document is an entity
+(ids.py): its slug is its handle, so doc:<slug> and doc:<uid> both open it; a removed document's slug is never reused.
 
   task_docs.py list <group>                                   the index (JSON)
-  task_docs.py add <group> <by> <title> <text> [<summary> [<kind>]]   a new document; prints its index entry
+  task_docs.py add <group> <by> <title> <text> [<summary> [<kind> [<folder> [md|html]]]]   a new document; prints its index entry
   task_docs.py update <group> <by> <slug> <text> [<summary>]  replace a document's text; prints its index entry"""
 import json
 import os
@@ -18,6 +19,7 @@ from pathlib import Path
 
 import db
 import disk
+import ids
 from disk import now, save
 
 MAX = 200_000
@@ -49,6 +51,7 @@ def migrate(g, c):
                     c.execute(f"INSERT OR IGNORE INTO docs (path, {ENTRY}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                               (f"docs/{slug}.md", slug, str(e.get("title") or slug), str(e.get("by") or "user"), e.get("at") or now(),
                                str(e.get("summary") or ""), e.get("kind") if e.get("kind") in KINDS else "doc", e.get("updated_by"), e.get("updated_at")))
+            ids.adopt_docs(c)
     if old_notes.exists():
         with c:
             for n in disk.latest_rows(old_notes):
@@ -73,14 +76,55 @@ def keep_copy(g: Path, name: str, text: str) -> None:
 
 
 def new_entry(c: db.sqlite3.Connection, g: Path, row: dict) -> dict:
-    taken = {r["slug"] for r in db.rows(c, "SELECT slug FROM docs")}
+    taken = {r["slug"] for r in db.rows(c, "SELECT slug FROM docs UNION SELECT handle FROM entities WHERE kind = 'doc'")}
     title = str(row["title"])
     entry = {"slug": slug_for(title, taken), "title": title.strip()[:120], "by": row["by"], "at": now(),
              "summary": str(row.get("summary") or "").strip()[:300], "kind": row.get("kind") or "doc",
              "updated_by": None, "updated_at": None}
-    save(folder(g) / f"{entry['slug']}.md", str(row["text"]))
-    db.insert(c, "docs", {**entry, "path": f"docs/{entry['slug']}.md"})
+    entity = ids.doc(c, entry["slug"], row["by"])
+    path = row.get("path") or f"docs/{entry['slug']}.md"
+    (Path(g) / path).parent.mkdir(parents=True, exist_ok=True)
+    save(Path(g) / path, str(row["text"]))
+    db.insert(c, "docs", {**entry, "path": path, "entity": entity})
     return entry
+
+
+PART = re.compile(r"[A-Za-z0-9_-](?:[A-Za-z0-9 _-]*[A-Za-z0-9_-])?")
+DEPTH = 5
+BAD_PATH = (f"A path is folders and a name split by /, each letters, digits, spaces, - and _, with no empty part and "
+            f"{DEPTH} folders deep at most, as report/20261209/howitworks.")
+
+
+def split_path(path: str) -> tuple | None:
+    """report/2026/how.doc -> ("report/2026", "how", "md"); None for a path the rules refuse."""
+    *dirs, last = str(path or "").strip().split("/")
+    name, _, ext = last.partition(".")
+    if len(dirs) > DEPTH or not all(PART.fullmatch(p) for p in [*dirs, name]):
+        return None
+    return "/".join(dirs), name, ext.lower() if ext.lower() in ("md", "html") else "md"
+
+
+def place(g: Path, path: str) -> tuple:
+    """The docs-relative file a typed path makes, or why not."""
+    at = split_path(path)
+    if at is None:
+        return None, BAD_PATH
+    where, name, ext = at
+    d = folder(g) / where
+    if any((d / f"{name}.{e}").exists() for e in ("md", "html")):
+        return None, f"{where or 'docs'} already has a document named {name}; pick another name."
+    return (Path("docs") / where / f"{name}.{ext}").as_posix(), None
+
+
+def folders(g: Path) -> list:
+    d = folder(g)
+    return sorted(p.relative_to(d).as_posix() for p in d.rglob("*")
+                  if p.is_dir() and not p.is_symlink() and not any(x.startswith(".") for x in p.relative_to(d).parts))
+
+
+def file_of(g: Path, slug: str) -> Path:
+    row = query(g, lambda c: c.execute("SELECT path FROM docs WHERE slug = ?", (slug,)).fetchone())
+    return Path(g) / (row["path"] if row else f"docs/{slug}.md")
 
 
 def move_pad(g: Path, c: db.sqlite3.Connection) -> None:
@@ -122,6 +166,28 @@ def index(g):
     return query(g, lambda c: db.rows(c, f"SELECT {ENTRY} FROM docs ORDER BY rowid"))
 
 
+def listing(g: Path) -> list:
+    rows, origin = query(g, lambda c: (db.rows(c, f"SELECT {ENTRY}, path FROM docs ORDER BY rowid"), ids.origins(c, "doc")))
+    out = [{**r, "indexed": True, "origin": origin.get(r["slug"])} for r in rows] + unindexed(Path(g), rows)
+    return [{**r, "folder": Path(r["path"]).parent.as_posix().removeprefix("docs").lstrip("/")} for r in out]
+
+
+def unindexed(g: Path, rows: list) -> list:
+    docs, known, taken = folder(g), {r["path"] for r in rows}, {r["slug"] for r in rows}
+    out = []
+    for f in sorted(docs.rglob("*.md")):
+        path = f.relative_to(g).as_posix()
+        if path in known or not f.is_file() or not f.resolve().is_relative_to(docs.resolve()):
+            continue
+        kind = "handoff" if f.parent == docs / "handoffs" else "doc"
+        slug = slug_for(f.relative_to(docs).with_suffix("").as_posix(), taken)
+        taken.add(slug)
+        out.append({"slug": slug, "title": f.stem, "by": f"agent:{f.stem}" if kind == "handoff" else "",
+                    "at": now(f.stat().st_mtime), "summary": "", "kind": kind, "updated_by": None, "updated_at": None,
+                    "path": path, "indexed": False})
+    return out
+
+
 def slug_for(title, taken):
     base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60].strip("-") or "doc"
     slug, n = base, 2
@@ -130,20 +196,30 @@ def slug_for(title, taken):
     return slug
 
 
-def problems(title, text):
+def problems(title, text, blank=False):
     return ([] if str(title or "").strip() else ["A document needs a title."]) + \
-           ([] if str(text or "").strip() else ["A document needs its text, as markdown."]) + \
+           ([] if blank or str(text or "").strip() else ["A document needs its text, as markdown."]) + \
            ([f"A document is {MAX} characters at most; split it."] if len(str(text or "")) > MAX else [])
 
 
-def add(g, by, title, text, summary="", kind="doc"):
+def add(g, by, title, text, summary="", kind="doc", path=""):
+    """path, when given, is folder/name[.ext] under docs/; without it the file is named for the slug."""
     kind = kind or "doc"
-    bad = problems(title, text) + ([] if kind in KINDS else [f"A document's kind is one of {', '.join(KINDS)}."])
+    bad = problems(title, text, blank=by == "user") + ([] if kind in KINDS else [f"A document's kind is one of {', '.join(KINDS)}."])
     if bad:
         return None, " ".join(bad)
     with locked(g):
-        row = {"by": by, "title": title, "text": text, "summary": summary, "kind": kind}
+        where, why = place(g, path) if path else (None, None)
+        if why:
+            return None, why
+        row = {"by": by, "title": title, "text": text, "summary": summary, "kind": kind, "path": where}
         return query(g, lambda c: new_entry(c, g, row)), None
+
+
+def doc_event(c: db.sqlite3.Connection, slug: str, kind: str, by: str, data: dict | None = None) -> None:
+    ids.adopt_docs(c)  # a row written straight into docs has no entity yet: it gets one, as an old row
+    entity = c.execute("SELECT entity FROM docs WHERE slug = ?", (slug,)).fetchone()["entity"]
+    ids.event(c, entity, kind, ids.origin(c, by)[0], data)
 
 
 def update(g, by, slug, text, summary=None):
@@ -154,12 +230,13 @@ def update(g, by, slug, text, summary=None):
         idx = index(g)
         if slug not in {e["slug"] for e in idx}:
             return None, f"There is no document {slug}; the documents are: {', '.join(e['slug'] for e in idx) or 'none'}."
-        save(folder(g) / f"{slug}.md", str(text))
+        save(file_of(g, slug), str(text))
 
         def go(c):
             with c:
                 c.execute("UPDATE docs SET updated_by = ?, updated_at = ?, summary = coalesce(?, summary) WHERE slug = ?",
                           (by, now(), str(summary).strip()[:300] if summary else None, slug))
+                doc_event(c, slug, "edited", by)
             return db.rows(c, f"SELECT {ENTRY} FROM docs WHERE slug = ?", (slug,))[0]
         return db.with_task(g, go), None
 
@@ -174,8 +251,10 @@ def rename(g: Path, by: str, slug: str, title: str) -> tuple:
 
         def go(c: db.sqlite3.Connection) -> dict:
             with c:
+                old = c.execute("SELECT title FROM docs WHERE slug = ?", (slug,)).fetchone()["title"]
                 c.execute("UPDATE docs SET title = ?, updated_by = ?, updated_at = ? WHERE slug = ?",
                           (title, by, now(), slug))
+                doc_event(c, slug, "renamed", by, {"from": old})
             return db.rows(c, f"SELECT {ENTRY} FROM docs WHERE slug = ?", (slug,))[0]
         return db.with_task(g, go), None
 
@@ -187,12 +266,17 @@ def removable(g: Path, slug: str) -> str | None:
     used = db.with_task(g, lambda c: db.rows(c, "SELECT id FROM steps WHERE handoff_doc = ?", (slug,)))
     if entry["kind"] == "handoff" or used:
         return f"{entry['title']} is a step's handoff; the next step and Publish read it, so it stays."
+    linked = db.with_task(g, lambda c: db.rows(c, "SELECT 1 FROM docs d JOIN links l ON l.to_id = d.entity WHERE d.slug = ? UNION ALL "
+                                                  "SELECT 1 FROM docs d JOIN links l ON l.from_id = d.entity WHERE d.slug = ? LIMIT 1", (slug, slug)))
+    if linked:
+        return f"{entry['title']} is linked to other records; remove those links first."
     return None
 
 
 def drop(g: Path, slug: str) -> None:
     def go(c: db.sqlite3.Connection) -> None:
         with c:
+            doc_event(c, slug, "deleted", "user")
             c.execute("DELETE FROM docs WHERE slug = ?", (slug,))
     db.with_task(g, go)
 
@@ -205,9 +289,12 @@ def at_address(g: Path, address: str) -> tuple:
     if not m:
         return None, "A document address is doc:<slug>, doc:<slug>#<heading>, doc:<slug>#L12 or doc:<slug>#L12-L20."
     slug, first, last, heading = m.groups()
+    if ids.UID.fullmatch(slug):
+        found = query(g, lambda c: ids.find(c, "doc", slug))
+        slug = found["handle"] if found else slug
     if slug not in {e["slug"] for e in index(g)}:
         return None, f"There is no document {slug}."
-    text = (folder(g) / f"{slug}.md").read_text(errors="replace")
+    text = file_of(g, slug).read_text(errors="replace")
     if not first:
         return {"slug": slug, "heading": heading, "text": text}, None
     lines, a, b = text.splitlines(), int(first), int(last or first)
@@ -221,8 +308,10 @@ def main(argv):
     if cmd == "list" and len(argv) == 2:
         print(json.dumps(index(g)))
         return 0
-    if cmd == "add" and len(argv) in (5, 6, 7):
-        out, why = add(g, argv[2], argv[3], argv[4], *argv[5:])
+    if cmd == "add" and len(argv) in (5, 6, 7, 8, 9):
+        where, ext = (argv[7:9] + ["", ""])[:2] if len(argv) >= 8 else ("", "")
+        name = "/".join(filter(None, [where, slug_for(argv[3], set())])) + (f".{ext}" if ext else "")
+        out, why = add(g, argv[2], argv[3], argv[4], *argv[5:7], *([name] if where or ext else []))
     elif cmd == "update" and len(argv) in (5, 6):
         out, why = update(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)
     else:

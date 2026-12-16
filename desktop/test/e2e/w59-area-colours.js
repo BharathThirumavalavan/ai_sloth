@@ -30,7 +30,7 @@ module.exports = (step, T) => {
         await T.js(`openResults()`);
       } },
     { area: 'notes', key: '--sec-notes', row: ['#grp-taskdocs [aria-selected="true"]', 'backgroundColor'],
-      open: async () => { addDoc(); await T.openTab('notes'); await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="area-colours"]')`, 15000); await T.js(`openDoc('area-colours')`); } },
+      open: async () => { addDoc(); await T.openTab('notes'); await T.until('the doc is read', `!!tdDoc('area-colours')`, 15000); await T.js(`openDoc('area-colours')`); } },
     { area: 'rules', key: '--sec-rules', row: ['#side [aria-selected="true"]', 'backgroundColor'],
       open: async () => { await T.openTab('rules'); await T.js(`openRules()`); } },
     { area: 'skills', key: '--sec-skills', row: ['#side [aria-selected="true"]', 'backgroundColor'],
@@ -42,7 +42,7 @@ module.exports = (step, T) => {
   ];
 
   step('W59 every area wears its own colour on its action items: its picked tab, a filled button on its page and its picked row; Chat keeps the teal', async () => {
-    await T.closeStart();
+    await T.openSession();
     await T.closeAllTabs();
     const look = async ({ area, key, row }) => T.js(`const hue = ${HUE};
       const tab = document.querySelector('#doc-head [aria-selected="true"]'), page = document.querySelector('.egroup.focus .group-body');

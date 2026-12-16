@@ -98,16 +98,7 @@
     if (label) tooltip(el, label);
     return el;
   }
-  function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
-    if (question) {
-      return h('div', { role: 'group', 'aria-label': question.text, class: 'flex flex-col items-end gap-2' },
-        h('span', { class: 'rounded-small bg-surface-container-highest px-3 py-1.5 font-sans text-label-medium text-on-surface shadow-level-2', text: question.text }),
-        buttonGroup({ buttons: question.answers.map((a) => {
-          const b = iconButton({ icon: a.icon, label: a.title, size: 48, onClick: a.onClick });
-          Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
-          return b;
-        }) }));
-    }
+  function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [] } = {}) {
     if (!editing) { const f = fab({ icon: 'edit', label, disabled, onClick: onEdit }); f.dataset.act = `${id}-edit`; return f; }
     const save = button({ label: 'Save', icon: 'check', size: 48, onClick: onSave });
     save.dataset.act = `${id}-save`;

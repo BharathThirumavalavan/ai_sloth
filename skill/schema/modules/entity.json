@@ -1,0 +1,21 @@
+{
+  "$id": "entity.json",
+  "title": "entity",
+  "description": "One row per record that can be pointed at (table entities, schema/entities.sql). Every module's own table is keyed on it.",
+  "type": "object",
+  "required": ["uid", "kind", "handle", "at"],
+  "properties": {
+    "uid": { "$ref": "#/$defs/uid" },
+    "kind": { "type": "string", "description": "user, app, session, step_run, chat, terminal, doc, comment, review, message or error" },
+    "handle": { "$ref": "#/$defs/handle" },
+    "by": { "$ref": "#/$defs/ref", "description": "user:local, session:<uid> or app:ai_sloth; empty only for those last two" },
+    "made_in": { "$ref": "#/$defs/ref", "description": "chat:<uid>, terminal:<uid> or step_run:<uid>; empty when made outside ai_sloth or before origins were kept" },
+    "at": { "$ref": "#/$defs/at" }
+  },
+  "$defs": {
+    "uid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", "description": "UUIDv7 (RFC 9562), kept as 16 bytes" },
+    "handle": { "type": "string", "description": "Short name read in the chat, unique per kind in the task: k17, plan, t-3, m-12" },
+    "ref": { "type": ["string", "null"], "pattern": "^[a-z_]+:[0-9a-f-]{36}$", "description": "<kind>:<uid>" },
+    "at": { "type": "string", "description": "UTC, ISO 8601" }
+  }
+}

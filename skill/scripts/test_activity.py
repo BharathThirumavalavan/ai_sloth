@@ -8,8 +8,7 @@ import time
 from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
-STUB = '#!/bin/sh\n[ "$1" = send ] && printf \'%s\\t%s\\n\' "$2" "$3" >>"$0.sent"\n'
-(T / "hc").write_text(STUB)
+(T / "hc").write_text('#!/bin/sh\n[ "$1" = send ] && printf \'%s\\t%s\\n\' "$2" "$3" >>"$0.sent"\n')
 (T / "hc").chmod(0o755)
 os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), CLAUDE_GROUP_REPLY_LIMIT="2")
 HERE = Path(__file__).resolve().parent
@@ -38,24 +37,18 @@ G = T / "sloth-a"
 (G / "cards").mkdir(parents=True)
 rows(G / "talk-sent.jsonl", {"at": "2026-11-28T10:00:00Z", "text": "plan the fix"}, {"at": "2026-11-28T10:05:00Z", "text": "and the tests?"},
      {"at": "2026-11-28T10:20:00Z", "text": "ship it"})
-rows(G / "inbox.jsonl", {"at": "2026-11-28T10:01:00Z", "from": "coordinator", "kind": "info", "text": "Planning", "re": 1},
-     {"at": "2026-11-28T10:10:00Z", "from": "builder", "kind": "info", "text": "Tests added"},
-     {"at": "2026-11-28T10:11:00Z", "from": "coordinator", "kind": "card", "card": "c1", "version": 1})
+rows(G / "inbox.jsonl", {"at": "2026-11-28T10:01:00Z", "from": "chat1", "kind": "info", "text": "Planning", "re": 1},
+     {"at": "2026-11-28T10:10:00Z", "from": "chat2", "kind": "info", "text": "Tests added"},
+     {"at": "2026-11-28T10:11:00Z", "from": "chat1", "kind": "card", "card": "c1", "version": 1})
 (G / "cards" / "c1.v1.json").write_text(json.dumps({"id": "c1", "version": 1, "title": "Agree the plan"}))
-(G / "stage.json").write_text(json.dumps({"stage": 3, "history": [{"at": "2026-11-28T10:03:00Z", "from": 1, "to": 2},
-                                                                   {"at": "2026-11-28T10:10:30Z", "from": 2, "to": 3}]}))
 M = R.messages(G)
 ok("M1 messages: the user's lines and the inbox rows in time order, with their ids and authors",
-   [(m["id"], m["author"]) for m in M] == [("u1", "user"), ("n1", "coordinator"), ("u2", "user"), ("n2", "builder"), ("n3", "coordinator"), ("u3", "user")])
+   [(m["id"], m["author"]) for m in M] == [("u1", "user"), ("n1", "chat1"), ("u2", "user"), ("n2", "chat2"), ("n3", "chat1"), ("u3", "user")])
 ok("M2 messages: is_replied by a re: or by any later agent message; the last line waits; agent messages carry none",
    [m["is_replied"] for m in M] == [True, None, True, None, None, False])
-ok("M3 messages: step is the stage at the time each was written", [m["step"] for m in M] ==
-   ["brainstorm", "brainstorm", "plan", "plan", "implement", "implement"])
 ok("M4 messages: a card is an approval named by its title; re:1 links to u1",
    (M[4]["type"], M[4]["text"], M[1]["reply_to"], M[1]["type"], M[0]["time"]) == ("approval", "Card c1: Agree the plan", "u1", "normal", "2026-11-28T10:00:00Z"))
-(G / "stage.json").unlink()
-ok("M5 messages: a task without stages has no step; an empty task has no messages",
-   [m["step"] for m in R.messages(G)] == [None] * 6 and R.messages(T / "none") == [])
+ok("M5 messages: no step on a message; an empty task has no messages", all("step" not in m for m in M) and R.messages(T / "none") == [])
 default = subprocess.run([sys.executable, "-c", "import group_read; print(group_read.REPLY_LIMIT)"], cwd=HERE, capture_output=True, text=True,
                          env={k: v for k, v in os.environ.items() if k != "CLAUDE_GROUP_REPLY_LIMIT"}).stdout
 ok("M6 unanswered: only the line no agent message follows, late after the limit, 30 s unless set",
@@ -66,57 +59,23 @@ sent = lambda: (T / "hc.sent").read_text().splitlines() if (T / "hc.sent").exist
 say = lambda text, ago=0: rows(G / "talk-sent.jsonl", *R.jsonl(G / "talk-sent.jsonl"), {"at": R.utc(time.time() - ago), "text": text})
 rows(G / "talk-sent.jsonl", {"at": R.utc(time.time() - 120), "text": "plan the fix"})
 rows(G / "inbox.jsonl", {"at": R.utc(time.time() - 60), "from": "builder", "kind": "info", "text": "On it"})
-A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
-ok("R1 timer: a message an agent message came after is never pinged", sent() == [] and A.waiting(G) == [])
 say("is it done?", ago=50)
-rows(G / "inbox.jsonl", *R.jsonl(G / "inbox.jsonl"), {"at": R.now(), "from": "tester", "kind": "info", "text": "Server stopped answering", "by": "script"})
-A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
-A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
-ok("R2 timer: a script's row is no reply; past the limit the coordinator's terminal is pinged once per message, naming it", len(sent()) == 1
-   and sent()[0].startswith("t1-coordinator\t[reply timer] Message msg:u2 has no reply in the chat after 50 s. Your terminal is not seen by the user.")
-   and [r["n"] for r in R.jsonl(G / "notes" / "nudged.jsonl")] == [2])
-say("are you there?", ago=50)
-(T / "hc").write_text(STUB + '[ "$1" = read ] && printf "Do you want to proceed?\\n❯ 1. Yes\\n  2. No\\n"\n')
-A.RETRY_S = 1
-A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
-A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
-ok("R3a timer: nothing is typed while the coordinator's screen shows a question; one retry waits",
-   len(sent()) == 1 and A.waiting(G)[0]["n"] == 3 and (G / "notes" / "ping-retry").exists())
-(T / "hc").write_text(STUB)
-
-
-def wait_sent(n, secs=5):
-    for _ in range(secs * 10):
-        if len(sent()) >= n:
-            break
-        time.sleep(0.1)
-    return len(sent())
-
-
-ok("R3b timer: once the question is gone the retry pings, once", wait_sent(2) == 2 and "msg:u3" in sent()[1] and A.waiting(G) == [])
-A.hook(G, "t1", "builder", {"hook_event_name": "PostToolUse"})
-say("and now?")
-A.hook(G, "t1", "coordinator", {"hook_event_name": "Stop", "last_assistant_message": ""})
-ok("R3 timer: a builder's hook pings nothing; a turn that ends with no reply leaves a timer", len(sent()) == 2 and A.waiting(G)[0]["n"] == 4)
-ok("R4 timer: it pings once the message is past the limit", wait_sent(3) == 3 and "msg:u4" in sent()[2] and A.waiting(G) == [])
-say("one more")
-A.hook(G, "t1", "coordinator", {"hook_event_name": "Stop", "last_assistant_message": "Done: the fix is in."})
-ok("R5 timer: words only in the coordinator's terminal are no reply: the timer still pings",
-   wait_sent(4) == 4 and "msg:u5" in sent()[3] and A.waiting(G) == [] and [m["is_replied"] for m in R.messages(G) if m["id"] == "u5"] == [False])
+A.hook(G, "builder", {"hook_event_name": "PostToolUse"})
+A.hook(G, "builder", {"hook_event_name": "Stop", "last_assistant_message": "Done."})
+ok("R1 hooks type nothing into any terminal: no timer, no ping", sent() == [] and not (G / "notes" / "nudged.jsonl").exists())
 
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 import notepad_mcp
 call = lambda role, name, **a: notepad_mcp.call("gs", G.name, role, name, a)
 say("which tests fail?", ago=50)
-call("builder", "progress_update", agent="builder", working_on="Listing the failing tests", from_message="u6")
-A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
-ok("P0 a progress_update from the message answers it in the chat: no ping, it reads as replied, and its status line has an id",
-   len(sent()) == 4 and A.waiting(G) == [] and [m["is_replied"] for m in R.messages(G) if m["id"] == "u6"] == [True]
-   and [(m["id"], m["author"], m["reply_to"], m["text"]) for m in R.messages(G)][-1] == ("p1", "builder", "u6", "Listing the failing tests"))
+call("builder", "progress_update", agent="builder", working_on="Listing the failing tests", from_message="u3")
+ok("P0 a progress_update from the message answers it in the chat: it reads as replied, and its status line has an id",
+   [m["is_replied"] for m in R.messages(G) if m["id"] == "u3"] == [True]
+   and [(m["id"], m["author"], m["reply_to"], m["text"]) for m in R.messages(G)][-1] == ("p1", "builder", "u3", "Listing the failing tests"))
 (G / "notes").mkdir(exist_ok=True)
-(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(T)}}))
+(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "agents": {"chat1": {"helper": True, "step": "normal"}}, "cwd": {"coordinator": str(T)}}))
 before = [m["id"] for m in R.messages(G)]
-r = subprocess.run([str(HERE / "group.sh"), "note", G.name, "coordinator", "info", "Which list should the retry use?"], capture_output=True, text=True)
+r = subprocess.run([str(HERE / "group.sh"), "note", G.name, "chat1", "info", "Which list should the retry use?"], capture_output=True, text=True)
 ok("P0b a refused note (a question off its question card) never reaches the chat, so it gets no id",
    r.returncode != 0 and R.jsonl(G / "notes" / "refused.jsonl")[-1]["text"] == "Which list should the retry use?" and [m["id"] for m in R.messages(G)] == before)
 ok("P0c from_message names a message in the chat or nothing: an id not in the chat is refused",
@@ -136,9 +95,9 @@ got = json.loads(call("tester", "progress_board")[1])
 ok("P3 progress_board: the last row per agent, with its parent, and the last messages",
    [(r["agent"], r["parent"], r["working_on"], r["progress"], r["state"]) for r in got["board"]]
    == [("builder", None, "Retry added", 100, "done"), ("builder/tests", "builder", "Running the unit tests", None, "working")]
-   and [m["id"] for m in got["messages"]] == ["u1", "n1", "u2", "u3", "u6", "n2", "u4", "u5", "p1", "p2"])
+   and [m["id"] for m in got["messages"]] == ["u1", "n1", "u2", "u3", "p1", "p2"])
 ok("P4 list_messages: after an id, the newest few; an unknown id is refused",
-   [m["id"] for m in json.loads(call("builder", "list_messages", since_id="n1")[1])] == ["u2", "u3", "u6", "n2", "u4", "u5", "p1", "p2"]
+   [m["id"] for m in json.loads(call("builder", "list_messages", since_id="n1")[1])] == ["u2", "u3", "p1", "p2"]
    and [m["id"] for m in json.loads(call("builder", "list_messages", limit=2)[1])] == ["p1", "p2"]
    and call("builder", "list_messages", since_id="u99") == (False, "There is no message u99."))
 ok("P5 set_reminder: under 1 minute, a session, or another session's agent is refused",
@@ -158,12 +117,13 @@ ok("P7 progress_update: an update puts the reminder off; done takes it away",
    A.reminders(G)["builder/tests"]["last_update"] > "2026-01-01T00:00:00Z"
    and call("builder", "progress_update", agent="builder/tests", working_on="All pass", state="done") == (True, "ok") and A.reminders(G) == {})
 
+
 def overdue(agent):
     R.save_json(G / "reminders.json", {**A.reminders(G), agent: {**A.reminders(G)[agent], "last_update": "2026-01-01T00:00:00Z", "asked_at": ""}})
 
 
 def told(role, aid=None, **more):
-    out = A.hook(G, "t1", role, {"hook_event_name": "PostToolUse", "tool_name": "Bash", **({"agent_id": aid} if aid else {}), **more})
+    out = A.hook(G, role, {"hook_event_name": "PostToolUse", "tool_name": "Bash", **({"agent_id": aid} if aid else {}), **more})
     return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 
 
@@ -189,13 +149,11 @@ ok("D4 reminder: set before the agent starts, it is tied when the session starts
 
 H = T / "handed"
 H.mkdir()
-for role, prompt in (("builder", "<hc from=\"t1-coordinator\">[group t1] BUILD Point 3 (retries) — brief: points/3.md</hc>"),
-                     ("tester", "You are the tester of the session group for issue t1."), ("tester", "<task-notification>done</task-notification>"),
-                     ("coordinator", "[group t1] BUILT Point 3 (retries)")):
-    A.hook(H, "t1", role, {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
-ok("F1 a message typed to the builder becomes its row, without its tags; the start-up prompt, a notice and the coordinator's own get none",
-   [(r["agent"], r["working_on"], r["from_message"]) for r in R.jsonl(H / "progress.jsonl")] == [("builder", "BUILD Point 3 (retries) — brief: points/3.md", None)]
-   and R.work_said("builder", R.last_task(H, "builder")) == "Building: retries (3)" and R.last_task(H, "tester") is None)
+for role, prompt in (("chat2", "[from the user, message 3] Add the retry to the reminder job"),
+                     ("chat3", "You are chat3, the Test session of task t1."), ("chat3", "<task-notification>done</task-notification>")):
+    A.hook(H, role, {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+ok("F1 a message typed to a session becomes its row, without its tags; the start-up prompt and a notice get none",
+   [(r["agent"], r["working_on"], r["from_message"]) for r in R.jsonl(H / "progress.jsonl")] == [("chat2", "Add the retry to the reminder job", None)])
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

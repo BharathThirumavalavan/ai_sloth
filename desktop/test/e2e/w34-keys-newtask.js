@@ -3,6 +3,7 @@ module.exports = (step, T) => {
   const LINE = 'w34: is the crew test in?';
 
   step('w34 Up in the empty message box brings back the line just sent, and Down empties the box again', async () => {
+    await T.openSession();
     await T.js(`go('chat')`);
     const before = fx.rows('talk-sent.jsonl').length;
     await T.type(LINE);

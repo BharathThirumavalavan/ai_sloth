@@ -1,10 +1,3 @@
-.ap-field { display: flex; flex-direction: column; gap: 4px; }
-.ap-field ul { margin: 0; padding-left: 22px; color: var(--body); }
-.ap-exact:has(.ap-field) .kv .k { min-width: 13ch; }
-.ap-state { white-space: nowrap; color: var(--dim); }
-.ap-state.st-approved { color: var(--green); }
-.ap-state.st-rejected { color: var(--red); }
-
 #card .ap-head { align-items: center; flex-wrap: nowrap; }
 #card .ap-head .right { color: var(--body); }
 #card .ap-body { gap: 0; overflow: visible; min-height: auto; }

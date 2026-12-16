@@ -30,17 +30,20 @@
   }
 
   const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
-    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'link', help: 'help' };
+    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'link', help: 'help', message: 'chat', diff: 'difference',
+    error: 'error', review: 'rate_review', terminal: 'terminal', chat: 'forum', session: 'smart_toy', user: 'person', app: 'apps', evidence: 'fact_check', lint: 'rule',
+    settings: 'settings' };
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
-  function linkChip({ kind, ref, label, onClick } = {}) {
+  const QUIET_LINK = 'm-0 inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-sans text-label-small text-on-surface-variant underline-offset-3 outline-offset-1 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current';
+  function linkChip({ kind, ref, label, onClick, quiet = false } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
     const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '', commit = web && /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1];
     const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
-    return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
+    return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, 'data-quiet': quiet ? '' : null, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
-      class: `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-3 outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
-    icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: 'truncate', text: shown }),
+      class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-2 [text-decoration-skip-ink:none] outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
+    !quiet && icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: quiet ? null : 'truncate', text: shown }),
     web && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : link);
   }
 
@@ -174,7 +177,7 @@
 
   function taskMark({ done = false } = {}) {
     return h('span', { role: 'img', 'aria-label': done ? 'Done' : 'Not done', class: 'task-mark mr-1 inline-flex align-text-bottom' },
-      icon(done ? 'check_box' : 'check_box_outline_blank', { size: 18, filled: done, cls: done ? 'text-primary' : 'text-on-surface-variant' }));
+      icon(done ? 'check_box' : 'check_box_outline_blank', { size: 18, filled: done, cls: done ? 'text-success-icon' : 'text-on-surface-variant' }));
   }
 
   function foldSection({ title, body = [], open = false } = {}) {
@@ -184,5 +187,5 @@
       h('div', { class: 'flex flex-col gap-2 pb-3 pl-9 pr-3' }, body));
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, quoteStrip, replyLink, chatInput, statusBadge, countBadge, snackbar, taskMark, foldSection });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, LINK_ICON, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, quoteStrip, replyLink, chatInput, statusBadge, countBadge, snackbar, taskMark, foldSection });
 })(window);
