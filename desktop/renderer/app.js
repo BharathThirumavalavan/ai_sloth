@@ -213,6 +213,7 @@ const readTeam = async () => {
   S.team = r;
   paintTeam();
   paintChats();
+  repaintSessions();
   return announceWaiting();
 };
 
@@ -1158,7 +1159,7 @@ async function start() {
     readChat();
     if (S.st) S.rows.forEach((r) => r.head && paintHead(r));
   };
-  S.router = Refresh.router({ run: (name) => { ROUTE_RUNS[name](); if (['asking', 'group', 'taskdocs', 'working', 'terminals'].includes(name)) repaintSessions(); }, shown: () => !document.hidden });
+  S.router = Refresh.router({ run: (name) => { ROUTE_RUNS[name](); if (name === 'taskdocs') repaintSessions(); }, shown: () => !document.hidden });
   api.onChanged((paths) => S.router.changed(paths));
   api.onTasksChanged(() => S.router.mark('tasks'));
   api.onTerminalsChanged((t) => S.router.mark(t.status ? 'working' : 'terminals'));

@@ -313,6 +313,8 @@ check("a card stored with if_no_answer shows it as what happens with no answer",
 check("a free-form message's first line is its title, whatever its style; the rest is its body",
       [(i["title"], i["body"]) for i in st["items"] if i["type"] == "note" and i["at"] == ASKED_NOTE["at"]],
       [("The link works in emails; one question for you, on the card below.", "")])
+check("a numbered list stays one list, so it counts 1, 2, 3 and not 1, 1, 1",
+      bridge.blocks("Three questions:\n1. One?\n2. Two?\n3) Three?\nThe end."), "Three questions:\n\n1. One?\n2. Two?\n3) Three?\n\nThe end.")
 (D / "calls.jsonl").unlink(missing_ok=True)
 check("answering the asked question names it from its card fields",
       (bridge.answer_question("sloth-q", Q, 3, ["Emails only"])["ok"], bridge.DB.list_activity(Q)[-1]["what"]),

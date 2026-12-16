@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import re
 import sys
 
 from rich.console import Console
@@ -11,10 +12,10 @@ KINDS = {"info": ("Result", "bold green"), "question": ("Decision needed", "bold
 
 
 def blocks(text):
-    kind = lambda l: "-" if l.lstrip().startswith(("- ", "* ")) else "|" if l.lstrip().startswith("|") else l
+    kind = lambda l: "-" if l.lstrip().startswith(("- ", "* ")) else "1" if re.match(r"\s*\d+[.)]\s", l) else "|" if l.lstrip().startswith("|") else l
     out = []
     for line in (l for l in text.splitlines() if l.strip()):
-        if out and not (kind(line) in "-|" and kind(line) == kind(out[-1])):
+        if out and not (kind(line) in ("-", "1", "|") and kind(line) == kind(out[-1])):
             out.append("")
         out.append(line)
     return "\n".join(out)

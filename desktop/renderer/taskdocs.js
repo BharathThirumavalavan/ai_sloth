@@ -214,7 +214,7 @@ async function paintDocTab(t, host) {
     const r = await api.call('taskdoc_read', { slug: t.slug });
     if (!r?.ok) { host.replaceChildren(h('div', { class: 'empty', text: r?.error || 'That doc is not there.' })); return; }
     s.text = r.text;
-    if (s.edit) Object.assign(s, { draft: r.text, edit: false });
+    if (s.edit) s.draft = r.text;
     Tabs.repaint(`taskdoc:${t.slug}`);
     return;
   }
@@ -298,7 +298,7 @@ const endWriting = (s) => { s.writer?.dispose(); s.writer = s.box = null; };
 function editDoc(slug, on) {
   const s = TD.open.get(slug);
   endWriting(s);
-  Object.assign(s, { draft: on ? s.text : null, said: '' });
+  Object.assign(s, { draft: on ? s.text : null, said: '', edit: false });
   Tabs.repaint(`taskdoc:${slug}`);
 }
 async function saveDoc(slug) {
@@ -307,7 +307,7 @@ async function saveDoc(slug) {
   const r = await api.call('taskdoc_save', { slug, text: s.draft });
   if (!r?.ok) { s.said = `Not saved: ${r?.error || 'it could not be written.'}`; Tabs.repaint(`taskdoc:${slug}`); return; }
   endWriting(s);
-  Object.assign(s, { text: s.draft, draft: null, said: '' });
+  Object.assign(s, { text: s.draft, draft: null, said: '', edit: false });
   Tabs.repaint(`taskdoc:${slug}`);
   TD.key = '';
   refreshTaskDocs();
