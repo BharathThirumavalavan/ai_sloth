@@ -12,9 +12,14 @@ const noteItem = (t) => NOTES.lists[t.note]?.find((x) => noteKeyOf(t.note, x) ==
 const noteSub = (...kids) => h('div', { class: 'flex min-h-7 flex-wrap items-center gap-1.5 text-label-medium text-on-surface-variant' }, ...kids);
 const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
 
-function openNoteItem(kind, id) {
+function openNoteItem(kind, id, how = {}) {
   if (kind === 'words') return openWord(String(id));
-  Tabs.open({ kind: 'noteitem', key: `noteitem:${kind}:${id}`, note: kind, id: String(id) });
+  return openBeside({ kind: 'noteitem', key: `noteitem:${kind}:${id}`, note: kind, id: String(id) }, how);
+}
+const openDecisions = (ids) => openStack(ids.map((id) => `decision:${id}`));
+function decisionMenu(e) {
+  const row = e.target.closest('[data-id]'), ids = row ? pickedIds(row) : [];
+  if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} decisions`, manyItems(ids, { link: (id) => `decision:${id}` }));
 }
 
 async function refreshNotes() {
@@ -248,12 +253,14 @@ function paintNoteKinds() {
   keyed($('#grp-notes-words'), ['dictionary', words, picked], () => M3.list({ label: 'Dictionary', selected: picked ? 'dictionary' : null, onSelect: () => Tabs.open(DICTIONARY),
     items: [{ id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', trailing: words ? M3.countBadge({ count: words, role: 'neutral', label: `${words} words` }) : null }] }));
   foldSum('notes:decisions', decisions.length ? `${decisions.length}` : '', true, decisions.length);
-  sideList($('#grp-notes-decisions'), { label: 'Decisions', selected: on?.kind === 'noteitem' ? on.id : null, onPick: (id) => openNoteItem('decisions', id),
+  sideList($('#grp-notes-decisions'), { label: 'Decisions', multi: true, selected: on?.kind === 'noteitem' ? on.id : null, onOpen: openDecisions,
+    onPick: (id, it, e) => openNoteItem('decisions', id, { ...howOpened(e), preview: true }),
     items: decisions.map((x) => ({ id: noteKeyOf('decisions', x), label: noteName('decisions', x), icon: 'check_circle' })) });
 }
 paintNoteKinds();
 paintCommentList();
 noteSections.forEach((s) => Panes.adopt(s));
+noteSections[0].addEventListener('contextmenu', decisionMenu);
 
 addEventListener('DOMContentLoaded', () => refreshNotes());
 addEventListener('focus', () => refreshNotes());

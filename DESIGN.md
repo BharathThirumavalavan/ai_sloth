@@ -62,3 +62,11 @@ folder. In short:
    "Left empty, the session is called Review. A name already in use gets a number: Review 2."
 4. Dialogs are `M3.dialog`, things that open beside a control are `M3.popover` or `M3.menu`, never `window.confirm` or a
    hand-made overlay; scroll bars follow the shared rule in `app.css`; nothing scrolls inside a card.
+5. Something that needs you shows a chip and a badge, never an outline: a "Waiting for you" chip on the item and a count
+   badge on the button or rail icon that leads to it; no coloured edge, tint or outline.
+6. Fields keep their own width: a one-line field is 480 px, a several-line field stops at the reading width; neither
+   stretches across a wide card.
+7. Each control names the one thing it runs; several related runs are named items in a menu (Open pull request sits in
+   the Commit menu beside Commit, Commit & Push and Commit & Sync), never one button that opens a dialog of ticks.
+8. Every drag has a menu item that does the same; side lists take Ctrl+click, Shift+click and Ctrl+A, and the row menu
+   acts on every picked row; Ctrl+R runs the refresh of the tab or side bar part you are in.

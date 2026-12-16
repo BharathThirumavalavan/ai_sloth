@@ -992,8 +992,7 @@ step('the side bar\'s sections scroll under its title band, which stays put at t
   fx.taskDb(`INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES ${scrollDocs.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`, scrollDocs.flat());
   await openTab('notes');
   await until('the docs are read', `TD.docs.filter((d) => d.slug.startsWith('scroll-')).length === 16`, 15000);
-  await js(`document.querySelector('#grp-taskdocs [data-id="more:doc"]')?.click(); return 1`);
-  await until('the docs are listed, the "more" row unfolded', `document.querySelectorAll('#grp-taskdocs [data-id^="scroll-"]').length === 16`);
+  await until('the docs are listed, every row',`document.querySelectorAll('#grp-taskdocs [data-id^="scroll-"]').length === 16`);
   bw.setContentSize(900, 420);
   await until('a short window whose section scrolls', `innerHeight === 420 && ${PANE}.scrollHeight > ${PANE}.clientHeight + 8`);
   const where = `const t = document.querySelector('#side-head').getBoundingClientRect(), s = document.querySelector('#settings-open').getBoundingClientRect(), a = document.querySelector('#activity').getBoundingClientRect(), d = document.querySelector('#side').getBoundingClientRect();

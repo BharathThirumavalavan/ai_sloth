@@ -35,6 +35,7 @@ const KEYS = [
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
   ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
   ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
+  ['ctrl+r', 'Refresh the tab or side bar part you are in', 'refresh', () => refreshHere()],
 ];
 
 const S = {
@@ -120,8 +121,13 @@ function keyed(el, key, build, soft) {
   else el.replaceChildren(...kids);
   return true;
 }
-function sideList(el, { items, selected = null, label, onPick, empty = null }) {
-  keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, onSelect: onPick }) : empty));
+function sideList(el, { items, selected = null, label, onPick, onOpen, multi = false, empty = null }) {
+  keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, multi, onOpen, onSelect: onPick, onPick: multi ? pickedSum : null }) : empty));
+}
+function pickedSum(ids, list) {
+  const title = list.closest('.group')?.querySelector('.side-title');
+  title?.querySelector('[data-picked-sum]')?.remove();
+  if (title && ids.length > 1) title.querySelector('.fold-name').after(h('span', { class: 'ml-2 shrink-0 font-sans text-label-medium text-primary', 'data-picked-sum': '', text: `${ids.length} of ${list.querySelectorAll('[data-id]:not([aria-expanded])').length} picked` }));
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -597,7 +603,7 @@ const SIDE_TABS = { chats: 'chat', editors: 'code', files: 'code', search: 'sear
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
 const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, bundled: 3, builtin: 4, notes: 0, taskdocs: 1 };
 const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Context', rules: 'Rules', skills: 'Skills' };
-const SIDE_ORDER = ['changes', 'secrets', 'pad', 'files', 'tasks'];
+const SIDE_ORDER = ['changes', 'comments', 'secrets', 'pad', 'files', 'tasks'];
 function sideTab() {
   const shown = Layout.ACTIVITIES.filter((t) => t !== 'settings');
   const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
@@ -1068,7 +1074,7 @@ function page(way) {
   box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
-const overlay = () => ['#viewer', '#board'].map($).find((m) => !m.hidden);
+const overlay = () => (!$('#viewer').hidden ? $('#viewer') : null);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -1100,6 +1106,11 @@ function focusGroup(n) {
   if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
 }
 const showSidePart = (activity) => setLayout({ ...S.layout, activity, sideOpen: true });
+function refreshHere() {
+  if (activeTab()?.kind === 'board') return Panes.reload('tasks');
+  const b = [...document.querySelectorAll('#side [data-refresh]')].find((x) => x.getClientRects().length);
+  return b ? b.click() : false;
+}
 
 function onKey(e) {
   if (document.querySelector('dialog[open]')) return null;
@@ -1112,7 +1123,6 @@ function onKey(e) {
     if (!$('#task-quick').hidden) toggleTaskQuick(false);
     else if (!$('#pad-box').hidden && S.view === 'pad') togglePadNew(false);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
-    else if (Board.isOpen()) Board.toggle(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else return null;
   } else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
@@ -1174,7 +1184,7 @@ function wire() {
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
   S.filesTree = Files.tree($('#grp-files'), {
-    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
+    load: filesLevel, onOpen: (path, e) => openFileBeside(path, null, null, { ...howOpened(e), preview: true }), onOpenMany: openFiles, onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
   S.filesTree.comments(openUnder);
   api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
@@ -1215,6 +1225,7 @@ async function start() {
     : Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
   wire();
   applyLayout();
+  Board.reopen();
   refreshTasks();
   let peekChangeTimer;
   const cameBack = () => {

@@ -16,6 +16,11 @@ module.exports = (step, T) => {
       if (await T.js(`return document.querySelector('${row(dir)}').getAttribute('aria-expanded') !== 'true'`)) await T.click(row(dir));
     }
     await T.until(`${p} is listed`, `!!document.querySelector('${row(p)}')`);
+    await T.js(`openFile('${p}', null, { preview: ${!keep} })`);
+    await T.until(`${p} is the tab shown`, `Tabs.active()?.key === 'file:${p}'`);
+  };
+  const clickRow = async (p, keep = false) => {
+    await T.until(`${p} is listed`, `!!document.querySelector('${row(p)}')`);
     await T.js(`const r = document.querySelector('${row(p)}'); r.click(); ${keep ? 'r.dispatchEvent(new MouseEvent(\'dblclick\', { bubbles: true }));' : ''}`);
     await T.until(`${p} is the tab shown`, `Tabs.active()?.key === 'file:${p}'`);
   };
@@ -120,29 +125,31 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const c = document.querySelector('#composer'), p = document.querySelector('#page-chat');
       return [p.contains(c), c.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom, !!document.querySelector('.progress-line')]`),
     [true, true, false], 'the message box is at the bottom of the chat tab; no progress line runs over its top');
-    await open('app/names.js', false);
-    await groupsAre('a single click opens a temporary tab', ['Build names.js*~']);
+    await T.until('the folder app is listed', `!!document.querySelector('${row('app')}')`);
+    if (await T.js(`return document.querySelector('${row('app')}').getAttribute('aria-expanded') !== 'true'`)) await T.click(row('app'));
+    await clickRow('app/names.js');
+    await groupsAre('a single click opens a temporary tab beside the chat', ['Build*', 'names.js*~']);
     assert.equal((await css(`${FILE_TAB} [data-part=label]`, 'fontStyle'))[0], 'italic');
     await T.click('#activity [data-id="chat"]');
     await T.click('#grp-chats [data-chat="chat1"]');
-    await groupsAre('behind another tab, Build in the Chats menu brings the chat to the front', ['Build* names.js~']);
+    await groupsAre('Build in the Chats menu leaves the file beside it', ['Build*', 'names.js*~']);
     await T.openTab('code');
-    await open('app/reminders.js', false);
-    await groupsAre('the next click replaced it in its place', ['Build reminders.js*~']);
+    await clickRow('app/reminders.js');
+    await groupsAre('the next click replaced it in its place', ['Build*', 'reminders.js*~']);
     await T.js(`document.querySelector('${FILE_TAB}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-    await groupsAre('a double click on the tab keeps it', ['Build reminders.js*']);
-    await open('app/names.js');
-    await groupsAre('a double click opens a kept tab beside the kept one', ['Build reminders.js names.js*']);
-    await T.until('the breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
-    assert.deepEqual([(await box('.egroup .crumbs')).height, Math.round((await box('.egroup .crumbs')).top - (await box('.egroup')).top), (await css('.egroup .crumbs', 'fontSize'))[0]], [22, 1, '13px']);
+    await groupsAre('a double click on the tab keeps it', ['Build*', 'reminders.js*']);
+    await clickRow('app/names.js', true);
+    await groupsAre('a double click opens a kept tab beside the kept one', ['Build*', 'reminders.js names.js*']);
+    await T.until('the breadcrumbs', `document.querySelector('.egroup.focus .crumbs').textContent === 'app›names.js'`);
+    assert.deepEqual([(await box('.egroup.focus .crumbs')).height, Math.round((await box('.egroup.focus .crumbs')).top - (await box('.egroup.focus')).top), (await css('.egroup.focus .crumbs', 'fontSize'))[0]], [22, 1, '13px']);
     await T.click(row('app'));
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
     await T.click('.egroup .crumbs [data-reveal="app"]');
     await T.until('the folder shown in Files: open and with the keys', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'true' && document.activeElement.dataset.path === 'app'`);
     T.key('Tab', ['control']);
-    await groupsAre('ctrl+tab: the tab shown before', ['Build reminders.js* names.js']);
+    await groupsAre('ctrl+tab: the tab shown before', ['Build*', 'reminders.js* names.js']);
     await T.click(CHAT);
-    await groupsAre('the chat again, by its tab', ['Build* reminders.js names.js']);
+    await groupsAre('the chat again, by its tab', ['Build*', 'reminders.js* names.js']);
     assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id).filter((x) => x !== 'sb-problems'); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
       [['sb-folder', 'sb-branch'], false]);
     const sb = await box('#statusbar');
@@ -167,10 +174,10 @@ module.exports = (step, T) => {
     await T.until('settings, as a tab', `document.querySelector('.doc-tab.on')?.dataset.key === 'settings' && !!document.querySelector('#view-settings h1') && document.querySelector('#view-settings').getClientRects().length > 0`);
     const [st, side] = [await box('#view-settings'), await box('#side')];
     assert.ok(side.width > 0 && st.left >= side.right && (await T.text('#side-name')) === 'Source Control', 'the side bar is beside the settings page, still on its part');
-    await groupsAre('one more tab', ['Build reminders.js names.js Settings*']);
+    await groupsAre('one more tab', ['Build Settings*', 'reminders.js* names.js']);
     await shots('w01-settings');
     T.key('w', ['control']);
-    await groupsAre('ctrl+w closes the settings tab and shows the tab shown before it', ['Build* reminders.js names.js']);
+    await groupsAre('ctrl+w closes the settings tab and shows the tab shown before it', ['Build*', 'reminders.js* names.js']);
     await fresh();
     remove(['GUIDE.md']);
   });
@@ -393,45 +400,32 @@ module.exports = (step, T) => {
     await T.openTab('chat');
   });
 
-  step('W1 Tasks opens over the whole window between the bars, raised at level 3 on the scrim, headed "Tasks" with a close button; Esc, × and the Tasks button close it and the window behind is as the user left it', async () => {
+  step('W1 Tasks opens as a tab like any page, headed "Tasks"; the title bar button opens or shows it; the tab\'s own close shuts it, Esc does not; the window behind is as the user left it', async () => {
     await fresh();
     await T.openTab('scm');
     await open('app/names.js');
-    const where = () => T.js(`return { tabs: [...document.querySelectorAll('.egroup')].map((g) => g.querySelector('.doc-tab.on')?.dataset.key),
+    const where = () => T.js(`return { tabs: [...document.querySelectorAll('#doc-head .doc-tab.on')].map((t) => t.dataset.key),
       part: document.querySelector('#activity nav [aria-current="page"]')?.dataset.id, side: !document.querySelector('#app').classList.contains('side-hidden'),
       shown: ['#activity', '#side', '#groups'].map((s) => document.querySelector(s).getClientRects().length > 0), groups: document.querySelector('#groups').getBoundingClientRect().toJSON() }`);
     const before = await where();
     assert.deepEqual([before.tabs, before.part, before.side, before.shown], [['file:app/names.js'], 'scm', true, [true, true, true]]);
-    const isOpen = `!document.querySelector('#board').hidden && document.querySelectorAll('#board-columns > section').length > 0`;
+    const isOpen = `activeTab()?.key === 'board' && document.querySelectorAll('#board-columns > section').length > 0`;
     await T.click('#tasks-open');
-    await T.until('the Tasks overlay is open with its columns', isOpen);
-    assert.deepEqual(await T.js(`const b = document.querySelector('#board').getBoundingClientRect(), top = document.querySelector('#titlebar').getBoundingClientRect().bottom, foot = document.querySelector('#statusbar').getBoundingClientRect().top;
-      const g = document.querySelector('#groups').getBoundingClientRect(), s = document.querySelector('#side').getBoundingClientRect(), t = document.querySelector('#tasks-open').getBoundingClientRect();
-      const on = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return [b.left, b.top === top, b.right === innerWidth, b.bottom === foot, on(g).closest('#board') !== null, on(s).closest('#board') !== null, on(t).closest('#tasks-open') !== null]`),
-    [0, true, true, true, true, true, true], 'the overlay covers the rail, side bar and editor from the top bar to the status bar; the top bar stays reachable');
-    assert.deepEqual(await T.js(`const [scrim, panel] = document.querySelector('#board').children, probe = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'bg-surface-container-low' }));
-      const want = getComputedStyle(probe).backgroundColor; probe.remove();
-      const p = getComputedStyle(panel), e = document.elementFromPoint(document.querySelector('#board').getBoundingClientRect().left + 4, innerHeight / 2);
-      return [getComputedStyle(scrim).backgroundColor, e === scrim, p.backgroundColor === want, p.boxShadow.replace(/^(rgba\\(0, 0, 0, 0\\) 0px 0px 0px 0px, )+/, ''), panel.querySelector('h2').textContent,
-        document.querySelector('#board-close').getAttribute('aria-label'), document.activeElement.id, document.querySelector('#tasks-open').getAttribute('aria-pressed'), document.querySelector('#board').getAttribute('role')]`),
-    ['oklab(0 0 0 / 0.32)', true, true, 'rgba(0, 0, 0, 0.3) 0px 1px 3px 0px, rgba(0, 0, 0, 0.15) 0px 4px 8px 3px', 'Tasks', 'Close (Esc)', 'board', 'true', 'dialog'],
-    'the scrim at 32% shows round the panel; the panel is surface-container-low at shadow level 3, headed Tasks, the keyboard inside it');
-    assert.deepEqual(await where(), before, 'open, the window behind is neither hidden nor laid out again');
-    await T.shot('w01-board-overlay');
+    await T.until('the Tasks tab is open with its columns', isOpen);
+    assert.deepEqual(await T.js(`return [document.querySelector('#board h2').textContent, !!document.querySelector('#doc-head .doc-tab[data-key="board"]'), !!document.querySelector('#board-close'),
+      S.layout.groups.find((g) => g.tabs.some((t) => t.key === 'board')).tabs.map((t) => t.key)]`),
+    ['Tasks', true, false, ['chat', 'file:app/names.js', 'board']], 'a tab beside the file in its group, headed Tasks; no close button of its own');
+    assert.deepEqual((await where()).part, 'scm', 'the side bar stays as it was');
+    await T.shot('w01-board-tab');
     T.key('Escape');
-    await T.until('Esc closes the overlay', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
-    assert.deepEqual(await where(), before, 'after Esc: the same tab, the same side part');
+    await T.sleep(300);
+    assert.equal(await T.js(`return Board.isOpen()`), true, 'Esc no longer closes it');
+    await T.click('#doc-head .doc-tab[data-key="file:app/names.js"]');
     await T.click('#tasks-open');
-    await T.until('open again', isOpen);
-    await T.click('#board-close');
-    await T.until('× closes the overlay', `document.querySelector('#board').hidden`);
-    assert.deepEqual(await where(), before, 'after ×: the same tab, the same side part');
-    await T.click('#tasks-open');
-    await T.until('the Tasks button opens it', isOpen);
-    await T.click('#tasks-open');
-    await T.until('the Tasks button closes it', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
-    assert.deepEqual(await where(), before, 'after the Tasks button: the same tab, the same side part');
+    await T.until('the Tasks button shows it again', isOpen);
+    await T.js(`closeTab('board', Layout.groupOf(S.layout, 'board').id); return 1`);
+    await T.until('the tab\'s own close shuts it', `!Board.isOpen()`);
+    assert.deepEqual(await where(), before, 'after closing: the same tab, the same side part');
     const other = path.join(path.dirname(fx.g), 'sloth-w01long'), cwd = '/home/someone/Development/personal/worktree/projects/a/very/deep/folder/alpha-int';
     fs.mkdirSync(other, { recursive: true });
     fs.writeFileSync(path.join(other, 'group.json'), JSON.stringify({ front: 'ai_sloth', name: 'w01long', cwd: { coordinator: cwd } }));
@@ -447,7 +441,7 @@ module.exports = (step, T) => {
         assert.deepEqual(await cut(), [true, true, true, 'alpha-int', true, cwd], `at ${w}: one line, its start cut, the last folder whole, the whole path in the tooltip`);
         await T.shot(`w01-board-path-${w}`);
       }
-      await T.click('#board-close');
+      await T.js('Board.toggle(false); return 1');
     } finally { fs.rmSync(other, { recursive: true }); await T.size(...was); }
     await fresh();
     await T.openTab('chat');
@@ -456,17 +450,18 @@ module.exports = (step, T) => {
   const newPage = `!!document.querySelector('#new-task-said') && activeTab()?.key === 'newtask'`;
   const closeNew = async () => { await T.click('#new-task-cancel'); await T.until('the page closes', `!Layout.groupOf(S.layout, 'newtask')`); };
 
-  step('W1 the board\'s New task closes the board and opens the New task page: folder, scope, name and setup, Start on screen', async () => {
+  step('W1 the board\'s New task opens the New task page beside the board tab: folder, scope, name and setup, Start on screen', async () => {
     await T.click('#tasks-open');
-    await T.until('the board is open with New task as its FAB', `!document.querySelector('#board').hidden && document.querySelector('#board-new').textContent.includes('New task')
-      && document.querySelector('#board-new').dataset.variant === 'fab'`);
+    await T.until('the board tab is open with New task as its FAB and ⋮ in its header', `Board.isOpen() && document.querySelector('#board-new').textContent.includes('New task')
+      && document.querySelector('#board-new').dataset.variant === 'fab' && !!document.querySelector('#board-more')`);
     await T.click('#board-new');
-    await T.until('the board closed, the New task page open', `document.querySelector('#board').hidden && ${newPage}`);
+    await T.until('the New task page open, the board tab kept', `Board.isOpen() && ${newPage}`);
     assert.deepEqual(await T.js(`return ['#new-task-folder', '#task-pick', '[data-kind="bug"]', '[data-kind="feature"]', '[data-kind="research"]', '#task-id', '#task-start', '#new-task-cancel']
       .map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })`),
       [true, true, true, true, true, true, true, true], 'every part of the page is on screen');
     await T.shot('w01-board-new-task');
     await closeNew();
+    await T.js('Board.toggle(false); return 1');
   });
 
   step('W1 the task switcher\'s New task opens the New task page and shuts the switcher', async () => {

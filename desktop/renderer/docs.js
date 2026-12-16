@@ -665,6 +665,11 @@ function deleteFile(path, folder) {
   });
 }
 const rowMenu = (e, row, label, items) => { e.preventDefault(); M3.menu({ label, items }).open(row, M3.atPointer(e)); };
+const pickedIds = (row) => { const all = row.closest('[aria-multiselectable]')?.picked() || []; return all.includes(row.dataset.id) ? all : [row.dataset.id]; };
+const manyItems = (ids, { noun, link, copy = link, remove }) => [
+  { value: 'open', label: `Open ${ids.length} in one tab`, icon: 'stacks', onClick: () => openStack(ids.map(link)) },
+  { value: 'copy', label: `Copy ${ids.length} links`, icon: 'content_copy', onClick: () => api.copy(ids.map(copy).join('\n')) },
+  remove && 'divider', remove && { value: 'delete', label: `Delete ${ids.length} ${noun}`, icon: 'delete', onClick: () => remove(ids) }].filter(Boolean);
 
 function titleLine(title, rename, inset = true) {
   const f = M3.textField({ label: 'Title', value: title, variant: 'heading' }), input = f.input;
@@ -681,7 +686,10 @@ function titleLine(title, rename, inset = true) {
   return f;
 }
 
+const openFiles = (paths) => openStack(paths.map((p) => `file:${p}`));
 function fileMenu(path, folder, row, e) {
+  const many = S.filesTree.picked();
+  if (many.length > 1 && many.includes(path)) { M3.menu({ label: `Actions on ${many.length} files`, items: manyItems(many, { link: (p) => `file:${p}`, copy: (p) => p }) }).open(row, M3.atPointer(e)); return; }
   const copy = (text) => api.copy(text), at = folder ? path : folderOf(path).replace(/\/$/, '');
   M3.menu({ label: path ? `Actions on ${path}` : 'Actions on the task folder', items: [
     { label: 'New File', icon: 'note_add', onClick: () => setTimeout(() => newIn(at)) },
@@ -987,7 +995,7 @@ function wireDocs() {
   eds.addEventListener('click', (e) => { const r = row(e); if (!r) return; if (e.target.closest('[data-close]')) closeTab(r.dataset.key, r.dataset.group); else showTab(r.dataset.key, r.dataset.group); });
   eds.addEventListener('auxclick', (e) => { const r = row(e); if (e.button === 1 && r) { e.preventDefault(); closeTab(r.dataset.key, r.dataset.group); } });
   eds.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, e.target.dataset.group); } });
-  const OPENS = '[data-path]:not([aria-expanded]):not([aria-disabled="true"])', keep = () => {
+  const OPENS = '[data-path]:not([aria-expanded]):not([aria-disabled="true"]), [role=option][data-id], [role=treeitem][data-id]:not([aria-expanded])', keep = () => {
     const t = activeTab();
     if (t) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key));
   };

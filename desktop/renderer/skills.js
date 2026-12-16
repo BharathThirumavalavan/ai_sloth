@@ -71,7 +71,7 @@ function paintSkillLists() {
     const inner = document.querySelector(`#side-scroll .group[data-group="${CSS.escape(`skills:${p.plugin}`)}"] .fold-inner`);
     if (!inner) continue;
     keyed(inner, [p.skills, naming, shown], () => [naming ? namingRow() : null,
-      p.skills.length ? M3.list({ label: p.plugin, selected: shown, onSelect: (full) => openSkill(full),
+      p.skills.length ? M3.list({ label: p.plugin, multi: true, selected: shown, onSelect: pickSkill, onPick: pickedSum, onOpen: openSkills,
         items: p.skills.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', title: s.description ? `${s.full}: ${s.description}` : s.full })) })
         : naming ? null : h('div', { class: 'side-empty', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
   }
@@ -99,8 +99,8 @@ function paintBundled() {
   });
   const count = groups.reduce((n, b) => n + b.skills.length, 0);
   foldSum('bundled', count ? plural(count, 'skill') : '', true);
-  keyed($('#side-scroll .group[data-group="bundled"] .fold-inner'), [items, shown], () => (items.length ? M3.list({ tree: true, label: 'Bundled skills', selected: shown, items,
-    onSelect: (id) => { if (!id.startsWith('source:')) openSkill(id); },
+  keyed($('#side-scroll .group[data-group="bundled"] .fold-inner'), [items, shown], () => (items.length ? M3.list({ tree: true, multi: true, label: 'Bundled skills', selected: shown, items,
+    onSelect: pickSkill, onPick: pickedSum, onOpen: openSkills,
     onToggle: (id, open) => { SK.shut[open ? 'delete' : 'add'](id.slice(7)); paintSkillLists(); } })
     : SK.list ? h('div', { class: 'side-empty', text: match ? 'No bundled skill matches.' : 'None bundled.' }) : null));
 }
@@ -131,9 +131,16 @@ async function makeSkill(name) {
   openSkill(r.made, true);
 }
 
-function openSkill(full, edit = false) {
+function openSkill(full, edit = false, how = null) {
   if (SK.open.get(full)?.draft == null || !Layout.groupOf(S.layout, skillKey(full))) { endWriter(SK.open.get(full)); SK.open.set(full, { edit }); }
-  Tabs.open({ kind: 'skill', key: skillKey(full), full });
+  const tab = { kind: 'skill', key: skillKey(full), full };
+  return how ? openBeside(tab, how) : Tabs.open(tab);
+}
+const pickSkill = (full, it, e) => { if (!full.startsWith('source:')) openSkill(full, false, { ...howOpened(e), preview: true }); };
+const openSkills = (ids) => openStack(ids.map((full) => `skill:${full}`));
+function skillMenu(e) {
+  const row = e.target.closest('[data-id]'), ids = row && !row.dataset.id.startsWith('source:') ? pickedIds(row) : [];
+  if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} skills`, [{ value: 'open', label: `Open ${ids.length} in one tab`, icon: 'stacks', onClick: () => openSkills(ids) }]);
 }
 
 async function readSkill(full, s) {
@@ -182,6 +189,7 @@ function editSkill(full, on) {
   const s = SK.open.get(full);
   endWriter(s);
   Object.assign(s, { draft: on ? s.text : null, said: '' });
+  if (on) keepEdited(skillKey(full));
   Tabs.repaint(skillKey(full));
 }
 
@@ -221,6 +229,7 @@ Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', when: (t) => 
 function wireSkills() {
   $('#side-scroll').addEventListener('click', (e) => { if (e.target.closest('[data-skill-new]')) { SK.naming = { value: '', problem: '' }; paintSkills(); } });
   $('#activity [data-id="skills"]').addEventListener('click', refreshSkills);
+  $('#side-scroll').addEventListener('contextmenu', (e) => { if (e.target.closest('.group:is([data-group^="skills:"], [data-group="bundled"])')) skillMenu(e); });
   Panes.reloads(['skills', 'bundled', 'builtin'], refreshSkills);
   refreshSkills();
 }

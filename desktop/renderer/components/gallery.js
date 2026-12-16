@@ -161,7 +161,7 @@
   ];
   section('list', 'List and tree rows',
     row(h('div', { class: 'w-64 rounded-large bg-surface-container-low', id: 'tree-demo' },
-      M3.list({ items: files, selected: 'app', tree: true, label: 'Files' })),
+      M3.list({ items: files, selected: 'app', tree: true, multi: true, label: 'Files' })),
       h('div', { class: 'w-64 rounded-large bg-surface-container-low' }, (() => {
         const items = ['Enabled', 'Hover', 'Focus', 'Pressed', 'Selected'].map((name) => ({ id: name, label: `${name} row`, icon: 'chat' }));
         const l = M3.list({ items, selected: 'Selected', label: 'States' });

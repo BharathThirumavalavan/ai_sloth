@@ -73,12 +73,36 @@ const reviewsOpen = () => CM.list.filter((c) => c.kind === 'review' && CM_SHOWN.
 function paintScmComments() {
   const rows = shownComments(), dim = 'shrink-0 text-label-small text-on-surface-variant';
   foldSum('comments', rows.length ? plural(rows.length, 'comment') : '', true, rows.length);
-  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', onSelect: (id) => { const c = CM.list.find((x) => x.id === id); if (c) openFileBeside(c.file, c.line); },
+  const acts = (c) => c.kind !== 'info' && h('span', { class: 'row-acts -my-1 -mr-2 flex shrink-0' },
+    M3.iconButton({ icon: 'check', label: 'Resolve', size: 28, onClick: (e) => { e.stopPropagation(); resolveComments([c]); } }),
+    M3.iconButton({ icon: 'close', label: 'Close comment', size: 28, onClick: (e) => { e.stopPropagation(); closeComments([c]); } }));
+  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', multi: true, onPick: pickedSum, onSelect: (id, it, e) => openRef(`comment:${id}`, howOpened(e)),
     items: rows.map((c) => { const [kind, icon] = CM_KINDS[c.kind] || [capital(c.kind || 'comment'), 'comment'];
       return { id: c.id, icon, iconClass: c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon', label: c.body.split('\n')[0],
-        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: h('span', { class: `${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }) }; }) })
+        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: [h('span', { class: `row-where ${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }), acts(c)] }; }) })
     : h('div', { class: 'side-empty', text: 'No comments.' })));
 }
+
+async function canSubmitReview() {
+  if (CM.canSubmit == null) CM.canSubmit = !String((await api.call('review_submit', { verdict: null }))?.error || '').startsWith('unknown request');
+  return CM.canSubmit;
+}
+async function resolveComments(list) {
+  if (list.length === 1 && await canSubmitReview()) { CM.open = { id: list[0].id, action: 'resolve_with_comment' }; openFindings(list[0].id); return; }
+  for (const c of list) await act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve');
+}
+async function closeComments(list) {
+  for (const c of list) if (!(await act(c.id, 'close'))) return;
+  status(list.length > 1 ? `${list.length} comments closed.` : 'Comment closed.', 'ok', { action: 'Undo', ms: 10000, onAction: () => list.forEach((c) => act(c.id, 'reopen')) });
+}
+function commentMenu(e) {
+  const row = e.target.closest('[data-id]'), list = row ? pickedIds(row).map((id) => CM.list.find((c) => c.id === id)).filter((c) => c && c.kind !== 'info') : [];
+  if (!list.length) return;
+  const n = list.length > 1 ? `${list.length} comments` : 'comment';
+  rowMenu(e, row, `Actions on ${n}`, [{ value: 'resolve', label: list.length > 1 ? `Resolve ${n}` : 'Resolve', icon: 'check', onClick: () => resolveComments(list) },
+    { value: 'close', label: `Close ${n}`, icon: 'close', onClick: () => closeComments(list) }]);
+}
+addEventListener('DOMContentLoaded', () => $('#grp-comments').addEventListener('contextmenu', commentMenu));
 
 const mineOn = (info) => {
   const at = info.where();
@@ -294,7 +318,7 @@ Tabs.action({ id: 'diff-comments', kind: 'diff', place: 'float', group: 'view', 
 const VERDICTS = [['comment', 'Comment'], ['request_changes', 'Request changes'], ['approve', 'Approve']];
 async function paintFindings() {
   if (!CM.host?.isConnected) return;
-  if (CM.canSubmit == null) CM.canSubmit = !String((await api.call('review_submit', { verdict: null }))?.error || '').startsWith('unknown request');
+  await canSubmitReview();
   const rows = CM.list.filter((c) => c.kind !== 'info').sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const n = rows.filter((c) => c.status === 'replied').length, them = n > 1 ? 'them' : 'it';
   CM.host.replaceChildren(h('div', { class: 'flex h-full flex-col font-sans' },
@@ -327,7 +351,7 @@ function findingRow(c) {
       M3.button({ label: 'Reply', variant: 'text', onClick: () => write('reply') }),
       CM.canSubmit ? M3.button({ label: 'Resolve with comment', variant: 'outlined', onClick: () => write('resolve_with_comment') })
         : M3.button({ label: 'Resolve', variant: 'outlined', onClick: () => act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve') }),
-      M3.button({ label: 'Close comment', variant: 'text', onClick: async () => { if (await act(c.id, 'close')) status('Comment closed.', 'ok', { action: 'Undo', ms: 10000, onAction: () => act(c.id, 'reopen') }); } }))));
+      M3.button({ label: 'Close comment', variant: 'text', onClick: () => closeComments([c]) }))));
 }
 
 async function submitFindings(verdict) {

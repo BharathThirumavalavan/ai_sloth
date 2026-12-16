@@ -1,6 +1,6 @@
 'use strict';
 
-const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null, more: new Set() };
+const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null };
 const TD_KINDS = ['plan', 'report', 'goal', 'handoff', 'doc'];
 const TD_HEAD = () => $('#side-scroll .group[data-group="taskdocs"] > .side-title');
 const TD_TITLE = TD_HEAD().cloneNode(true);
@@ -78,14 +78,11 @@ function docSection(kind) {
 function paintDocKind(kind, docs, shown) {
   const name = tdGroup(kind), naming = TD.naming === kind, inner = $(`#side-scroll .group[data-group="${name}"] .fold-inner`);
   if (!inner) return;
-  const hidesShown = docs.slice(3).some((d) => d.slug === shown);
-  const cut = docs.length > 4 && !TD.more.has(kind) && !hidesShown ? 3 : docs.length;
-  const more = cut < docs.length ? [{ id: `more:${kind}`, label: `${docs.length - cut} more`, icon: 'expand_more' }] : [];
   const dirs = kind === 'doc' ? docDirs(docs) : [];
   foldSum(name, docs.length ? plural(docs.length, kind) : '', true, docs.length);
-  keyed(inner, [docs, naming, shown, cut, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
-    dirs.length ? M3.list({ label: 'Docs', tree: true, selected: shown, onSelect: (id) => pickDoc(kind, id), onToggle: toggleDir, items: docTree(docs, dirs) })
-      : docs.length ? M3.list({ label: `${capital(kind)}s`, selected: shown, onSelect: (id) => pickDoc(kind, id), items: [...docs.slice(0, cut).map(docItem), ...more] })
+  keyed(inner, [docs, naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
+    dirs.length ? M3.list({ label: 'Docs', tree: true, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, onToggle: toggleDir, items: docTree(docs, dirs) })
+      : docs.length ? M3.list({ label: `${capital(kind)}s`, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, items: docs.map(docItem) })
         : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: Doc below makes one.' : 'None yet: + makes one.' })]);
 }
 
@@ -157,13 +154,15 @@ function newDocDialog(at = '') {
 const docItem = (d) => ({ id: d.slug, label: d.title, icon: 'description', title: `${d.title}${d.summary ? `: ${d.summary}` : ''}`,
   trailing: h('span', { class: 'min-w-0 truncate text-label-small text-on-surface-variant', text: tdStamp(d.updated_by || d.by, d.updated_at || d.at) }) });
 
-function pickDoc(kind, id) {
-  if (id === `more:${kind}`) { TD.more.add(kind); paintTaskDocs(); } else if (!id.startsWith('dir:')) openDoc(id);
+const openDocs = (ids) => openStack(ids.map((id) => `doc:${id}`));
+function pickDoc(id, it, e) {
+  if (!id.startsWith('dir:')) openDoc(id, false, { ...howOpened(e), preview: true });
 }
 
 function docMenu(e) {
-  const row = e.target.closest('[data-id]'), d = row && tdDoc(row.dataset.id);
-  if (d?.indexed) rowMenu(e, row, `Actions on ${d.title}`, [{ value: 'rename', label: 'Rename', icon: 'edit', onClick: () => { openDoc(d.slug); TD.open.get(d.slug).naming = true; } },
+  const row = e.target.closest('[data-id]'), d = row && tdDoc(row.dataset.id), ids = d?.indexed ? pickedIds(row).filter((id) => tdDoc(id)?.indexed) : [];
+  if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} docs`, manyItems(ids, { noun: 'docs', link: (id) => `doc:${id}`, remove: askRemoveDocs }));
+  else if (d?.indexed) rowMenu(e, row, `Actions on ${d.title}`, [{ value: 'rename', label: 'Rename', icon: 'edit', onClick: () => { openDoc(d.slug); TD.open.get(d.slug).naming = true; } },
     { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => askRemoveDoc(d.slug) }]);
 }
 
@@ -193,7 +192,9 @@ function openDoc(slug, edit = false, how = null) {
   return how ? openBeside(tab, how) : Tabs.open(tab);
 }
 const tdState = (t) => TD.open.get(t.slug);
-const askRemoveDoc = (slug) => confirmDelete(tdDoc(slug)?.title || slug, 'It goes to ai_sloth\'s backups folder, out of the task\'s folder; nothing is erased.', () => removeDoc(slug));
+const TD_BACKUP = 'It goes to ai_sloth\'s backups folder, out of the task\'s folder; nothing is erased.';
+const askRemoveDoc = (slug) => confirmDelete(tdDoc(slug)?.title || slug, TD_BACKUP, () => removeDoc(slug));
+const askRemoveDocs = (ids) => confirmDelete(`${ids.length} docs`, TD_BACKUP.replace('It goes', 'They go'), async () => { for (const id of ids) await removeDoc(id); });
 Tabs.action({ id: 'taskdoc-edit-spot', kind: 'taskdoc', place: 'edit', when: (t) => tdState(t)?.text != null && tdWritable(t),
   edit: (t) => ({ id: 'taskdoc', label: 'Edit this doc', editing: tdState(t).draft != null, saveTitle: 'Save (ctrl+s)', onEdit: () => editDoc(t.slug, true), onSave: () => saveDoc(t.slug),
     menu: [{ value: 'taskdoc-discard', icon: 'undo', label: 'Discard', shortcut: 'Esc', onClick: () => editDoc(t.slug, false) }, 'divider', { value: 'taskdoc-delete', icon: 'delete', label: 'Delete', onClick: () => askRemoveDoc(t.slug) }] }) });
@@ -278,6 +279,7 @@ function editDoc(slug, on) {
   const s = TD.open.get(slug);
   endWriting(s);
   Object.assign(s, { draft: on ? s.text : null, said: '', edit: false });
+  if (on) keepEdited(`taskdoc:${slug}`);
   Tabs.repaint(`taskdoc:${slug}`);
 }
 async function saveDoc(slug) {

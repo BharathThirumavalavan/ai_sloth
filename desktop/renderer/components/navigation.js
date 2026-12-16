@@ -21,27 +21,56 @@
     return true;
   }
 
-  function list({ items = [], selected = null, tree = false, label, onSelect, onToggle } = {}) {
-    const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, class: 'flex flex-col gap-0.5 py-1 font-sans' });
-    const rows = new Map();
+  function list({ items = [], selected = null, tree = false, multi = false, label, onSelect, onToggle, onPick, onOpen } = {}) {
+    const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, 'aria-multiselectable': multi ? 'true' : null, class: 'flex flex-col gap-0.5 py-1 font-sans' });
+    const rows = new Map(), picks = new Set(), pickable = (r) => !r.it.folder;
+    let anchor = null;
     for (const it of items) {
       const on = it.id === selected;
       const tabStop = on || (selected == null && it === items[0]);
       const [layer, pill] = indicator('bg-primary-container', on);
       const chevron = tree && it.folder ? icon('chevron_right', { size: 18, cls: 'shrink-0 text-on-surface-variant' }) : null;
       if (chevron && it.expanded) chevron.style.transform = 'rotate(90deg)';
+      const glyph = it.icon ? icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }) : null;
       const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
         'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
         class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
         style: { paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
-      layer, chevron, it.icon && icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }),
-      h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing);
-      rows.set(it.id, { row, pill, chevron, it });
-      row.addEventListener('click', () => { select(it.id); if (chevron) toggle(it.id); });
+      layer, chevron, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing);
+      rows.set(it.id, { row, pill, chevron, it, glyph });
+      row.addEventListener('click', (e) => {
+        if (multi && !it.folder && e.shiftKey) pickRange(it.id);
+        else if (multi && !it.folder && (e.ctrlKey || e.metaKey)) { if (flip(it.id)) onSelect?.(it.id, it, e); }
+        else { pickNone(); select(it.id, e); if (chevron) toggle(it.id); }
+      });
       el.append(row);
     }
-    function select(id) {
-      if (id === selected) { onSelect?.(id, rows.get(id).it); return; }
+    function paintPick(id, on) {
+      const r = rows.get(id), lit = on || id === selected;
+      r.row.toggleAttribute('data-picked', on);
+      r.row.setAttribute('aria-selected', String(lit));
+      Object.assign(r.pill.style, { width: lit ? '100%' : '0%', opacity: lit ? '1' : '0' });
+      if (r.glyph) { const next = icon(on ? 'check' : r.it.icon, { size: 18, cls: `shrink-0 ${on ? '' : r.it.iconClass || ''}` }); r.glyph.replaceWith(next); r.glyph = next; }
+    }
+    function setPicks(ids) {
+      for (const k of rows.keys()) if (ids.has(k) !== picks.has(k)) { if (ids.has(k)) picks.add(k); else picks.delete(k); paintPick(k, ids.has(k)); }
+      onPick?.([...picks], el);
+    }
+    function flip(id) {
+      const next = new Set(picks), on = !next.has(id);
+      if (on) next.add(id); else next.delete(id);
+      anchor = id;
+      setPicks(next);
+      return on;
+    }
+    function pickRange(id) {
+      const ids = [...rows.values()].filter(pickable).map((r) => r.it.id), from = Math.max(0, ids.indexOf(anchor ?? selected)), to = ids.indexOf(id);
+      setPicks(new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1)));
+    }
+    const pickNone = () => { if (picks.size) setPicks(new Set()); };
+    const pickAll = () => setPicks(new Set([...rows.values()].filter(pickable).map((r) => r.it.id)));
+    function select(id, e) {
+      if (id === selected) { onSelect?.(id, rows.get(id).it, e); return; }
       const was = rows.get(selected), now = rows.get(id), from = was?.pill.getBoundingClientRect();
       if (was) { was.row.setAttribute('aria-selected', 'false'); was.row.tabIndex = -1; Object.assign(was.pill.style, { width: '0%', opacity: '0' }); }
       now.row.setAttribute('aria-selected', 'true');
@@ -49,7 +78,7 @@
       Object.assign(now.pill.style, { width: '100%', opacity: '1' });
       motion.highlight(from, now.row, now.pill);
       selected = id;
-      onSelect?.(id, now.it);
+      onSelect?.(id, now.it, e);
     }
     function toggle(id) {
       const r = rows.get(id);
@@ -61,14 +90,24 @@
     }
     el.addEventListener('keydown', (e) => {
       const all = [...rows.values()], i = all.findIndex((r) => r.row === document.activeElement);
-      if (i >= 0 && listKey(e.key, all, i, { select, toggle })) e.preventDefault();
+      const picking = multi && ((e.key === 'a' && (e.ctrlKey || e.metaKey)) || (['Escape', 'Enter'].includes(e.key) && picks.size > (e.key === 'Enter' ? 1 : 0)));
+      if (picking) { e.stopPropagation(); if (e.key === 'Escape') pickNone(); else if (e.key === 'Enter') onOpen?.([...picks]); else pickAll(); }
+      if (picking || (i >= 0 && listKey(e.key, all, i, { select, toggle }))) e.preventDefault();
     });
     el.select = select;
+    el.picked = () => [...picks];
+    if (multi) queueMicrotask(() => onPick?.([], el));
     return el;
   }
 
+  function lit({ word }, on) {
+    for (const c of ['text-label-small-emphasized', 'text-on-surface']) word?.classList.toggle(c, on);
+    word?.classList.toggle('text-on-surface-variant', !on);
+  }
+
   function rail({ items = [], active = null, labels = false, onChange } = {}) {
-    const el = h('nav', { class: 'flex w-14 flex-col items-center gap-2 py-3 font-sans' });
+    const wide = labels === 'wide';
+    const el = h('nav', { class: `flex flex-col items-center gap-2 py-3 font-sans ${wide ? 'w-14 wide:w-18' : 'w-14'}` });
     const entries = new Map();
     for (const it of items) {
       const on = it.id === active;
@@ -78,10 +117,11 @@
         layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
-      box, labels && h('span', { class: `text-label-small ${on ? 'text-label-small-emphasized text-on-surface' : 'text-on-surface-variant'}`, text: it.label }));
-      if (!labels) tooltip(btn, it.label, { side: 'right' });
+      box, labels && h('span', { class: `${wide ? 'hidden wide:block' : ''} text-label-small`, text: it.name || it.label }));
+      if (labels !== true) tooltip(btn, it.label, { side: 'right' });
       btn.addEventListener('click', () => set(it.id));
-      entries.set(it.id, { btn, box, pill, glyph });
+      entries.set(it.id, { btn, box, pill, glyph, word: btn.children[1] });
+      lit(entries.get(it.id), on);
       el.append(btn);
     }
     function set(id) {
@@ -91,6 +131,7 @@
         was.btn.removeAttribute('aria-current');
         was.box.classList.replace('text-on-primary-container', 'text-on-surface-variant');
         was.glyph.classList.remove('icon-filled');
+        lit(was, false);
         motion.grow(was.pill, false);
       }
       active = id;
@@ -98,6 +139,7 @@
       now.btn.setAttribute('aria-current', 'page');
       now.box.classList.replace('text-on-surface-variant', 'text-on-primary-container');
       now.glyph.classList.add('icon-filled');
+      lit(now, true);
       motion.grow(now.pill, true);
       onChange?.(id);
     }
