@@ -182,14 +182,14 @@ module.exports = (step, T) => {
       git('add', 'w75.pem');
       await T.js(`setLayout({ ...S.layout, activity: 'scm', sideOpen: true }); return Scm.refresh().then(() => 1)`);
       await T.until('the key-like file staged', `JSON.stringify(SC.repos || []).includes('w75.pem')`, 10000);
-      await T.js(`setMessage(shownRepo(), 'w75 key'); document.querySelector('#scm-commit').click(); return 1`);
+      await T.js(`setMessage(shownRepo(), 'w75 key'); document.querySelector('#scm-commit-button').click(); return 1`);
       await T.until('the dialog names the file', `${D}?.textContent.includes('This file looks like it holds a key: w75.pem')`, 10000);
       assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="commit-key"] button')}`), 'Cancel and Commit sit on screen');
       await T.shot('w75-commit-key');
       await press('Cancel');
       await T.until('Cancel closes it', `!${D}`);
       assert.equal(git('rev-parse', 'HEAD'), head, 'nothing committed');
-      await T.js(`document.querySelector('#scm-commit').click(); return 1`);
+      await T.js(`document.querySelector('#scm-commit-button').click(); return 1`);
       await T.until('asked again', `!!${D}`, 10000);
       await press('Commit');
       for (let i = 0; i < 100 && git('rev-parse', 'HEAD') === head; i++) await T.sleep(100);

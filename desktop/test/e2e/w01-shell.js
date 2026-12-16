@@ -458,8 +458,8 @@ module.exports = (step, T) => {
 
   step('W1 the board\'s New task closes the board and opens the New task page: folder, scope, name and setup, Start on screen', async () => {
     await T.click('#tasks-open');
-    await T.until('the board is open with New task in its header, beside Close', `!document.querySelector('#board').hidden && document.querySelector('#board-new').textContent.includes('New task')
-      && document.querySelector('#board-new').nextElementSibling === document.querySelector('#board-close')`);
+    await T.until('the board is open with New task as its FAB', `!document.querySelector('#board').hidden && document.querySelector('#board-new').textContent.includes('New task')
+      && document.querySelector('#board-new').dataset.variant === 'fab'`);
     await T.click('#board-new');
     await T.until('the board closed, the New task page open', `document.querySelector('#board').hidden && ${newPage}`);
     assert.deepEqual(await T.js(`return ['#new-task-folder', '#task-pick', '[data-kind="bug"]', '[data-kind="feature"]', '[data-kind="research"]', '#task-id', '#task-start', '#new-task-cancel']

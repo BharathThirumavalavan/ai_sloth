@@ -154,7 +154,7 @@ function paintDictionary(host) {
   find.input.id = 'word-find';
   root.append(h('section', { class: 'flex w-85 shrink-0 flex-col overflow-hidden rounded-extra-large bg-surface-container-low', 'aria-label': 'Words' },
     h('div', { class: 'flex items-center gap-2 px-3 pt-3 pb-1.5' }, h('div', { class: 'min-w-0 flex-1' }, find),
-      withId(M3.iconButton({ icon: 'add', label: 'New word', variant: 'filled', size: 32, onClick: startWordAdd }), 'word-new')),
+      withId(M3.iconButton({ icon: 'add', label: 'New word', variant: 'filled', size: 32, onClick: (e) => startWordAdd(e.currentTarget) }), 'word-new')),
     h('div', { class: 'flex min-h-0 flex-1 gap-1 pl-1' }, h('div', { class: 'pt-2', 'data-word-jump': '' }), h('div', { class: 'min-h-0 min-w-0 flex-1 overflow-y-auto pr-2.5 pb-3', 'data-notes-scroll': '' }))),
   h('div', { class: 'flex min-w-0 flex-1', 'data-word-detail': '' }));
   host.replaceChildren(root);
@@ -176,7 +176,11 @@ function openWord(w) {
   showWords({ open: w, adding: null });
 }
 const closeWordAdd = () => showWords({ adding: null });
-const startWordAdd = () => showWords({ adding: DICT.adding || { word: '', text: '', said: '' } });
+function startWordAdd(from) {
+  const box = from?.getBoundingClientRect?.();
+  showWords({ adding: DICT.adding || { word: '', text: '', said: '' } });
+  M3.motion.into(box, $('#word-box'));
+}
 
 function editWord(w, on) {
   if (on) DICT.drafts.set(w, { text: wordOf(w)?.meaning ?? '', said: '' }); else DICT.drafts.delete(w);

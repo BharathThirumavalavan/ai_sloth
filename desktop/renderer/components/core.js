@@ -144,7 +144,46 @@
     run.then(stop, stop);
     setTimeout(stop, 1000);
   }
-  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight };
+  function into(from, el) {
+    const to = el?.getBoundingClientRect();
+    if (!from || !to?.width || !to.height || !moving()) return Promise.resolve();
+    el.style.transformOrigin = 'top left';
+    const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+    return animate(el, { transform: [start, 'translate(0px, 0px) scale(1, 1)'], opacity: [0.3, 1] }, 'standard-spatial-default', { opacity: 'effects-default' })
+      .then(() => { Object.assign(el.style, { transform: '', transformOrigin: '', opacity: '' }); });
+  }
+  const keyIn = (el) => (moving() ? animate(el, { transform: ['scale(0.2) rotate(-40deg)', 'scale(1) rotate(0deg)'] }, 'spatial-fast') : Promise.resolve());
+  function foldAway(el) {
+    if (!moving()) { el.remove(); return Promise.resolve(); }
+    el.style.transformOrigin = 'left center';
+    return animate(el, { transform: ['scaleX(1)', 'scaleX(0)'], opacity: [1, 0] }, 'standard-spatial-default', { opacity: 'effects-slow' }).then(() => el.remove());
+  }
+  function burst(el) {
+    if (!moving() || !el?.isConnected) return;
+    const w = el.offsetWidth / 2 + 8, ht = el.offsetHeight / 2 + 8;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 2 * Math.PI, dot = h('span', { 'aria-hidden': 'true', class: 'pointer-events-none absolute left-1/2 top-1/2 size-1 rounded-full bg-current' });
+      el.append(dot);
+      animate(dot, { transform: ['translate(-50%, -50%) scale(1)', `translate(${Math.cos(a) * w - 2}px, ${Math.sin(a) * ht - 2}px) scale(0.4)`], opacity: [1, 0] }, 'standard-spatial-default', { opacity: 'effects-slow' })
+        .then(() => dot.remove(), () => dot.remove());
+    }
+  }
+  function turn(el, by = 60) {
+    if (!el || !moving()) return Promise.resolve();
+    const from = Number(el.dataset.turned || 0);
+    el.dataset.turned = String(from + by);
+    return animate(el, { rotate: [`${from}deg`, `${from + by}deg`] }, 'spatial-fast');
+  }
+  function reveal(from, change) {
+    if (!from?.isConnected || !moving() || !document.startViewTransition) { change(); return Promise.resolve(); }
+    const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const run = document.startViewTransition(change);
+    return run.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+      { duration: 500, easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-spatial-default').trim() || 'ease-out', pseudoElement: '::view-transition-new(root)' }).finished, () => {});
+  }
+  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight, into, keyIn, foldAway, burst, turn, reveal };
 
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;

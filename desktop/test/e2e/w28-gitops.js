@@ -56,7 +56,7 @@ module.exports = (step, T) => {
     await T.openTab('scm');
     await focusWindow();
     await T.until('the repository row and its commit input', `!!document.querySelector('#grp-repos [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.part-tools[data-part="scm"] button')].map((b) => b.getAttribute('aria-label'))`), ['Commit', 'Refresh', 'More Actions…']);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-foot [data-part="scm"] [role=toolbar] button')].map((b) => b.getAttribute('aria-label'))`), ['Refresh', 'Push', 'More Actions…']);
     const SUBS = ['Commit', 'Changes', 'Pull, Push', 'Branch', 'Remote', 'Stash', 'Tags', 'Worktrees'];
     await T.click('#scm-more');
     await T.until('the title\'s menu', `!!document.querySelector('${MENU('Git actions on work')}')`);
@@ -420,20 +420,16 @@ module.exports = (step, T) => {
     }
   });
 
-  step('w28 Refresh in a Source Control header reads the repository again at once: a file changed outside the window shows after the click alone; a read git fails shows its error with Retry in place of the rows, and Retry works once the cause is gone', async () => {
-    const changes = '.group[data-group="changes"]', tool = `${changes} [data-refresh="changes"]`, dotGit = path.join(fx.repo, '.git');
+  step('w28 Refresh in Source Control\'s toolbar reads the repository again at once: a file changed outside the window shows after the click alone; a read git fails shows its error with Retry in place of the rows, and Retry works once the cause is gone', async () => {
+    const changes = '.group[data-group="changes"]', tool = '#scm-refresh', dotGit = path.join(fx.repo, '.git');
     const row = `!!document.querySelector('#grp-changes .scm-file[data-path="app/w28-outside.txt"]')`, outside = path.join(fx.repo, 'app', 'w28-outside.txt');
     const center = (sel) => T.js(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     await T.openTab('scm');
     await T.js(`window.w28ScmRefresh = Scm.refresh; Scm.refresh = () => {}`);
     try {
-      assert.deepEqual(await T.js(`return ['repos', 'changes'].map((n) => document.querySelectorAll('.group[data-group="' + n + '"] > .side-title > [data-refresh]').length)`), [1, 1], 'Repositories and Changes each have Refresh in their header');
       fs.writeFileSync(outside, 'outside\n');
       await T.sleep(1500);
       assert.equal(await T.js(`return ${row}`), false, 'not listed before the click: nothing else read the repository');
-      const [hx, hy] = await center(`${changes} .fold-name`);
-      T.wc.sendInputEvent({ type: 'mouseMove', x: hx, y: hy });
-      await T.until('Refresh shown with the pointer on the pane', `getComputedStyle(document.querySelector('${tool}')).visibility === 'visible'`);
       T.mouseClick(...await center(tool));
       await T.until('the icon turns while it reads', `document.querySelector('${tool}').classList.contains('spinning')`, 2000);
       await T.until('the file changed outside listed', row, 10000);

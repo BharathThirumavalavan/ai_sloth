@@ -44,6 +44,7 @@ const Settings = (() => {
     SS.said = { ok: r.ok, text: r.status };
     status(r.status, r.ok ? 'ok' : 'bad');
     if (r.ok) {
+      M3.motion.turn($('#settings-open .icon'));
       SS.data = r.settings;
       then?.();
       if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.default;
@@ -288,13 +289,17 @@ const Settings = (() => {
   function pageAppearance() {
     const chosen = { ...SS.data.theme };
     const save = () => act('theme', chosen);
+    const spread = (picker) => {
+      applyTheme(SS.data.theme);
+      M3.motion.reveal(picker, () => { applyTheme(chosen); save(); });
+    };
     const pick = (k, v) => {
       const ok = HEX.test(v);
       if (ok) { chosen[k] = v.toLowerCase(); applyTheme(chosen); }
       return ok;
     };
     const colourRow = ([k, words]) => {
-      const picker = withId(M3.colourPicker({ value: colourOf(k), label: words, onChange: save, onInput: (v) => { pick(k, v); hex.value = v; } }), null, { 'data-colour': k });
+      const picker = withId(M3.colourPicker({ value: colourOf(k), label: words, onChange: () => spread(picker), onInput: (v) => { pick(k, v); hex.value = v; } }), null, { 'data-colour': k });
       const field = M3.textField({ value: colourOf(k), mono: true, maxlength: 7, onInput: (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); } });
       const hex = withId(field.input, null, { 'aria-label': `${words}, hex`, 'data-hex': k });
       hex.addEventListener('change', save);

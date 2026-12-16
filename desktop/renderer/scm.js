@@ -189,7 +189,12 @@ async function commitShown(repo, args = {}) {
   const all = { message: SC.message[repo.repo] || '', ...args };
   let r = await gitDo(repo.repo, 'scm_commit', all, 'Commit');
   if (r.need === 'force' && await askYes({ hook: 'commit-key', headline: 'Commit a key?', body: `${r.status}. Commit it anyway?`, yes: 'Commit' })) r = await gitDo(repo.repo, 'scm_commit', { ...all, force: true }, 'Commit');
-  if (r.ok) setMessage(repo, '');
+  if (r.ok) {
+    setMessage(repo, '');
+    SC.committed = repo.repo;
+    paintScm();
+    setTimeout(() => { SC.committed = null; paintScm(); }, 1000);
+  }
   return r;
 }
 const run = (cmd, title, args = {}) => (repo) => gitDo(repo.repo, cmd, args, title);
@@ -540,19 +545,24 @@ function messageField(repo) {
 }
 
 function actionButton(repo) {
-  const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state, wide = { class: 'w-full justify-center' };
-  if (idle && !repo.detached && !repo.upstream) return withId(M3.button({ label: 'Publish Branch', icon: 'cloud_upload', onClick: () => publishBranch(repo) }), 'scm-commit-button', wide);
-  if (idle && repo.upstream && repo.ahead + repo.behind) return withId(M3.button({ label: `Sync Changes ${counts(repo)}`, icon: 'sync', onClick: () => sync(repo) }), 'scm-commit-button', wide);
+  const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state, fab = (label, icon, onClick) => withId(M3.fab({ label, icon, extended: true, onClick }), 'scm-commit-button');
+  if (SC.committed === repo.repo) {
+    const done = fab('Committed', 'check');
+    M3.motion.turn(done.querySelector('.icon'));
+    return done;
+  }
+  if (idle && !repo.detached && !repo.upstream) return fab('Publish Branch', 'cloud_upload', () => publishBranch(repo));
+  if (idle && repo.upstream && repo.ahead + repo.behind) return fab(`Sync Changes ${counts(repo)}`, 'sync', () => sync(repo));
   const label = repo.state ? 'Continue' : 'Commit';
-  if (repo.state || repo.detached) return h('div', { class: 'flex' }, withId(M3.button({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button', wide));
+  if (repo.state || repo.detached) return withId(M3.fab({ label, icon: 'check', extended: true, disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button');
   const held = reviewsOpen();
-  const split = M3.splitButton({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
+  const split = M3.splitButton({ label, icon: 'check', disabled: idle, size: 48, raised: true, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
     { label: 'Commit', icon: 'check', disabled: idle, onClick: () => commitShown(repo) },
     { label: 'Commit & Push', icon: 'upload', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
     { label: 'Commit & Sync', icon: 'sync', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
     { label: held ? `Resolve ${plural(held, 'review comment')}` : 'Open pull request', icon: 'merge', disabled: held > 0, onClick: () => openPullRequest(repo) },
   ] });
-  withId(split.firstChild, 'scm-commit-button', { class: 'flex-1 justify-center' });
+  withId(split.firstChild, 'scm-commit-button');
   withId(split.lastChild, 'scm-commit-more');
   return split;
 }
@@ -589,7 +599,12 @@ function paintScm() {
   foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
   const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
-  keyed(commitArea, [shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0, reviewsOpen()]], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
+  const facts = shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0, SC.committed, reviewsOpen()];
+  keyed(commitArea, [facts], () => shown && !shown.error && messageField(shown));
+  keyed($('#scm-fab'), [facts], () => shown && !shown.error && actionButton(shown));
+  const where = shown ? ` · ${shown.name} · ${shown.branch || 'detached'}` : '';
+  const repoName = $('#side-scroll .group[data-group="changes"] .fold-repo');
+  if (repoName.textContent !== where) Object.assign(repoName, { textContent: where, title: where.slice(3) });
   keyed(listArea, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd, CM.key], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
@@ -620,8 +635,6 @@ addEventListener('DOMContentLoaded', () => {
     el.addEventListener('contextmenu', onScmMenu);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }
-  $('#scm-commit').addEventListener('click', () => { const r = shownRepo(); if (r) commitShown(r); });
-  $('#scm-refresh').addEventListener('click', () => { Statusbar.readPulls(); scmRefresh(); });
   $('#scm-more').addEventListener('click', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); });
   addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], scmRefresh);

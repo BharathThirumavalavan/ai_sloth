@@ -2,7 +2,8 @@
 
 const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null, more: new Set() };
 const TD_KINDS = ['plan', 'report', 'goal', 'handoff', 'doc'];
-const TD_TITLE = $('#taskdoc-add').parentElement.cloneNode(true);
+const TD_HEAD = () => $('#side-scroll .group[data-group="taskdocs"] > .side-title');
+const TD_TITLE = TD_HEAD().cloneNode(true);
 const tdStamp = (by, at) => [by && byName(by), MD.hm(at)].filter(Boolean).join(' · ');
 const tdDoc = (slug) => TD.docs.find((d) => d.slug === slug);
 const tdKind = (d) => (TD_KINDS.includes(d.kind) ? d.kind : 'doc');
@@ -33,8 +34,8 @@ function paintTaskDocs() {
   const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null;
   const newest = TD.docs.toSorted((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at))).filter(tdPicked);
   placeDocSections();
-  $('#taskdoc-add').parentElement.querySelector('[data-filter]')?.remove();
-  if (TD.docs.length) $('#taskdoc-add').before(docFilter());
+  TD_HEAD().querySelector('[data-filter]')?.remove();
+  if (TD.docs.length) TD_HEAD().append(docFilter());
   for (const kind of TD_KINDS) paintDocKind(kind, newest.filter((d) => tdKind(d) === kind), shown);
 }
 
@@ -64,11 +65,9 @@ function placeDocSections() {
 }
 
 function docSection(kind) {
-  const title = TD_TITLE.cloneNode(true), add = title.querySelector('.add'), inner = h('div', { class: 'fold-inner plain-list', 'data-empty': 'None yet.' });
+  const title = TD_TITLE.cloneNode(true), inner = h('div', { class: 'fold-inner plain-list', 'data-empty': 'None yet.' });
   title.querySelector('.fold-name').textContent = `${capital(kind)}s`;
-  add.removeAttribute('id');
-  if (kind === 'handoff' || kind === 'goal') add.remove();
-  else { add.setAttribute('aria-label', `New ${kind}`); add.title = `New ${kind}`; wireDocAdd(add, kind); }
+  if (kind !== 'handoff' && kind !== 'goal') title.append(withId(M3.iconButton({ icon: 'add', label: `New ${kind}`, onClick: (e) => { e.stopPropagation(); TD.naming = TD.naming === kind ? null : kind; paintTaskDocs(); } }), null, { class: 'add' }));
   inner.addEventListener('contextmenu', docMenu);
   const g = h('section', { class: 'group', 'data-group': tdGroup(kind) }, title, h('div', { class: 'fold-body pane-body' }, inner));
   wireFold(g);
@@ -87,7 +86,7 @@ function paintDocKind(kind, docs, shown) {
   keyed(inner, [docs, naming, shown, cut, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
     dirs.length ? M3.list({ label: 'Docs', tree: true, selected: shown, onSelect: (id) => pickDoc(kind, id), onToggle: toggleDir, items: docTree(docs, dirs) })
       : docs.length ? M3.list({ label: `${capital(kind)}s`, selected: shown, onSelect: (id) => pickDoc(kind, id), items: [...docs.slice(0, cut).map(docItem), ...more] })
-        : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : 'None yet: + makes one.' })]);
+        : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: Doc below makes one.' : 'None yet: + makes one.' })]);
 }
 
 const tdUnder = (f, d) => d.folder === f || String(d.folder).startsWith(`${f}/`);
@@ -160,16 +159,6 @@ const docItem = (d) => ({ id: d.slug, label: d.title, icon: 'description', title
 
 function pickDoc(kind, id) {
   if (id === `more:${kind}`) { TD.more.add(kind); paintTaskDocs(); } else if (!id.startsWith('dir:')) openDoc(id);
-}
-
-function wireDocAdd(add, kind) {
-  add.append(M3.icon('add', { size: 18 }));
-  add.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (kind === 'doc') return newDocDialog();
-    TD.naming = TD.naming === kind ? null : kind;
-    paintTaskDocs();
-  });
 }
 
 function docMenu(e) {
@@ -324,7 +313,6 @@ Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
 addEventListener('DOMContentLoaded', () => {
-  wireDocAdd($('#taskdoc-add'), 'doc');
   $('#grp-taskdocs').addEventListener('contextmenu', docMenu);
   REFS.open.doc = (address, how) => {
     const [slug, line] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);

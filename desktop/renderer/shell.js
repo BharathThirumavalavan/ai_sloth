@@ -173,6 +173,22 @@ function buildShell() {
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
 
+addEventListener('DOMContentLoaded', buildSideFoot);
+function buildSideFoot() {
+  const tool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
+  const worded = (icon, label, id, onClick) => withId(M3.button({ label, icon, variant: 'quiet', size: 32, onClick }), id);
+  const part = (id, place, ...kids) => M3.h('div', { 'data-part': id, class: `flex flex-wrap items-end gap-1 ${place}` }, ...kids);
+  const push = tool('cloud_upload', 'Push', 'scm-push', () => { const r = shownRepo(); if (r) M3.waveWhile(push, gitDo(r.repo, 'scm_push', {}, 'Push')); });
+  $('#side-foot').replaceChildren(
+    part('code', 'justify-center', M3.floatingToolbar({ label: 'Files', buttons: [tool('note_add', 'New File', 'files-add'), tool('create_new_folder', 'New Folder', 'files-folder'),
+      tool('refresh', 'Refresh', 'files-refresh'), tool('unfold_less', 'Collapse Folders', 'files-collapse')] })),
+    part('scm', 'justify-between', M3.floatingToolbar({ label: 'Source control', buttons: [withId(tool('refresh', 'Refresh', 'scm-refresh', () => Statusbar.readPulls()), null, { 'data-refresh': 'changes' }), push,
+      withId(tool('more_vert', 'More Actions…', 'scm-more'), null, { 'aria-haspopup': 'menu' })] }), M3.h('span', { id: 'scm-fab', class: 'ml-auto flex empty:hidden' })),
+    part('notes', 'justify-center', M3.floatingToolbar({ label: 'Add to the context', buttons: [worded('spellcheck', 'Word', 'word-add', (e) => startWordAdd(e.currentTarget)),
+      worded('description', 'Doc', 'taskdoc-add', () => newDocDialog()), worded('key', 'Secret', 'secret-add')] })),
+    part('skills', 'justify-end', withId(M3.fab({ icon: 'download', label: 'Import from Claude Code', extended: true, onClick: () => Settings.open('import') }), 'skills-import-open')));
+}
+
 const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-task'); return b; };
 const tasksButton = (open) => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanban', label: 'Task board', toggle: true, selected: open, onClick: () => Board.toggle() }), 'tasks-open', { 'data-task-area': '' }), 'Task board');
 
@@ -194,7 +210,7 @@ function railBadge(part, badge) {
 const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
 const Board = (() => {
   const isOpen = () => !$('#board').hidden;
-  let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, find = '';
+  let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, find = '', stages = null;
   const COLUMNS = [['chat', 'Chat', 'chat'], ['plan', 'Plan', 'lightbulb'], ['build', 'Build', 'construction'], ['test', 'Test', 'science'], ['review', 'Review', 'rate_review'], ['done', 'Done', 'check_circle']];
   function frame() {
     const search = withId(M3.searchField({ placeholder: 'Search tasks', value: find, onChange: ({ text }) => { find = text.trim().toLowerCase(); paint(); } }), 'board-search', { class: 'w-64' });
@@ -205,9 +221,9 @@ const Board = (() => {
           M3.h('span', { class: 'flex-1' }), M3.h('span', { id: 'board-archived', class: 'flex' }),
           Panes.tool('tasks'),
           taskIcon(withId(M3.iconButton({ icon: 'timeline', label: 'Progress per task', onClick: () => { toggle(false); openIssues(); } }), 'board-progress')),
-          withId(M3.button({ label: 'New task', icon: 'add', size: 40, onClick: openNewTask }), 'board-new'),
           withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
-        M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
+        M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' }),
+        withId(M3.fab({ icon: 'add', label: 'New task', extended: true, onClick: openNewTask }), 'board-new', { class: 'absolute bottom-4 right-4' })));
   }
   async function load() {
     const r = await api.call('board');
@@ -223,7 +239,13 @@ const Board = (() => {
     const open = (t) => { toggle(false); if (current.has(t.issue)) openIssue(t.issue); else switchTask(t.issue); };
     const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue), at: t.at, archived: t.archived,
       step: ['chat', 'done'].includes(t.stage) ? null : t.step_name, links: pullRequestChips(t.pull_requests),
-      waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });
+      waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', done: t.stage === 'done', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });
+    const landed = (t, el) => {
+      if (t.stage !== 'done' || !stages?.has(t.issue) || stages.get(t.issue) === 'done') return;
+      M3.motion.pop(el);
+      const mark = el.querySelector('[data-done] .icon');
+      if (mark) M3.motion.keyIn(mark);
+    };
     const column = ([key, title, glyph]) => {
       const cards = shown.filter((t) => t.stage === key).sort((a, b) => (b.waiting_for_you > 0) - (a.waiting_for_you > 0) || b.at - a.at).map(card);
       const col = M3.boardColumn({ title, icon: glyph, cards });
@@ -231,6 +253,8 @@ const Board = (() => {
       return col;
     };
     $('#board-columns').replaceChildren(...COLUMNS.map(column));
+    for (const t of shown) landed(t, $(`#board-${CSS.escape(t.issue)}`));
+    stages = new Map(read.tasks.map((t) => [t.issue, t.stage]));
     $('#board-archived').replaceChildren(...(read.archived_count ? [M3.button({ label: `${archived ? 'Hide' : 'Show'} archived (${read.archived_count})`, variant: 'text', onClick: flipArchived })] : []));
   }
   function flipArchived() {

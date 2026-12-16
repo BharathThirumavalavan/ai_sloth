@@ -85,12 +85,14 @@ const Panes = (() => {
   const tool = (name, cls) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh' }), null, { class: cls, 'data-refresh': name });
   function addTool(g) {
     const name = g.dataset.group.split(':')[0], fold = g.querySelector(':scope > .fold');
-    if (!loaders[name] || g.querySelector('[data-refresh]') || document.querySelector(`#side-head [data-refresh="${name}"]`)) return;
+    const footed = [...document.querySelectorAll('#side-foot [data-refresh]')].some((b) => loaders[b.dataset.refresh] === loaders[name]);
+    if (!loaders[name] || g.querySelector('[data-refresh]')) return;
     if (fold) { const title = h('div', { class: 'side-title' }); fold.replaceWith(title); title.append(fold); }
-    g.querySelector(':scope > .side-title')?.append(tool(name, 'add'));
+    if (!footed) g.querySelector(':scope > .side-title')?.append(tool(name, 'add'));
   }
   function reloads(names, load) {
-    for (const name of [names].flat()) { loaders[name] = load; document.querySelectorAll(named(name)).forEach(addTool); }
+    for (const name of [names].flat()) loaders[name] = load;
+    for (const name of [names].flat()) document.querySelectorAll(named(name)).forEach(addTool);
   }
   async function reload(name) {
     const load = loaders[name], same = Object.keys(loaders).filter((n) => loaders[n] === load);

@@ -37,7 +37,7 @@ module.exports = (step, T) => {
     const SECTIONS = `[...document.querySelectorAll('#side-scroll .group[data-group^="taskdocs"]')].map((g) => [g.querySelector('.fold-name').textContent, [...g.querySelectorAll('.fold-inner [data-id]')].map((r) => r.dataset.id), !!g.querySelector('.side-title > .add[aria-label^="New"]')])`;
     await T.until('three sections above Docs', `document.querySelectorAll('#side-scroll .group[data-group^="taskdocs:"]').length === 3`, 15000);
     assert.deepEqual(await T.js(`return ${SECTIONS}`), [['Plans', ['plan-5', 'plan-4', 'plan-3', 'more:plan'], true], ['Reports', ['test-report'], true],
-      ['Handoffs', ['handoffs-chat1'], false], ['Docs', ['design-notes'], true]], 'newest first; Plans shows three and a row for the other two; Handoffs has no +; the log is not listed');
+      ['Handoffs', ['handoffs-chat1'], false], ['Docs', ['design-notes'], false]], 'newest first; Plans shows three and a row for the other two; Handoffs has no +; Docs is made from the toolbar\'s Doc; the log is not listed');
     assert.match(await T.text('#side-scroll .group[data-group="taskdocs:plan"] [data-id="more:plan"]'), /2 more$/);
     const edges = await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group^="taskdocs"], [data-group="secrets"], [data-group^="notes:"]):not(.tab-off) .fold')].map((f) => Math.round(f.getBoundingClientRect().left))`);
     assert.equal(new Set(edges).size, 1, `every fold starts at the same left edge as Secrets and Notes: ${edges}`);

@@ -113,7 +113,7 @@ function skillExtras() {
   let tools = $('#skills-tools');
   if (!tools) {
     const box = withId(M3.searchField({ placeholder: 'Filter skills', onChange: (find) => { SK.find = find; paintSkillLists(); } }), 'skills-filter');
-    tools = h('div', { id: 'skills-tools', class: 'flex flex-col gap-2 px-2 pb-2' }, withId(M3.button({ label: 'Import from Claude Code', icon: 'download', variant: 'tonal', onClick: openImport }), 'skills-import-open'), box);
+    tools = h('div', { id: 'skills-tools', class: 'flex flex-col gap-2 px-2 pb-2' }, box);
   }
   if (tools.parentElement !== first) first.prepend(tools);
 }
@@ -121,7 +121,6 @@ const filterSkills = () => {
   const match = skillMatch();
   for (const r of document.querySelectorAll('#side-scroll .skill-row, #side-scroll [data-group^="skills:"] [role=option]')) r.hidden = !!match && !match(`${r.dataset.id || r.dataset.builtin} ${r.title}`);
 };
-const openImport = () => Settings.open('import');
 
 async function makeSkill(name) {
   SK.naming.value = name;
