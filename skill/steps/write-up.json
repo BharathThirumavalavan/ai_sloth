@@ -19,7 +19,7 @@
   ],
   "skills": ["technical-writing", "unslop", "dehallucination-check", "handoff"],
   "mcp_tools": [],
-  "tools": ["Read", "Grep", "Glob"],
+  "tools": ["Read", "Grep", "Glob", "Bash"],
   "app_tools": ["browser","push_back", "progress", "add_word", "decision_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "read", "list", "handoff_read", "handoff_write"],
   "model": "claude-opus-5-5",
   "effort": "medium",

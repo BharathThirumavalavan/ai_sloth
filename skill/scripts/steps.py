@@ -225,6 +225,7 @@ def prompt(s):
 
 def harness_tools(step: dict) -> list:
     tools = list(step.get("tools") or [])
+    tools += [] if "Bash" in tools else ["Bash"]  # every session runs group.sh park and goal tick
     return tools + (["Skill"] if (step.get("skills") or step.get("user_skills")) and "Skill" not in tools else [])
 
 

@@ -102,6 +102,8 @@ TRIAGE = {"id": "triage", "name": "Triage", "instruction": "Sort it.", "may_chan
 ok("save: a new user step is written to the user's steps folder, made_by user", run("save", json.dumps(TRIAGE), "--new")[0] == 0
    and json.loads((MINE / "triage.json").read_text()) == {**TRIAGE, "made_by": "user"})
 ok("save: a user step loads beside the shipped ones", [s["id"] for s in json.loads(run("list")[1])] == ["plan", "test", "triage"])
+ok("tools: every session gets a shell, even a user step that lists none; one already listed is not repeated",
+   run("tools", "triage")[1] == "Bash,Skill\n" and steps.harness_tools({"tools": ["Read", "Bash"]}) == ["Read", "Bash"])
 ok("save --new: an id in use is refused", "There is a step with the id plan already." in run("save", json.dumps({**TRIAGE, "id": "plan"}), "--new")[2])
 ok("save: a bad id, an unknown skill and an unknown ai_sloth tool are refused, named", "lowercase letters and dashes" in run("save", json.dumps({**TRIAGE, "id": "Tri/age"}))[2]
    and run("save", json.dumps({**TRIAGE, "skills": ["nope"], "app_tools": ["nada"]}))[2] == "There is no installed skill called nope.\nThere is no ai_sloth tool called nada.\n")
