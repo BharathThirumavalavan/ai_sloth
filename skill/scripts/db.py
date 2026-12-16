@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import os
 import re
 import sqlite3
 from pathlib import Path
@@ -9,28 +8,26 @@ import ids
 from disk import now
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema"
-DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "ai_sloth"
-APP_DB = Path(os.environ.get("AI_SLOTH_APP_DB") or DATA / "app.db")
-LEARNINGS_V2 = ("CREATE TABLE learnings_v2 (id TEXT PRIMARY KEY, scope TEXT NOT NULL CHECK (scope IN ('task','repository','everyone')), task TEXT, "
-                "repository TEXT, body TEXT NOT NULL, from_address TEXT NOT NULL, kept_by TEXT NOT NULL DEFAULT 'user', kept_at TEXT NOT NULL, stopped_at TEXT); "
-                "INSERT INTO learnings_v2 (id, scope, repository, body, from_address, kept_by, kept_at) "
-                "SELECT id, scope, repository, body, from_address, kept_by, kept_at FROM learnings; "
-                "DROP TABLE learnings; ALTER TABLE learnings_v2 RENAME TO learnings")
 ACTIVITY_V2 = re.search(r"CREATE TABLE activity \(.*?\n\)", (SCHEMA / "task-db.sql").read_text(), re.S)[0].replace(
     "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
-LEARNINGS_V3 = ("CREATE TABLE learnings_v3 (id TEXT PRIMARY KEY, scope TEXT NOT NULL DEFAULT 'task' CHECK (scope IN ('task','repository','everyone')), "
-                "task_id TEXT NOT NULL, repository TEXT, body TEXT NOT NULL, by TEXT NOT NULL, from_address TEXT, at TEXT NOT NULL, stopped_at TEXT); "
-                "INSERT INTO learnings_v3 (id, scope, task_id, repository, body, by, from_address, at, stopped_at) "
-                "SELECT id, scope, COALESCE(task, CASE WHEN instr(from_address, 'task ') > 0 THEN substr(from_address, instr(from_address, 'task ') + 5) "
-                "ELSE 'unknown' END), repository, body, kept_by, from_address, kept_at, stopped_at FROM learnings; "
-                "DROP TABLE learnings; ALTER TABLE learnings_v3 RENAME TO learnings")
 PROGRESS_V4 = ("ALTER TABLE progress ADD COLUMN session TEXT; ALTER TABLE progress ADD COLUMN answer TEXT; "
                "ALTER TABLE progress ADD COLUMN answer_waiting INTEGER NOT NULL DEFAULT 0")
-UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt), 4: PROGRESS_V4},
-            "app-db.sql": {2: LEARNINGS_V2, 3: LEARNINGS_V3}}
-TIME = ("at", "updated_at", "saved_at", "added_at")
-PREFIX = {"decisions": "d-", "evidence": "e-", "progress": "p-", "learnings": "l-", "activity": "a-",
-          "lint_runs": "lr-", "lint_findings": "lf-"}
+UNUSED_V5 = {"steps": ("step_version", "position", "session_id", "model", "effort", "handoff_doc", "started_at", "ended_at"),
+             "progress": ("seen",)}
+
+
+def drop_unused(con, _folder):
+    for table, cols in UNUSED_V5.items():
+        have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col in cols:
+            if col in have:
+                con.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
+
+
+UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt), 4: PROGRESS_V4,
+                            5: ("DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS task", drop_unused)}}
+TIME = ("at", "updated_at", "added_at")
+PREFIX = {"decisions": "d-", "evidence": "e-", "progress": "p-", "activity": "a-", "lint_runs": "lr-", "lint_findings": "lf-"}
 
 
 def open_db(path, schema):
@@ -65,10 +62,6 @@ def task_db(task_dir):
     return open_db(Path(task_dir) / "ai_sloth.db", "task-db.sql")
 
 
-def app_db():
-    return open_db(APP_DB, "app-db.sql")
-
-
 def insert(con, table, cols):
     info = con.execute(f"PRAGMA table_info({table})").fetchall()
     known, key = [r["name"] for r in info], next((r["name"] for r in info if r["pk"] == 1), None)
@@ -91,14 +84,6 @@ def rows(con, sql, args=()):
 
 def with_task(task_dir, fn):
     con = task_db(task_dir)
-    try:
-        return fn(con)
-    finally:
-        con.close()
-
-
-def with_app(fn):
-    con = app_db()
     try:
         return fn(con)
     finally:
@@ -168,7 +153,7 @@ def keep_step(c: sqlite3.Connection, step: dict | None) -> str | None:
     if not step:
         return None
     with c:
-        c.execute("INSERT OR IGNORE INTO steps (id, step_id, step_version, position, status) VALUES (?, ?, 0, 0, 'running')",
+        c.execute("INSERT OR IGNORE INTO steps (id, step_id, status) VALUES (?, ?, 'running')",
                   (step["id"], step["step_id"]))
     return step["id"]
 

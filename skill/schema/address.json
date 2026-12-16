@@ -1,5 +1,5 @@
 {
-  "description": "One address form for any record a session or the user can point at: <module>:<id>[#<part>]. Written in the chat, a document, a comment or a handoff, the window shows it as a link that opens that exact spot. A session can resolve only addresses in its own task (learnings kept for a repository or for everyone are readable too). A web link (https://…) is also a link and opens in the user's normal browser. A record that is an entity (doc, comment, review, chat, terminal, message, error, user, app) is found by its short id or by its uid (schema/modules/entity.json).",
+  "description": "One address form for any record a session or the user can point at: <module>:<id>[#<part>]. Written in the chat, a document, a comment or a handoff, the window shows it as a link that opens that exact spot. A session can resolve only addresses in its own task. A web link (https://…) is also a link and opens in the user's normal browser. A record that is an entity (doc, comment, review, chat, terminal, message, error, user, app) is found by its short id or by its uid (schema/modules/entity.json).",
   "form": "<module>:<id>[#<part>]",
   "modules": [
     { "module": "task", "id": "task id", "part": "", "opens": "The task's chat", "example": "task:pla-2215" },

@@ -662,9 +662,9 @@ def eslint_config(repo, entries):
     return f
 
 
-def not_installed(linters, repo):
+def not_installed(linters, repo, fully=False):
     one, names = len(linters) == 1, " and ".join([", ".join(linters[:-1]), linters[-1]] if len(linters) > 1 else linters)
-    return (f"{names} {'isn' if one else 'aren'}'t installed, so {Path(repo).name} wasn't checked. "
+    return (f"{names} {'isn' if one else 'aren'}'t installed, so {Path(repo).name} wasn't {'fully ' if fully else ''}checked. "
             f"Install {'it' if one else 'them'} to check this repository.")
 
 
@@ -680,7 +680,7 @@ def lint_command(repo, lang, rules, typescript):
     if typescript and not installed(repo, "@typescript-eslint/parser"):
         need.append("@typescript-eslint/parser")
     if not exe or need:
-        return None, not_installed((["eslint"] if not exe else []) + need, repo)
+        return None, not_installed((["eslint"] if not exe else []) + need, repo, fully=bool(exe))
     return [str(exe), "--config", str(eslint_config(repo, [r["enforce"][lang] for r in rules])), "--format", "json"], None
 
 

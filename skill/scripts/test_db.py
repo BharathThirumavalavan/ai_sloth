@@ -25,13 +25,12 @@ def ok(name, cond):
 
 T = Path(tempfile.mkdtemp())
 os.environ["AI_SLOTH_BACKUPS"] = str(T / "backups")
-db.APP_DB = T / "data" / "app.db"
 G = T / "task"
 G.mkdir()
 
 c = db.task_db(G)
 ok("B1 the task database is made at <task>/ai_sloth.db from task-db.sql, at the newest version, in write-ahead mode",
-   (G / "ai_sloth.db").exists() and c.execute("SELECT version FROM schema_version").fetchone()[0] == 4
+   (G / "ai_sloth.db").exists() and c.execute("SELECT version FROM schema_version").fetchone()[0] == 5
    and c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
    and {"docs", "notes", "words", "activity", "entities"} <= {r[0] for r in c.execute("SELECT name FROM sqlite_master")})
 c.close()
@@ -44,7 +43,7 @@ with sqlite3.connect(V1 / "ai_sloth.db") as c:
 ok("B2b a version 1 task database gets the activity table, the ids tables and the progress item's session and answer on open",
    {"activity", "entities"} <= {r[0] for r in db.task_db(V1).execute("SELECT name FROM sqlite_master")}
    and {"session", "answer", "answer_waiting"} <= {r["name"] for r in db.task_db(V1).execute("PRAGMA table_info(progress)")}
-   and db.task_db(V1).execute("SELECT version FROM schema_version").fetchone()[0] == 4)
+   and db.task_db(V1).execute("SELECT version FROM schema_version").fetchone()[0] == 5)
 
 d1 = db.add_decision(G, what="Retry three times", reason="The service drops one call in fifty", by="user")
 d2 = db.add_decision(G, what="No cache", reason="Too soon", advice="Cache the token", by="user")
@@ -69,15 +68,37 @@ ok("B6 progress and evidence get ids and times; evidence points to its file", (p
 ok("B7 a change line is who, what, when", db.add_change(G, "agent:builder", "progress:p-1") == 1
    and [tuple(r)[1:] for r in db.task_db(G).execute("SELECT at, by, address, action FROM changes")] == [("agent:builder", "progress:p-1", "update")])
 
-db.app_db().close()
-ok("B8 the app database is made in the data folder", db.APP_DB.exists())
+ok("B8 there is no app database: nothing opens one", not hasattr(db, "app_db") and not (db.SCHEMA / "app-db.sql").exists())
 
-db.UPGRADES["task-db.sql"][5] = "ALTER TABLE words ADD COLUMN example TEXT"
+db.UPGRADES["task-db.sql"][6] = "ALTER TABLE words ADD COLUMN example TEXT"
 c = db.task_db(G)
 ok("B10 an older database is brought up to the newest version; its rows stay",
-   c.execute("SELECT version FROM schema_version").fetchone()[0] == 5 and "example" in [r["name"] for r in c.execute("PRAGMA table_info(words)")]
+   c.execute("SELECT version FROM schema_version").fetchone()[0] == 6 and "example" in [r["name"] for r in c.execute("PRAGMA table_info(words)")]
    and db.list_words(G)[0]["word"] == "slice")
-del db.UPGRADES["task-db.sql"][5]
+del db.UPGRADES["task-db.sql"][6]
+
+V4 = T / "v4"
+V4.mkdir()
+o = sqlite3.connect(V4 / "ai_sloth.db")
+o.executescript("CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (4);"
+                "CREATE TABLE task (id TEXT PRIMARY KEY, request TEXT NOT NULL, flow TEXT, size TEXT); INSERT INTO task VALUES ('t1', 'fix it', 'chat', NULL);"
+                "CREATE TABLE steps (id TEXT PRIMARY KEY, step_id TEXT NOT NULL, step_version INTEGER NOT NULL, position INTEGER NOT NULL, status TEXT NOT NULL,"
+                " session_id TEXT, model TEXT, effort TEXT, doing_now TEXT, handoff_doc TEXT, started_at TEXT, ended_at TEXT);"
+                "INSERT INTO steps (id, step_id, step_version, position, status, doing_now) VALUES ('chat1', 'implement', 0, 0, 'running', 'writing');"
+                "CREATE TABLE sessions (id TEXT PRIMARY KEY, step TEXT REFERENCES steps(id), kind TEXT NOT NULL, started_at TEXT NOT NULL);"
+                "CREATE TABLE progress (id TEXT PRIMARY KEY, step TEXT REFERENCES steps(id), kind TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL,"
+                " seen INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, session TEXT);"
+                "INSERT INTO progress (id, step, kind, title, state, updated_at, session) VALUES ('p-1', 'chat1', 'case', 'A', 'done', 'now', 'chat1');")
+o.commit()
+o.close()
+u = db.task_db(V4)
+cols = lambda t: [r["name"] for r in u.execute(f"PRAGMA table_info({t})")]
+ok("B16 a version 4 database drops exactly the unused tables and columns when opened; its other rows stay",
+   u.execute("SELECT version FROM schema_version").fetchone()[0] == 5
+   and not u.execute("SELECT 1 FROM sqlite_master WHERE name IN ('task', 'sessions')").fetchall()
+   and cols("steps") == ["id", "step_id", "status", "doing_now"] and "seen" not in cols("progress")
+   and [tuple(r) for r in u.execute("SELECT id, step_id, doing_now FROM steps")] == [("chat1", "implement", "writing")]
+   and [tuple(r) for r in u.execute("SELECT id, title, session FROM progress")] == [("p-1", "A", "chat1")])
 
 M = T / "old"
 (M / "docs").mkdir(parents=True)

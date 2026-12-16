@@ -60,7 +60,6 @@ ok("B5 the window's refusal is passed on as an error", reply == (False, "Nothing
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 (T / "task").mkdir()
 (T / "task" / "group.json").write_text(json.dumps({"agents": {"step3": {"helper": True, "step": "test"}, "step4": {"helper": True, "step": "implement"}}}))
-db.APP_DB = T / "app.db"
 
 
 def listed(role: str) -> set:

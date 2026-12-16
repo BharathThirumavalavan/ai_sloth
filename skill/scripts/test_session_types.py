@@ -173,6 +173,34 @@ r, ran, agents = start("sonnet", "medium", "normal")
 name = r.stdout.strip()
 ok("C4 a Normal session has no fixed job, reads with every tool and changes no code unless switched on",
    r.returncode == 0 and agents[name].get("label") == "Normal" and "group.sh view" in ran and "WebSearch" in ran and "Edit" not in ran.split("--tools ")[-1].split()[0])
+said = {}
+for kind in ("normal", "plan", "implement", "review", "test", "identify"):
+    for switch in ("on", "off"):
+        r, ran, agents = start("sonnet", "medium", kind, "", switch)
+        prompt = (G / "prompts" / f"{r.stdout.strip()}.md").read_text() if r.returncode == 0 else ""
+        on = switch == "on"
+        said[kind, switch] = (r.returncode == 0 and ("group.sh build" in ran) == on and ("group.sh view" in ran) == (not on)
+                              and ("## Code changes: one card" in prompt) == on and ("You never change the project's code" in prompt) == (not on)
+                              and "Do not change code" not in prompt and "may_change_code" not in prompt)
+ok("C5 for every type, May change code alone decides what the first prompt says and what the guard allows",
+   [k for k, good in said.items() if not good] == [])
+
+labels = [a["label"] for a in agents.values() if a.get("helper")]
+ok("N1 every session of the task has its own name: the second Build is Build 2, the next Build 3",
+   len(labels) == len(set(labels)) and {"Build", "Build 2", "Build 3", "Normal", "Normal 2"} <= set(labels))
+r, _, agents = start("opus", "medium", "plan")
+mine = r.stdout.strip()
+r = gs("helper", "label", mine, "Build")
+named = json.loads((G / "group.json").read_text())["agents"][mine]["label"]
+ok("N2 a typed name that is taken gets the next number too", r.returncode == 0 and named.startswith("Build ") and named not in labels)
+ok("N3 renaming a session to its own name keeps it", gs("helper", "label", mine, named).returncode == 0
+   and json.loads((G / "group.json").read_text())["agents"][mine]["label"] == named)
+gs("park", mine, "the retry for the second build")
+gs("helper", "end", mine)
+r, _, agents = start("opus", "medium", "implement")
+ok("N4 a name whose session ended stays taken while its parked items are kept, so they never join a new session",
+   agents[r.stdout.strip()]["label"] not in (named, *labels)
+   and [i["by"] for i in PK.undecided(G) if i["text"] == "the retry for the second build"] == [named])
 
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

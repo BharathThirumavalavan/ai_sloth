@@ -2,7 +2,6 @@
 import base64
 import json
 import os
-import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -97,33 +96,6 @@ check("no task database yet: no decisions, and none is made", (bridge.call("slot
 db.add_decision(G, what="Keep the retry", reason="the API drops calls", by="user")
 check("decisions come back in order with their fields", [(d["id"], d["what"], d["by"]) for d in call("decisions_list")["decisions"]], [("d-1", "Keep the retry", "user")])
 check("the bridge no longer lists or changes learnings", [k for k in ("learnings_list", "learning_do") if k in bridge.COMMANDS], [])
-
-OLD = D / "old-app.db"
-with sqlite3.connect(OLD) as old:
-    old.executescript("CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (1);"
-                      "CREATE TABLE learnings (id TEXT PRIMARY KEY, scope TEXT NOT NULL CHECK (scope IN ('repository','everyone')), repository TEXT,"
-                      " body TEXT NOT NULL, from_address TEXT NOT NULL, kept_by TEXT NOT NULL DEFAULT 'user', kept_at TEXT NOT NULL);"
-                      "INSERT INTO learnings VALUES ('l-1', 'everyone', NULL, 'Use uv', 'task t1', 'user', '2026-12-01T00:00:00Z');")
-old.close()
-upgraded = db.open_db(OLD, "app-db.sql")
-check("a version 1 app database keeps its learnings, the task taken from where it came from",
-      ([dict(r) for r in upgraded.execute("SELECT * FROM learnings")], upgraded.execute("SELECT version FROM schema_version").fetchone()[0]),
-      ([{"id": "l-1", "scope": "everyone", "task_id": "t1", "repository": None, "body": "Use uv", "by": "user", "from_address": "task t1",
-         "at": "2026-12-01T00:00:00Z", "stopped_at": None}], 3))
-upgraded.close()
-OLD2 = D / "old2-app.db"
-with sqlite3.connect(OLD2) as old:
-    old.executescript("CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (2);"
-                      "CREATE TABLE learnings (id TEXT PRIMARY KEY, scope TEXT NOT NULL, task TEXT, repository TEXT, body TEXT NOT NULL, from_address TEXT NOT NULL,"
-                      " kept_by TEXT NOT NULL DEFAULT 'user', kept_at TEXT NOT NULL, stopped_at TEXT);"
-                      "INSERT INTO learnings VALUES ('l-1', 'task', 'pla-1', NULL, 'a', 'lint:f-1', 'user', '2026-12-02T00:00:00Z', '2026-12-03T00:00:00Z'),"
-                      " ('l-2', 'everyone', NULL, NULL, 'b', 'lint:f-2', 'user', '2026-12-02T00:00:00Z', NULL);")
-old.close()
-upgraded = db.open_db(OLD2, "app-db.sql")
-check("a version 2 app database moves task to task_id and kept_at to at, keeps stopping; no task found says unknown",
-      [tuple(r) for r in upgraded.execute("SELECT id, task_id, by, at, stopped_at FROM learnings")],
-      [("l-1", "pla-1", "user", "2026-12-02T00:00:00Z", "2026-12-03T00:00:00Z"), ("l-2", "unknown", "user", "2026-12-02T00:00:00Z", None)])
-upgraded.close()
 
 jwt = lambda claims: "e30." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".sig"
 VALUES = {"OLD_JWT": jwt({"exp": 1000}), "NEW_JWT": jwt({"exp": 4102444800}), "API_KEY": "plain_value"}

@@ -56,6 +56,15 @@ PROJECTS="${CLAUDE_PROJECTS:-$HOME/.claude/projects}"
 need_parts() { [ -n "${PJ:-}" ] || PJ="$("$PY" "$SETTINGS" parts "$G")" || die "the preset of ${issue:-this task} cannot be used (said above); nothing was started"; }
 has() { need_parts; jq -e "$1" <<<"$PJ" >/dev/null; }
 step_of() { jq -r --arg r "$1" '.agents[$r].step // empty' "$G/group.json"; }
+free_label() {
+  local own taken try="$2" n=1
+  own="$(jq -r --arg r "$1" '.agents[$r].label // empty' "$G/group.json")"
+  [ "$try" != "$own" ] || { printf '%s' "$try"; return; }
+  taken="$(jq -r --arg r "$1" '.agents | to_entries[] | select(.key != $r) | .value.label // empty' "$G/group.json"
+    [ ! -f "$G/docs/parked.md" ] || sed -nE 's/^- (~~)?[0-9]{4}-[0-9]{2}-[0-9]{2} · ([^:]+): .*/\2/p' "$G/docs/parked.md")"
+  while grep -qxF -- "$try" <<<"$taken"; do n=$((n + 1)); try="$2 $n"; done
+  printf '%s' "$try"
+}
 launch() {
   local role="$1" msg="$2" sid cwd args=() v
   sid="$(jq -r --arg r "$role" '.sessions[$r] // empty' "$G/group.json")"; cwd="$(cfg "cwd.$role")"; need_parts
@@ -850,6 +859,7 @@ case "$cmd" in
         [ -z "$after" ] || [ -f "$after" ] || die "helper: the file to start from is not there: $after"
         case "$code" in ""|on|off) ;; *) die "helper: may change code is on or off (got '$code')" ;; esac
         n=1; while jq -e --arg n "chat$n" '.agents[$n]' "$G/group.json" >/dev/null || [ -e "$G/docs/handoffs/chat$n.md" ] || [ -e "$G/prompts/chat$n.md" ]; do n=$((n + 1)); done
+        label="$(free_label "chat$n" "$label")"
         h="$G/docs/handoffs/chat$n.md"; mkdir -p "$G/docs/handoffs"
         jq --arg n "chat$n" --arg m "$name" --arg e "$effort" --arg h "$h" --arg s "$(uuidgen)" --arg t "$type" --arg l "$label" --arg a "$after" --arg c "$code" --arg o "$goal" \
           '.agents[$n] = ({role: "helper", helper: true, model: $m, effort: $e, label: $l, handoff: $h, step: $t}
@@ -876,6 +886,7 @@ case "$cmd" in
       label)
         title="$(tr -s '[:space:]' ' ' <<<"${3:-}" | sed 's/^ //; s/ $//')"
         [ -n "$title" ] || title="$("$PY" "$SKILL/scripts/steps.py" field "$(step_of "$name")" name)"
+        title="$(free_label "$name" "$title")"
         [ "${#title}" -le 60 ] || die "helper: a title is 60 characters at most, on one line"
         jq --arg n "$name" --arg t "$title" '.agents[$n].label = $t' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
         echo "$name is now called $title" ;;
