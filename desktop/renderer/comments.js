@@ -145,7 +145,7 @@ function commentView({ author, at, origin, badge, body, onEdit, onDelete, extra 
     onDelete && h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' },
       M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
     h('div', { class: 'flex flex-wrap items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
-      origin ? originLine(origin) : h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto' }, badge)),
+      origin ? originLine(origin) : h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto flex max-w-full' }, badge)),
     words, ...extra);
   if (onEdit) {
     words.classList.add('cursor-text', 'rounded-small', 'hover:bg-surface-container-high');

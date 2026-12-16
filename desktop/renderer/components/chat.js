@@ -143,8 +143,8 @@
 
   function statusBadge({ role = 'neutral', label, icon: name, small = false } = {}) {
     const r = STATUS_ROLES[role];
-    return h('span', { 'data-role': role, class: `inline-flex shrink-0 items-center whitespace-nowrap rounded-full font-sans ${r.box} ${small ? 'h-4.5 gap-1 px-2 text-label-small' : 'h-6 gap-1 px-2.5 text-label-medium-emphasized'}` },
-      name !== null && icon(name || r.glyph, { size: small ? 12 : 14, filled: true, cls: r.tint }), label);
+    return h('span', { 'data-role': role, class: `inline-flex max-w-full shrink-0 items-center rounded-full font-sans ${r.box} ${small ? 'h-4.5 gap-1 px-2 text-label-small' : 'h-6 gap-1 px-2.5 text-label-medium-emphasized'}` },
+      name !== null && icon(name || r.glyph, { size: small ? 12 : 14, filled: true, cls: r.tint }), h('span', { class: 'truncate' }, label));
   }
 
   function countBadge({ count, role = 'fail', label } = {}) {
