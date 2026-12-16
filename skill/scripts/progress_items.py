@@ -41,7 +41,7 @@ def save_item(c, x, step, role):
     if not x.get("id"):
         return db.insert(c, "progress", {**cols, "step": step, "session": role}), "create"
     with c:
-        sets = {**cols, "seen": 0, "updated_at": db.now()}
+        sets = {**cols, "updated_at": db.now()}
         c.execute(f"UPDATE progress SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", [*sets.values(), x["id"]])
     return x["id"], "update"
 

@@ -11,7 +11,6 @@ from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
 os.environ["SHARED_SPACE_ROOT"] = str(T / "spaces")
-os.environ["AI_SLOTH_APP_DB"] = str(T / "app.db")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import db

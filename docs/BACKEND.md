@@ -16,7 +16,7 @@ The renderer talks to the main process through the `window.sloth` API in `deskto
 
 ## Task and session lifecycle
 
-A task has a group folder containing `group.json`, task state files, cards, handoffs, and documentation. Its code folder is recorded as a repository in the group record. The application database and task database are created by `skill/scripts/db.py`; schemas live in `skill/schema/app-db.sql` and `skill/schema/task-db.sql`.
+A task has a group folder containing `group.json`, task state files, cards, handoffs, and documentation. Its code folder is recorded as a repository in the group record. The task database is created by `skill/scripts/db.py`; its schema lives in `skill/schema/task-db.sql` and `skill/schema/entities.sql`. There is no application database.
 
 A new task starts with no session. `group.sh team` writes `group.json`. The + in Sessions calls the bridge's `helper_new`, which runs `group.sh helper new` with a model, an effort, a session type from `skill/steps/`, an optional handoff to start from, the may-change-code switch and an optional goal. The session is named `chat<n>` and `group.json` stores its type, model, effort, label and handoff path. Its prompt combines app instructions, the session type's instructions, the preset's connections, approval rules, tool guidance, secrets, user session instructions, the session-rules notepad, the task's words, and the handoff it starts from. Only a session that may change code gets the Edit and Write tools, and the guard hook in `skill/scripts/cards.py` holds its edits until the user approves its plan card.
 
@@ -24,7 +24,7 @@ A session writes its handoff to `docs/handoffs/<session>.md` with `handoff_write
 
 ## Databases and task records
 
-`skill/schema/task-db.sql` defines the task-local tables: `schema_version`, `task`, `steps`, `sessions`, `step_files`, `docs`, `notes`, `comments`, `progress`, `evidence`, `decisions`, `activity`, `words`, `lint_runs`, `lint_findings`, `secrets`, and `changes`. `skill/schema/app-db.sql` defines application-wide `tasks`, `step_versions`, and `learnings`.
+`skill/schema/task-db.sql` defines the task-local tables: `schema_version`, `steps`, `step_files`, `docs`, `notes`, `progress`, `evidence`, `decisions`, `activity`, `words`, `lint_runs`, `lint_findings`, `secrets`, and `changes`; `skill/schema/entities.sql` adds `entities`, `links`, `events`, `chats`, `terminals`, `reviews`, `comments`, `messages`, and `errors`. Schema version 5 drops the unused `task` and `sessions` tables, the unused `steps` columns and `progress.seen` from an older file, and touches nothing else.
 
 The databases complement filesystem records. Session transcripts remain in Claude's own transcript store. Task notes, comments, handoffs, cards, inbox messages, progress and group metadata also have filesystem representations; check the owning module before assuming a database row is the only source of truth. `desktop/bridge.py` assembles the state shown by the renderer from these records.
 
@@ -36,7 +36,7 @@ Plan and case cards are answered through the window's card flow. Their answer re
 
 ## Session tools
 
-`skill/scripts/session_tools.py` builds the tool descriptions and the Words block of a new session's prompt. What a session found out reaches the next session through its handoff. The app database's `learnings` table is no longer read or written.
+`skill/scripts/session_tools.py` builds the tool descriptions and the Words block of a new session's prompt. What a session found out reaches the next session through its handoff.
 
 `skill/scripts/notepad_mcp.py` serves the session tools over its JSON-RPC stdin/stdout process. The tool set includes plan and case cards, push back, handoff read/write, decisions, evidence, throwaway branches, comments, documents, progress, secrets, lint, and browser actions. `browser_tool.py` sends requests to the app's browser service, which opens pages and performs the requested browser actions. Tool definitions and handlers are maintained alongside this server; `skill/app/tools.json` describes the product-level tool set.
 

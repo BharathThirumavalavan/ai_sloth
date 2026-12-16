@@ -75,6 +75,13 @@ ok("B4 a lint command not on this computer is named in missing in plain words, n
 rules.repo_lint_command = lambda repo: fake("crash", "echo boom >&2; exit 2")
 ok("B5 a command that crashes with no findings says how it stopped",
    any("stopped with 2" in m and "boom" in m for m in la.run_sets(REPO)["missing"]))
+NODE_SAYS = "Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@eslint/js' imported from /w/desktop/eslint.config.mjs"
+rules.repo_lint_command = lambda repo: fake("eslint-no-module", f'echo "Oops! Something went wrong! :(" >&2; echo "{NODE_SAYS}" >&2; exit 2')
+ok("B7 a linter that runs but misses a module its config needs names that module, and says the repository wasn't fully checked",
+   la.run_sets(REPO)["missing"][-1] == f"@eslint/js isn't installed, so {REPO.name} wasn't fully checked. Install it to check this repository.")
+rules.repo_lint_command = lambda repo: fake("npm-run-lint", 'echo "sh: 1: eslint: not found" >&2; exit 127')
+ok("B8 a lint script whose linter is not installed names the linter, not the exit code",
+   la.run_sets(REPO)["missing"][-1] == f"eslint isn't installed, so {REPO.name} wasn't checked. Install it to check this repository.")
 ok("B6 react with no generated rules file says so instead of running",
    la.yours(REPO, "react") == ([], ["yours: no react rules are set in Settings › Lint"]))
 

@@ -15,7 +15,6 @@ Docs, comments and attachments. The working folder holds the code that the sessi
 | `~/.claude/shared-spaces/` | Where task folders live. On first use it links to `~/.local/share/claude-shared-spaces/`. `SHARED_SPACE_ROOT` can override it. |
 | `<shared-spaces>/sloth-<id>/` | One task's folder: the records described below. |
 | The folder in `group.json` `cwd` | The user's working folder and Git repositories. Every session of the task works there. |
-| `~/.local/share/ai_sloth/app.db` | The app database: the task board, step versions. `AI_SLOTH_APP_DB` can override it. |
 | `~/.claude/projects/` | Claude Code session transcripts. `group.json` keeps the session IDs needed to resume. |
 | The app's Electron `userData` folder | `tasks.json` (tasks shown in the app), `window.json` (window size and place), `backups/` (copies kept when old records are moved). `AI_SLOTH_USER_DATA` can override it for a test run. |
 | `~/.local/state/ai_sloth/desktop.log` | The window's output when the command opens it. |
@@ -55,7 +54,7 @@ sloth-<id>/
   group.json                  task identity, sessions, folders, preset, optional links
   <task-id>.json              task record: issue, overrides
   published.json              when Publish last ran, and the pull requests it opened
-  ai_sloth.db                 task database (SQLite): steps, sessions, decisions, words, progress, activity
+  ai_sloth.db                 task database (SQLite): steps, decisions, words, progress, activity, entities
   plan.md                     current plan and its version
   plans/<version>.md          saved plan versions
   plan-approvals.jsonl        the user's yes on each plan version
@@ -120,22 +119,23 @@ the working folder the task started in; the key keeps its old name.
 
 ### The task database
 
-`ai_sloth.db` follows `skill/schema/task-db.sql`; `app.db` follows `skill/schema/app-db.sql`. Both are opened through
-`skill/scripts/db.py`. Each record has an address in the form of `skill/schema/address.json`, such as `step:<id>`,
+`ai_sloth.db` follows `skill/schema/task-db.sql` and `skill/schema/entities.sql`, opened through `skill/scripts/db.py`,
+which brings an older file up to schema version 5. Version 5 drops the unused `task` and `sessions` tables, the unused
+`steps` columns and `progress.seen`; it touches no other data. There is no app database. Each record has an address in the form of `skill/schema/address.json`, such as `step:<id>`,
 `decision:<id>` or `word:<id>`.
 
 | Table | Holds |
 |---|---|
-| `steps` | Each step instance: step file id and version, status, session, model, effort |
-| `sessions` | Each session, with its step and kind |
+| `steps` | One row per typed session that recorded files, lint or progress: its name, type, status and doing-now line |
+| `step_files` | The files each typed session changed |
 | `docs` | The Docs index: slug, title, kind (doc, report, plan, handoff), path, who and when |
 | `decisions` | What was decided and why, with the session's advice when the user chose otherwise |
 | `progress`, `evidence` | The "where we are" list and test evidence that points to files |
 | `activity` | One line per answered card, shown in the chat |
 | `words` | The task word list |
 | `lint_runs`, `lint_findings` | Lint runs and their findings |
-| `learnings` (app database) | Parked: no longer read or written, kept for one schema cleanup |
-| `step_versions` (app database) | A copy of each step file as it was when a step started |
+| `notes`, `secrets`, `changes` | Old notes moved in once, secret names a task needs, and who changed which record when |
+| `entities`, `links`, `events`, `chats`, `terminals`, `reviews`, `comments`, `messages`, `errors` | Records with a short id and an origin (`skill/schema/entities.sql`) |
 
 ### Plans and cards
 

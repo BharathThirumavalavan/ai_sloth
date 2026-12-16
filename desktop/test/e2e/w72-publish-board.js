@@ -23,8 +23,8 @@ module.exports = (step, T) => {
       await T.until('the Publish dialog with the task\'s repository', `!!${PUBLISH}?.querySelector('[role=checkbox][aria-label="Commit: work"]')`, 10000);
       assert.equal(await T.js(`return !!${PUBLISH}.querySelector('[data-publish-held]')`), false, 'nothing holds it back');
       await T.js(`${PUBLISH}.querySelector('[role=checkbox][aria-label="Commit: work"]').click()`);
-      const yes = await T.js(`return ${PUBLISH}.querySelector('input')`);
-      if (yes) await T.js(`const i = ${PUBLISH}.querySelector('input'); i.value = 'yes'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+      const yes = await T.js(`return !!${PUBLISH}.querySelector('#publish-yes')`);
+      if (yes) await T.js(`const i = ${PUBLISH}.querySelector('#publish-yes'); i.value = 'yes'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
       await T.until('Publish turns on once Commit is ticked', `!${PUBLISH}.querySelector('[data-yes]').disabled`, 5000);
       assert.equal(await T.js(`return ${PUBLISH}.querySelector('[role=checkbox][aria-label="Push: work"]').disabled`), true, 'the base branch cannot be pushed');
       await T.shot('w72-publish-ready');

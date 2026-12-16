@@ -724,7 +724,7 @@ async function newChat(type, after, parked = null) {
   const starts = [['', 'Nothing: start clean'], ...(after && !same ? [[after, after.split('/').pop()]] : []), ...handoffs.map((d) => [d.path, `${d.title} · ${hm(d.updated_at || d.at)}`])];
   const field = (key, label, options) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], onChange: (v) => { pick[key] = v; } });
   const name = dialogField('chat-new-name', { label: 'Name', placeholder: type.name, maxlength: '40' });
-  const nameSays = h('p', { class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: `Left empty, the session is called ${type.name}.` });
+  const nameSays = h('p', { class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: `Left empty, the session is called ${type.name}. A name already in use gets a number: ${type.name} 2.` });
   const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
   const says = h('span', { class: 'text-body-small text-on-surface-variant', text: CODE_SAYS[pick.code] });
   const code = h('div', { class: 'flex items-center gap-3' },

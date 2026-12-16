@@ -15,7 +15,6 @@ import user_skills
 T = Path(tempfile.mkdtemp())
 HOME = T / "claude"
 os.environ["AI_SLOTH_CLAUDE_HOME"] = str(HOME)
-os.environ["AI_SLOTH_APP_DB"] = str(T / "app.db")
 HERE = Path(__file__).resolve().parent
 for part in ("steps", "schema"):
     shutil.copytree(HERE.parent / part, T / "root" / part)

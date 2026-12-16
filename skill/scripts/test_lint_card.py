@@ -14,7 +14,6 @@ import settings
 T = Path(tempfile.mkdtemp())
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 settings.CONFIG = T / "config.json"
-db.APP_DB = T / "data" / "app.db"
 card_tools.lint_adapter.LINT_HOME = T / "lint"
 APP = T / "work" / "app"
 SOURCE = APP / "src" / "reminder.ts"

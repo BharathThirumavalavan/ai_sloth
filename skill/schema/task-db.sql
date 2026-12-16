@@ -7,40 +7,12 @@
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 INSERT INTO schema_version VALUES (1);
 
--- Task: one row.
-CREATE TABLE task (
-  id      TEXT PRIMARY KEY,
-  request TEXT NOT NULL,                       -- the user's exact words that started it
-  flow    TEXT NOT NULL DEFAULT 'chat' CHECK (flow IN ('chat','feature','bug','research')),
-  size    TEXT CHECK (size IN ('breeze','journey','odyssey'))
-);
-
--- Steps: the task's step instances, in order. address step:<id>
+-- Steps: one row per typed session that recorded files, lint or progress, keyed by its name. address step:<id>
 CREATE TABLE steps (
-  id           TEXT PRIMARY KEY,               -- e.g. si-3
-  step_id      TEXT NOT NULL,                  -- the step file, e.g. implement
-  step_version INTEGER NOT NULL,               -- app database step_versions.version
-  position     INTEGER NOT NULL,
+  id           TEXT PRIMARY KEY,               -- the session's name, e.g. chat2
+  step_id      TEXT NOT NULL,                  -- its type's step file, e.g. implement
   status       TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','running','done','skipped')),
-  session_id   TEXT,                           -- the main session running it (sessions.id)
-  model        TEXT,                           -- copied from the step file at start; the user may change it per instance
-  effort       TEXT,
-  doing_now    TEXT,                           -- the one line the window shows while it runs
-  handoff_doc  TEXT,                           -- docs.slug of its handoff
-  started_at   TEXT,
-  ended_at     TEXT
-);
-
--- Sessions: every session and helper agent, as a tree. address session:<id>
-CREATE TABLE sessions (
-  id              TEXT PRIMARY KEY,            -- the harness's session or helper id
-  step            TEXT REFERENCES steps(id),
-  kind            TEXT NOT NULL CHECK (kind IN ('chat','builder','tester','helper')),
-  parent          TEXT REFERENCES sessions(id),-- set for a helper: the session that started it
-  brief           TEXT,                        -- a helper's task, as it was given
-  transcript_path TEXT,                        -- where the harness keeps the full history (pointer only)
-  started_at      TEXT NOT NULL,
-  ended_at        TEXT
+  doing_now    TEXT                            -- the one line the window shows while it runs
 );
 
 -- Files each step changed, recorded by the harness's after-tool hook (covers the terminal too).
@@ -84,7 +56,6 @@ CREATE TABLE progress (
   state      TEXT NOT NULL DEFAULT 'todo' CHECK (state IN ('todo','doing','done','changed','dropped','assumed')),
   note       TEXT,                             -- e.g. 'Plan said X, I did Y because Z'
   slice      TEXT REFERENCES progress(id),     -- a case's slice
-  seen       INTEGER NOT NULL DEFAULT 0,       -- 0 until the user has looked; the window highlights unseen rows
   updated_at TEXT NOT NULL
 );
 

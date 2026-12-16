@@ -16,7 +16,6 @@ SPEC = importlib.util.spec_from_file_location("lint_settings", DESKTOP / "lint_s
 lz = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lz)
 lint_adapter = sys.modules["lint_adapter"]
-db.APP_DB = T / "data" / "app.db"
 REACT = T / "lint" / "react"
 passed, failed = [], []
 

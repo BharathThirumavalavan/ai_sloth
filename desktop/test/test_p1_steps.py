@@ -50,10 +50,9 @@ check("a bad item saves nothing and says which",
       ((False, "Nothing saved: item 2: p-2 is not a slice item."), 2))
 check("a new item needs kind and title", tool(items=[{"title": "x"}])[0], False)
 check("an unknown state is refused", tool(items=[{"id": "p-2", "state": "maybe"}])[0], False)
-NM.progress_items.db.with_task(G, lambda c: c.execute("UPDATE progress SET seen = 1") and c.commit())
-check("an update changes only the given fields and is unseen again",
-      (tool(items=[{"id": "p-2", "state": "done"}]), {k: call("progress_list")["items"][1][k] for k in ("state", "note", "seen", "slice")}),
-      ((True, "Saved progress:p-2."), {"state": "done", "note": "no word on time zones", "seen": 0, "slice": "p-1"}))
+check("an update changes only the given fields",
+      (tool(items=[{"id": "p-2", "state": "done"}]), {k: call("progress_list")["items"][1][k] for k in ("state", "note", "slice")}),
+      ((True, "Saved progress:p-2."), {"state": "done", "note": "no word on time zones", "slice": "p-1"}))
 check("doing now from a session with no type says it is not saved", tool("chat2", doing_now="writing the reminder text"),
       (True, "This session has no type, so the doing-now line is not saved."))
 NM.progress_items.db.add_evidence(G, progress="p-2", kind="log", path="run.log", passed=1, by="agent:chat1")

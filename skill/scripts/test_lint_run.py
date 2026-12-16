@@ -20,7 +20,6 @@ lint_adapter.LINT_HOME = T / "lint"
 CHECK = lint_adapter.CHECK
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 settings.CONFIG = T / "config.json"
-db.APP_DB = T / "data" / "app.db"
 failed = []
 passed = []
 

@@ -16,6 +16,8 @@ CHECK = {"built_in": "the app's lint check", "repository": "the repository's lin
 PLAIN = re.compile(r"^(?P<path>[^\s:]*[./\\][^\s:]*):(?P<line>\d+)(?::\d+)?:?\s+(?P<message>.+)$")
 CODE = re.compile(r"^([A-Z]{1,4}\d{2,5}|[a-z][\w-]*/[\w-]+)\b")
 TIMEOUT = 600
+NO_MODULE = re.compile(r"(?:Cannot find (?:package|module)|No module named) '((?:@[\w.-]+/)?[\w.-]+)'")
+NO_PROGRAM = re.compile(r"^(?:sh: \d+: |bash: )?([\w@./-]+): (?:command )?not found$", re.M)
 
 
 def folder(framework: str) -> Path:
@@ -189,6 +191,9 @@ def run_set(repo: Path, lint_set: str, args: list) -> tuple:
     if not shutil.which(args[0]):
         return [], [rules.not_installed([Path(args[0]).name], repo)]
     out = subprocess.run(args, cwd=repo, capture_output=True, text=True, timeout=TIMEOUT, check=False)
+    lacking = out.returncode and (NO_PROGRAM.search(out.stderr) or NO_MODULE.search(out.stdout + "\n" + out.stderr))
+    if lacking:
+        return [], [rules.not_installed([lacking[1]], repo, fully=lacking.re is NO_MODULE)]
     found = read(out.stdout, repo, lint_set) or read(out.stderr, repo, lint_set)
     if out.returncode and not found:
         found = [finding(lint_set, "", None, "lint", k) for k in rules.output_keys(out.stdout + "\n" + out.stderr)]

@@ -263,8 +263,7 @@ def removable(g: Path, slug: str) -> str | None:
     entry = next((e for e in index(g) if e["slug"] == slug), None)
     if entry is None:
         return f"There is no document {slug}."
-    used = db.with_task(g, lambda c: db.rows(c, "SELECT id FROM steps WHERE handoff_doc = ?", (slug,)))
-    if entry["kind"] == "handoff" or used:
+    if entry["kind"] == "handoff":
         return f"{entry['title']} is a step's handoff; the next step and Publish read it, so it stays."
     linked = db.with_task(g, lambda c: db.rows(c, "SELECT 1 FROM docs d JOIN links l ON l.to_id = d.entity WHERE d.slug = ? UNION ALL "
                                                   "SELECT 1 FROM docs d JOIN links l ON l.from_id = d.entity WHERE d.slug = ? LIMIT 1", (slug, slug)))
