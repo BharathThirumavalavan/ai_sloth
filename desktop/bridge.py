@@ -425,10 +425,11 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
-def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None) -> dict:
+def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, length: str | None = None) -> dict:
     with SENDING:
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
-        code, out, err = CL.group_sh(issue, g, ["helper", "ask", name, f"[from the user, message {n}] {line}" + attached(files)])
+        told = f"[from the user, message {n}] {line}" + attached(files) + (f"\nReply length: {length}" if length else "")
+        code, out, err = CL.group_sh(issue, g, ["helper", "ask", name, told])
         if code:
             return {"ok": False, "status": f"Not sent to the chat: {CL.last_line(err, out)}"}
         R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": name, **({"files": files} if files else {})})
@@ -642,10 +643,12 @@ def helper_rename(issue: str, g: Path, name: str, label: str = "") -> dict:
     return {"ok": not code, "status": CL.last_line(err, out) if code else "Renamed."}
 
 
-def send(issue, g, line, files=None, role=None, plan_version=None):
+def send(issue, g, line, files=None, role=None, plan_version=None, length=None):
     if role not in helpers_of(R.load(g / "group.json", {})):
         return {"ok": False, "status": NO_CHAT}
-    return ask_helper(issue, g, role, line.strip(), files)
+    if length not in (None, "short", "medium", "long"):
+        return {"ok": False, "status": "Not sent: the reply length is short, medium or long."}
+    return ask_helper(issue, g, role, line.strip(), files, length)
 
 
 def answer_question(issue, g, q, answers=None, reject=False):
