@@ -229,7 +229,11 @@ function replyRow(c) {
       row.replaceWith(box);
       box.querySelector('textarea').focus();
     } }),
-    M3.button({ label: 'Resolve', variant: 'text', onClick: () => act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve') }));
+    M3.button({ label: 'Resolve', variant: 'text', onClick: async (e) => {
+      M3.motion.burst(e.currentTarget, 'bg-success');
+      M3.motion.foldAway(e.currentTarget.closest('.cm-card'));
+      if (!(await act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve'))) { CM.key = ''; refreshComments(); }
+    } }));
   return row;
 }
 

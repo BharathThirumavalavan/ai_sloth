@@ -266,8 +266,10 @@
 .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; box-sizing: border-box; max-width: 28rem; margin: 0 auto; padding: 40px 24px; text-align: center; font-size: var(--text-body-medium); }
 .empty::before, .side-empty::before, .fold-inner[data-empty]:empty::before, .arrow::before { content: var(--empty-icon, 'inbox'); flex-shrink: 0; font-family: 'Material Symbols Rounded'; font-feature-settings: 'liga'; font-size: 16px; line-height: 1;
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
-.empty::before { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; font-size: 28px; color: var(--sec, var(--color-primary));
-  background: color-mix(in oklab, var(--sec, var(--color-primary)) 14%, transparent); }
+.empty::before { display: grid; place-items: center; width: 56px; height: 56px; font-size: 28px; color: var(--sec, var(--color-primary));
+  background: color-mix(in oklab, var(--sec, var(--color-primary)) 14%, transparent); animation: m3-spring-in 500ms var(--ease-spatial-fast);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Cpath d='M0.3823 0.0665A0.1375 0.1375 0 0 1 0.6177 0.0665A0.0600 0.0600 0 0 0 0.6885 0.0922A0.1375 0.1375 0 0 1 0.8688 0.2435A0.0600 0.0600 0 0 0 0.9065 0.3088A0.1375 0.1375 0 0 1 0.9474 0.5406A0.0600 0.0600 0 0 0 0.9343 0.6148A0.1375 0.1375 0 0 1 0.8166 0.8187A0.0600 0.0600 0 0 0 0.7589 0.8671A0.1375 0.1375 0 0 1 0.5377 0.9477A0.0600 0.0600 0 0 0 0.4623 0.9477A0.1375 0.1375 0 0 1 0.2411 0.8671A0.0600 0.0600 0 0 0 0.1834 0.8187A0.1375 0.1375 0 0 1 0.0657 0.6148A0.0600 0.0600 0 0 0 0.0526 0.5406A0.1375 0.1375 0 0 1 0.0935 0.3088A0.0600 0.0600 0 0 0 0.1312 0.2435A0.1375 0.1375 0 0 1 0.3115 0.0922A0.0600 0.0600 0 0 0 0.3823 0.0665Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+@keyframes m3-spring-in { from { transform: scale(0.5); } }
 .fold-inner[data-empty]:empty::after { content: attr(data-empty); }
 .arrow::before { content: 'chevron_right'; }
 
@@ -330,6 +332,6 @@
 @media (prefers-reduced-motion: reduce) {
   .icon, .state-layer, .state-layer::before, .split-button > button { transition: none; }
   .m3-ripple { display: none; }
-  .m3-wave, .m3-turn { animation: none; }
+  .m3-wave, .m3-turn, .empty::before { animation: none; }
   .m3-wave path { d: path('M0 6 H808'); }
 }

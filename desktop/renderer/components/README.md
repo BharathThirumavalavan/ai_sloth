@@ -167,7 +167,7 @@ functions.
 | `morphCorners(el, change, also)` | Runs `change()`, which swaps corner classes, and springs the corners from the old radius to the new one |
 | `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
 | `enter(el)` | A new element rises 8 px and fades in |
-| `motion` | `enter`, `pop`, `grow` and the rest, plus: `into(rect, el)` grows `el` out of a rect (a dialog into its new row, a + into its form); `keyIn(el)` springs a mark in turning; `foldAway(el)` folds `el` to nothing and removes it; `burst(el)` sends 6 dots out of `el`; `turn(el, deg)` turns it a notch (60°); `reveal(from, change)` runs `change` as a circle spreading from `from`. Each is instant or skipped under reduced motion |
+| `motion` | `enter`, `pop`, `grow` and the rest, plus: `into(rect, el)` grows `el` out of a rect (a dialog into its new row, a + into its form); `keyIn(el)` springs a mark in turning; `foldAway(el)` folds `el` to nothing and removes it; `growFrom(from, el)` unclips `el` out of the element `from` (full screen out of its button: a full-screen element ignores transforms); `burst(el, tone)` sends 6 dots out of `el`, in `tone` (a background class, default the text colour); `turn(el, deg)` turns it a notch (60°); `reveal(from, change)` runs `change` as a circle spreading from `from`. Each is instant or skipped under reduced motion |
 | `onArrows(el, items, choose, { vertical })` | Left and Right move focus along `items` inside `el`, wrapping round, and call `choose(item)`; with `vertical`, Up and Down do too |
 | `arrowTarget(items, i, step, wrap)` | The item an arrow key moves to from index `i`, wrapping round (the default) or stopping at the ends |
 | `still()` | True when the system asks for reduced motion |
