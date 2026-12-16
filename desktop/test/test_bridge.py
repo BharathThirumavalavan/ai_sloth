@@ -688,9 +688,9 @@ check("commit: an empty message and nothing changed are refused with a reason",
 (MINE / "b.txt").write_text("b\n")
 (MINE / "a.txt").write_text("a2\n")
 (MINE / "deploy.pem").write_text("not a real key\n")
-check("commit: every change the view shows, with the message; a key-like file too, as git status lists it",
-      (act("scm_commit", message="add b"), ggit(MINE, "log", "-1", "--format=%s"), ggit(MINE, "status", "--porcelain")),
-      ({"ok": True, "status": "mine: committed."}, "add b", ""))
+check("commit: every change the view shows, with the message; a key-like file only after the user's yes",
+      (act("scm_commit", message="add b")["need"], act("scm_commit", message="add b", force=True), ggit(MINE, "log", "-1", "--format=%s"), ggit(MINE, "status", "--porcelain")),
+      ("force", {"ok": True, "status": "mine: committed."}, "add b", ""))
 check("push: to the branch's upstream, git's last line as the status", (act("scm_push")["status"].startswith("mine: pushed. "), ggit(BARE, "log", "-1", "--format=%s", "main")), (True, "add b"))
 other_commits("from-other")
 ggit(OTHER, "push", "-q", "origin", "HEAD:refs/heads/gone")
@@ -803,6 +803,15 @@ undone = w("scm_undo_commit")
 check("Undo Last Commit: the commit's changes back in Staged Changes, its message back for the input",
       (undone["ok"], undone["message"].split("\n")[0], log(), [f["path"] for f in view()["staged"]]), (True, "signed", ["all, amended"], ["j.txt"]))
 w("scm_commit", message="j")
+write(WM, "deploy.pem", "k\n")
+write(WM, "k.txt", "k\n")
+refused = w("scm_commit", message="with a key", only="all")
+check("Commit refuses a file that looks like it holds a key and commits nothing; with the user's yes (force) it goes through",
+      (refused["ok"], refused["need"], refused["status"], ggit(WM, "rev-list", "--count", "HEAD"),
+       w("scm_commit", message="with a key", only="all", force=True)["ok"], names()),
+      (False, "force", "This file looks like it holds a key: deploy.pem", "4", True, ["deploy.pem", "k.txt"]))
+w("scm_undo_commit")
+ggit(WM, "rm", "-q", "-f", "--", "deploy.pem", "k.txt")
 other_pushes("o1.txt")
 diverged = w("scm_sync")
 check("Sync is a plain git pull, then push: branches that went apart fail with git's own words, nothing pushed",
@@ -1054,8 +1063,8 @@ check("discard an untracked file deletes it",
       ({"ok": True, "status": "repo: discarded."}, False, {"staged": ["M three.txt"], "files": ["U deploy.pem"]}))
 row("scm_unstage", paths=["three.txt"])
 (RA / "two.txt").write_text("2 again\n")
-check("commit with nothing staged commits every change git status lists, a key-like file too; the user sees its diff",
-      (row("scm_commit", message="everything")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain"),
+check("commit with nothing staged commits every change git status lists, a key-like file after the user's yes; the user sees its diff",
+      (row("scm_commit", message="everything", force=True)["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain"),
        "error" in bridge.diff("g", RG, str(RA), "deploy.pem", "A", commit=ggit(RA, "rev-parse", "HEAD"))),
       (True, ["deploy.pem", "three.txt", "two.txt"], "", False))
 (RA / "one.txt").write_text("1 again\n")
@@ -1096,8 +1105,8 @@ star("scm_stage", paths=["a.txt"])
 check("a file named *: Unstage unstages only it",
       (star("scm_unstage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": ["U *", "U deploy.pem"]}))
 star("scm_unstage", paths=["a.txt"])
-check("a file named *: Commit of everything takes it, a.txt and the key-like file",
-      (star("scm_commit", message="star")["ok"], sorted(ggit(ST, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(ST, "status", "--porcelain")),
+check("a file named *: Commit of everything takes it, a.txt and the key-like file (after the user's yes)",
+      (star("scm_commit", message="star", force=True)["ok"], sorted(ggit(ST, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(ST, "status", "--porcelain")),
       (True, ["*", "a.txt", "deploy.pem"], ""))
 (ST / "*").write_text("star 2\n")
 (ST / "a.txt").write_text("a3\n")

@@ -194,6 +194,7 @@ def commit_files(repo, commit):
 
 
 LOGIN_IN_LINK = re.compile(r"(\w+://)[^/@\s]+@")
+KEYLIKE = re.compile(r"(^|/)(\.env(\.(?!example$)[^/]*)?|credentials/.*|[^/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa|dsa))$")
 NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permission denied \(publickey\)|terminal prompts disabled", re.I),
               "Sign in to the remote with git in a terminal once, then try again."),
              (re.compile(r"no configured push destination|does not appear to be a git repository|no remote repository specified|no such remote", re.I),
@@ -287,7 +288,7 @@ def push(repo, remote=None, force=False, main_ok=False):
     return done
 
 
-def commit(repo, message="", only=None, amend=False, signoff=False):
+def commit(repo, message="", only=None, amend=False, signoff=False, force=False):
     if only not in (None, "staged", "all"):
         return {"error": "not a way of committing this window knows"}
     changed, state, message = changes_of(repo) or {"staged": [], "files": []}, state_of(repo), str(message)
@@ -299,6 +300,10 @@ def commit(repo, message="", only=None, amend=False, signoff=False):
     paths = [] if staged_only else [f["path"] for f in changed["files"]]
     if not changed["staged"] and not paths and not amend and not state:
         return {"ok": False, "status": f"Not committed: {'nothing is staged' if staged_only else 'nothing has changed'}."}
+    going = changed["staged"] + ([] if staged_only else changed["files"])
+    keys = [] if force else sorted({f["path"] for f in going if f["letter"] != "D" and KEYLIKE.search(f["path"])})
+    if keys:
+        return {"ok": False, "need": "force", "paths": keys, "status": f"This file looks like it holds a key: {', '.join(keys)}"}
     if paths and not (added := git_act(repo, "committed", LITERAL, "add", "-A", "--", *paths))["ok"]:
         return added
     if state == "rebase":
