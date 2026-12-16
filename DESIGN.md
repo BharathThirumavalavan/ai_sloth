@@ -46,6 +46,9 @@ folder. In short:
 1. One main action per card, at most 3 visible; controls follow the mode (no Save while viewing, no Edit while editing).
 2. Small actions (delete, copy, open) appear on hover or focus beside the item; reversible actions offer Undo, not "Are
    you sure?".
-3. No helper sentences; a status is one chip; nothing pre-selected.
+3. No helper sentences; a status is one chip; nothing pre-selected. When a title, label or button already says what a
+   thing is, nothing under or beside it says it again: no subtitle, body sentence, supporting text or tooltip that
+   repeats, pads or describes the control. Allowed: the content, a value, a status chip, an error, an empty state. Drop
+   "Left empty, the session is called Review. A name already in use gets a number: Review 2."
 4. Dialogs are `M3.dialog`, things that open beside a control are `M3.popover` or `M3.menu`, never `window.confirm` or a
    hand-made overlay; scroll bars follow the shared rule in `app.css`; nothing scrolls inside a card.
