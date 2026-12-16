@@ -106,7 +106,7 @@ TOOLS = [
     {"name": "send_message",
      "description": "Post a message in the chat, where the user reads it. With reply_to it answers that message of the user's; "
                     "with ask it also puts up one question card for all its questions and the 'waiting for you' pin; with chart it "
-                    "draws a chart under the text.",
+                    "draws a chart under the text; with images it shows screenshots under the text.",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {**TEXT, "description": "Markdown, plain sentences by default, as 'Writing to the user in the chat' says. "
                   "The first line is the answer and the title. Name each thing in full: no ids (card a1, msg n15, "
@@ -116,6 +116,10 @@ TOOLS = [
          "reply_to": {**TEXT, "description": "As u12"},
          "chart": {"type": "object", "description": "Helps when the shape of numbers is the point (a trend, a big gap): "
                    "the picture JSON your prompt describes for group.sh note --with; a problem in it is refused, named"},
+         "images": {"type": "array", "maxItems": 4, "items": TEXT,
+                    "description": "Helps when the user should see it (a screenshot of the screen you changed): up to 4 png, jpg, "
+                    "webp or gif files of 10 MB at most, inside the task's folder, as shots/after.png. Each shows as a thumbnail "
+                    "that opens full size; a file outside the task's folder is refused"},
          "ask": {"type": "array", "minItems": 1, "maxItems": 4,
                  "description": "Helps for decisions only the user can make: the questions show numbered on one card and the 'waiting "
                  "for you' pin, and it is the only way their choices are collected. Ask together what you would ask together: "

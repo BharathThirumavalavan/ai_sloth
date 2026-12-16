@@ -76,12 +76,28 @@ def note(g, run, role, text, reply_to, *more, ask: object = None):
         return True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}" + (f"\n{hints}" if hints else "")
 
 
+def image_args(g, images):
+    if images in (None, []):
+        return [], None
+    w = cards.work(g)
+    if not isinstance(images, list) or not w:
+        return None, "images is a list of picture files in the task's folder, as shots/after.png."
+    paths = [(w / str(p)).resolve() for p in images]
+    outside = [str(p) for p, f in zip(images, paths) if not cards.inside(f, w)]
+    if outside:
+        return None, f"Only pictures inside the task's folder ({w}) are shown; not {', '.join(outside)}."
+    return [x for f in paths for x in ("--image", str(f))], None
+
+
 def send_message(g, run, role, a):
+    images, why = image_args(g, a.get("images"))
+    if why:
+        return False, why
     if a.get("chart") is None:
-        return note(g, run, role, a.get("text", ""), a.get("reply_to"), ask=a.get("ask"))
+        return note(g, run, role, a.get("text", ""), a.get("reply_to"), *images, ask=a.get("ask"))
     f = draft(g, "chart", json.dumps(a["chart"]))
     try:
-        return note(g, run, role, a.get("text", ""), a.get("reply_to"), "--with", str(f), ask=a.get("ask"))
+        return note(g, run, role, a.get("text", ""), a.get("reply_to"), "--with", str(f), *images, ask=a.get("ask"))
     finally:
         f.unlink()
 

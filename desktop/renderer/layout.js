@@ -1,7 +1,7 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
-    progress: ['role'], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'] };
+    progress: ['role'], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], image: ['url', 'name'] };
   const MAYBE = { diff: ['stage', 'commit', 'old'], settings: ['page'] };
   const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments']);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';

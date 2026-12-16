@@ -268,8 +268,8 @@ function attachmentUrl(p) {
 function thumbs(files) {
   return h('div', { class: 'thumbs' }, files.map((f) => {
     const still = f.kind === 'image' ? attachmentUrl(f.path) : f.kind === 'video' ? attachmentUrl((f.frames || [])[0]) : null;
-    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to enlarge` : `${f.name} · click to open`,
-      onclick: () => (f.kind === 'image' ? showPicture(still) : api.open(f.path)) },
+    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to open full size` : `${f.name} · click to open`,
+      onclick: () => (f.kind === 'image' ? still && Tabs.open({ kind: 'image', key: `image:${still}`, url: still, name: f.name }) : api.open(f.path)) },
     still ? h('img', { src: still, alt: f.name, loading: 'lazy' }) : h('span', { class: 'file-name', text: f.name }),
     f.kind === 'video' && h('span', { class: 'play', text: '▶ video' })));
   }));
@@ -990,16 +990,7 @@ function closeEditor() {
 
 const toggleSide = (show) => setLayout({ ...S.layout, sideOpen: show ?? !S.layout.sideOpen });
 
-function showPicture(url) {
-  if (!url) return;
-  $('#viewer img').src = url;
-  $('#viewer img').hidden = false;
-  $('#viewer-box').replaceChildren();
-  $('#viewer').hidden = false;
-}
-
 function showChart(box) {
-  $('#viewer img').hidden = true;
   $('#viewer-box').replaceChildren(...[...box.children].map((el) => el.cloneNode(true)));
   $('#viewer').hidden = false;
 }

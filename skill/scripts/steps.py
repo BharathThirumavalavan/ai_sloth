@@ -5,7 +5,8 @@ HELP = """Step files: the session types, and the handoff file a session leaves. 
   steps.py field <id> <name>      one field as plain text (empty when the step file has none)
   steps.py tools <id>             the harness tools its session may use, comma-separated (Skill added when it names skills)
   steps.py save <json> [--new]    one step file, checked, then written to the user's steps folder; --new refuses an id in use
-  steps.py remove <id>            hides the step from the session type menu; sessions that have it keep it
+  steps.py remove <id>            hides the step from the session type menu (a user's own step leaves Settings too: deleted);
+                                  sessions that have it keep it
   steps.py reset <id>             drops the user's copy of a shipped step, so the shipped one is used again
   steps.py guidelines-for <id>    the guidelines that go to this step, each with every_step (JSON)
 Files: <root>/steps/*.json against <root>/schema/step.schema.json, and <root>/schema/handoff.json; root is the skill
@@ -141,7 +142,7 @@ def save(step, new=False):
     bad = [why] if why else validate(schema, step)
     if bad:
         return bad
-    if new and step["id"] in load()[0]:
+    if new and (step["id"] in files(ROOT / "steps")[0] or step["id"] in offered()):
         bad.append(f"There is a step with the id {step['id']} already.")
     if step.get("kind") == "app" and (files(ROOT / "steps")[0].get(step["id"]) or {}).get("kind") != "app":
         bad.append("A step you make is a builder or a tester; app is for ai_sloth's own steps.")
@@ -173,7 +174,8 @@ def catalog():
     shipped, (own, bad) = files(ROOT / "steps")[0], mine()
     shown = icons()
     rows = [{"step": s, "icon": shown[i], "made_by": "user" if i in own else "app", "edited": i in shipped and i in own, "removed": bool(s.get("removed")),
-             "newer": i in shipped and i in own and s.get("based_on") != version(shipped[i])} for i, s in (shipped | own).items()]
+             "newer": i in shipped and i in own and s.get("based_on") != version(shipped[i])} for i, s in (shipped | own).items()
+            if i in shipped or not s.get("removed")]
     return {"steps": rows, "problems": bad, "skills": sorted(skill_names()), "app_tools": sorted(app_tool_names())}
 
 

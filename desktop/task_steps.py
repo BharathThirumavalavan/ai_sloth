@@ -25,8 +25,8 @@ def step_save(issue, g, step, new=False):
 
 
 def step_remove(issue, g, step):
-    name = S.load()[0].get(step, {}).get("name", step)
-    return refused(S.remove(step)) or {"ok": True, "status": f"Removed the step {name}; tasks that have it keep it."}
+    name, did = S.load()[0].get(step, {}).get("name", step), "Removed" if step in S.files(S.ROOT / "steps")[0] else "Deleted"
+    return refused(S.remove(step)) or {"ok": True, "status": f"{did} the step {name}; tasks that have it keep it."}
 
 
 def step_reset(issue, g, step):

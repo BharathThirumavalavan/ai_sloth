@@ -118,6 +118,10 @@ put("steps/plan.json", {**shipped_plan, "instruction": ["Write the plan.", "Name
 ok("catalog: a shipped step changed after the user's edit says newer", next(r for r in steps.catalog()["steps"] if r["step"]["id"] == "plan")["newer"])
 ok("remove: removed is hidden from offered(), but load() keeps it for tasks", run("remove", "test")[0] == 0 and "test" in steps.load()[0]
    and "test" not in steps.offered() and run("prompt", "test")[0] == 0)
+ok("remove a step of the user's own deletes it: gone from the catalog and offered(), its running sessions still get their prompt, and --new may reuse its id",
+   run("remove", "triage")[0] == 0 and "triage" not in [r["step"]["id"] for r in steps.catalog()["steps"]] and "triage" not in steps.offered()
+   and run("prompt", "triage")[1].startswith("## Your step: Triage") and run("save", json.dumps(TRIAGE), "--new")[0] == 0
+   and next(r for r in steps.catalog()["steps"] if r["step"]["id"] == "triage")["removed"] is False)
 ok("guidelines-for: with no step list every guideline goes to the step", all(g["every_step"] for g in json.loads(run("guidelines-for", "plan")[1]))
    and run("guidelines-for", "nope")[0] == 1)
 put("config/steps/test.json", {"id": "test", "instruction": "x"})

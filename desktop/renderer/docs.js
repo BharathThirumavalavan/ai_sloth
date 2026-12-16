@@ -24,10 +24,12 @@ const TABS = {
     crumbs: (t) => (diffRel(t) ? crumbsOf(diffRel(t)) : [base(t.repo), ...t.path.split('/')].map((text) => ({ text }))), reveal: (t) => diffRel(t) && revealInFiles(diffRel(t)) },
   note: { view: 'pad', page: '#view-pad', glyph: 'sticky_note_2', name: (t) => noteTitle(t.id), title: (t) => noteTitle(t.id), icon: () => Files.iconFor('note.md'), paint: (t) => paintNoteTab(t),
     reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) },
+  image: { view: 'image', name: (t) => t.name, title: (t) => t.name, icon: (t) => Files.iconFor(t.name),
+    paint: (t, { host }) => host.replaceChildren(h('div', { class: 'h-full overflow-auto p-4' }, h('img', { class: 'max-w-none', src: t.url, alt: t.name, 'data-image-tab': '' }))) },
 };
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
-const AREAS = { chat: 'chat', sessions: 'chat', session: 'chat', progress: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
+const AREAS = { chat: 'chat', sessions: 'chat', image: 'chat', session: 'chat', progress: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
   notes: 'notes', noteitem: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
   issue: 'task', issues: 'task', newtask: 'task' };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;

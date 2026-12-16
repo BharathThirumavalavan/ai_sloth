@@ -1585,16 +1585,27 @@ step('a note can carry a flow chart, drawn under its text', async () => {
   await shot('flow-chart-large');
   key('Escape');
   await until('closed again', `document.querySelector('#viewer').hidden`);
+});
+
+step('a note shows Passed and Failed as status badges, and its screenshot opens full size in a tab', async () => {
+  await openSession();
   const png = path.join(fx.g, 'attachments', 'note-shot.png');
   fs.mkdirSync(path.dirname(png), { recursive: true });
   fs.copyFileSync(path.join(__dirname, '..', 'icon.png'), png);
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date(Date.now() + 1000).toISOString().replace(/\.\d+Z$/, 'Z'), from: SESSION, kind: 'info', report: null, by: 'test',
-    files: [{ name: 'shot.png', path: png, kind: 'image' }], text: '**Reminder emails name the wrong technician: how the page looks now**\n**What happened:**\n- The crew list shows every name.\n**Nothing needed**' })}\n`);
+    files: [{ name: 'shot.png', path: png, kind: 'image' }], text: '**Reminder emails name the wrong technician: how the page looks now**\n**What happened:**\n- The crew list shows every name.\n\n| Check | Result |\n|---|---|\n| Crew list | ✅ Passed |\n| Email name | ❌ Failed |\n\n**Nothing needed**' })}\n`);
   await until('the screenshot shows under the note', `[...document.querySelectorAll('#items .note')].at(-1).querySelector('.thumb img')?.naturalWidth > 0`, 5000);
+  assert.deepEqual(await js(`return [...[...document.querySelectorAll('#items .note')].at(-1).querySelectorAll('td [data-role]')].map((b) => [b.dataset.role, b.querySelector('.truncate').textContent])`),
+    [['success', 'Passed'], ['fail', 'Failed']], 'the two results are status badges, not emoji text');
+  assert.equal(await js(`const n = [...document.querySelectorAll('#items .note')].at(-1), t = n.querySelector('.note-body .thumb').getBoundingClientRect(), p = n.querySelector('.note-body .table-scroll').getBoundingClientRect();
+    return Math.abs(t.left - p.left) <= 1 && t.top > p.top`), true, 'the screenshot sits in the note, under its text, lined up on the left');
+  await js(`[...document.querySelectorAll('#items .note')].at(-1).scrollIntoView({ block: 'center' })`);
+  await shot('passed-failed-badges-and-screenshot');
   await js(`[...document.querySelectorAll('#items .note')].at(-1).querySelector('.thumb').click()`);
-  await until('a click opens it large', `!document.querySelector('#viewer').hidden && !document.querySelector('#viewer img').hidden && document.querySelector('#viewer-box').children.length === 0`);
-  key('Escape');
-  await until('closed', `document.querySelector('#viewer').hidden`);
+  await until('a click opens it full size in a tab', `document.querySelector('[data-image-tab]')?.naturalWidth > 0 && document.querySelector('[data-image-tab]').getBoundingClientRect().width === document.querySelector('[data-image-tab]').naturalWidth`);
+  await shot('screenshot-open-in-a-tab');
+  await js(`Tabs.close(document.querySelector('#doc-head [data-key^="image:"]').dataset.key)`);
+  await until('the picture tab closed', `!document.querySelector('#doc-head [data-key^="image:"]')`);
 });
 
 step('a session\'s page has no header while it runs; stopped, its last screen and one card resume it on the model picked there, its own model picked first', async () => {
