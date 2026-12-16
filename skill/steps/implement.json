@@ -19,7 +19,7 @@
     "Stay on the task's one branch and inside the task folder. Need a throwaway branch? `request_throwaway`.",
     "End with `handoff_write`. Changes lists every change as file and line; Not verified lists what you did not prove."
   ],
-  "skills": ["coding-discipline", "ponytail", "tdd", "principle-test-behavior-not-implementation", "principle-prove-it-works", "handoff"],
+  "skills": ["executing-plans", "receiving-code-review", "coding-discipline", "ponytail", "tdd", "systematic-debugging", "principle-test-behavior-not-implementation", "principle-prove-it-works", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "Agent"],
   "app_tools": ["browser","push_back", "progress", "add_word", "decision_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "lint_run", "lint_cant_fix", "request_throwaway","skill_request", "read", "list", "handoff_read", "handoff_write"],
