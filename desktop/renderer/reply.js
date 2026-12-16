@@ -43,11 +43,10 @@ function selectionPill(actions, anchor, box, key) {
     if (REPLY.pillKey === key) Object.assign(REPLY, { closePill: null, pillKey: null });
   } });
 }
-async function askInline(anchor, box, address, text) {
-  const to = await sessionToSend();
-  if (!to) return;
-  if (S.chatWith !== to) pickChat(to);
-  REPLY.ask(address ? `${address}\n${text}` : text);
+function askInline(anchor, box, address, text) {
+  const quote = (address ? `${address}\n${text}` : text).slice(0, REPLY.QUOTE_MAX);
+  boxAt(anchor, box, { 'data-ask-box': '' }, { head: quoteHead(address || 'The selection', text), label: 'Ask', placeholder: 'Your question', to: REPLY.lastAsk || null,
+    onSave: (q, to) => { REPLY.lastAsk = to; return tellSession(to, `${quoteBlock(quote)}\n${q}`, 'Sent: you can see it in the chat.'); } });
 }
 function showPill(range, item) {
   const text = String(getSelection()).trim(), at = item.dataset.at || null, box = range.getBoundingClientRect(), target = commentTarget(range), inChat = !!item.closest('#chat');
@@ -58,7 +57,7 @@ function showPill(range, item) {
   selectionPill([COPY(text),
     inChat && { id: 'search', icon: 'search', label: 'Search', onClick: () => Search.find(text) },
     target && { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => openSuggest(target) },
-    { id: 'ask', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => (inChat ? REPLY.ask(text, at) : askInline(item, box, pageAddress(item), text)) }], item, box, [text, box.left, box.top].join('|'));
+    { id: 'ask', icon: inChat ? 'reply' : 'forum', label: 'Ask in chat', split: true, onClick: () => (inChat ? REPLY.ask(text, at) : askInline(item, box, pageAddress(item), text)) }], item, box, [text, box.left, box.top].join('|'));
 }
 function checkSelection() {
   if (document.activeElement?.closest('.monaco-editor')) return;

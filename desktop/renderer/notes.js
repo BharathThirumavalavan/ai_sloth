@@ -44,21 +44,35 @@ function paintNoteItem(t, host) {
   if (!x) { host.replaceChildren(h('div', { class: 'empty', text: NOTES.key ? 'This note is not there any more.' : 'Reading the notes…' })); if (!NOTES.key) refreshNotes(); return; }
   const page = h('article', { class: 'mx-auto box-border flex w-full max-w-180 flex-col gap-4 px-6 py-5 font-sans text-on-surface', 'data-note': t.key }, ...noteRead(x));
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1', 'data-note-row': '' }, h('div', { class: 'min-h-0 flex-1 overflow-y-auto', 'data-notes-scroll': '' }, page), noteComments(t)));
+  markQuotes(page, pageRows(`note:${t.note}:${t.id}`, t.key));
 }
 
 const noteTabOf = (key) => { const [, note, ...id] = key.split(':'); return { key, note, id: id.join(':') }; };
+const noteLabel = (file) => { const t = noteTabOf(file), x = noteItem(t); return x ? noteName(t.note, x) : t.id; };
 const noteWhere = (t) => `the decision "${(noteItem(t) ? noteName(t.note, noteItem(t)) : t.id).slice(0, 40)}"`;
 const noteComments = (t) => pageComments(`note:${t.note}:${t.id}`, t.key, noteWhere(t));
 const notePill = (t, words, anchor, box) => selectionPill([COPY(words),
   { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => commentAt({ file: `note:${t.note}:${t.id}`, line: 1, key: t.key, where: noteWhere(t) }, words, anchor, box) },
-  { id: 'ask', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => askInline(anchor, box, `note:${t.note}:${t.id}`, words) }], anchor, box, `note|${t.key}|${words}`);
+  { id: 'ask', icon: 'forum', label: 'Ask in chat', split: true, onClick: () => askInline(anchor, box, `note:${t.note}:${t.id}`, words) }], anchor, box, `note|${t.key}|${words}`);
 function paintNoteComments() {
   for (const row of document.querySelectorAll('[data-note-row]')) {
     const page = row.querySelector('[data-note]');
     row.querySelector(':scope > aside')?.remove();
-    const side = page && noteComments(noteTabOf(page.dataset.note));
+    if (!page) continue;
+    const t = noteTabOf(page.dataset.note), side = noteComments(t);
     if (side) row.append(side);
+    markQuotes(page, pageRows(`note:${t.note}:${t.id}`, t.key));
   }
+}
+function paintCommentList() {
+  const open = (c) => CM_SHOWN.includes(c.status);
+  const rows = CM.list.filter((c) => c.kind !== 'info' && ['resolved', ...CM_SHOWN].includes(c.status)).sort((a, b) => open(b) - open(a) || a.file.localeCompare(b.file) || a.line - b.line);
+  const n = rows.filter(open).length;
+  foldSum('notes:comments', rows.length ? String(n) : '', true, rows.length);
+  sideList($('#grp-notes-comments'), { label: 'Comments', onPick: (id) => showComment(CM.list.find((c) => c.id === id)),
+    items: rows.map((c) => ({ id: c.id, label: commentPlace(c), title: splitQuote(c.body).rest.trim(),
+      icon: c.file.startsWith('doc:') ? 'description' : c.file.startsWith('note:') ? 'sticky_note_2' : c.side === 'old' ? 'difference' : 'code',
+      trailing: h('span', { class: `shrink-0 text-label-small ${open(c) ? 'text-warn-icon' : 'text-on-surface-variant'}`, text: open(c) ? 'open' : 'resolved' }) })) });
 }
 
 const wordOf = (w) => NOTES.lists.words?.find((x) => x.word === w);
@@ -214,17 +228,17 @@ async function deleteWord(w) {
 
 Tabs.register('noteitem', { view: 'notes', glyph: 'sticky_note_2', name: (t) => { const x = noteItem(t); return x ? noteName(t.note, x).slice(0, 40) : noteKind(t.note)?.label || 'Note'; },
   title: (t) => `${noteKind(t.note)?.label}: ${noteItem(t) ? noteName(t.note, noteItem(t)) : t.id}`, icon: (t) => M3.icon(noteKind(t.note)?.icon || 'sticky_note_2', { size: 16 }),
-  paint: (t, { host }) => paintNoteItem(t, host), reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
+  paint: (t, { host }) => paintNoteItem(t, host), badge: (t) => saidCount(`note:${t.note}:${t.id}`), reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 Tabs.register('dictionary', { view: 'notes', glyph: 'spellcheck', name: () => 'Dictionary', title: () => 'Dictionary', icon: () => M3.icon('spellcheck', { size: 16 }),
   paint: (t, { host }) => paintDictionary(host),
   dirty: () => !!(DICT.adding?.word.trim() || DICT.adding?.text.trim()) || [...DICT.drafts].some(([w, d]) => d.text.trim() !== wordOf(w)?.meaning),
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
 const dictionaryRow = h('section', { class: 'group', 'data-group': 'notes:words', style: { flex: 'none' } }, h('div', { class: 'plain-list', 'data-empty': 'No words yet.', id: 'grp-notes-words' }));
-const decisionSection = h('section', { class: 'group', 'data-group': 'notes:decisions' },
-  h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: 'Decisions' }), h('span', { class: 'fold-sum' })))),
-  h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'Nothing saved yet.', id: 'grp-notes-decisions' })));
-$('#side-scroll .group[data-group="taskdocs"]').after(dictionaryRow, decisionSection);
+const noteSections = [['decisions', 'Decisions'], ['comments', 'Comments']].map(([id, label]) => h('section', { class: 'group', 'data-group': `notes:${id}` },
+  h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: label }), h('span', { class: 'fold-sum' })))),
+  h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'Nothing saved yet.', id: `grp-notes-${id}` }))));
+$('#side-scroll .group[data-group="taskdocs"]').after(dictionaryRow, ...noteSections);
 function paintNoteKinds() {
   const on = Tabs.active(), words = NOTES.lists.words?.length || 0, decisions = NOTES.lists.decisions || [], picked = on?.kind === 'dictionary';
   keyed($('#grp-notes-words'), ['dictionary', words, picked], () => M3.list({ label: 'Dictionary', selected: picked ? 'dictionary' : null, onSelect: () => Tabs.open(DICTIONARY),
@@ -234,7 +248,8 @@ function paintNoteKinds() {
     items: decisions.map((x) => ({ id: noteKeyOf('decisions', x), label: noteName('decisions', x), icon: 'check_circle' })) });
 }
 paintNoteKinds();
-Panes.adopt(decisionSection);
+paintCommentList();
+noteSections.forEach((s) => Panes.adopt(s));
 
 addEventListener('DOMContentLoaded', () => refreshNotes());
 addEventListener('focus', () => refreshNotes());

@@ -1148,6 +1148,7 @@ function wire() {
   S.filesTree = Files.tree($('#grp-files'), {
     load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
+  S.filesTree.comments(openUnder);
   api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
   addEventListener('sloth:scm-updated', () => { refreshTeam(true); refreshDiffs(); });
   addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));

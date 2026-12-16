@@ -90,17 +90,17 @@ module.exports = (step, T) => {
     await select();
     await T.until('the toolbar shows', `!!document.querySelector('${PILL}')`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PILL} button')].map((b) => [b.dataset.act, b.textContent, b.dataset.tip])`),
-      [['copy', 'content_copy', 'Copy'], ['ask', 'reply', 'Ask in chat']], 'icons only, their names on hover');
+      [['copy', 'content_copy', 'Copy'], ['ask', 'forum', 'Ask in chat']], 'icons only, their names on hover');
     await T.shot('w37-selection');
     await T.click(`${PILL} [data-act="copy"]`);
     await T.until('copied', async () => (await clipboard.readText()) === NOTE.text.split('\n')[0]);
     await select();
     await T.until('the toolbar again', `!!document.querySelector('${PILL}')`);
     await T.click(`${PILL} [data-act="ask"]`);
-    await T.until('the comment box at the selection, with the quote', `document.querySelector('.ask-inline .reply-quote')?.textContent === ${JSON.stringify(NOTE.text.split('\n')[0])} && document.activeElement === document.querySelector('.ask-inline textarea')`);
+    await T.until('the ask box at the selection, with the quote and a Goes to picker', `document.querySelector('[data-ask-box] .reply-quote')?.textContent === ${JSON.stringify(NOTE.text.split('\n')[0])} && !!document.querySelector('[data-ask-box] [data-goes-to]') && document.activeElement === document.querySelector('[data-ask-box] textarea')`);
     await T.shot('w37-ask-inline');
     T.key('Escape');
-    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
+    await T.until('Esc closes it', `!document.querySelector('[data-ask-box]')`);
     await T.js(`getSelection().removeAllRanges()`);
     T.key('a', ['control']);
     await T.until('Ctrl+A selects the page only', `getSelection().toString().includes(document.querySelector('#pad-body .pad-text').innerText.trim()) && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);

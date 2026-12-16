@@ -1307,6 +1307,11 @@ check("a doc page comment is kept until Send, which queues it for the session pi
       (lambda r: (r["delivered_to"], r["delivered_at"], r["status"]))(bridge.comment_do("g", CM, d["id"], "send", to="chat1")["comment"]),
       bridge.comment_do("g", CM, d["id"], "resolve")["comment"]["status"], bridge.comment_do("g", CM, d["id"], "send", to="chat1")["ok"]),
       (False, bridge.NO_CHAT, ("chat1", None, "open"), "resolved", False))
+e = cm_add("doc:retry-notes", 3, "> three\n\nWhy three?", to="chat1")["comment"]
+check("a reply sent to a session is kept on the comment, stays open and is queued for that session; an unknown session is refused",
+      ((lambda r: ([x["body"] for x in r["replies"]], r["status"], r["delivered_to"], r["delivered_at"]))(bridge.comment_do("g", CM, e["id"], "reply", "Still three?", to="chat1")["comment"]),
+       bridge.comment_do("g", CM, e["id"], "reply", "Again", to="x-builder")["error"]),
+      ((["Still three?"], "open", "chat1", None), bridge.NO_CHAT))
 (D / "calls.jsonl").unlink(missing_ok=True)
 check("an assign to another task's session is refused, and no session is told", (
       bridge.call("g", CM, "comment_do", {"id": c["id"], "action": "assign", "assignee": "x-builder"})["ok"], calls(),

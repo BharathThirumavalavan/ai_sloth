@@ -71,7 +71,7 @@ async function openRef(ref, how = {}) {
     const c = CM.list.find((x) => x.id === id) || (await readAddress(`comment:${id}`))?.comment?.record;
     if (!c) return status('This comment is not there any more', 'bad');
     if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);
-    return c.file.startsWith('doc:') ? REFS.open.doc(`${c.file.slice(4)}#L${c.line}`, how) : openFileBeside(c.file, c.line, c.end_line, how);
+    return showComment(c, how);
   }
   if (REFS.open[kind]) return REFS.open[kind](id, how);
   return status(`${kind === 'note' ? 'Notes' : 'Docs'} can't be opened here yet`, 'bad');

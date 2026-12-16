@@ -28,7 +28,8 @@ module.exports = (step, T) => {
   const fromMenu = async (action, line, words, before = false) => {
     await T.js(`const ed = ${diffSide(before)}; ed.revealLine(${line}); ed.setPosition({ lineNumber: ${line}, column: 1 }); ed.getAction('${action}').run()`);
     await T.until('the box under the line', `!!document.querySelector('.monaco-diff-editor .rv-edit textarea')`);
-    if (words != null) await T.js(`const t = document.querySelector('.monaco-diff-editor .rv-edit textarea'); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-diff-editor .rv-edit .rv-ok')].at(-1).click()`);
+    if (words != null) await T.js(`const t = document.querySelector('.monaco-diff-editor .rv-edit textarea'); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event('input'));
+      const d = document.querySelector('.monaco-diff-editor .rv-edit [data-goes-to]'); d.value = '${T.SESSION}'; d.dispatchEvent(new Event('change')); [...document.querySelectorAll('.monaco-diff-editor .rv-edit .rv-ok')].at(-1).click()`);
   };
 
   step('w31 an agent\'s submit_review puts each finding on its line in the change, the info one with Delete only', async () => {
@@ -43,7 +44,7 @@ module.exports = (step, T) => {
     assert.deepEqual([review.review, review.not_placed], ['r1', []]);
     await openChange();
     await T.until('both findings show in the change', `${inDiff(k1)} && ${inDiff(k2)}`, 15000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD(k1)} button:not([data-origin] *), ${CARD(k2)} button:not([data-origin] *)')].map(${T.buttonWords})`),
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD(k1)} button:not([data-origin] *, [data-fold]), ${CARD(k2)} button:not([data-origin] *, [data-fold])')].map(${T.buttonWords})`),
       ['Delete'], 'a review finding in the diff has no buttons (they are in Review comments), an info one Delete');
     const said = await T.text(CARD(k1));
     assert.match(said, /Chat2 · .*open.*Name the list of technicians\./s, `who wrote it, when, its status and its words: ${said}`);
@@ -80,22 +81,22 @@ module.exports = (step, T) => {
     await T.until('it leaves its line', `!${inDiff(id)}`, 15000);
   });
 
-  step('w31 a "comment" chat item is an outlined card with a status chip and Open the finding, never a message bubble', async () => {
-    const got = await T.js(`const el = buildItem({ type: 'comment', at: '2026-12-05T11:40:00Z', to: '${T.SESSION}', comments: [{ id: 'kx', file: 'app/reminders.js', line: 8, level: 'minor', body: 'Unused import.', status: 'resolved' }] }).el;
+  step('w31 a "comment" chat item is one line with a link that opens the comment in place, never a message bubble', async () => {
+    const got = await T.js(`const el = buildItem({ type: 'comment', at: '2026-12-05T11:40:00Z', to: '${T.SESSION}', comments: [{ id: 'kx', by: 'user', file: 'app/reminders.js', line: 8, body: 'Unused import.', status: 'resolved',
+      replies: [{ by: 'agent:${T.SESSION}', body: 'Removed it.' }] }] }).el;
       document.body.append(el); const c = el.querySelector('.cm-chat');
-      const out = [c.querySelector('[data-role]').textContent, [...c.querySelectorAll('button')].at(-1).textContent, !!el.querySelector('.bubble'), getComputedStyle(c).borderTopStyle, c.querySelector('.md').textContent];
+      const out = [c.textContent.replace(c.querySelector('.icon').textContent, ''), [...c.querySelectorAll('button')].map((b) => b.textContent), !!el.querySelector('.bubble'), Math.round(c.getBoundingClientRect().height) <= 40];
       el.remove(); return out;`);
-    assert.deepEqual(got, ['sent to Build · waiting', 'Open the finding', false, 'solid', 'Unused import.']);
+    assert.deepEqual(got, [`${await T.js(`return byName('agent:${T.SESSION}')`)} replied on reminders.js:8Open`, ['Open'], false, true]);
   });
 
-  step('w31 Add info on the old side of the change keeps an information comment there; Delete removes it', async () => {
-    await fromMenu('sloth.comment-info', 2, 'This read the first technician only.', true);
-    await wait('an info comment on the old side', () => rows().some((r) => r.by === 'user' && r.side === 'old' && r.kind === 'info' && r.body === 'This read the first technician only.'));
+  step('w31 Add comment on the old side of the change keeps a review comment there; Delete removes it', async () => {
+    await fromMenu('sloth.comment-add', 2, 'This read the first technician only.', true);
+    await wait('a comment on the old side', () => rows().some((r) => r.by === 'user' && r.side === 'old' && r.kind === 'review' && r.body === 'This read the first technician only.'));
     const id = rows().find((r) => r.body === 'This read the first technician only.').id;
     await T.until('it shows on the old side', `[...document.querySelectorAll('.monaco-diff-editor .editor.original .cm-card')].some((c) => c.dataset.comment === '${id}')`, 15000);
-    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-diff-editor .cm-card')].find((c) => c.dataset.comment === '${id}').querySelector('article .icon').textContent`), 'info', 'an info comment has the plain info icon');
-    await T.shot('w31-info-old-side');
-    await press(id, 'Delete');
+    await T.shot('w31-comment-old-side');
+    await T.js(`act('${id}', 'delete'); return 1`);
     await wait('deleted', () => now(id).status === 'deleted');
     await T.until('it leaves the change', `!${inDiff(id)}`, 15000);
   });

@@ -12,7 +12,7 @@ const clip = (t, n) => { const one = t.replace(/\s+/g, ' ').trim(); return one.l
 function quoteRange(root, c) {
   const flat = root.textContent, from = flat.substr(c.at, c.quote.length) === c.quote ? c.at : flat.indexOf(c.quote);
   if (from < 0) return null;
-  const r = document.createRange(), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), to = from + c.quote.length;
+  const r = root.ownerDocument.createRange(), walk = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT), to = from + c.quote.length;
   let seen = 0, started = false;
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const end = seen + n.length;

@@ -18,10 +18,10 @@ module.exports = (step, T) => {
     fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, FILE), Array.from({ length: 30 }, (_, i) => `const n${i + 1} = ${i + 1};\n`).join(''));
     await T.openTab('notes');
-    await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="design-notes"]')`, 15000);
+    await T.until('the doc is listed from the index', `!!document.querySelector('#grp-taskdocs [data-id="design-notes"]')?.textContent.includes('Builder')`, 15000);
     const when = await T.js(`return MD.hm('2026-11-28T03:30:00Z')`);
     const row = await T.text('#grp-taskdocs [data-id="design-notes"]');
-    assert.ok(row.endsWith(`Design notesbuilder · ${when}`), `who, and when in local time as the doc header says it: ${row}`);
+    assert.ok(row.endsWith(`Design notesBuilder · ${when}`), `who, and when in local time as the doc header says it: ${row}`);
     assert.equal(await T.js(`return !!document.querySelector('#grp-tasknotes, #tasknote-add, #grp-pad')`), false, 'no task notes list and no notepad list');
     await T.shot('w24-docs-part');
   });
@@ -47,7 +47,7 @@ module.exports = (step, T) => {
     await T.click('#side-scroll .group[data-group="taskdocs:handoff"] [data-id="handoffs-chat1"]');
     await T.until('the handoff opens', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('Kept the retry')`, 10000);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.egroup.focus .page-actions [data-act^="taskdoc-"], .egroup.focus .page-actions [data-action^="taskdoc-"]')].map((b) => b.dataset.act || b.dataset.action), [...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).title]`),
-      [['taskdoc-start-session'], 'chat1'], 'read only: no pencil, no comments button, the title cannot be renamed; only Start a session from it');
+      [['taskdoc-start-session'], 'Handoff from Build'], 'read only: no pencil, no comments button, the title cannot be renamed; only Start a session from it');
     await T.shot('w24-handoff-tab');
     await T.js(`await closeTab('taskdoc:handoffs-chat1', Layout.groupOf(S.layout, 'taskdoc:handoffs-chat1').id); return 1`);
     fx.taskDb(`DELETE FROM docs WHERE kind IN ('plan', 'report')`);
@@ -61,7 +61,7 @@ module.exports = (step, T) => {
     await T.until('the doc is open', `!!document.querySelector('.doc-tab[data-key="${TABKEY}"]') && !!document.querySelector('.view-taskdoc .fv-md h4')`, 15000);
     assert.equal(await T.text('.view-taskdoc .fv-md h4'), 'Design notes');
     await T.until('its diagram is drawn', `document.querySelector('.view-taskdoc figure.mermaid img.on')?.naturalWidth > 0`, 20000);
-    assert.ok((await T.text('.view-taskdoc .fv-md .doc-meta')).includes(`builder · ${await T.js(`return MD.hm('2026-11-28T03:30:00Z')`)}`), 'the header in local time');
+    assert.ok((await T.text('.view-taskdoc .fv-md .doc-meta')).includes(`Builder · ${await T.js(`return MD.hm('2026-11-28T03:30:00Z')`)}`), 'the header in local time');
     assert.deepEqual(await T.js(`const acts = [...document.querySelectorAll('.egroup.focus .page-actions :is([data-action^="taskdoc-"], [data-act^="taskdoc-"])')];
       return [[...document.querySelectorAll('#doc-head [data-action]')].map((b) => b.dataset.action), acts.map((t) => (t.dataset.action || t.dataset.act) + ':' + t.querySelector('.icon')?.textContent), document.querySelector('.view-taskdoc .title-line input').readOnly]`),
       [['split', 'tabs'], ['taskdoc-start-session:move_up', 'taskdoc-edit:edit'], true], 'Start a session from it and the pencil float at the doc\'s bottom right (comments are always on), no eye; the title reads until clicked');
@@ -102,19 +102,60 @@ module.exports = (step, T) => {
     await T.until('the new doc shows', `!!document.querySelector('#grp-taskdocs [data-id="late"]')`, 10000);
   });
 
+  step('w24 words picked in a doc: Ask in chat and Add comment each open a box at the words with a Goes to session picker inside it', async () => {
+    await T.openTab('notes');
+    await T.click('#grp-taskdocs [data-id="design-notes"]');
+    const P = `[...document.querySelectorAll('.view-taskdoc [data-doc="design-notes"] p')].find((p) => p.textContent.includes('three times'))`;
+    await T.until('the doc', `!!${P}`, 15000);
+    const pick = `const r = document.createRange(); r.selectNodeContents(${P}); getSelection().removeAllRanges(); getSelection().addRange(r); ${P}.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return 1`;
+    for (const [act, box, shot] of [['ask', '[data-ask-box]', 'w24-ask-box-doc'], ['comment', '[data-page-comment="design-notes"]', 'w24-comment-box-doc']]) {
+      await T.js(pick);
+      await T.until('the selection pill', `!!document.querySelector('#reply-pill [data-act="${act}"]')`);
+      await T.click(`#reply-pill [data-act="${act}"]`);
+      await T.until('the box, quoting the words, nothing picked', `document.querySelector('${box}')?.textContent.includes('three times') && document.querySelector('${box} [data-goes-to]')?.value === ''`);
+      await T.click(`${box} [data-goes-to]`);
+      await T.until('the running sessions', `!!document.querySelector('[role=menu] [data-value="${T.SESSION}"]') && !!document.querySelector('${box}')`);
+      assert.ok(await T.js(`return [...document.querySelectorAll('${box} button, [role=menu]')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`), 'the box, its buttons and the picker sit on screen');
+      await T.shot(shot);
+      T.key('Escape');
+      await T.until('the picker closes, the box stays', `!document.querySelector('[role=menu]') && !!document.querySelector('${box}')`);
+      await T.click(`${box} .rv-cancel`);
+      await T.until('Cancel closes the box', `!document.querySelector('${box}')`);
+    }
+  });
+
   let info = null;
-  step('w24 the editor menu has no Add note; Add info leaves an information comment on the line; source control lists it under Comments and badges its file', async () => {
+  const pickSession = async (box) => {
+    await T.click(`${box} [data-goes-to]`);
+    await T.until('the sessions to pick from', `!!document.querySelector('[role=menu] [data-value="${T.SESSION}"]')`);
+    await T.click(`[role=menu] [data-value="${T.SESSION}"]`);
+    await T.until('the session picked', `document.querySelector('${box} [data-goes-to]')?.value === '${T.SESSION}'`);
+  };
+  step('w24 the editor menu has Add comment and no Add note or Add info; the comment box asks which session it goes to; Files, the tab, the gutter and source control count it', async () => {
     await T.openTab('code');
     await T.js(`openFile(${JSON.stringify(FILE)}, 1, { preview: false })`);
     const ED = `[...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path))`;
     await T.until('the file is open', `!!${ED}`, 15000);
-    assert.deepEqual(await T.js(`const ed = ${ED}; return [!!ed.getAction('sloth.note-add'), !!ed.getAction('sloth.comment-info')]`), [false, true]);
-    await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 15, column: 1 }); ed.getAction('sloth.comment-info').run();`);
-    await T.until('the box under line 15', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
-    assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit textarea').placeholder`), 'Leave information: no action needed, never blocks');
-    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds'; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
-    await T.until('kept as an information comment', `CM.list.some((c) => c.body === 'Check the bounds' && c.file === ${JSON.stringify(FILE)} && c.line === 15 && c.kind === 'info' && !c.blocking)`, 10000);
+    assert.deepEqual(await T.js(`const ed = ${ED}; return [!!ed.getAction('sloth.note-add'), !!ed.getAction('sloth.comment-info'), !!ed.getAction('sloth.comment-add')]`), [false, false, true]);
+    await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 15, column: 1 }); ed.getAction('sloth.comment-add').run();`);
+    await T.until('the box under line 15, nothing picked', `document.querySelector('.monaco-editor .rv-edit [data-goes-to]')?.value === ''`);
+    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds'; t.dispatchEvent(new Event('input')); return 1`);
+    assert.deepEqual(await T.js(`const b = [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1); return [b.disabled, b.textContent.trim()]`), [true, 'Pick a session'], 'off, saying what is missing');
+    await pickSession('.monaco-editor .rv-edit');
+    await T.js(`[...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click(); return 1`);
+    await T.until('kept and queued for the session picked', `CM.list.some((c) => c.body === 'Check the bounds' && c.file === ${JSON.stringify(FILE)} && c.line === 15 && c.kind === 'review' && c.delivered_to === '${T.SESSION}')`, 10000);
     info = await T.js(`return CM.list.find((c) => c.body === 'Check the bounds').id`);
+    await T.until('the tab and the gutter count it', `document.querySelector('.doc-tab[data-key="file:${FILE}"] [data-comments]')?.dataset.comments === '1' && !!document.querySelector('.monaco-editor .cm-mark')`, 10000);
+    await T.js(`setLayout({ ...S.layout, activity: 'code', sideOpen: true }); return 1`);
+    await T.until('Files counts it on the file and its folder', `document.querySelector('#grp-files .ft-dir[data-path="review"] .ft-said')?.textContent === 'chat_bubble1'`, 15000);
+    await T.js(`const r = document.querySelector('#grp-files .ft-dir[data-path="review"]'); if (r.getAttribute('aria-expanded') !== 'true') r.click(); return 1`);
+    await T.until('the file row too', `document.querySelector('#grp-files [data-path="${FILE}"] .ft-said')?.textContent === 'chat_bubble1'`, 10000);
+    await T.shot('w24-comment-counts');
+    const gutter = `[...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && e.getDomNode().offsetParent)`;
+    await T.js(`foldAt(${gutter}, 15); return 1`);
+    await T.until('the gutter mark folds the card', `![...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.dataset.comment === '${info}')`);
+    await T.js(`foldAt(${gutter}, 15); return 1`);
+    await T.until('and opens it again', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.dataset.comment === '${info}')`);
     await T.openTab('scm');
     await T.until('listed under Comments', `!!document.querySelector('#grp-comments [data-id="${info}"]')`, 10000);
     assert.match(await T.text(`#grp-comments [data-id="${info}"]`), /Check the bounds.*notes-target\.js:15$/);
@@ -125,7 +166,7 @@ module.exports = (step, T) => {
     await T.until('clicking it opens its line', `[...G.values()].some((g) => g.codeKey === 'file:${FILE}' && g.code?.getPosition().lineNumber === 15)`, 10000);
   });
 
-  step('w24 a selection in the code editor shows the icon toolbar (Copy, Cut, Add comment, Add info, Ask in chat); Ask asks from a box at the selection and the question lands in the chat; your comment avatar shows your initial', async () => {
+  step('w24 a selection in the code editor shows the icon toolbar (Copy, Cut, Add comment, Ask in chat); Ask opens a box at the selection with the lines and a Goes to session picker; your comment avatar shows your initial', async () => {
     await T.openTab('code');
     await T.js(`openFile(${JSON.stringify(FILE)}, 1, { preview: false })`);
     const ED = `[...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && e.getDomNode().isConnected)`;
@@ -133,22 +174,33 @@ module.exports = (step, T) => {
     await T.js(`const ed = ${ED}; ed.focus(); ed.setSelection(new monaco.Range(2, 1, 3, 17)); codePill(ed); return 1`);
     await T.until('the toolbar', `!!document.querySelector('#reply-pill')`);
     const acts = await T.js(`return [...document.querySelectorAll('#reply-pill button')].map((b) => b.dataset.act)`);
-    assert.deepEqual(acts.filter((a) => a !== 'cut'), ['copy', 'comment', 'info', 'ask'], 'Copy first, the place\'s own actions, Ask in chat last');
+    assert.deepEqual(acts.filter((a) => a !== 'cut'), ['copy', 'comment', 'ask'], 'Copy first, the place\'s own actions, Ask in chat last; no Add info');
     await T.sleep(600);
     assert.equal(await T.js(`return !!document.querySelector('#reply-pill')`), true, 'the toolbar stays while the selection does, even with the file open in a second editor');
     await T.shot('w24-code-toolbar');
     await T.click('#reply-pill [data-act="ask"]');
-    await T.until('the box at the selection, with the address', `document.querySelector('.ask-inline')?.textContent.includes('file:${FILE}#L2-L3') && document.activeElement === document.querySelector('.ask-inline textarea')`);
-    await T.js(`const t = document.querySelector('.ask-inline textarea'); t.value = 'Why two constants here?'; t.dispatchEvent(new Event('input')); document.querySelector('.ask-inline .rv-ok').click(); return 1`);
-    // the fake task can't start a real Q&A session; a sent one says so with Show in chat
-    await T.until('the box closes, you stay in the file, and it says where it went', `!document.querySelector('.ask-inline') && activeTab()?.key === 'file:${FILE}' && /Sent: you can see it in the chat.*Show in chat|Not sent/.test(document.querySelector('#status')?.textContent || '')`, 15000);
-    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && !!e.getDomNode().offsetParent); ed.setPosition({ lineNumber: 4, column: 1 }); startComment(ed, 'review'); return 1`);
+    const ASK = '[data-ask-box]';
+    await T.until('the box at the selection, with the address and the lines', `document.querySelector('${ASK}')?.textContent.includes('file:${FILE}#L2-L3') && document.querySelector('${ASK}').textContent.includes('const n2 = 2;') && document.activeElement === document.querySelector('${ASK} textarea')`);
+    assert.equal(await T.js(`return document.querySelector('${ASK} [data-goes-to]').value`), '', 'nothing picked before a first ask');
+    await T.js(`const t = document.querySelector('${ASK} textarea'); t.value = 'Why two constants here?'; t.dispatchEvent(new Event('input')); return 1`);
+    await T.click(`${ASK} [data-goes-to]`);
+    await T.until('the running sessions to pick from', `!!document.querySelector('[role=menu] [data-value="${T.SESSION}"]') && !!document.querySelector('${ASK}')`);
+    await T.shot('w24-ask-box-code');
+    await T.click(`[role=menu] [data-value="${T.SESSION}"]`);
+    await T.until('picked, the box still open', `document.querySelector('${ASK} [data-goes-to]')?.value === '${T.SESSION}' && !document.querySelector('${ASK} .rv-ok').disabled`);
+    await T.js(`document.querySelector('${ASK} .rv-ok').click(); return 1`);
+    // the fake task can't reach a real session; a sent one says so with Show in chat
+    await T.until('the box closes, you stay in the file, and it says where it went', `!document.querySelector('${ASK}') && activeTab()?.key === 'file:${FILE}' && /Sent: you can see it in the chat.*Show in chat|Not sent/.test(document.querySelector('#status')?.textContent || '')`, 15000);
+    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && !!e.getDomNode().offsetParent); ed.setSelection(new monaco.Range(4, 1, 5, 1)); startComment(ed); return 1`);
     await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
     assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.monaco-editor .rv-edit .rv-btns button')].map((b) => b.textContent.trim())`), ['Cancel', 'Comment'], 'Cancel beside Comment');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.monaco-editor .rv-edit .rv-btns button')].map((b) => b.textContent.trim()).slice(-2)`), ['Cancel', 'Pick a session'], 'Cancel, and the main button saying what is missing');
     await T.until('the box and its buttons sit inside the editor\'s visible part', `(() => { const e = document.querySelector('.monaco-editor .rv-edit'), ed = e.closest('.monaco-editor').getBoundingClientRect();
-      return [e, e.querySelector('.rv-cancel'), e.querySelector('.rv-ok')].every((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= ed.left && r.right <= ed.right && r.top >= ed.top && r.bottom <= ed.bottom; }); })()`);
+      return [e, e.querySelector('.rv-cancel'), e.querySelector('.rv-ok'), e.querySelector('[data-goes-to]')].every((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= ed.left && r.right <= ed.right && r.top >= ed.top && r.bottom <= ed.bottom; }); })()`);
+    await T.click('.monaco-editor .rv-edit [data-goes-to]');
+    await T.until('its sessions', `!!document.querySelector('[role=menu] [data-value="${T.SESSION}"]')`);
     await T.shot('w24-comment-box');
+    T.key('Escape');
     const [cx, cy] = await T.js(`const r = document.querySelector('.monaco-editor .rv-edit .rv-cancel').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     for (const type of ['mouseDown', 'mouseUp']) T.wc.sendInputEvent({ type, x: cx, y: cy, button: 'left', clickCount: 1 });
     await T.until('Cancel closes the box, nothing kept', `!document.querySelector('.monaco-editor .rv-edit')`);
@@ -183,7 +235,7 @@ module.exports = (step, T) => {
     await T.js(`NOTES.key = ''; await refreshNotes(); return 1`);
     await T.until('one Dictionary row with the word count', `${sideCount} === '${WORDS.length}'`, 15000);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-notes-words [data-id]')].map((r) => r.dataset.id), [...document.querySelectorAll('.group[data-group^="notes:"] .fold-name')].map((n) => n.textContent)]`),
-      [['dictionary'], ['Decisions']], 'no row per word; Decisions keeps its section');
+      [['dictionary'], ['Decisions', 'Comments']], 'no row per word; Decisions and Comments keep their sections');
     await T.click('#grp-notes-words [data-id="dictionary"]');
     await T.until('the Dictionary tab, every word listed, nothing picked', `activeTab()?.key === 'dictionary' && ${listed}.length === ${WORDS.length} && ${nonePicked}`, 10000);
     assert.equal(await T.js(`return document.querySelector('[data-dictionary] [data-word-detail]').textContent`), 'Pick a word to read its meaning.');
@@ -325,6 +377,51 @@ module.exports = (step, T) => {
     } finally {
       fx.taskDb("DELETE FROM words WHERE word IN ('van', 'stale')");
     }
+  });
+
+  step('w24 words picked on a decision get the same Add comment and Ask in chat as a doc; the comment goes to the session picked, sits beside the decision with Reply and Resolve, folds to its mark, then is resolved', async () => {
+    const KEY = 'noteitem:decisions:d-w24', P = `document.querySelector('[data-note="${KEY}"] p')`, BOX = `[data-page-comment="${KEY}"]`;
+    fx.taskDb("INSERT INTO decisions (id, what, reason, by, at) VALUES ('d-w24', 'Keep the stale guard', 'The saved copy goes stale', 'user', '2026-12-16T00:00:00Z')");
+    await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('decisions', 'd-w24'); return 1`);
+    await T.until('the decision page', `!!${P}`, 10000);
+    await T.js(`const r = document.createRange(); r.selectNodeContents(${P}); getSelection().removeAllRanges(); getSelection().addRange(r);
+      document.dispatchEvent(new Event('selectionchange')); ${P}.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return 1`);
+    await T.until('the selection pill', `!!document.querySelector('#reply-pill [data-act="comment"]') && !!document.querySelector('#reply-pill [data-act="ask"]')`);
+    await T.click('#reply-pill [data-act="comment"]');
+    await T.until('the comment box names the decision and asks where it goes', `document.querySelector('${BOX}')?.textContent.includes('the decision "Keep the stale guard"') && document.querySelector('${BOX} [data-goes-to]')?.value === ''`);
+    await T.js(`const t = document.querySelector('${BOX} textarea'); t.value = 'Too vague?'; t.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
+    await pickSession(BOX);
+    await T.js(`document.querySelector('${BOX} .rv-ok').click(); return 1`);
+    const card = `[...document.querySelectorAll('[data-doc-comments="${KEY}"] [data-line]')].find((c) => c.textContent.includes('Too vague?'))`;
+    await T.until('the comment beside the note', `!!${card}`, 10000);
+    assert.deepEqual(await T.js(`const c = CM.list.find((x) => x.body.endsWith('Too vague?')); return [c.file, c.delivered_to]`), ['note:decisions:d-w24', T.SESSION]);
+    assert.ok(await T.js(`return [...${card}.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`), 'its buttons sit on screen');
+    assert.match(await T.js(`return ${card}.querySelector('.cm-reply').textContent`), /^Reply goes to Build/, 'a reply goes to the session it was sent to');
+    await T.until('a mark on the commented words', `!!document.querySelector('[data-note="${KEY}"] .cm-qmark')`);
+    await T.shot('w24-note-comment');
+    await T.js(`${card}.querySelector('[data-fold]').click(); return 1`);
+    await T.until('closing the card folds it to its mark', `!document.querySelector('[data-doc-comments="${KEY}"]') && !!document.querySelector('[data-note="${KEY}"] .cm-qmark')`);
+    await T.click(`[data-note="${KEY}"] .cm-qmark`);
+    await T.until('the mark opens it again', `!!${card}`);
+    await T.js(`setLayout({ ...S.layout, activity: 'notes', sideOpen: true }); return 1`);
+    const id = await T.js(`return CM.list.find((x) => x.body.endsWith('Too vague?')).id`);
+    await T.until('Notes › Comments lists it, open', `document.querySelector('#grp-notes-comments [data-id="${id}"]')?.textContent.includes('Keep the stale guard:1')`, 10000);
+    await T.js(`document.querySelector('.group[data-group="notes:comments"]').scrollIntoView(); return 1`);
+    await T.shot('w24-notes-comments');
+    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve').click(); return 1`);
+    await T.until('resolved: gone from beside the note', `!document.querySelector('[data-doc-comments="${KEY}"]')`, 10000);
+    await T.until('Notes › Comments keeps it as resolved', `/resolved$/.test(document.querySelector('#grp-notes-comments [data-id="${id}"]')?.textContent || '')`, 10000);
+    const HEAD = '#doc-head [data-action="noteitem-comments"]';
+    await T.click(HEAD);
+    await T.until('the page header holds Show comments and Show resolved', `[...document.querySelectorAll('[role=menu] [data-value]')].map((r) => r.dataset.value).join() === 'shown,resolved'`);
+    await T.shot('w24-page-comments-menu');
+    await T.click('[role=menu] [data-value="resolved"]');
+    await T.until('Show resolved brings it back beside the note', `!!${card}`, 10000);
+    await T.click(HEAD);
+    await T.click('[role=menu] [data-value="shown"]');
+    await T.until('hiding them takes the cards and the marks away, remembered for the page', `!document.querySelector('[data-doc-comments="${KEY}"]') && !document.querySelector('[data-note="${KEY}"] .cm-qmark') && prefs.pageComments['${KEY}'].off === true`, 10000);
+    await T.js(`setPageView('${KEY}', { off: false, resolved: false }); return 1`);
+    fx.taskDb("DELETE FROM decisions WHERE id = 'd-w24'");
   });
 
   step('w24 comment: and doc: links in the chat open them', async () => {

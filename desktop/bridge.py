@@ -1210,7 +1210,7 @@ def own_comment_do(g, id, action, text):
 def comment_do(issue, g, id, action, text="", assignee=None, to=None):
     if action in ("edit", "delete", "undelete"):
         return own_comment_do(g, id, action, (text or "").strip())
-    if action in ("resolve_with_comment", "send") and not chat_to(g, to):
+    if (action in ("resolve_with_comment", "send") or (action == "reply" and to)) and not chat_to(g, to):
         return {"ok": False, "error": NO_CHAT}
     j = R.load(g / "group.json", {})
     if action == "assign" and assignee not in helpers_of(j):
@@ -1226,7 +1226,7 @@ def comment_do(issue, g, id, action, text="", assignee=None, to=None):
                 return {"ok": False, "error": "A reply needs words."}
             if review and status not in COMMENT_OPEN:
                 return {"ok": False, "error": f"That comment is already {status.replace('_', ' ')}."}
-            if review:
+            if review and not to:
                 row["status"], row["resolve_note"] = "replied", text
             else:
                 row["replies"] = [*row.get("replies", []), {"by": "user", "at": R.now(), "body": text}]
@@ -1260,7 +1260,7 @@ def comment_do(issue, g, id, action, text="", assignee=None, to=None):
             return {"ok": False, "error": "That action is not known."}
         RC.write(g, row)
     out = {"ok": True, "comment": row}
-    if action in ("resolve_with_comment", "send"):
+    if action in ("resolve_with_comment", "send") or (action == "reply" and to):
         out["comment"] = RC.queue_for_chat(g, row, chat_to(g, to))
     if action == "assign":
         told = send(issue, g, f"fix review comment {id} on {row['file']}:{row['line']}: {row['body']}", role=assignee)

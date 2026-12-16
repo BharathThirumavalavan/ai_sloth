@@ -7,7 +7,7 @@ module.exports = (step, T) => {
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const { commentCard: CARD, pressOnComment: press } = T;
   const cards = () => T.js(`return [...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).map((c) => c.dataset.comment).sort()`);
-  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button:not([data-origin] *)')].map(${T.buttonWords})`);
+  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button:not([data-origin] *, [data-fold])')].map(${T.buttonWords})`);
   const target = path.join(fx.repo, 'review/target.js');
 
   step('w21 comments written by a reviewer, lint, an agent show under their lines with a mark, and each kind has its own buttons', async () => {
@@ -33,7 +33,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} [data-role], ${CARD('k3')} [data-role]')].map((b) => b.textContent)`), ['open', 'resolved'], 'its status chip');
     assert.deepEqual(await buttons('k4'), ['Delete'], 'an information comment: delete only');
     assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.cm-mark')].map((m) => m.classList.contains('text-fail-icon')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
-    assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('.monaco-editor .cgmr.cm-mark'), '::before'); return [s.width, s.height, s.borderRadius]`), ['6px', '6px', '50%'], 'a small dot beside the line number (E06)');
+    assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('.monaco-editor .cgmr.cm-mark'), '::before'); return [s.content, s.fontSize]`), ['"chat_bubble"', '14px'], 'a comment icon beside the line number');
     assert.equal(await T.js(`const c = document.querySelector('${CARD('k1')}'), code = c.closest('.monaco-editor').querySelector('.view-lines'); return Math.round(c.getBoundingClientRect().left - code.getBoundingClientRect().left)`), 0, 'the card starts at the code\'s left edge (E06)');
     assert.equal(await T.text(`${CARD('k3')} .border-l-2`), 'Builder: Renamed to total.', 'a reply');
     await T.shot('w21-comments-editor');
@@ -71,17 +71,15 @@ module.exports = (step, T) => {
     await backToFile();
   });
 
-  step('w21 Add comment in the editor menu keeps a comment by the user; the Problems tab lists the open ones, a click opens the line', async () => {
-    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 20, column: 1 }); ed.getAction('sloth.comment-add').run();`);
+  step('w21 Add comment in the editor menu keeps a comment by the user, sent to the session picked in its box; there is no Add info; the Problems tab lists the open ones, a click opens the line', async () => {
+    const ED = `[...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path))`;
+    await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 20, column: 1 }); ed.getAction('sloth.comment-add').run();`);
     await T.until('the box under line 20', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
-    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds here'; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
-    await wait('the user comment kept', () => rows().some((r) => r.by === 'user' && r.line === 20 && r.body === 'Check the bounds here' && r.kind === 'review' && r.status === 'open'));
+    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds here'; t.dispatchEvent(new Event('input'));
+      const d = document.querySelector('.monaco-editor .rv-edit [data-goes-to]'); d.value = '${T.SESSION}'; d.dispatchEvent(new Event('change')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
+    await wait('the user comment kept', () => rows().some((r) => r.by === 'user' && r.line === 20 && r.body === 'Check the bounds here' && r.kind === 'review' && r.status === 'open' && r.delivered_to === T.SESSION));
     await T.until('it shows under line 20', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.textContent.includes('Check the bounds here'))`, 10000);
-    assert.equal(await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); return ed.getAction('sloth.comment-add').label + ',' + ed.getAction('sloth.comment-info').label`), 'Add comment,Add info');
-    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 30, column: 1 }); ed.getAction('sloth.comment-info').run();`);
-    await T.until('the info box under line 30', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
-    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Generated code'; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
-    await wait('the info comment kept', () => rows().some((r) => r.line === 30 && r.kind === 'info' && r.by === 'user' && r.severity === 'info' && r.blocking === false));
+    assert.equal(await T.js(`return !!${ED}.getAction('sloth.comment-info')`), false, 'no Add info');
     await T.js(`Panel.show('problems')`);
     await T.until('the Problems tab lists the two open comments', `document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row.comment').length === 2`, 10000);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row.comment')].map((r) => r.querySelector('.pr-where').textContent)`),

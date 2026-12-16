@@ -106,7 +106,7 @@ async function answerPerm(p, choice, scope) {
 const DOCK = { stamp: null, asks: [], parked: [], scope: true };
 const tried = async (cmd, args = {}) => { const r = await api.call(cmd, args); return r && !r.error && r.ok !== false ? r : null; };
 const quoteInChat = (text) => { REPLY.quote = { text, at: null }; paintStrip(); msg.focus(); };
-const sendLine = (line) => api.call('send', { line, files: [], role: S.chatWith, plan_version: null });
+const sendLine = (line, role = S.chatWith) => api.call('send', { line, files: [], role, plan_version: null });
 
 function loadDock() {
   if (!S.st || DOCK.stamp === S.st.stamp) return;
