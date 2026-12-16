@@ -118,10 +118,11 @@ function pickOne({ headline, hook, items, empty = 'Nothing to pick.' }) {
   });
 }
 
+const wordField = (label, value, attrs) => { const f = M3.textField({ variant: 'filled', label, value, mono: true }); withId(f.input, null, attrs); return f; };
 function askWords({ headline, hook, fields, yes }) {
   return new Promise((resolve) => {
     let answer = null;
-    const inputs = fields.map((f) => withId(textField(f.label, f.value || '', { placeholder: f.label, 'data-word': '' }), null, { class: 'box-border w-full min-w-0' }));
+    const boxes = fields.map((f) => wordField(f.label, f.value, { 'data-word': '' })), inputs = boxes.map((b) => b.input);
     const done = () => {
       const words = inputs.map((i) => i.value.trim()), missing = words.findIndex((w, i) => !w && !fields[i].optional);
       if (missing >= 0) return inputs[missing].focus();
@@ -129,7 +130,7 @@ function askWords({ headline, hook, fields, yes }) {
       return d.closeDialog();
     };
     inputs.at(-1).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
-    const d = scmDialog({ headline, hook, content: [h('div', { class: 'flex flex-col gap-2' }, inputs)], actions: [cancelButton(() => d), filledButton(yes, done, { 'data-yes': '' })], onClose: () => resolve(answer) });
+    const d = scmDialog({ headline, hook, content: [h('div', { class: 'flex flex-col gap-2' }, boxes)], actions: [cancelButton(() => d), filledButton(yes, done, { 'data-yes': '' })], onClose: () => resolve(answer) });
     inputs[0].focus();
     inputs[0].select();
   });
@@ -239,7 +240,7 @@ async function checkoutTo(repo, mode) {
   const r = await api.call('scm_branches', { repo: repo.repo });
   if (r.error) return say(r);
   const detached = mode === 'detached', label = detached ? 'Commit hash, branch or tag' : 'New branch name';
-  const name = withId(textField(label, '', { placeholder: label, 'data-new-branch': '' }), null, { class: 'min-w-0 flex-1' });
+  const field = withId(wordField(label, '', { 'data-new-branch': '' }), null, { class: 'min-w-0 flex-1' }), name = field.input;
   const said = h('div', { class: 'flex items-center gap-2 text-body-small text-error empty:hidden', role: 'status', 'data-branch-said': '' });
   const done = (res) => {
     if (res.dirty) said.replaceChildren(res.status, textButton('Stash…', () => { d.closeDialog(); stashAsk(repo, {}); }, { 'data-branch-stash': '' }));
@@ -254,7 +255,7 @@ async function checkoutTo(repo, mode) {
     items: refItems(r, () => true, !detached).map((it) => ({ ...it, title: tip[it.icon]?.(it.id) || it.id })) });
   const other = !detached && textButton('Checkout detached…', () => { d.closeDialog(); checkoutTo(repo, 'detached'); }, { 'data-branch-detached': '' });
   const d = scmDialog({ headline: { create: 'Create branch', detached: 'Checkout to (Detached)…' }[mode] || 'Checkout to…', hook: 'branches', actions: [...(other ? [other] : []), cancelButton(() => d)],
-    content: [h('div', { class: 'flex gap-2' }, name, textButton(detached ? 'Checkout' : 'Create branch', make, { 'data-branch-make': '' })), said, h('div', { class: 'max-h-72 overflow-auto' }, list)] });
+    content: [h('div', { class: 'flex items-center gap-2' }, field, textButton(detached ? 'Checkout' : 'Create branch', make, { 'data-branch-make': '' })), said, h('div', { class: 'max-h-72 overflow-auto' }, list)] });
   (mode ? name : list.querySelector('[tabindex="0"]'))?.focus();
   return d;
 }

@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, animate, motion, arrowTarget, onTop } = root.M3;
+  const { h, icon, animate, motion, arrowTarget, wearArea, onTop } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
   const SHAPES = {
@@ -245,7 +245,7 @@
 
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
-    name && icon(name, { size: 24, cls: 'shrink-0 text-secondary' }),
+    name && icon(name, { size: 24, cls: 'shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
@@ -258,6 +258,7 @@
     el.panel = panel;
     el.openDialog = () => {
       if (!el.isConnected) document.body.append(el);
+      wearArea(el);
       el.showModal();
       panel.focus();
       animate(scrim, { opacity: [0, 1] }, 'effects-default');

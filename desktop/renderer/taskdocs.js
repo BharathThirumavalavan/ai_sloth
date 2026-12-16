@@ -180,7 +180,7 @@ function docMenu(e) {
 }
 
 function docNaming(kind) {
-  const input = h('input', { class: 'mx-2 my-1 h-6.5 rounded-md border border-edge bg-ground px-2 text-ink outline-none focus:border-primary', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': `Title of the new ${kind}`, placeholder: `Title of the ${kind}` });
+  const field = withId(M3.textField({ label: `Title of the new ${kind}`, placeholder: `Title of the ${kind}`, variant: 'inline' }), null, { class: 'mx-2 my-1' }), input = field.input;
   input.addEventListener('keydown', async (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') { TD.naming = null; paintTaskDocs(); return; }
@@ -196,7 +196,7 @@ function docNaming(kind) {
     openDoc(r.doc.slug, true);
   });
   requestAnimationFrame(() => input.focus());
-  return input;
+  return field;
 }
 function openDoc(slug, edit = false, how = null) {
   if (!tdDoc(slug)) return status('This doc is not there any more', 'bad');

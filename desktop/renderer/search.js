@@ -5,25 +5,25 @@ const SR = { q: '', rep: '', case: false, word: false, regex: false, include: ''
 
 function searchPanel() {
   const panel = $('#search-panel');
-  const input = (cls, label) => h('input', { class: `sr-in ${cls} m-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none`, type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': label });
-  const box = (label, ...kids) => h('label', { class: 'flex h-8 shrink-0 items-center gap-2 rounded-medium bg-surface-container-high px-3 text-label-medium text-on-surface-variant outline-primary focus-within:outline-2' }, label, ...kids);
+  const box = (label, cls, words) => { const f = M3.textField({ variant: 'compact', label, mono: true }); f.input.classList.add('sr-in', cls); f.input.setAttribute('aria-label', words); return f; };
   const run = (now) => { SR.gone.clear(); clearTimeout(SR.timer); SR.timer = setTimeout(runSearch, now ? 0 : 300); };
-  const field = M3.searchField({ onChange: ({ text, matchCase, wholeWord, regex }) => {
+  const field = M3.searchField({ toggles: true, onChange: ({ text, matchCase, wholeWord, regex }) => {
     const typed = text !== SR.q;
     Object.assign(SR, { q: text, case: matchCase, word: wholeWord, regex });
     run(!typed);
   } });
   field.input.classList.add('sr-in', 'sr-q');
-  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('button')[i].dataset.opt = opt; });
-  const twist = withId(M3.iconButton({ icon: 'find_replace', label: 'Toggle Replace', variant: 'quiet', toggle: true }), null, { class: 'sr-twist', 'aria-expanded': 'false' });
-  field.append(twist);
+  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('[aria-pressed]')[i].dataset.opt = opt; });
+  const twist = withId(M3.iconButton({ icon: 'find_replace', label: 'Toggle Replace', variant: 'quiet', size: 20, toggle: true }), null, { class: 'sr-twist', 'aria-expanded': 'false' });
+  field.classList.add('flex-1');
   const all = withId(M3.iconButton({ icon: 'done_all', label: 'Replace All', disabled: true }), null, { class: 'sr-all' });
-  const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-1', hidden: '' });
+  const replaceRow = withId(box('Replace', 'sr-rep', 'Replace'), null, { class: 'sr-rep-row ml-5.5 pr-1', hidden: '' });
+  replaceRow.append(all);
   const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
-  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')));
+  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('Include', 'sr-inc', 'Files to include'), box('Exclude', 'sr-exc', 'Files to exclude'));
   const more = withId(M3.iconButton({ icon: 'more_horiz', label: 'Toggle Search Details', variant: 'quiet', toggle: true, selected: !!prefs.searchDetails,
     onClick: () => { prefs.searchDetails = !prefs.searchDetails; savePrefs(); details.hidden = !prefs.searchDetails; more.setAttribute('aria-expanded', String(!!prefs.searchDetails)); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
-  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, replaceRow,
+  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, h('div', { class: 'flex items-center gap-0.5' }, twist, field), replaceRow,
     h('div', { class: 'flex justify-end' }, more), details,
     h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
       h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));

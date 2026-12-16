@@ -277,7 +277,8 @@ function wireComposer() {
     withId(M3.iconButton({ icon: 'list_alt', label: 'Prompt card', variant: 'quiet', toggle: true, onClick: () => (PC.open ? closePromptCard() : openPromptCard()) }), 'chat-prompt-toggle'),
     withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune', { class: 'mr-auto' }),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: () => submit() }), 'send'));
-  $('#file').addEventListener('change', (e) => { addFiles([...e.target.files], e.target.to); e.target.value = ''; });
+  const picker = withId(M3.filePicker({ onPick: (files) => addFiles(files, picker.to) }), 'file');
+  $('#box').append(picker);
   $('#drop').replaceChildren(h('span', { class: 'mb-2 flex size-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-level-2' }, M3.icon('cloud_upload', { size: 24 })),
     h('div', { class: 'text-title-large-emphasized text-on-surface', text: 'Drop to attach' }), h('div', { class: 'text-body-medium text-on-surface-variant', text: 'Pictures and files go with your next message.' }));
   const cover = () => {

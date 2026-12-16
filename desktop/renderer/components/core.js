@@ -163,9 +163,16 @@
     });
   }
 
-  let hideTooltip = () => {};
+  let hideTooltip = () => {}, touched = null;
+  for (const type of ['pointerdown', 'focusin', 'keydown']) root.addEventListener(type, (e) => { touched = e.target; }, true);
+  const opener = () => (touched?.isConnected ? touched : document.activeElement);
+  function wearArea(el, from = opener()) {
+    const at = from?.closest?.('[data-area], [data-task-area]'), area = at ? at.dataset.area || 'task' : document.body.dataset.sec;
+    if (area) el.dataset.area = area; else delete el.dataset.area;
+  }
   function onTop(el, anchor) {
     (anchor?.closest?.('dialog[open]') || document.body).append(el);
+    wearArea(el, anchor);
     el.popover = 'manual';
     el.classList.add('m3-float');
     if (!el.matches(':popover-open')) el.showPopover();
@@ -212,5 +219,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, onTop, tooltip, tooltipEl, hideTooltip: () => hideTooltip() });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, wearArea, onTop, tooltip, tooltipEl, hideTooltip: () => hideTooltip() });
 })(window);

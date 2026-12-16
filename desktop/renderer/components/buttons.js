@@ -37,10 +37,10 @@
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);
+    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : size >= 28 ? 18 : 16 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
+      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph);
     let painted = '';
     const paint = (on) => {
       const picked = toggle && on;

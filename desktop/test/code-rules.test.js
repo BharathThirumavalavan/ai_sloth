@@ -15,7 +15,11 @@ const CSS_COLOUR = /#[0-9a-fA-F]{3}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{8}\b|\brgba
 const SCRIPT_COLOUR = /['"`]#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?['"`]|\brgba?\(/;
 const NAMED_FUNCTION = /function\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>/g;
 
+const SEARCH_LOOK = /icon:\s*['"]search['"]|placeholder:\s*['"`](Search|Find)/;
+
 const countLines = (text, rx) => text.split('\n').filter((line) => rx.test(line)).length;
+const countEach = (text, rx) => (text.match(new RegExp(rx.source, 'g')) || []).length;
+const searchesAsTextField = (text) => text.split('\n').filter((line) => line.includes('textField(') && SEARCH_LOOK.test(line.slice(line.indexOf('textField(')))).length;
 
 function bodyAfter(text, from) {
   const open = text.indexOf('{', from);
@@ -47,7 +51,7 @@ function countsFor(file, text) {
     comments: countLines(text, COMMENT),
     'set-interval': countLines(text, /\bsetInterval\s*\(/),
     'calls-itself': css ? 0 : functionsCallingThemselves(text),
-    'hand-made-control': inComponents || css ? 0 : countLines(text, HAND_MADE),
+    'hand-made-control': inComponents || css ? 0 : countEach(text, HAND_MADE),
     'colour-outside-theme': THEME_FILES.has(file) ? 0 : countLines(text, css ? CSS_COLOUR : SCRIPT_COLOUR),
     'font-outside-theme': THEME_FILES.has(file) ? 0 : countLines(text, /font-family\s*:/),
   };
@@ -94,10 +98,18 @@ if (process.argv.includes('--baseline')) {
     assert.equal(countsFor('a.js', 'function save(x) {\n  return window.api.save(x);\n}')['calls-itself'], 0);
     assert.equal(countsFor('a.js', "h('button', {})")['hand-made-control'], 1);
     assert.equal(countsFor('components/buttons.js', "h('button', {})")['hand-made-control'], 0);
+    assert.equal(countsFor('a.html', '<button id="a"></button><button id="b"></button>\n<input type="file">')['hand-made-control'], 3, 'each control counts, not each line');
+    assert.deepEqual(["M3.textField({ placeholder: 'Search tasks' })", "M3.textField({ label: 'x', icon: 'search' })", 'M3.textField({ placeholder: `Find in ${f}` })',
+      "M3.textField({ label: 'Name', icon: 'link' })", "M3.searchField({ placeholder: 'Search' })"].map(searchesAsTextField), [1, 1, 1, 0, 0]);
     assert.equal(countsFor('a.css', '.x { color: #167d8d; }')['colour-outside-theme'], 1);
     assert.equal(countsFor('components/theme.css', '--c: #167d8d;')['colour-outside-theme'], 0);
     assert.equal(countsFor('a.js', "$('#add')")['colour-outside-theme'], 0);
     assert.equal(countsFor('a.css', '.x { font-family: Arial; }')['font-outside-theme'], 1);
+  });
+
+  test('every search box is M3.searchField: no M3.textField with a search icon or a placeholder starting Search or Find', () => {
+    const found = windowFiles().filter((f) => f.endsWith('.js')).filter((f) => searchesAsTextField(fs.readFileSync(path.join(RENDERER, f), 'utf8')) > 0);
+    assert.deepEqual(found, []);
   });
 
   test('every side bar section says what it shows when it holds nothing', () => {

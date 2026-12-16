@@ -197,7 +197,7 @@ const Board = (() => {
   let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, find = '';
   const COLUMNS = [['chat', 'Chat', 'chat'], ['plan', 'Plan', 'lightbulb'], ['build', 'Build', 'construction'], ['test', 'Test', 'science'], ['review', 'Review', 'rate_review'], ['done', 'Done', 'check_circle']];
   function frame() {
-    const search = withId(M3.textField({ placeholder: 'Search tasks', icon: 'search', value: find, onInput: (v) => { find = v.trim().toLowerCase(); paint(); } }), 'board-search', { class: 'w-64' });
+    const search = withId(M3.searchField({ placeholder: 'Search tasks', value: find, onChange: ({ text }) => { find = text.trim().toLowerCase(); paint(); } }), 'board-search', { class: 'w-64' });
     $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
       M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
         M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 mr-2 text-title-large text-on-surface', text: 'Tasks' }),
