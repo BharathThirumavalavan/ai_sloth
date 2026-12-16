@@ -172,7 +172,7 @@ def waiting_questions(notes, sent, asks):
     for q in sorted(R.open_questions(notes, sent)):
         note = asks[q - 1]
         rows = R.questions(note)
-        pinned[q] = {"question": question_title(note, rows), "questions": rows, "at": note.get("at", ""), "on_card": bool(note.get("ask"))}
+        pinned[q] = {"question": question_title(note, rows), "questions": rows, "at": note.get("at", ""), "on_card": bool(note.get("ask")), "from": note.get("from")}
     return pinned
 
 
@@ -270,7 +270,8 @@ def team(issue, g, cached_git=False):
         perf_log.record("tree_refresh_ms", round((time.perf_counter() - started) * 1000, 2))
     except ImportError:
         pass
-    return {"ok": ok, "chats": chats, "changes": tree, "usage": usage}
+    names = {n: agents[n].get("label") or "Chat" for n in helpers_of(j, ended=True)}
+    return {"ok": ok, "chats": chats, "names": names, "changes": tree, "usage": usage}
 
 
 def running(issue, role):
@@ -470,6 +471,13 @@ def helper_new(issue, g, model, effort="medium", type=None, after=None, code=Non
         CL.group_sh(issue, g, ["helper", "label", name, label])
     RC.indexed(g, lambda c: ids.chat_opened(c, name, chat_label(g, name)))
     return {"ok": True, "name": name}
+
+
+def session_name(issue, g, type):
+    if not re.fullmatch(r"[a-z][a-z-]*", str(type)):
+        return {"ok": False, "status": "A session type is a step id, such as plan."}
+    rc, out, err = CL.group_sh(issue, g, ["helper", "name", type])
+    return {"ok": False, "status": CL.last_line(err, out)} if rc else {"ok": True, "name": out.strip()}
 
 
 def chat_label(g: Path, name: str) -> str:
@@ -965,7 +973,7 @@ def skill_remove(issue, g, skill):
 
 def answer(issue, g, role, n, prompt_id):
     if not running(issue, role):
-        return {"ok": False, "status": f"Not sent: the {role} is not running."}
+        return {"ok": False, "status": f"Not sent: {chat_label(g, role)} is not running."}
     _, p = prompt_on(issue, role)
     label = dict(p["options"]).get(str(n)) if p and p["id"] == prompt_id else None
     if label is None:
@@ -1353,7 +1361,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "skill_remove": skill_remove,
             "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
-            "helper_new": helper_new, "helper_end": helper_end, "helper_rename": helper_rename,
+            "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
             "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
             "terminal_record": terminal_record}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}

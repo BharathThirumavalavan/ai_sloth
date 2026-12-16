@@ -85,7 +85,7 @@ module.exports = (step, T) => {
       document.body.append(el); const c = el.querySelector('.cm-chat');
       const out = [c.querySelector('[data-role]').textContent, [...c.querySelectorAll('button')].at(-1).textContent, !!el.querySelector('.bubble'), getComputedStyle(c).borderTopStyle, c.querySelector('.md').textContent];
       el.remove(); return out;`);
-    assert.deepEqual(got, ['sent to chat · waiting', 'Open the finding', false, 'solid', 'Unused import.']);
+    assert.deepEqual(got, ['sent to Build · waiting', 'Open the finding', false, 'solid', 'Unused import.']);
   });
 
   step('w31 Add info on the old side of the change keeps an information comment there; Delete removes it', async () => {

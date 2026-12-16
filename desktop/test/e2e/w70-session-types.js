@@ -28,8 +28,13 @@ module.exports = (step, T) => {
   };
   const readDialog = `const d = ${DIALOG}, read = (id) => d.querySelector('#chat-new-' + id).textContent.replace('expand_more', '').trim(), go = d.querySelector('[data-yes]');
     return [read('type'), read('model'), read('effort'), d.querySelector('#chat-new-code').getAttribute('aria-checked'), d.querySelector('#chat-new-name').placeholder, go.textContent.trim(), go.disabled]`;
+  const named = async (id) => {
+    const names = JSON.parse(T.fs.readFileSync(T.path.join(__dirname, '../../../skill/steps', `${id}.json`), 'utf8')).names;
+    await T.until(`the Name field shows the ${id} name it will use`, `${JSON.stringify(names)}.includes(${DIALOG}.querySelector('#chat-new-name').placeholder)`, 10000);
+    return T.js(`return ${DIALOG}.querySelector('#chat-new-name').placeholder`);
+  };
 
-  step('W70 the one + in Sessions opens the start dialog with no type picked; picking a type fills its model, effort, code switch and name; Plan gets its own chat row named Plan', async () => {
+  step('W70 the one + in Sessions opens the start dialog with no type picked; picking a type fills its model, effort, code switch and the name it will use; Plan gets its own chat row under that name', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
     const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
     fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(was), front: 'ai_sloth' }));
@@ -54,19 +59,22 @@ module.exports = (step, T) => {
       await T.shot('w70-type-menu');
       await T.click('[role=menu] [data-value="normal"]');
       await T.until('the Type menu closed', `!document.querySelector('[role=menu]')`);
-      assert.deepEqual(await T.js(readDialog), ['chatTypeNormal', 'ModelSonnet', 'EffortMedium', 'false', 'Normal', 'Start session', false], 'Normal fills its own model, effort and code switch; the button reads Start session');
+      const normalName = await named('normal');
+      assert.deepEqual(await T.js(readDialog), ['chatTypeNormal', 'ModelSonnet', 'EffortMedium', 'false', normalName, 'Start session', false], 'Normal fills its own model, effort, code switch and one of its names; the button reads Start session');
       await pickType('implement');
-      assert.deepEqual(await T.js(readDialog), ['buildTypeBuild', 'ModelOpus', 'EffortMedium', 'true', 'Build', 'Start session', false], 'Build switches to its icon and model and turns May change code on');
+      const buildName = await named('implement');
+      assert.deepEqual(await T.js(readDialog), ['buildTypeBuild', 'ModelOpus', 'EffortMedium', 'true', buildName, 'Start session', false], 'Build switches to its icon, model and names and turns May change code on');
       assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="chat-new"] button, [data-scm-dialog="chat-new"] input')}`), 'every field and button on screen');
       await T.shot('w70-build-picked');
       await pickType('plan');
-      assert.deepEqual(await T.js(readDialog), ['checklistTypePlan', 'ModelOpus', 'EffortMedium', 'false', 'Plan', 'Start session', false], 'Plan never changes code: the switch goes back off');
+      const planName = await named('plan');
+      assert.deepEqual(await T.js(readDialog), ['checklistTypePlan', 'ModelOpus', 'EffortMedium', 'false', planName, 'Start session', false], 'Plan never changes code: the switch goes back off');
       await T.shot('w70-plan-dialog');
       await T.js(`${DIALOG}.querySelector('[data-yes]').click()`);
-      await T.until('the Plan chat picked', `/^chat\\d+$/.test(S.chatWith) && document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"] .truncate')?.textContent === 'Plan'`, 20000);
+      await T.until('the Plan chat picked, under the name the field showed', `/^chat\\d+$/.test(S.chatWith) && document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"] .truncate')?.textContent === ${JSON.stringify(planName)}`, 20000);
       name = await T.js('return S.chatWith');
       const agent = JSON.parse(fs.readFileSync(gj, 'utf8')).agents[name];
-      assert.deepEqual([agent.step, agent.label, agent.model], ['plan', 'Plan', 'opus'], 'the task keeps the session\'s type, so it comes back after a restart');
+      assert.deepEqual([agent.step, agent.label, agent.model], ['plan', planName, 'opus'], 'the task keeps the session\'s type and name, so they come back after a restart');
       await T.shot('w70-plan-chat');
     } finally {
       fs.writeFileSync(gj, was);

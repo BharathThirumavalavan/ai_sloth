@@ -2,6 +2,7 @@
   "id": "identify",
   "name": "Root cause",
   "icon": "troubleshoot",
+  "names": ["Bug Hunter", "Bloodhound", "Clue Finder", "Root Digger", "Gumshoe", "Why-Why", "Bug Whisperer", "Tracker", "Mole", "Magnifier"],
   "kind": "builder",
   "goal": "Find the real root cause, with evidence, so the user understands what happened and why before any fix is planned.",
   "pushes_back_when": [

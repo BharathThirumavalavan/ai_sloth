@@ -114,6 +114,7 @@ function loadDock() {
   tried('ask_cards').then((a) => {
     DOCK.asks = (a?.cards || []).filter((c) => c.answer == null && !c.problem && Array.isArray(c.options));
     paintCard();
+    paintChats();
   });
   tried('parked_list').then((p) => {
     DOCK.parked = p?.items || [];

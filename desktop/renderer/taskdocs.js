@@ -3,8 +3,7 @@
 const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null, more: new Set() };
 const TD_KINDS = ['plan', 'report', 'goal', 'handoff', 'doc'];
 const TD_TITLE = $('#taskdoc-add').parentElement.cloneNode(true);
-const tdWho = (by) => (by === 'user' ? 'You' : String(by).replace(/^(agent|reviewer):/, ''));
-const tdStamp = (by, at) => [tdWho(by), MD.hm(at)].filter(Boolean).join(' · ');
+const tdStamp = (by, at) => [by && byName(by), MD.hm(at)].filter(Boolean).join(' · ');
 const tdDoc = (slug) => TD.docs.find((d) => d.slug === slug);
 const tdKind = (d) => (TD_KINDS.includes(d.kind) ? d.kind : 'doc');
 const tdGroup = (kind) => (kind === 'doc' ? 'taskdocs' : `taskdocs:${kind}`);
@@ -226,7 +225,7 @@ async function paintDocTab(t, host) {
   const d = tdDoc(t.slug), title = titleLine(d?.title || t.slug, tdWritable(t) ? (to) => renameDoc(t.slug, to) : null);
   if (s.naming) { s.naming = false; requestAnimationFrame(() => title.querySelector('input')?.select()); }
   if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, docWriter(t.slug, s))); return; }
-  const changed = d?.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${MD.hm(d.updated_at)}` : '', open = tdWritable(t);
+  const changed = d?.updated_by ? ` · changed by ${byName(d.updated_by)} ${MD.hm(d.updated_at)}` : '', open = tdWritable(t);
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto', 'data-doc': open ? t.slug : null, 'data-kind': d?.kind }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant' },
     d?.origin ? originLine(d.origin, changed) : d ? `${tdStamp(d.by, d.at)}${changed}` : ''),
     /\.html$/.test(d?.path) ? htmlFrame(s.text, open ? (words, box) => pagePill(t.slug, words, page, box) : null) : MD.markdown(s.text).map((n) => Files.dom(n)));

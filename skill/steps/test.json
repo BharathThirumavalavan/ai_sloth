@@ -2,6 +2,7 @@
   "id": "test",
   "name": "Test",
   "icon": "science",
+  "names": ["Crash Dummy", "Gremlin", "Stress Ball", "Button Masher", "Bug Magnet", "Lab Rat", "Tire Kicker", "Double Check", "Poker", "Breaker"],
   "kind": "tester",
   "goal": "Prove each case works the way a user would use it, with evidence the user can see.",
   "pushes_back_when": [

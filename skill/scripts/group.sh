@@ -58,12 +58,17 @@ PROJECTS="${CLAUDE_PROJECTS:-$HOME/.claude/projects}"
 need_parts() { [ -n "${PJ:-}" ] || PJ="$("$PY" "$SETTINGS" parts "$G")" || die "the preset of ${issue:-this task} cannot be used (said above); nothing was started"; }
 has() { need_parts; jq -e "$1" <<<"$PJ" >/dev/null; }
 step_of() { jq -r --arg r "$1" '.agents[$r].step // empty' "$G/group.json"; }
+taken_labels() {
+  jq -r --arg r "$1" '.agents | to_entries[] | select(.key != $r) | .value.label // empty' "$G/group.json"
+  [ ! -f "$G/docs/parked.md" ] || sed -nE 's/^- (~~)?[0-9]{4}-[0-9]{2}-[0-9]{2} · ([^:]+): .*/\2/p' "$G/docs/parked.md"
+}
+# session_name <name> <type>: the one place a session's name is picked when the user typed none.
+session_name() { taken_labels "$1" | "$PY" "$SKILL/scripts/steps.py" name "$2"; }
 free_label() {
   local own taken try="$2" n=1
   own="$(jq -r --arg r "$1" '.agents[$r].label // empty' "$G/group.json")"
   [ "$try" != "$own" ] || { printf '%s' "$try"; return; }
-  taken="$(jq -r --arg r "$1" '.agents | to_entries[] | select(.key != $r) | .value.label // empty' "$G/group.json"
-    [ ! -f "$G/docs/parked.md" ] || sed -nE 's/^- (~~)?[0-9]{4}-[0-9]{2}-[0-9]{2} · ([^:]+): .*/\2/p' "$G/docs/parked.md")"
+  taken="$(taken_labels "$1")"
   while grep -qxF -- "$try" <<<"$taken"; do n=$((n + 1)); try="$2 $n"; done
   printf '%s' "$try"
 }
@@ -856,11 +861,15 @@ case "$cmd" in
     echo "group folder: $G" ;;
 
   helper)
-    use='group.sh helper <issue> new <opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to start from, or ""> [on|off|"": may change code [<the goal in one line>]]] | ask <name> "<line>" | handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]'
+    use='group.sh helper <issue> new <opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to start from, or ""> [on|off|"": may change code [<the goal in one line>]]] | name <type> | ask <name> "<line>" | handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]'
     sloth || die "helper: sessions are for tasks started with ai_sloth"
     sub="${1:-}" name="${2:-}"
-    [ "$sub" = new ] || is_helper "$name" || die "helper: this task has no session named '$name'"
+    [ "$sub" = new ] || [ "$sub" = name ] || is_helper "$name" || die "helper: this task has no session named '$name'"
+    who="$(jq -r --arg n "$name" '.agents[$n].label // $n' "$G/group.json")"
     case "$sub" in
+      name)
+        "$PY" "$SKILL/scripts/steps.py" field "$name" name >/dev/null || die "helper: there is no session type '$name'"
+        session_name "" "$name" ;;
       new)
         case "$name" in opus|sonnet|haiku) ;; *) die "helper: the model is opus, sonnet or haiku (got '$name')" ;; esac
         effort="${3:-medium}"
@@ -868,11 +877,11 @@ case "$cmd" in
         type="${4:-}" after="${5:-}" code="${6:-}" goal="$(tr -s '[:space:]' ' ' <<<"${7:-}" | sed 's/^ //; s/ $//')"
         [ -n "$type" ] || die "helper: give the session's type: $use"
         [ "${#goal}" -le 300 ] || die "helper: the goal is one line of 300 characters at most"
-        label="$("$PY" "$SKILL/scripts/steps.py" field "$type" name)" || die "helper: there is no session type '$type'"
+        "$PY" "$SKILL/scripts/steps.py" field "$type" name >/dev/null || die "helper: there is no session type '$type'"
         [ -z "$after" ] || [ -f "$after" ] || die "helper: the file to start from is not there: $after"
         case "$code" in ""|on|off) ;; *) die "helper: may change code is on or off (got '$code')" ;; esac
         n=1; while jq -e --arg n "chat$n" '.agents[$n]' "$G/group.json" >/dev/null || [ -e "$G/docs/handoffs/chat$n.md" ] || [ -e "$G/prompts/chat$n.md" ]; do n=$((n + 1)); done
-        label="$(free_label "chat$n" "$label")"
+        label="$(session_name "chat$n" "$type")"
         h="$G/docs/handoffs/chat$n.md"; mkdir -p "$G/docs/handoffs"
         jq --arg n "chat$n" --arg m "$name" --arg e "$effort" --arg h "$h" --arg s "$(uuidgen)" --arg t "$type" --arg l "$label" --arg a "$after" --arg c "$code" --arg o "$goal" \
           '.agents[$n] = ({role: "helper", helper: true, model: $m, effort: $e, label: $l, handoff: $h, step: $t}
@@ -881,37 +890,36 @@ case "$cmd" in
           "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
         "$PY" "$SKILL/scripts/user_skills.py" check "$G" "chat$n" "$type" >/dev/null \
           || { end_helper "chat$n"; die "helper: the user skill check for $type failed (said above)"; }
-        launch "chat$n" "" >/dev/null || { end_helper "chat$n"; die "helper: chat$n could not be started"; }
+        launch "chat$n" "" >/dev/null || { end_helper "chat$n"; die "helper: $label could not be started"; }
         echo "chat$n" ;;
       ask)
         [ -n "${3// }" ] || die "helper: $use"
-        "$HC" send "$issue-$name" "$3" >/dev/null 2>&1 || die "helper: $name is not running"
-        echo "sent to $name" ;;
+        "$HC" send "$issue-$name" "$3" >/dev/null 2>&1 || die "helper: $who is not running"
+        echo "sent to $who" ;;
       handoff)
         "$HC" send "$issue-$name" "[from the user] Hand off now: write your handoff file with handoff_write, every heading, my own words quoted under Your words. Then carry on with what you were doing." >/dev/null 2>&1 \
-          || die "helper: $name is not running"
-        echo "asked $name to write its handoff" ;;
+          || die "helper: $who is not running"
+        echo "asked $who to write its handoff" ;;
       give)
         f="${3:-}"; [ -f "$f" ] || die "helper: the handoff file is not there: $f"
         "$HC" send "$issue-$name" "[from the user] Read this handoff in full: $f. Then tell me in a few lines what you take from it and what you will do next." >/dev/null 2>&1 \
-          || die "helper: $name is not running"
-        echo "gave $name the handoff $f" ;;
+          || die "helper: $who is not running"
+        echo "gave $who the handoff $f" ;;
       label)
         title="$(tr -s '[:space:]' ' ' <<<"${3:-}" | sed 's/^ //; s/ $//')"
-        [ -n "$title" ] || title="$("$PY" "$SKILL/scripts/steps.py" field "$(step_of "$name")" name)"
-        title="$(free_label "$name" "$title")"
+        if [ -n "$title" ]; then title="$(free_label "$name" "$title")"; else title="$(session_name "$name" "$(step_of "$name")")"; fi
         [ "${#title}" -le 60 ] || die "helper: a title is 60 characters at most, on one line"
         jq --arg n "$name" --arg t "$title" '.agents[$n].label = $t' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-        echo "$name is now called $title" ;;
+        echo "$who is now called $title" ;;
       end)
         if [ "${3:-}" = --handoff ]; then
           "$HC" send "$issue-$name" "[from the user] I am ending this chat. Write your handoff file with handoff_write now, every heading. Then run: $SKILL/scripts/group.sh helper $issue end $name" >/dev/null 2>&1 \
-            || { end_helper "$name" kept; echo "ended $name; it was not running, so no handoff was written"; exit 0; }
+            || { end_helper "$name" kept; echo "ended $who; it was not running, so no handoff was written"; exit 0; }
           jq --arg n "$name" '.agents[$n].ending = true' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-          echo "asked $name to write its handoff; it ends itself after"; exit 0
+          echo "asked $who to write its handoff; it ends itself after"; exit 0
         fi
         [ -z "${3:-}" ] || die "helper: $use"
-        end_helper "$name" kept; echo "ended $name" ;;
+        end_helper "$name" kept; echo "ended $who" ;;
       *) die "helper: $use" ;;
     esac ;;
 

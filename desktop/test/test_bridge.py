@@ -105,7 +105,7 @@ check("no prompt while the session shows its input line", bridge.prompt_on("g", 
 check("a session that is not running shows no screen and no prompt, whatever its last screen was",
       (bridge.prompt_on("g", "tester"), bridge.peek("g", D, "tester")), (("", None), {"lines": [], "prompt": None}))
 check("an answer to a session that is not running is refused and presses no key",
-      (bridge.answer("g", D, "tester", "2", "any"), calls()), ({"ok": False, "status": "Not sent: the tester is not running."}, []))
+      (bridge.answer("g", D, "tester", "2", "any"), calls()), ({"ok": False, "status": "Not sent: tester is not running."}, []))
 
 check("the line that tells a session what was attached",
       bridge.attached([{"path": "/g/attachments/1-a.png", "kind": "image", "frames": []},
@@ -389,7 +389,7 @@ check("a status line that does not say it gives none", bridge.team("sloth-t", S)
 t = bridge.team("sloth-t", S)
 check("the team read holds the task's sessions only, a stopped one with the model it was started on so Resume can offer it; no terminal, no role list",
       (sorted(t), [(c["name"], c["state"], c["model"]) for c in t["chats"]]),
-      (["changes", "chats", "ok", "usage"], [("chat1", "idle", None), ("chat2", "stopped", "sonnet · high")]))
+      (["changes", "chats", "names", "ok", "usage"], [("chat1", "idle", None), ("chat2", "stopped", "sonnet · high")]))
 (S / "group.json").write_text(J_BEFORE)
 
 for name, extra in (("sloth-one", {"task_title": "First"}), ("sloth-two", {})):
@@ -1602,12 +1602,16 @@ def chat1_label() -> str:
     return json.loads((QA / "group.json").read_text())["agents"]["chat1"]["label"]
 
 
-check("the user renames a chat: trimmed and kept in group.json; over 40 characters, a new line or a name that is no chat is refused and changes nothing; an empty name brings back its type's name",
+check("the user renames a chat: trimmed and kept in group.json; over 40 characters, a new line or a name that is no chat is refused and changes nothing; an empty name picks one of its type's names",
       (bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "  Build flakes  "}), chat1_label(),
        bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "x" * 41})["ok"], bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "a\nb"})["ok"],
        bridge.call("sloth-qa", QA, "helper_rename", {"name": "step2", "label": "Plan"})["ok"], chat1_label(), bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "x" * 40})["ok"],
-       bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": " "})["ok"], chat1_label()),
-      ({"ok": True, "status": "Renamed."}, "Build flakes", False, False, False, "Build flakes", True, True, "Build"))
+       bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": " "})["ok"],
+       chat1_label() in json.loads((bridge.SKILL / "steps" / "implement.json").read_text())["names"]),
+      ({"ok": True, "status": "Renamed."}, "Build flakes", False, False, False, "Build flakes", True, True, True))
+names = [bridge.call("sloth-qa", QA, "session_name", {"type": t}) for t in ("brainstorm", "Plan")]
+check("session_name: the name an unnamed session would get, from its type's names; a type that is no step id is refused",
+      (names[0]["ok"] and names[0]["name"] in json.loads((bridge.SKILL / "steps" / "brainstorm.json").read_text())["names"], names[1]["ok"]), (True, False))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

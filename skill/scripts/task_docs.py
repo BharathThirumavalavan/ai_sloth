@@ -190,8 +190,10 @@ def unindexed(g: Path, rows: list) -> list:
         kind = {docs / "handoffs": "handoff", docs / "goals": "goal"}.get(f.parent, "doc")
         slug = slug_for(f.relative_to(docs).with_suffix("").as_posix(), taken)
         taken.add(slug)
-        who = (agents.get(f.stem) or {}).get("label") or f.stem if kind == "goal" else f.stem
-        out.append({"slug": slug, "title": f"Goal: {who}" if kind == "goal" else f.stem, "by": f"agent:{who}" if kind != "doc" else "",
+        label = (agents.get(f.stem) or {}).get("label")
+        who = label or f.stem if kind == "goal" else f.stem
+        title = f"Goal: {who}" if kind == "goal" else f"Handoff from {label}" if kind == "handoff" and label else f.stem
+        out.append({"slug": slug, "title": title, "by": f"agent:{who}" if kind != "doc" else "",
                     "at": now(f.stat().st_mtime), "summary": "", "kind": kind, "updated_by": None, "updated_at": None,
                     "path": path, "indexed": False})
     return out

@@ -398,11 +398,14 @@ module.exports = (step, T) => {
     try {
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       const onScreen = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}), r = e?.getBoundingClientRect(); return !!r && r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`;
-      await T.until('the session in Sessions, on screen', onScreen('#grp-chats [data-end="chat1"]'), 8000);
+      await T.until('the session in Sessions, on screen', onScreen('#grp-chats [data-chat="chat1"]'), 8000);
+      assert.equal(await T.js(`return document.querySelector('#grp-chats [data-end="chat1"]').getClientRects().length`), 0, 'no close X on a row until it is pointed at or focused');
+      await T.js(`document.querySelector('#grp-chats [data-chat="chat1"]').focus(); return 1`);
+      await T.until('the focused row shows its close X, on screen, for the keyboard', onScreen('#grp-chats [data-end="chat1"]'));
       assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)[0],
         [...document.querySelectorAll('#grp-chats [data-chat]')].map((r) => [r.dataset.chat, r.querySelector('.truncate').textContent]),
-        ${onScreen('#chat-new')}, S.chatWith, !!chatRow({ name: 'chat9', label: 'x', state: 'working', checks: [0, 0] }).querySelector('[aria-label="Working"]')]`),
-      ['chats', [['chat1', 'Why the build flakes']], true, 'chat1', true], 'Sessions first; only the session, no Sloth row; the only session opens on its own; + and the row are on screen; a working session gets the dot');
+        ${onScreen('#chat-new')}, S.chatWith, chatRow({ name: 'chat9', label: 'x', state: 'working', group: 'working', checks: [2, 5] }).querySelector('[data-checks]').textContent]`),
+      ['chats', [['chat1', 'Why the build flakes']], true, 'chat1', '2 of 5'], 'Sessions first; only the session, no Sloth row; the only session opens on its own; + and the row are on screen; a working session shows its goal checks');
       assert.deepEqual(await T.js(`return [activeTab()?.key, [...document.querySelectorAll('#items > *')].every((e) => !e.getClientRects().length), document.querySelector('#chat-empty').hidden, msg.disabled]`),
         ['chat', true, true, false], 'its chat shows only its own messages, none yet; the empty state is only for no session at all');
       await T.shot('w55-chats');

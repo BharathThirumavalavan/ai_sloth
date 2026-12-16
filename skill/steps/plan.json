@@ -2,6 +2,7 @@
   "id": "plan",
   "name": "Plan",
   "icon": "checklist",
+  "names": ["Blueprint", "Mapmaker", "Grand Plan", "Strategist", "Compass", "Roadmap", "Pathfinder", "Plotter", "Chessmaster", "Draftsman"],
   "kind": "builder",
   "goal": "The simplest design that fits the code already there and makes every agreed case work.",
   "pushes_back_when": [

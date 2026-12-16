@@ -3,6 +3,7 @@ HELP = """Step files: the session types, and the handoff file a session leaves. 
   steps.py list                   every step file: id, name, model, effort (JSON); a file that breaks the schema stops it
   steps.py prompt <id>            the step's part of its session's prompt: its instruction, then its other fields
   steps.py field <id> <name>      one field as plain text (empty when the step file has none)
+  steps.py name <id>              a name for a new session of this type; the names the task has used come on stdin, one a line
   steps.py tools <id>             the harness tools its session may use, comma-separated (Skill added when it names skills)
   steps.py save <json> [--new]    one step file, checked, then written to the user's steps folder; --new refuses an id in use
   steps.py remove <id>            hides the step from the session type menu (a user's own step leaves Settings too: deleted);
@@ -13,8 +14,10 @@ Files: <root>/steps/*.json against <root>/schema/step.schema.json, and <root>/sc
 folder (the one folder the app build ships), or AI_SLOTH_STEPS_ROOT. The user's steps folder (settings.steps_dir) holds their own
 step files and their edits of shipped ones (same id); each replaces the shipped one, and a broken one is skipped."""
 import hashlib
+import itertools
 import json
 import os
+import random
 import re
 import sys
 from collections import defaultdict
@@ -29,7 +32,7 @@ ID = re.compile(r"[a-z]+(?:-[a-z]+)*")
 TYPES = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float), "boolean": bool, "null": type(None)}
 HANDOFF_SHAPE = {"type": "object", "required": ["file_sections"], "properties": {
     "file_sections": {"type": "array", "items": {"type": "object", "required": ["heading"], "properties": {"heading": {"type": "string"}}}}}}
-OWN = ("id", "name", "kind", "model", "effort", "instruction", "custom_instruction", "removed", "made_by", "based_on", "may_change_code", "icon")
+OWN = ("id", "name", "kind", "model", "effort", "instruction", "custom_instruction", "removed", "made_by", "based_on", "may_change_code", "icon", "names")
 
 
 def validate(schema, data, at=""):
@@ -113,6 +116,15 @@ def icons():
     shipped = files(ROOT / "steps")[0]
     found = {i: s.get("icon") or shipped.get(i, {}).get("icon") for i, s in load()[0].items()}
     return defaultdict(lambda: "chat_bubble", {i: x for i, x in found.items() if x})
+
+
+def session_name(sid, used):
+    step, shipped = load()[0].get(sid) or {}, files(ROOT / "steps")[0].get(sid) or {}
+    free = [n for n in step.get("names") or shipped.get("names") or [] if n not in used]
+    if free:
+        return random.choice(free)
+    base = step.get("name") or sid
+    return next(f"{base} #{n}" for n in itertools.count(1) if f"{base} #{n}" not in used)
 
 
 def version(step):
@@ -233,7 +245,7 @@ def main(argv):
         m = rules.step_map()[0]
         print(json.dumps([{"name": p["name"], "every_step": p["name"] not in m} for p in rules.for_step(argv[2])]))
         return 0
-    if cmd in ("list", "prompt", "field", "tools"):
+    if cmd in ("list", "prompt", "field", "tools", "name"):
         steps, bad = load()
         if bad:
             print("The step files have problems:\n" + "\n".join(f"- {x}" for x in bad), file=sys.stderr)
@@ -247,6 +259,8 @@ def main(argv):
         s = steps[argv[2]]
         if cmd == "prompt":
             print(prompt(s), end="")
+        elif cmd == "name":
+            print(session_name(argv[2], set(sys.stdin.read().splitlines())))
         elif cmd == "tools":
             print(",".join(harness_tools(s)))
         else:

@@ -2,6 +2,7 @@
   "id": "write-up",
   "name": "Write-up",
   "icon": "article",
+  "names": ["Scribe", "Quill", "Wordsmith", "Storyteller", "Ink Blot", "Pen Pal", "Typewriter", "Chronicler", "Headliner", "Paper Plane"],
   "kind": "builder",
   "goal": "A write-up the user can read in one look and act on, in their words.",
   "pushes_back_when": [

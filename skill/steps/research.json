@@ -2,6 +2,7 @@
   "id": "research",
   "name": "Research",
   "icon": "travel_explore",
+  "names": ["Bookworm", "Fact Hound", "Deep Diver", "Know-It-All", "Library Owl", "Truffle Pig", "Scout", "Rabbit Hole", "Footnote", "Curious Cat"],
   "kind": "builder",
   "goal": "Answers the user can trust: every claim checked against a source, and anything unchecked marked as such.",
   "pushes_back_when": [

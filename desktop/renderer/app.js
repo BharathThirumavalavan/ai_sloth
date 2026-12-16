@@ -121,7 +121,8 @@ const pointer = (part) => { const [where, line] = part.split('#L');
   if (part.startsWith('file:')) return [h('span', { class: 'fileref', 'data-path': where.slice(5), 'data-line': line || '1' }, part)];
   return /^(doc|comment):/.test(part) ? [h('span', { class: 'ref', 'data-ref': part }, part)] : inline(part).map((n) => dom(n)); };
 const sessionRow = (role) => (S.team?.chats || []).find((c) => c.name === role);
-const roleName = (role) => sessionRow(role)?.label || capital(String(role || ''));
+const roleName = (role) => S.team?.names?.[role] || sessionRow(role)?.label || capital(String(role || '').replaceAll('-', ' '));
+const byName = (by) => ({ user: 'You', app: 'ai_sloth' })[by] || roleName(String(by || '').replace(/^(agent|reviewer|session):/, ''));
 const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
 const rolesAtPrompt = () => (S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name);
@@ -575,6 +576,7 @@ function paintState() {
   paintTop();
   Statusbar.paintBar();
   paintSideBar();
+  paintChats();
   paintItems();
   paintTicks();
   paintCard();
@@ -691,23 +693,38 @@ function paintNow() {
 const chatOf = (it) => { const n = it.type === 'you' || it.type === 'comment' ? it.to : it.from; return /^chat\d+$/.test(n || '') ? n : null; };
 const SESSION_GROUPS = [['needs_you', 'Needs you'], ['review', 'Ready to review'], ['working', 'Working'], ['done', 'Done']];
 const inGroups = (list) => SESSION_GROUPS.map(([id, label]) => [id, label, list.filter((s) => s.group === id)]).filter(([, , rows]) => rows.length);
+const CARD_WORDS = { implement: 'plan card', commit: 'commit card', push: 'push card', 'pull-request': 'pull request card', 'pull-request-edit': 'pull request card',
+  waiver: 'waiver card', 'secret-use': 'secret card', 'lint-rule': 'rule card' };
+function waitsFor(c) {
+  const mine = (by) => String(by || '').replace(/^agent:/, '') === c.name;
+  const card = waitingCards().find((x) => mine(x.by));
+  if (card) return CARD_WORDS[card.kind] || 'card';
+  if (DOCK.asks.some((x) => mine(x.by)) || Object.values(S.st?.asks || {}).some((q) => q.from === c.name)) return 'question';
+  return c.state === 'waiting' ? 'prompt' : c.state === 'stopped' ? 'stopped' : 'your turn';
+}
+const rowWhy = (c) => { const [done, total] = c.checks || [0, 0];
+  if (c.group === 'needs_you') return ['warn', waitsFor(c)];
+  if (c.group === 'review') return ['info', c.handed ? 'handoff' : 'checks done'];
+  return total > 0 ? [null, `${done} of ${total}`, `${done} of ${plural(total, 'goal check')} done`] : null; };
 function chatRow(c) {
-  const on = S.chatWith === c.name, [done, total] = c.checks || [0, 0];
+  const on = S.chatWith === c.name, [role, words, tip] = rowWhy(c) || [];
+  const ink = on ? 'text-on-secondary-container' : c.group === 'done' ? 'text-on-surface-variant' : 'text-on-surface';
   return h('div', { role: 'listitem', 'data-chat': c.name, tabindex: '0', 'aria-current': on ? 'true' : null,
-    class: `state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium px-3 text-left font-sans${on ? ' bg-secondary-container' : ''}` },
+    class: `group/row state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-medium pl-3 pr-1 text-left font-sans${on ? ' bg-secondary-container' : ''}` },
   M3.icon(c.icon, { size: 18, cls: on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
-  h('span', { class: `min-w-0 flex-1 truncate text-label-large ${on ? 'text-on-secondary-container' : 'text-on-surface'}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
-  total > 0 ? h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', title: `${done} of ${plural(total, 'goal check')} done`, 'data-checks': '', text: `${done}/${total}` }) : null,
-  c.state === 'working' ? h('span', { role: 'status', 'aria-label': 'Working', title: 'Working', class: 'inline-block size-1.5 shrink-0 rounded-full bg-primary' }) : null,
-  withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': c.name }));
+  h('span', { class: `min-w-0 flex-1 truncate text-label-large ${ink}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
+  role ? withId(M3.statusBadge({ role, label: words, icon: null, small: true }), null, { 'data-why': c.group })
+    : words && h('span', { class: 'shrink-0 pr-2 text-label-small text-on-surface-variant', title: tip, 'data-checks': '', text: words }),
+  h('span', { class: 'hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': c.name })));
 }
 function paintChats() {
   const groups = inGroups(S.team?.chats || []), first = groups[0]?.[2][0]?.name || null;
   if (S.team && !groups.some(([, , rows]) => rows.some((c) => c.name === S.chatWith)) && S.chatWith !== first) { S.chatWith = first; if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); } }
   paintGoalCard();
   if (S.chatNaming) return;
-  keyed($('#grp-chats'), [S.chatWith, groups], () => groups.length > 0 && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
-    groups.map(([id, label, rows]) => [h('div', { class: 'flex items-center gap-2 px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id }, h('span', { text: label }), h('span', { text: String(rows.length) })),
+  const why = groups.map(([, , rows]) => rows.map(rowWhy));
+  keyed($('#grp-chats'), [S.chatWith, groups, why], () => groups.length > 0 && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
+    groups.map(([id, label, rows]) => [h('div', { class: 'px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id, text: label }),
       h('div', { role: 'list', 'aria-label': label, class: 'flex flex-col gap-0.5' }, rows.map(chatRow))])));
   if (S.layout) paintTabs();
 }
@@ -751,7 +768,9 @@ async function newChat(after, parked = null) {
     model.value = pick.model;
     effort.value = pick.effort;
     if (codeSwitch.getAttribute('aria-checked') !== String(pick.code)) codeSwitch.click();
-    name.input.placeholder = type.name;
+    const asked = pick.type;
+    name.input.placeholder = '';
+    api.call('session_name', { type: asked }).then((r) => { if (pick.type === asked && r?.ok) name.input.placeholder = r.name; });
     go.disabled = false;
     go.setLabel('Start session');
   });
@@ -759,7 +778,7 @@ async function newChat(after, parked = null) {
   if (!await askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false,
     content: [(b) => { go = b; return h('div', { class: 'flex flex-col gap-3' }, kind, goal, name, model, effort, code, starts.length > 1 && field('after', 'Start from', starts)); }] })) return null;
   status(`Starting a ${type.name} session…`);
-  const label = name.input.value.trim();
+  const label = name.input.value.trim() || name.input.placeholder;
   const goalText = goal ? goal.input.value.trim() : '';
   const r = await api.call('helper_new', { model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
     ...(goalText ? { goal: goalText } : {}) });

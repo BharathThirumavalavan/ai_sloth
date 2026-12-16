@@ -2,6 +2,7 @@
   "id": "review",
   "name": "Review",
   "icon": "rate_review",
+  "names": ["Eagle Eye", "Nitpicker", "Red Pen", "Second Look", "Fine Comb", "Gatekeeper", "Squint", "Proofreader", "Hall Monitor", "Sharp Eyes"],
   "kind": "builder",
   "goal": "Nothing hard to maintain or unsafe ships, and the user has read the change.",
   "pushes_back_when": [
