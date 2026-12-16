@@ -104,7 +104,7 @@ const Settings = (() => {
   }
 
   const HARNESS_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash', 'Agent', 'WebSearch', 'WebFetch'];
-  const NEW_STEP = { name: '', kind: 'builder', goal: '', pushes_back_when: [], instruction: [], custom_instruction: '', skills: [], mcp_tools: [], tools: ['Read', 'Grep', 'Glob'],
+  const NEW_STEP = { name: '', kind: 'builder', goal: '', pushes_back_when: [], instruction: [], custom_instruction: '', skills: [], mcp_tools: [], tools: ['Read', 'Grep', 'Glob', 'Bash'],
     app_tools: ['progress', 'push_back', 'handoff_read', 'handoff_write', 'add_word', 'decision_add'], model: '', effort: 'medium', may_change_code: false, checks: [], done_when: [] };
   const NEW_ID = '\0new';
   const stepTag = (r) => (r.removed ? ['Removed', 'neutral'] : r.edited ? ['Edited', 'info'] : r.made_by === 'user' ? ['Yours', 'success'] : ['Shipped', 'neutral']);

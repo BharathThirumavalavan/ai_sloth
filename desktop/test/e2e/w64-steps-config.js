@@ -63,7 +63,7 @@ module.exports = (step, T) => {
     await T.until('saved as Yours', `document.querySelector('${V} [data-step="security-check"]')?.dataset.tag === 'Yours' && !document.querySelector('${ed}')`, 15000);
     const file = JSON.parse(fs.readFileSync(path.join(MINE, 'security-check.json'), 'utf8'));
     assert.deepEqual([file.name, file.kind, file.skills, file.instruction, file.custom_instruction, file.made_by, file.tools],
-      ['Security check', 'builder', [skill], ['Look for secrets in the diff.'], 'Name each file you read.', 'user', ['Read', 'Grep', 'Glob']]);
+      ['Security check', 'builder', [skill], ['Look for secrets in the diff.'], 'Name each file you read.', 'user', ['Read', 'Grep', 'Glob', 'Bash']]);
     assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan', 'security-check'] });
 
     await T.js(`go('chat'); return 1`);
