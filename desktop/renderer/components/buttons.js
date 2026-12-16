@@ -110,5 +110,14 @@
     return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, editActions });
+  const fullScreenLook = (on) => ({ icon: on ? 'fullscreen_exit' : 'fullscreen', label: on ? 'Leave full screen (Esc)' : 'Full screen' });
+  function fullScreenButton({ target, size = 28, variant } = {}) {
+    const el = iconButton({ ...fullScreenLook(document.fullscreenElement === target), size, variant, onClick: () => (document.fullscreenElement === target ? document.exitFullscreen() : target.requestFullscreen()) });
+    el.dataset.fullScreen = '';
+    el.paintFullScreen = () => el.set(fullScreenLook(document.fullscreenElement === target));
+    return el;
+  }
+  document.addEventListener('fullscreenchange', () => { for (const b of document.querySelectorAll('[data-full-screen]')) b.paintFullScreen(); });
+
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, editActions, fullScreenButton });
 })(window);

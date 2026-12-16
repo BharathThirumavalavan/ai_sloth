@@ -71,11 +71,14 @@
     ...['filled', 'tonal', 'elevated', 'outlined', 'text', 'quiet', 'floating']
       .map((v) => states((d) => M3.button({ label: v[0].toUpperCase() + v.slice(1), variant: v, disabled: d }))),
     row(M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' }), M3.button({ label: 'Apply', variant: 'filled', icon: 'check' })));
+  const fullScreenBox = h('div', { class: 'rounded-medium bg-surface-container p-2' });
+  fullScreenBox.append(M3.fullScreenButton({ target: fullScreenBox }));
   section('icon-button', 'Icon buttons',
     ...['standard', 'filled', 'tonal', 'outlined'].map((v) => states((d) => M3.iconButton({ icon: 'refresh', label: 'Refresh', variant: v, disabled: d }))),
     row(...['standard', 'filled', 'tonal', 'outlined'].flatMap((v) => [
       cell(`${v} off`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true })),
-      cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])));
+      cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])),
+    row(cell('full screen of its box', fullScreenBox)));
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',

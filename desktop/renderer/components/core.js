@@ -171,7 +171,8 @@
     if (area) el.dataset.area = area; else delete el.dataset.area;
   }
   function onTop(el, anchor) {
-    (anchor?.closest?.('dialog[open]') || document.body).append(el);
+    const full = document.fullscreenElement;
+    (anchor?.closest?.('dialog[open]') || (full?.contains(anchor) ? full : document.body)).append(el);
     wearArea(el, anchor);
     el.popover = 'manual';
     el.classList.add('m3-float');
