@@ -27,8 +27,9 @@ const TABS = {
 };
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
-const AREAS = { chat: 'chat', file: 'code', doc: 'code', diff: 'scm', results: 'search', notes: 'notes', noteitem: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes',
-  rules: 'rules', skill: 'skills', settings: 'settings', issue: 'task', issues: 'task' };
+const AREAS = { chat: 'chat', sessions: 'chat', session: 'chat', progress: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
+  notes: 'notes', noteitem: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings', help: 'settings',
+  issue: 'task', issues: 'task', newtask: 'task' };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
 const activeTab = (gid = S.layout.focus) => { const g = Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };

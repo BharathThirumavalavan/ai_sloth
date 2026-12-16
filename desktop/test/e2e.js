@@ -2096,7 +2096,7 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
 
 step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Chats has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id], #settings-open')].map((b) => [b.dataset.id || b.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-    [['chat', 'Chats', 'forum'], ['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'seven parts, then the gear');
+    [['chat', 'Chats', 'forum'], ['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['notes', 'Context', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'seven parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];
   const before = await boxes(fixed);

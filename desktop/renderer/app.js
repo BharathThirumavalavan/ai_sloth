@@ -581,7 +581,7 @@ const SIDE_TABS = { chats: 'chat', editors: 'code', files: 'code', search: 'sear
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
 const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, builtin: 3, notes: 0, taskdocs: 1 };
-const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };
+const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Context', rules: 'Rules', skills: 'Skills' };
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));

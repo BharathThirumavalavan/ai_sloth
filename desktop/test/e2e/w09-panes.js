@@ -146,7 +146,7 @@ module.exports = (step, T) => {
     await T.openTab('notes');
     for (const n of ['taskdocs', 'notes:words', 'notes:learnings', 'notes:decisions', 'secrets']) await unfold(pane(n));
     await settled();
-    for (const n of ['taskdocs', 'notes:words', 'notes:learnings', 'notes:decisions', 'secrets']) await fits(n, `Notes: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
+    for (const n of ['taskdocs', 'notes:words', 'notes:learnings', 'notes:decisions', 'secrets']) await fits(n, `Context: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
     await T.openTab('code');
     await settled();
   });

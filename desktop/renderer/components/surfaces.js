@@ -142,8 +142,8 @@
       if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
       if (!box) anchor.removeAttribute('data-state');
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
-      panel.style.pointerEvents = 'none';
-      motion.menuClose(panel).then(() => { panel.remove(); Object.assign(panel.style, { opacity: '', transform: '', pointerEvents: '' }); });
+      panel.inert = true;
+      motion.menuClose(panel).then(() => { panel.remove(); panel.inert = false; Object.assign(panel.style, { opacity: '', transform: '' }); });
       onClose?.();
     }
     motion.menuOpen(panel);

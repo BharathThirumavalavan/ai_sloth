@@ -167,7 +167,7 @@ functions.
   `secondary`, `tertiary` and `error`, each with its `on-`, `-container` and `on-...-container` forms; `inverse-surface`,
   `inverse-on-surface`, `inverse-primary`, `scrim`. The status roles are `neutral`, `fail`, `warn`, `success` and
   `info`, each as `X-container`, `on-X-container` and `X-icon`.
-- Area colours: each area's key colour is a `--sec-*` token (Files, Search, Source Control, Notes, Rules, Skills,
+- Area colours: each area's key colour is a `--sec-*` token (Files, Search, Source Control, Context, Rules, Skills,
   Settings) or `--theme-task`. An element with `data-area="<area>"` takes the primary roles built from it (`primary`,
   `on-primary`, `primary-container`, `on-primary-container`), so its components need no change; the editor area sets it
   from the shown tab's kind (`AREAS` in `docs.js`). `task` and `user-primary` (the avatar's green) keep their own
