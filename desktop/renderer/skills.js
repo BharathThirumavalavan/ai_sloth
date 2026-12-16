@@ -1,26 +1,30 @@
 'use strict';
-const SK = { list: null, open: new Map(), naming: null };
+const SK = { list: null, open: new Map(), naming: null, find: {}, shut: new Set() };
 const skillKey = (full) => `skill:${full}`;
+const sourceName = (source) => (source === 'user' ? 'yours' : source);
+const bundledSkill = (full) => SK.list?.bundled?.flatMap((b) => b.skills.map((s) => ({ ...s, source: b.source }))).find((s) => s.full === full);
 const shownSkill = () => { const t = Tabs.active(); return t?.kind === 'skill' ? t.full : null; };
 const skillState = (t) => SK.open.get(t.full);
 const skillWriting = (t) => skillState(t)?.draft != null;
 
 async function refreshSkills() {
   const r = await api.call('skills_list', {});
-  Panes.said(['skills', 'builtin'], r.error);
+  Panes.said(['skills', 'bundled', 'builtin'], r.error);
   if (r.error) return;
-  SK.list = r.problems ? { plugins: [], builtin: [], problems: r.problems } : r;
+  SK.list = r.problems ? { plugins: [], bundled: [], builtin: [], problems: r.problems } : r;
   paintSkills();
 }
 
-function skillSection(p) {
-  const own = p.plugin === SK.list.own;
-  return h('section', { class: 'group', 'data-group': `skills:${p.plugin}` },
+function skillSection(group, name, title, own) {
+  const g = h('section', { class: 'group', 'data-group': group },
     h('div', { class: 'side-title' },
       M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }),
-        h('span', { class: 'fold-name', text: p.plugin, title: own ? `Your own skills: ${p.folder}` : p.folder }), h('span', { class: 'fold-sum' }))),
+        h('span', { class: 'fold-name', text: name, title }), h('span', { class: 'fold-sum' }))),
       own ? M3.tooltip(M3.pressMorph(h('button', { class: 'add', 'data-skill-new': true, 'aria-label': 'New skill' }, M3.icon('add', { size: 18 }))), 'New skill of your own') : null),
     h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'No skills here.' })));
+  wireFold(g);
+  Panes.adopt(g);
+  return g;
 }
 
 function namingRow() {
@@ -38,11 +42,12 @@ function namingRow() {
 function paintSkills() {
   const plugins = SK.list?.plugins || [], ids = new Set(plugins.map((p) => `skills:${p.plugin}`));
   for (const g of document.querySelectorAll('#side-scroll .group[data-group^="skills:"]')) if (!ids.has(g.dataset.group)) g.remove();
-  let next = $('#side-scroll .group[data-group="builtin"]');
+  let next = $('#side-scroll .group[data-group="bundled"]');
+  if (!next) $('#side-scroll .group[data-group="builtin"]').before(next = skillSection('bundled', 'Bundled with ai_sloth', 'The skills that ship with ai_sloth, by where they came from'));
   for (const p of [...plugins].reverse()) {
     const id = `skills:${p.plugin}`, own = p.plugin === SK.list.own;
     let g = document.querySelector(`#side-scroll .group[data-group="${CSS.escape(id)}"]`);
-    if (!g) { g = skillSection(p); wireFold(g); Panes.adopt(g); }
+    if (!g) g = skillSection(id, p.plugin, own ? `Your own skills: ${p.folder}` : p.folder, own);
     if (g.nextElementSibling !== next) next.before(g);
     next = g;
     foldSum(id, p.skills.length ? plural(p.skills.length, 'skill') : '', true);
@@ -71,24 +76,50 @@ function paintSkillLists() {
         : naming ? null : h('div', { class: 'side-empty', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
   }
   filterSkills();
+  paintBundled();
+}
+
+function skillMatch() {
+  const { text = '', matchCase, wholeWord, regex } = SK.find, q = text.trim();
+  if (!q) return null;
+  try {
+    const body = regex ? q : RegExp.escape(q), re = new RegExp(wholeWord ? `\\b(?:${body})\\b` : body, matchCase ? '' : 'i');
+    return (s) => re.test(s);
+  } catch {
+    return () => false;
+  }
+}
+
+function paintBundled() {
+  const groups = SK.list?.bundled || [], shown = shownSkill(), match = skillMatch();
+  const items = groups.flatMap((b) => {
+    const rows = b.skills.filter((s) => !match || match(`${s.full} ${sourceName(b.source)} ${s.description}`)), open = !!match || !SK.shut.has(b.source);
+    return rows.length ? [{ id: `source:${b.source}`, label: sourceName(b.source), folder: true, expanded: open, title: `${plural(b.skills.length, 'skill')} from ${sourceName(b.source)}` },
+      ...(open ? rows.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', depth: 1, title: s.description ? `${s.full}: ${s.description}` : s.full })) : [])] : [];
+  });
+  const count = groups.reduce((n, b) => n + b.skills.length, 0);
+  foldSum('bundled', count ? plural(count, 'skill') : '', true);
+  keyed($('#side-scroll .group[data-group="bundled"] .fold-inner'), [items, shown], () => (items.length ? M3.list({ tree: true, label: 'Bundled skills', selected: shown, items,
+    onSelect: (id) => { if (!id.startsWith('source:')) openSkill(id); },
+    onToggle: (id, open) => { SK.shut[open ? 'delete' : 'add'](id.slice(7)); paintSkillLists(); } })
+    : SK.list ? h('div', { class: 'side-empty', text: match ? 'No bundled skill matches.' : 'None bundled.' }) : null));
 }
 
 function skillExtras() {
-  const first = $('#side-scroll .group[data-group^="skills:"]'), builtin = $('#side-scroll .group[data-group="builtin"]');
-  if (!builtin.querySelector('.skill-readonly')) builtin.querySelector('.fold-name').after(h('span', { class: 'skill-readonly ml-2' }, M3.statusBadge({ role: 'neutral', label: 'Read only', icon: null, small: true })));
+  const first = $('#side-scroll .group[data-group^="skills:"]');
+  for (const g of document.querySelectorAll('#side-scroll .group[data-group="bundled"], #side-scroll .group[data-group="builtin"]'))
+    if (!g.querySelector('.skill-readonly')) g.querySelector('.fold-name').after(h('span', { class: 'skill-readonly ml-2' }, M3.statusBadge({ role: 'neutral', label: 'Read only', icon: null, small: true })));
   if (!first) return;
   let tools = $('#skills-tools');
   if (!tools) {
-    const box = h('input', { id: 'skills-filter', type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Filter skills…', 'aria-label': 'Filter skills',
-      class: 'h-7 rounded-full border-0 bg-surface-container-high px-3 font-sans text-label-large text-on-surface outline-none focus-visible:outline-2 focus-visible:outline-primary' });
-    box.addEventListener('input', filterSkills);
+    const box = withId(M3.searchField({ placeholder: 'Filter skills', onChange: (find) => { SK.find = find; paintSkillLists(); } }), 'skills-filter');
     tools = h('div', { id: 'skills-tools', class: 'flex flex-col gap-2 px-2 pb-2' }, withId(M3.button({ label: 'Import from Claude Code', icon: 'download', variant: 'tonal', onClick: openImport }), 'skills-import-open'), box);
   }
   if (tools.parentElement !== first) first.prepend(tools);
 }
 const filterSkills = () => {
-  const q = ($('#skills-filter')?.value || '').trim().toLowerCase();
-  for (const r of document.querySelectorAll('#side-scroll .skill-row, #side-scroll [data-group^="skills:"] [role=option]')) r.hidden = !!q && !`${r.dataset.id || r.dataset.builtin} ${r.title}`.toLowerCase().includes(q);
+  const match = skillMatch();
+  for (const r of document.querySelectorAll('#side-scroll .skill-row, #side-scroll [data-group^="skills:"] [role=option]')) r.hidden = !!match && !match(`${r.dataset.id || r.dataset.builtin} ${r.title}`);
 };
 const openImport = () => Settings.open('import');
 
@@ -114,11 +145,16 @@ async function readSkill(full, s) {
 }
 
 function skillPreview(full, text) {
-  const s = SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
+  const b = bundledSkill(full), s = b || SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
   const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n[\s\S]*?\n---\n?/, '')).map((n) => Files.dom(n)));
   colourPreview(el);
-  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description)), el);
+  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description), b ? skillFacts(b) : null), el);
 }
+
+const skillFact = (label, fact, kids) => h('div', { class: 'flex items-center gap-4' }, h('dt', { class: 'w-20 shrink-0', text: label }), h('dd', { class: 'm-0 flex flex-wrap gap-1', 'data-fact': fact }, kids));
+const skillFacts = (b) => h('dl', { class: 'skill-facts m-0 flex flex-col gap-2 pt-3 font-sans text-body-small text-on-surface-variant' },
+  skillFact('Source', 'source', M3.statusBadge({ role: 'neutral', label: sourceName(b.source), icon: null, small: true })),
+  skillFact('Loaded by', 'types', b.types.length ? b.types.map((t) => M3.statusBadge({ role: 'neutral', label: t.name, icon: t.icon, small: true })) : 'No session type'));
 
 function skillWriter(full, s) {
   if (!s.writer) {
@@ -178,7 +214,7 @@ async function removeSkill(full) {
 Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
   icon: () => Files.iconFor('SKILL.md'), paint: (t, { host }) => paintSkillTab(t, host), dirty: (t) => skillDirty(skillState(t)),
   reveal: () => setLayout({ ...S.layout, activity: 'skills', sideOpen: true }) });
-Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t) => skillState(t)?.text == null,
+Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', when: (t) => !bundledSkill(t.full), disabled: (t) => skillState(t)?.text == null,
   edit: (t) => ({ id: 'skill', label: 'Edit this skill', editing: skillWriting(t), saveTitle: 'Save (ctrl+s)', onEdit: () => editSkill(t.full, true), onSave: () => saveSkill(t.full),
     menu: [{ value: 'skill-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => editSkill(t.full, false) }, 'divider',
       { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => removeSkill(t.full) }] }) });
@@ -186,6 +222,6 @@ Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t)
 function wireSkills() {
   $('#side-scroll').addEventListener('click', (e) => { if (e.target.closest('[data-skill-new]')) { SK.naming = { value: '', problem: '' }; paintSkills(); } });
   $('#activity [data-id="skills"]').addEventListener('click', refreshSkills);
-  Panes.reloads(['skills', 'builtin'], refreshSkills);
+  Panes.reloads(['skills', 'bundled', 'builtin'], refreshSkills);
   refreshSkills();
 }

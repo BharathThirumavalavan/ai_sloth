@@ -1220,6 +1220,13 @@ got = bridge.call("g", SG, "skills_list", {})
 check("skills_list: the first call copies the usual skills from ~/.claude; the user's own plugin first and named; the bundled ones",
       (got["own"], [(p["plugin"], [(s["full"], s["description"]) for s in p["skills"]]) for p in got["plugins"]], len(got["builtin"]), got["folder"]),
       ("aisloth", [("aisloth", [("aisloth:coding-discipline", "Does coding-discipline.")]), ("ponytail", [("ponytail:ponytail", "Lazy.")])], len(bridge.R.SET.BUNDLED_SKILLS), str(SKD)))
+plans = next(s for b in got["bundled"] for s in b["skills"] if s["name"] == "writing-plans")
+check("skills_list: the bundled skills by their source in sources.json order; each says which session types load it; read only",
+      ([b["source"] for b in got["bundled"]], [s["name"] for b in got["bundled"] if b["source"] == "superpowers" for s in b["skills"]], plans["full"], plans["types"],
+       bridge.call("g", SG, "skill_read", {"skill": "ai-sloth:writing-plans"})["text"].startswith("---\nname: writing-plans\n"),
+       bridge.call("g", SG, "skill_save", {"skill": "ai-sloth:writing-plans", "text": "x"})),
+      (["pstack", "ponytail", "superpowers", "user", "ai_sloth"], ["brainstorming", "executing-plans", "receiving-code-review", "systematic-debugging", "writing-plans"],
+       "ai-sloth:writing-plans", [{"name": "Plan", "icon": "checklist"}], True, {"problems": ["There is no skill ai-sloth:writing-plans; make one with new."]}))
 BAD_SKILLS = ("coding-discipline", "aisloth:../x", "../aisloth:coding-discipline", "aisloth:Kick", "-x:y", "", None, ["aisloth:coding-discipline"])
 check("skills: a name that is not <plugin>:<name> is refused by every call before the engine is asked",
       {json.dumps(f("g", SG, *a)) for n in BAD_SKILLS for f, a in ((bridge.skill_read, (n,)), (bridge.skill_save, (n, "x")), (bridge.skill_remove, (n,)))},

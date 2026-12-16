@@ -23,7 +23,7 @@ module.exports = (step, T) => {
     put(path.join(SKD, 'acme/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lints.\n---\n');
     await openSkillsPart();
     await T.until('the folders are listed', `!!document.querySelector(${JSON.stringify(ROW('acme:lint'))}) && !!document.querySelector('#grp-builtin .side-empty')`, 8000);
-    assert.deepEqual(await shownGroups(), ['skills:aisloth', 'skills:acme', 'skills:ponytail', 'builtin'], 'the user\'s own first, though acme comes before it A to Z');
+    assert.deepEqual(await shownGroups(), ['skills:aisloth', 'skills:acme', 'skills:ponytail', 'bundled', 'builtin'], 'the user\'s own first, though acme comes before it A to Z');
     assert.deepEqual([await rows('skills:aisloth'), await rows('skills:acme'), await rows('skills:ponytail'), await rows('builtin')],
       [['review-notes'], ['lint'], ['ponytail'], []], 'one row per skill; none of Claude Code\'s own, as no session type names one');
     assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group[data-group^="skills:"] .fold-name, #side-scroll .group[data-group="builtin"] .fold-name')].map((n) => n.textContent),
@@ -34,6 +34,33 @@ module.exports = (step, T) => {
     await T.openTab('rules');
     assert.equal(await T.js(`return document.querySelector('#skills-import-open').getClientRects().length`), 0, 'Import belongs to the Skills part only');
     await T.openTab('skills');
+  });
+
+  step('W19 the bundled skills sit in one read-only section, one sub-group per source; the filter finds across every section; a bundled skill\'s page says its source and the session types that load it', async () => {
+    const TREE = '#side-scroll .group[data-group="bundled"] [role=tree]', BROW = (full) => `${TREE} [data-id="${full}"]`;
+    const tree = () => T.js(`return [...document.querySelectorAll(${JSON.stringify(`${TREE} [role=treeitem]`)})].map((r) => (r.hasAttribute('aria-expanded') ? '> ' : '  ') + r.querySelector('.truncate').textContent)`);
+    await T.until('the bundled skills are listed', `!!document.querySelector(${JSON.stringify(BROW('ai-sloth:writing-plans'))})`);
+    const all = await tree();
+    assert.deepEqual(all.filter((r) => r.startsWith('> ')), ['> pstack', '> ponytail', '> superpowers', '> yours', '> ai_sloth'], 'one sub-group per source, in sources.json\'s order');
+    assert.deepEqual(all.slice(all.indexOf('> superpowers') + 1, all.indexOf('> yours')), ['  brainstorming', '  executing-plans', '  receiving-code-review', '  systematic-debugging', '  writing-plans'], 'superpowers by name');
+    assert.equal(await T.js(`return !!document.querySelector('#side-scroll .group[data-group="bundled"] .skill-readonly')`), true, 'marked read only');
+    await T.click(`${TREE} [data-id="source:pstack"]`);
+    await T.until('pstack folds', `document.querySelector(${JSON.stringify(`${TREE} [data-id="source:pstack"]`)})?.getAttribute('aria-expanded') === 'false' && !document.querySelector(${JSON.stringify(BROW('ai-sloth:architect'))})`);
+    await shots('w19-bundled');
+    await T.js(`const i = document.querySelector('#skills-filter input'); i.value = 'writing-plans'; i.dispatchEvent(new Event('input')); return 1`);
+    await T.until('the filter narrows every section', `document.querySelectorAll(${JSON.stringify(`${TREE} [role=treeitem]`)}).length === 2`);
+    assert.deepEqual([await tree(), await T.js(`return [...document.querySelectorAll('#side-scroll .group[data-group="skills:aisloth"] [role=option]')].map((r) => r.hidden)`)],
+      [['> superpowers', '  writing-plans'], [true]], 'only the match, under its source; the user\'s own rows hidden');
+    await T.js(`const i = document.querySelector('#skills-filter input'); i.value = ''; i.dispatchEvent(new Event('input')); return 1`);
+    await T.until('every row back, pstack still folded', `!!document.querySelector(${JSON.stringify(BROW('ai-sloth:handoff'))}) && !document.querySelector(${JSON.stringify(BROW('ai-sloth:architect'))})`);
+    await T.click(`${TREE} [data-id="source:pstack"]`);
+    await T.click(BROW('ai-sloth:writing-plans'));
+    await T.until('writing-plans opens', `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === 'skill:ai-sloth:writing-plans' && !!document.querySelector(${JSON.stringify(`${PAGE} .skill-facts`)})`);
+    assert.deepEqual(await T.js(`const p = document.querySelector(${JSON.stringify(PAGE)});
+      return [p.querySelector('[data-fact=source]').textContent, [...p.querySelectorAll('[data-fact=types] [data-role]')].map((b) => b.querySelector('.truncate').textContent), p.querySelector('.skill-head h1').textContent,
+        document.querySelectorAll('.egroup.focus .page-actions [data-act]').length]`),
+    ['superpowers', ['Plan'], 'writing-plans', 0], 'its source and the Plan type that loads it; no Edit, as bundled skills are read only');
+    await shots('w19-bundled-page');
   });
 
   step('W19 a skill opens as a tab: its SKILL.md as a preview', async () => {
