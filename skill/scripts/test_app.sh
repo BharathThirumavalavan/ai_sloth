@@ -300,7 +300,7 @@ check "helper label: renames a session; an empty label brings its type's name ba
 "$GS" helper "$SI" end chat4 --handoff >"$T/h-end.out" 2>&1
 check "helper end --handoff asks it to write its handoff and run the end command itself; it stays until then" 'grep -F "end chat4" "$T/hc.sent" | grep -q "^$SI-chat4.*handoff_write" && [ -f "$T/hc/$SI-chat4" ] && [ "$(jq -c .agents.chat4.ending "$SG/group.json")" = true ]'
 "$GS" helper "$SI" end chat4 >/dev/null 2>&1; nh="$("$GS" helper "$SI" new sonnet medium normal 2>&1)"
-check "helper end stops and removes it for good; a new session never takes an old one's name" '[ ! -f "$T/hc/$SI-chat4" ] && [ "$(jq -c .agents.chat4 "$SG/group.json")" = null ] && [ "$nh" = chat5 ]'
+check "helper end stops it for good and keeps it on the board as ended, never restarted; a new session never takes an old one's name" '[ ! -f "$T/hc/$SI-chat4" ] && [ "$(jq -c "[.agents.chat4.ended != null, .agents.chat4.ending, .sessions.chat4]" "$SG/group.json")" = "[true,null,null]" ] && [[ "$("$GS" restart "$SI" chat4 2>&1)" == *"no session named"*chat4* ]] && [ "$nh" = chat5 ]'
 
 echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped, each with its reason above")"
 [ "$fail" = 0 ]

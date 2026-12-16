@@ -193,5 +193,21 @@ A.progress_items.keep_answer(W, pid, "Use the office zone", True)
 ok("Q1 an answer to an assumption that could not be sent reaches the session that wrote it at its next prompt, once",
    (news("chat5"), news("chat4"), news("chat4")) == ("", "About your assumption \"Times are local\": Use the office zone", ""))
 
+C = T / "sloth-c"
+C.mkdir()
+rows(C / "talk-sent.jsonl", {"at": "2026-11-28T10:00:00Z", "text": "hi", "to": "chat1"}, {"at": "2026-11-28T10:05:00Z", "text": "Reply with OK", "to": "chat1"})
+ask = lambda role: A.hook(C, role, {"hook_event_name": "UserPromptSubmit", "prompt": "[from the user, message 2] Reply with OK"})
+stop = lambda role: A.hook(C, role, {"hook_event_name": "Stop", "last_assistant_message": "OK"})
+for step in (ask, stop, stop):
+    for role in ("chat1", "builder"):
+        step(role)
+got = R.jsonl(C / "inbox.jsonl")
+ok("S1 a session's terminal answer to the user's message reaches the chat as its reply, once; a background agent's does not",
+   [(x["from"], x["kind"], x["text"], x.get("re"), x.get("asked")) for x in got] == [("chat1", "info", "OK", 2, "Reply with OK")])
+ask("chat1")
+rows(C / "inbox.jsonl", {"at": R.now(), "from": "chat1", "kind": "info", "text": "OK, sent", "report": None})
+stop("chat1")
+ok("S2 a session that sent its answer with send_message gets nothing extra", len(R.jsonl(C / "inbox.jsonl")) == 1)
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

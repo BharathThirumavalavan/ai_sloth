@@ -75,8 +75,8 @@ def is_sloth(j):
     return j.get("front") == "ai_sloth"
 
 
-def helpers_of(j):
-    return [n for n, a in (j.get("agents") or {}).items() if isinstance(a, dict) and a.get("helper")]
+def helpers_of(j, ended=False):
+    return [n for n, a in (j.get("agents") or {}).items() if isinstance(a, dict) and a.get("helper") and (ended or not a.get("ended"))]
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
@@ -509,11 +509,12 @@ def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dic
     taken = {Path(a["after"]).resolve() for a in agents.values() if isinstance(a, dict) and a.get("after")}
     out = {}
     for n in names:
-        goal, state = goal_of(g, n), snap[n][0]
+        ended = bool(agents[n].get("ended"))
+        goal, state = goal_of(g, n), "ended" if ended else snap[n][0]
         checks = (goal or {}).get("checks") or []
         done = bool(checks) and all(c["done"] for c in checks)
         sent = Path(agents[n].get("handoff") or "/").resolve() in taken
-        group = ("working" if state == "working" else "needs_you" if state == "waiting" else "done" if done and sent
+        group = ("done" if ended else "working" if state == "working" else "needs_you" if state == "waiting" else "done" if done and sent
                  else "review" if n in handed or done else "needs_you")
         out[n] = {"state": state, "goal": goal, "handoff": handed.get(n), "group": group, "checks": [sum(c["done"] for c in checks), len(checks)]}
     return out
@@ -521,7 +522,7 @@ def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dic
 
 def sessions(issue: str, g: Path) -> dict:
     j = R.load(g / "group.json", {})
-    agents, names = j.get("agents") or {}, helpers_of(j)
+    agents, names = j.get("agents") or {}, helpers_of(j, ended=True)
     snap = R.team_snapshot(issue, names)[1] if names else {}
     doing = {r.get("agent"): str(r.get("working_on") or "") for r in A.board(g)}
     inbox = R.jsonl(g / "inbox.jsonl")
