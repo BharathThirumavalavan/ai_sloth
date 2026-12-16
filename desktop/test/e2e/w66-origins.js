@@ -13,12 +13,19 @@ module.exports = (step, T) => {
   };
   const chipIn = (link) => `${V} .fv-md p [data-link="${link}"]`;
   const listed = () => T.js(`return [...document.querySelectorAll('#side-scroll .group[data-group^="taskdocs"] .fold-inner [data-id]')].map((r) => r.dataset.id)`);
+  const openFilter = async (filter, value) => {
+    await T.until('the last menu gone', `!document.querySelector('[role=menu]')`);
+    await T.click('#side-scroll [data-filter]');
+    await T.until('the filter menu', `!!document.querySelector('[role=menu] [data-value="${filter}"]')`);
+    await T.click(`[role=menu] [data-value="${filter}"]`);
+    await T.until(`the ${filter} choices`, `!!document.querySelector('[role=menu] [data-value="${value}"]')`);
+    assert.ok((await onScreen('[role=menu] [role^=menuitem]')).every(Boolean), 'every row of both menus is on screen');
+  };
   const pickIn = async (filter, value) => {
-    await T.click(`#side-scroll [data-filter="${filter}"]`);
-    await T.until(`the ${filter} menu`, `!!document.querySelector('[role=menu] [data-value="${value}"]')`);
-    assert.ok((await onScreen('[role=menu] [role^=menuitem]')).every(Boolean), 'every row of the menu is on screen');
+    await openFilter(filter, value);
     await T.js(`document.querySelector('[role=menu] [data-value="${value}"]').click(); return 1`);
   };
+  const filterOn = () => T.js(`return document.querySelector('#side-scroll [data-filter]').dataset.variant === 'tonal'`);
   let agentDoc, shell;
 
   const S1 = T.SESSION, CHAT = `chat:${S1}`;
@@ -120,18 +127,23 @@ module.exports = (step, T) => {
   step('w66 the Docs list filters by who made a doc and where', async () => {
     await T.closeAllTabs();
     await T.openTab('notes');
-    await T.until('the two filter chips', `document.querySelectorAll('#side-scroll [data-filter]').length === 2`, 10000);
-    assert.ok((await onScreen('#side-scroll [data-filter]')).every(Boolean), 'both chips are on screen');
-    await T.shot('w66-filters');
+    await T.until('one filter button', `document.querySelectorAll('#side-scroll [data-filter]').length === 1`, 10000);
+    assert.ok((await onScreen('#side-scroll [data-filter]')).every(Boolean), 'the filter button is on screen');
+    assert.equal(await T.js(`return document.querySelector('#side-scroll [data-filter]').parentElement === document.querySelector('#taskdoc-add').parentElement`), true, 'it sits in the Docs header beside +');
+    assert.equal(await filterOn(), false, 'no filter on: the button is plain');
     await pickIn('by', 'session');
     await T.until('agents only', `!document.querySelector('#side-scroll [data-id="origin-check"]')`);
     assert.ok((await listed()).includes(agentDoc), 'the agent doc stays');
-    assert.match(await T.text('#side-scroll [data-filter="by"]'), /Made by Agents/);
-    await pickIn('by', 'session');
+    assert.equal(await filterOn(), true, 'a filter on: the button shows it');
+    await openFilter('by', 'session');
+    assert.equal(await words('[role=menu] [data-value="by"]'), 'Made by: Agents');
+    await T.shot('w66-filter-menu');
+    await T.js(`document.querySelector('[role=menu] [data-value="session"]').click(); return 1`);
     await pickIn('in', CHAT);
     await T.until('made in the session\'s chat only: your docs have no place', `!!document.querySelector('#side-scroll [data-id="${agentDoc}"]') && !document.querySelector('#side-scroll [data-id="origin-check"]')`);
     await T.shot('w66-filter-made-in');
     await pickIn('in', CHAT);
     await T.until('the filter off shows both', `!!document.querySelector('#side-scroll [data-id="${agentDoc}"]') && !!document.querySelector('#side-scroll [data-id="origin-check"]')`);
+    assert.equal(await filterOn(), false, 'every filter off: the button is plain again');
   });
 };
