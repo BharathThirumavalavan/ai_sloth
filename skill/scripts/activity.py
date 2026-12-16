@@ -175,7 +175,6 @@ def mark_asked(g: Path, role: str, prompt) -> None:
 
 
 def answer_to_chat(g: Path, role: str, text) -> None:
-    # The Stop hook's own text: the transcript can lag behind the turn's last answer.
     text, asked = str(text or "").strip(), R.load(g / ASKED_AT, {}).get(role) or {}
     sent, since, n = R.jsonl(g / "talk-sent.jsonl"), str(asked.get("at") or ""), asked.get("re")
     n = n if isinstance(n, int) and 0 < n <= len(sent) else None
