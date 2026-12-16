@@ -90,6 +90,24 @@ ok("G6 parking adds one line for the task, named for the session that parked it,
 ok("G7 an empty line or a session that is not there is refused", gs("park", "chat1", "  ").returncode != 0 and gs("park", "coordinator", "x").returncode != 0)
 import task_docs
 ok("G8 the goal and the parked list are among the task's documents", {"docs/goals/chat1.md", "docs/parked.md"} <= {d["path"] for d in task_docs.listing(G)})
+import parked as PK
+items = PK.undecided(G)
+ok("P1 each parked line is an undecided item: its line, date, the session type that parked it, and its words",
+   [(i["by"], i["text"], i["at"]) for i in items] == [("Plan", "the retry sends twice", str(date.today())), ("Build", "lint is slow", str(date.today()))])
+first = items[0]
+ok("P2 a decision needs one of drop, session or task, and the item's own words", not PK.decide(G, first["n"], first["text"], "later")[0]
+   and not PK.decide(G, first["n"], "other words", "drop")[0] and len(PK.undecided(G)) == 2)
+ok("P3 dropping an item marks its line in the parked list, and it is not undecided any more",
+   PK.decide(G, first["n"], first["text"], "drop")[0] and [i["text"] for i in PK.undecided(G)] == ["lint is slow"]
+   and f"- ~~{date.today()} · Plan: the retry sends twice~~ dropped" in (G / "docs" / "parked.md").read_text())
+ok("P4 an item decided once cannot be decided again", not PK.decide(G, first["n"], first["text"], "task")[0])
+gs("park", "chat2", "the build cache")
+ok("P5 a line parked after a decision is undecided; the decided line stays as it is",
+   [i["text"] for i in PK.undecided(G)] == ["lint is slow", "the build cache"] and "~~" in (G / "docs" / "parked.md").read_text())
+r, ran, agents = start("sonnet", "low", "plan", "", "", "the  retry\tsends twice")
+ok("P6 a session started for a parked item keeps it as its goal text, and its first message gives it",
+   r.returncode == 0 and agents[r.stdout.strip()].get("goal") == "the retry sends twice"
+   and "The user started this session for: the retry sends twice" in ran)
 
 ok("T7 a session whose type changes no code is refused, and told where the change goes", cards.code_refusal(G, CODE, "view") == cards.VIEW_ONLY)
 ok("T8 a Build session's code is closed until its Code change approval is approved", cards.code_refusal(G, CODE, "build") == cards.PLAN_CLOSED)

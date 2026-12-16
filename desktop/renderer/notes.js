@@ -128,8 +128,32 @@ Tabs.action({ id: 'noteitem-edit-spot', kind: 'noteitem', place: 'edit', when: (
   edit: (t) => ({ id: 'noteitem', label: t.note === 'words' ? 'Edit this word' : 'Edit this learning', editing: noteState(t).draft != null, saveTitle: 'Save (ctrl+s)',
     onEdit: () => editNote(t, true), onSave: () => saveNote(t), menu: [{ value: 'noteitem-discard', icon: 'undo', label: 'Discard', shortcut: 'Esc', onClick: () => editNote(t, false) }] }) });
 
+function openWordForm() {
+  const said = dialogError('word-error'), ready = () => { said.textContent = ''; save.disabled = !(word.input.value.trim() && meaning.input.value.trim()); };
+  const word = dialogField('word-name', { label: 'Word', maxlength: '60', onInput: ready });
+  const meaning = dialogField('word-meaning', { label: 'Meaning', rows: 3, maxlength: '500', onInput: ready });
+  const save = withId(M3.button({ label: 'Add', disabled: true, onClick: () => submit() }), 'word-save');
+  const submit = async () => {
+    save.disabled = true;
+    const r = await api.call('word_do', { word: word.input.value, action: 'add', meaning: meaning.input.value }).catch((e) => ({ ok: false, status: e.message }));
+    if (!r?.ok) { said.textContent = r?.error || r?.status || 'Not added.'; return; }
+    d.closeDialog();
+    status(r.status, 'ok');
+    NOTES.key = '';
+    refreshNotes();
+  };
+  const d = M3.dialog({ icon: 'spellcheck', headline: 'Add a word', body: 'Running sessions get it at their next message.', onClose: () => d.remove(),
+    actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), save] });
+  d.panel.lastChild.before(h('div', { class: 'flex flex-col gap-3' }, word, meaning, said));
+  withId(d.panel, 'word-box');
+  d.openDialog();
+  word.input.focus();
+}
+
+const wordAdd = () => withId(M3.iconButton({ icon: 'add', label: 'Add a word', size: 28, onClick: (e) => { e.stopPropagation(); openWordForm(); } }), 'word-add', { class: 'add' });
 const noteSections = NOTE_KINDS.map((k) => h('section', { class: 'group', 'data-group': `notes:${k.id}` },
-  h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: k.label }), h('span', { class: 'fold-sum' })))),
+  h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: k.label }), h('span', { class: 'fold-sum' }))),
+    k.id === 'words' && wordAdd()),
   h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'Nothing saved yet.', id: `grp-notes-${k.id}` }))));
 $('#side-scroll .group[data-group="taskdocs"]').after(...noteSections);
 function paintNoteKinds() {

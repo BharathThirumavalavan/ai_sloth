@@ -54,8 +54,12 @@ ok("B5 Publish having run means done, whatever step a session is at", by["pub1"]
 ok("B6 an archived task is listed, marked, and counted", by["impl1"]["archived"] and not plan1["archived"] and got["archived_count"] == 1)
 ok("B7 each task says how much waits for the user, and carries its title and folder",
    plan1["waiting_for_you"] == 0 and plan1["title"] == "Title plan1" and plan1["folder"].endswith("sloth-plan1"))
-ok("B8 no stage.json is read: a task row carries no step of a chain", sorted(plan1) == ["archived", "at", "folder", "id", "issue", "stage", "step_name",
-                                                                                         "title", "waiting_for_you"])
+ok("B8 no stage.json is read: a task row carries no step of a chain", sorted(plan1) == ["archived", "at", "folder", "id", "issue", "pull_requests", "stage",
+                                                                                         "step_name", "title", "waiting_for_you"])
+(T / "spaces" / "sloth-pub1" / "published.json").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "pull_requests": ["https://github.com/acme/app/pull/12", "not a link"]}))
+ok("B11 a published task carries its pull request's link and number, nothing else from the file; a task never published has none",
+   [t["pull_requests"] for t in bd.board("chat1", T / "spaces" / "sloth-chat1")["tasks"] if t["id"] in ("pub1", "plan1")]
+   == [[], [{"url": "https://github.com/acme/app/pull/12", "number": 12}]])
 
 w = task("wait1")
 notes = [{"kind": "info", "at": "2026-12-06T01:00:00Z", "from": "chat1", "text": "done"},

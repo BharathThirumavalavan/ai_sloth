@@ -43,7 +43,7 @@ module.exports = (step, T) => {
     group((j) => ({ ...j, board: 'https://claude.ai/artifact/board-demo' }));
     await wait('the board chip', async () => (await text('sb-board')) === 'view_kanbanBoard');
     assert.equal((await items()).indexOf('sb-board'), (await items()).indexOf('sb-branch') + 1, 'the board right after the branch');
-    await T.js(`window.__opened = []; window.openLink = (u) => window.__opened.push(u); document.getElementById('sb-board').click();`);
+    await T.js(`window.__opened = []; window.__openLink = openLink; window.openLink = (u) => window.__opened.push(u); document.getElementById('sb-board').click(); window.openLink = window.__openLink;`);
     assert.deepEqual(await T.js(`return window.__opened`), ['https://claude.ai/artifact/board-demo'], 'the board chip opens its link');
     await T.shot('w23-statusbar-full');
     group((j) => { const { board, ...rest } = j; return rest; });

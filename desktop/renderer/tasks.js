@@ -60,7 +60,7 @@ function taskMenu(t) {
     !t.current && 'divider', !t.current && item('remove', 'delete', 'Remove task…')];
 }
 
-const NEW = { folder: null };
+const NEW = { folder: null, parked: null };
 const newSaid = (text, cls = '') => { const el = $('#new-task-said'); if (el) { el.className = `text-body-medium ${cls}`; el.replaceChildren(text); } };
 
 function paintNewTask(host) {
@@ -70,6 +70,8 @@ function paintNewTask(host) {
   folder.input.addEventListener('input', () => { NEW.folder = folder.input.value.trim() || null; });
   const id = M3.textField({ placeholder: 'pla-2586', maxlength: 60 });
   id.input.id = 'task-id';
+  const title = NEW.parked && M3.textField({ value: NEW.parked.text, maxlength: 300 });
+  if (title) title.input.id = 'task-title';
   const recent = [...new Set(S.tasks.map((t) => t.cwd).filter(Boolean))].slice(0, 4);
   const pick = (f) => { NEW.folder = f; folder.input.value = f; };
   host.replaceChildren(taskPage(
@@ -83,6 +85,7 @@ function paintNewTask(host) {
     h('div', { class: 'flex max-w-3xl items-end gap-4' },
       h('div', { class: 'flex flex-1 flex-col gap-2' }, label('2. Name or issue id', '(optional)'), id),
       h('div', { class: 'flex w-64 flex-col gap-2' }, label('Setup'), h('span', { id: 'task-preset', 'aria-label': 'Preset the new task starts with' }))),
+    title && h('div', { class: 'flex max-w-3xl flex-col gap-2' }, label('Title', '(from the parked list)'), title),
     h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Start task', icon: 'play_arrow', onClick: () => startTask() }), 'task-start'),
       withId(M3.button({ label: 'Cancel', variant: 'text', onClick: () => { const g = Layout.groupOf(S.layout, 'newtask'); if (g) Tabs.close('newtask', g.id); } }), 'new-task-cancel')),
     h('div', { id: 'new-task-said', role: 'status', class: 'text-body-medium' })));
@@ -100,11 +103,16 @@ async function startTask(anyway = false) {
         withId(M3.button({ label: 'Start without them', onClick: () => startTask(true) }), null, { 'data-start': 'anyway' }))));
   }
   newSaid('Starting the sessions there… this takes a few seconds.');
-  const r = await api.tasks.new(NEW.folder, $('#task-id').value, preset);
+  const r = await api.tasks.new(NEW.folder, $('#task-id').value, preset, $('#task-title')?.value || '', NEW.parked);
   return r.ok ? null : newSaid(r.status || 'Not started.', 'text-error');
 }
 
-const openNewTask = () => { if (Board.isOpen()) Board.toggle(false); Object.assign(NEW, { folder: null }); Tabs.open({ kind: 'newtask', key: 'newtask' }); };
+function openTaskForm(parked) {
+  if (Board.isOpen()) Board.toggle(false);
+  Object.assign(NEW, { folder: null, parked });
+  Tabs.open({ kind: 'newtask', key: 'newtask' });
+}
+const openNewTask = () => openTaskForm(null);
 
 const taskOf = (issue) => S.tasks.find((t) => t.issue === issue);
 const openIssue = (issue) => Tabs.open({ kind: 'issue', key: `issue:${issue}`, issue });

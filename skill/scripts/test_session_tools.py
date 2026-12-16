@@ -292,10 +292,13 @@ import session_tools  # noqa: E402
 
 db.with_task(G, lambda c: c.executemany("INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, 'agent:chat1', 'new', '2026-12-16T00:00:00Z')",
                                         [("slot", "a free hour"), ("crew", "the people on a job")]) and c.commit())
-cli = subprocess.run([sys.executable, str(HERE / "session_tools.py"), "words", str(G)], capture_output=True, text=True)
+db.add_change(G, "user", "word:slot", "update")
+cli = subprocess.run([sys.executable, str(HERE / "session_tools.py"), "words", str(G), "chat7"], capture_output=True, text=True)
 ok("a session's prompt carries the task's whole word list, each word with its meaning; a task with no list adds nothing",
    cli.stdout.splitlines()[-2:] == ["- crew: the people on a job", "- slot: a free hour"] and cli.stdout.startswith("\n## Words\n")
    and session_tools.words_block(T) == "")
+ok("building the prompt sets the session's read mark at the newest change, so a later change still reaches it",
+   json.loads((G / "words-seen.json").read_text())["chat7"] == db.with_task(G, lambda c: c.execute("SELECT max(rowid) FROM changes").fetchone()[0]))
 
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

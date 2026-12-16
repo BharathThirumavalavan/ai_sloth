@@ -1471,6 +1471,11 @@ check("a name typed in the start dialog is given to the new session; one over 40
       (bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "type": "test", "label": "  Retry fix "}), ASKED[-1], len(ASKED),
        bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "label": "x" * 41})["ok"], bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "label": "a\nb"})["ok"], len(ASKED)),
       ({"ok": True, "name": "chat2"}, ["helper", "label", "chat2", "Retry fix"], len(ASKED), False, False, len(ASKED)))
+check("a goal given in the start dialog goes to the engine on one line after the start file and May change code; one over 300 characters or without a type starts nothing",
+      (bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "type": "plan", "goal": " the retry\nsends twice "})["ok"], ASKED[-1],
+       bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "type": "plan", "goal": "x" * 301})["ok"],
+       bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "goal": "the retry"})["ok"]),
+      (True, ["helper", "new", "sonnet", "medium", "plan", "", "", "the retry sends twice"], False, False))
 GR = D / "sloth-gr"
 (GR / "docs" / "goals").mkdir(parents=True)
 for n in ("chat3", "chat4"):
@@ -1502,6 +1507,10 @@ check("the Sessions board reads each session's goal and checks, its last message
       board, {"chat1": {"label": "Plan", "step": "plan", "now": "Found the cause", "handoff": None, "goal": {"by_end": "the reminder names the right technician",
                         "checks": [{"text": "the test passes", "done": True}, {"text": "the email shows Dana", "done": False}]}},
               "chat2": {"label": "Build", "step": "implement", "now": "", "handoff": "handoffs-chat2", "goal": None}})
+pr_before = bridge.call("sloth-sb", SB, "sessions", {})["pull_requests"]
+(SB / "published.json").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "pull_requests": ["https://github.com/acme/app/pull/31"]}))
+check("the Sessions board carries the task's pull request once Publish opened one, and none before",
+      (pr_before, bridge.call("sloth-sb", SB, "sessions", {})["pull_requests"]), ([], [{"url": "https://github.com/acme/app/pull/31", "number": 31}]))
 check("a line to a session waits for its reply until a note comes after it",
       [u["n"] for u in bridge.R.unanswered([{"at": "2026-12-06T09:00:30Z", "from": "chat1", "kind": "info", "text": "x"}],
                                            [{"at": "2026-12-06T09:00:00Z", "text": "a", "to": "chat1"}, {"at": "2026-12-06T09:01:00Z", "text": "b", "to": "chat1"}], "2026-12-06T10:00:00Z")], [2])

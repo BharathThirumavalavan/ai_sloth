@@ -89,6 +89,10 @@ ANSWERS.extend([(422, {"message": "Validation Failed", "errors": [{"message": "A
                 (200, [{"html_url": "https://github.com/acme/app/pull/9"}])])
 res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "pull_request": True}]})
 ok("run: a pull request already open is found and said", res["ok"] and "open already: https://github.com/acme/app/pull/9" in res["status"])
+ok("published: the pull request's link is kept once, with its number", P.pull_requests(g) == [{"url": "https://github.com/acme/app/pull/9", "number": 9}])
+(repo / "a.txt").write_text("three\n")
+res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "commit": True, "message": "Three"}]})
+ok("published: a later publish with no pull request keeps the link", res["ok"] and P.pull_requests(g) == [{"url": "https://github.com/acme/app/pull/9", "number": 9}])
 
 SECRETS.clear()
 res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "pull_request": True}]})

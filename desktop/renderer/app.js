@@ -737,7 +737,7 @@ function pickChat(name) {
   showChat();
 }
 const CODE_SAYS = { true: 'It changes code only after you approve the plan card.', false: 'It reads the code and never changes it.' };
-async function newChat(type, after) {
+async function newChat(type, after, parked = null) {
   const family = STEP_MODELS.map(([id]) => id).find((id) => String(type.model || '').includes(id));
   const pick = { model: family || 'sonnet', effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code, after: after || '' };
   const handoffs = ((await api.call('taskdocs_list', {}))?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
@@ -748,17 +748,23 @@ async function newChat(type, after) {
   const field = (key, label, options) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], onChange: (v) => { pick[key] = v; } });
   const name = dialogField('chat-new-name', { label: 'Name', placeholder: type.name, maxlength: '40' });
   const nameSays = h('p', { class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: `Left empty, the session is called ${type.name}.` });
+  const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
   const says = h('span', { class: 'text-body-small text-on-surface-variant', text: CODE_SAYS[pick.code] });
   const code = h('div', { class: 'flex items-center gap-3' },
     withId(M3.switchControl({ selected: pick.code, label: 'May change code', onChange: (on) => { pick.code = on; says.textContent = CODE_SAYS[on]; } }), 'chat-new-code'),
     h('div', { class: 'flex min-w-0 flex-col' }, h('span', { class: 'text-body-large text-on-surface', text: 'May change code' }), says));
   if (!await askYes({ icon: 'add_comment', headline: `New ${type.name} session`, hook: 'chat-new', yes: 'Start session', body: `${type.goal} You talk to it directly.`,
-    content: [() => h('div', { class: 'flex flex-col gap-3' }, name, nameSays, field('model', 'Model', STEP_MODELS), field('effort', 'Effort', STEP_EFFORTS), code, starts.length > 1 && field('after', 'Start from', starts))] })) return null;
+    content: [() => h('div', { class: 'flex flex-col gap-3' }, goal, name, nameSays, field('model', 'Model', STEP_MODELS), field('effort', 'Effort', STEP_EFFORTS), code, starts.length > 1 && field('after', 'Start from', starts))] })) return null;
   status(`Starting a ${type.name} session…`);
   const label = name.input.value.trim();
-  const r = await api.call('helper_new', { model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}) });
+  const goalText = goal ? goal.input.value.trim() : '';
+  const r = await api.call('helper_new', { model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
+    ...(goalText ? { goal: goalText } : {}) });
   if (!r.ok) return say(r);
+  const decided = parked && await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
   status('');
+  if (decided && !decided.ok) say(decided);
+  if (decided) reloadDock();
   await readTeam();
   return pickChat(r.name);
 }
@@ -809,7 +815,7 @@ function paintTeam() {
   if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refreshCached(); }
   if (S.st) paintSideBar();
   paintCards();
-  if (S.st) paintTicks();
+  if (S.st) { paintTicks(); paintCard(); }
   paintLinks();
   paintTop();
   markCurrent();

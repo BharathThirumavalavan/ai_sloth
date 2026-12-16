@@ -433,10 +433,13 @@ def task_file(g: Path, path) -> Path | None:
     return f if path and f.is_file() and any(f.is_relative_to(d) for d in inside) else None
 
 
-def helper_new(issue, g, model, effort="medium", type=None, after=None, code=None, label=None):
+def helper_new(issue, g, model, effort="medium", type=None, after=None, code=None, label=None, goal=None):
     label = label.strip() if isinstance(label, str) else ""
+    goal = " ".join(goal.split()) if isinstance(goal, str) else ""
     if len(label) > 40 or "\n" in label or "\r" in label:
         return {"ok": False, "status": "Not started: a session's name is up to 40 characters on one line."}
+    if len(goal) > 300 or (goal and not type):
+        return {"ok": False, "status": "Not started: a goal is one line of 300 characters at most, for a session with a type."}
     if code not in (None, "on", "off") or (code and not type):
         return {"ok": False, "status": "Not started: may change code is on or off, and only for a session with a type."}
     if model not in ("opus", "sonnet", "haiku"):
@@ -448,7 +451,9 @@ def helper_new(issue, g, model, effort="medium", type=None, after=None, code=Non
     start = task_file(g, after) if after else None
     if after and not (type and start):
         return {"ok": False, "status": "Not started: a session starts from a file of this task, and only with a type."}
-    rest = [type, str(start) if start else "", code] if code else [x for x in (type, start and str(start)) if x]
+    rest = [type, str(start) if start else "", code or "", goal]
+    while rest and not rest[-1]:
+        rest.pop()
     rc, out, err = CL.group_sh(issue, g, ["helper", "new", model, effort, *rest])
     if rc:
         return {"ok": False, "status": f"The chat did not start: {CL.last_line(err, out)}"}
@@ -508,8 +513,9 @@ def sessions(issue: str, g: Path) -> dict:
     said = {x["from"]: R.note_title(x["text"], j.get("task_title"))[0] for x in inbox if x.get("from") in names and x.get("text") and x.get("kind") != "handoff"}
     facts = session_facts(g, j, names, snap, inbox)
     saved = {n: agents[n].get("model") and f"{agents[n]['model']} · {agents[n].get('effort')}" for n in names}
-    return {"ok": True, "sessions": [{"name": n, "label": agents[n].get("label") or "Chat", "step": agents[n].get("step"),
-                                      "model": model_of(issue, j, n) or saved[n], **facts[n], "now": doing.get(n) or said.get(n) or ""} for n in names]}
+    return {"ok": True, "pull_requests": PB.pull_requests(g),
+            "sessions": [{"name": n, "label": agents[n].get("label") or "Chat", "step": agents[n].get("step"),
+                          "model": model_of(issue, j, n) or saved[n], **facts[n], "now": doing.get(n) or said.get(n) or ""} for n in names]}
 
 
 def helper_handoff(issue, g, name):

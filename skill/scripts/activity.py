@@ -185,20 +185,32 @@ def record_messages(g: Path, role: str, transcript) -> None:
     disk.save(g / SEEN, json.dumps({**seen, str(f): seen.get(str(f), 0) + len(done)}))
 
 
+def last_change(g: Path) -> int:
+    if not (g / "ai_sloth.db").exists():
+        return 0
+    import db
+    return db.with_task(g, lambda c: c.execute("SELECT coalesce(max(rowid), 0) FROM changes").fetchone()[0])
+
+
+def mark_words_seen(g: Path, role: str) -> None:
+    with locked(g):
+        R.save_json(g / WORDS_SEEN, {**R.load(g / WORDS_SEEN, {}), role: last_change(g)})
+
+
 def word_news(g: Path, role: str) -> str:
     if not (g / "ai_sloth.db").exists():
         return ""
     import db
     with locked(g):
-        seen = R.load(g / WORDS_SEEN, {})
-        top = db.with_task(g, lambda c: c.execute("SELECT coalesce(max(rowid), 0) FROM changes").fetchone()[0])
-        changed = db.with_task(g, lambda c: [r["address"][5:] for r in db.rows(
-            c, "SELECT address FROM changes WHERE rowid > ? AND rowid <= ? AND by = 'user' AND address LIKE 'word:%' ORDER BY rowid",
+        seen, top = R.load(g / WORDS_SEEN, {}), last_change(g)
+        changed = db.with_task(g, lambda c: [(r["address"][5:], r["action"]) for r in db.rows(
+            c, "SELECT address, action FROM changes WHERE rowid > ? AND rowid <= ? AND by = 'user' AND address LIKE 'word:%' ORDER BY rowid",
             (seen[role], top))]) if role in seen else []
         if seen.get(role) != top:
             R.save_json(g / WORDS_SEEN, {**seen, role: top})
     meanings = {w["word"]: w["meaning"] for w in db.list_words(g)} if changed else {}
-    return "\n".join(f"Word: {w} now means {meanings[w]}." for w in dict.fromkeys(changed) if w in meanings)
+    added = {w for w, action in changed if action == "create"}
+    return "\n".join(f"Word: {w} {'means' if w in added else 'now means'} {meanings[w]}." for w in dict.fromkeys(w for w, _ in changed) if w in meanings)
 
 
 def hook(g, role, event):

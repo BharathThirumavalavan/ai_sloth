@@ -130,4 +130,64 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.js('return readTeam()');
     }
   });
+
+  step('W71b once a session hands off or stops, its chat asks about what it parked: Drop marks it, Start a session gives it as the goal, New task as the title; a decided item never shows again', async () => {
+    const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
+    const inbox = path.join(fx.g, 'inbox.jsonl'), inboxWas = fs.readFileSync(inbox, 'utf8');
+    const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
+    const list = path.join(fx.g, 'docs', 'parked.md'), typed = (step, label) => ({ role: 'helper', helper: true, model: 'opus', effort: 'medium', label, step });
+    const j = JSON.parse(was), CARD = '#card:not([hidden]) [data-parked]', row = (n) => `document.querySelector('#card:not([hidden]) [data-parked="${n}"]')`;
+    const button = (n, words) => `[...${row(n)}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${words}')`;
+    let started = null;
+    try {
+      fs.writeFileSync(gj, JSON.stringify({ ...j, front: 'ai_sloth', agents: { ...j.agents, chat1: typed('plan', 'Plan'), chat2: typed('implement', 'Build') },
+        cwd: { ...j.cwd, chat1: j.cwd.coordinator, chat2: j.cwd.coordinator }, sessions: { ...j.sessions, chat1: 's1', chat2: 's2' } }));
+      fs.mkdirSync(path.dirname(list), { recursive: true });
+      fs.writeFileSync(list, '# Parked\n\nOff the goal, kept for later.\n\n- 2026-12-16 · Plan: the retry sends twice\n- 2026-12-16 · Build: lint is slow\n- 2026-12-16 · Plan: the email footer is wrong\n');
+      T.states({ chat1: 'idle', chat2: 'idle' });
+      await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); await readTeam(); pickChat('chat1'); reloadDock(); return 1`);
+      await T.sleep(1500);
+      assert.equal(await T.js(`return document.querySelectorAll('${CARD}').length`), 0, 'no card while the Plan session works on: it has not handed off or stopped');
+      fs.appendFileSync(inbox, `${JSON.stringify({ at: '2026-12-16T09:05:00Z', from: 'chat1', kind: 'handoff', file: path.join(fx.g, 'docs', 'handoffs', 'chat1.md'), doc: 'handoffs-chat1', label: 'Plan' })}\n`);
+      await T.js('await readTeam(); reloadDock(); return 1');
+      await T.until('the parked card in the Plan chat with the Plan items only', `[...document.querySelectorAll('${CARD}')].map((r) => r.dataset.parked).join() === '5,7'`, 10000);
+      assert.ok(await T.js(`return ${onScreen('#card [data-parked] button')}`), 'every Drop, Start a session and New task button is on screen');
+      assert.deepEqual(await T.js(`return [...${row(5)}.querySelectorAll('button')].map((b) => b.textContent.trim())`), ['Drop', 'Start a session', 'New task']);
+      await T.shot('w71b-parked-card');
+      await T.js(`${button(5, 'Drop')}.click(); return 1`);
+      await T.until('the dropped item leaves the card', `[...document.querySelectorAll('${CARD}')].map((r) => r.dataset.parked).join() === '7'`, 10000);
+      assert.ok(fs.readFileSync(list, 'utf8').includes('- ~~2026-12-16 · Plan: the retry sends twice~~ dropped'), 'the parked list marks it dropped');
+      await T.js(`${button(7, 'New task')}.click(); return 1`);
+      await T.until('the new task page with the item as its title', `Tabs.active()?.key === 'newtask' && document.querySelector('#task-title')?.value === 'the email footer is wrong'`, 10000);
+      assert.ok(await T.js(`return ${onScreen('#task-start')} && ${onScreen('#task-title')}`), 'the title and Start task are on screen');
+      await T.shot('w71b-new-task-title');
+      await T.click('#new-task-cancel');
+      await T.js(`showChat(); pickChat('chat1'); return 1`);
+      await T.until('cancelled, the item still waits', `!!${row(7)}`, 10000);
+      await T.js(`${button(7, 'Start a session')}.click(); return 1`);
+      await T.until('the menu of types', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
+      await T.click('[role=menu] [data-value="plan"]');
+      await T.until('the start dialog with the item as the goal', `${DIALOG}?.querySelector('#chat-new-goal')?.value === 'the email footer is wrong'`, 10000);
+      assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="chat-new"] button')}`), 'the dialog buttons are on screen');
+      await T.shot('w71b-goal-dialog');
+      await T.js(`${DIALOG}.querySelector('[data-yes]').click()`);
+      await T.until('the new session picked', `/^chat\\d+$/.test(S.chatWith) && !['chat1', 'chat2'].includes(S.chatWith)`, 20000);
+      started = await T.js('return S.chatWith');
+      assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents[started].goal, 'the email footer is wrong', 'the new session keeps the item as its goal text');
+      assert.ok(fs.readFileSync(list, 'utf8').includes('- ~~2026-12-16 · Plan: the email footer is wrong~~ a session was started for it'), 'the parked list says a session was started for it');
+      await T.js(`pickChat('chat1'); return 1`);
+      await T.sleep(1000);
+      assert.equal(await T.js(`return document.querySelectorAll('${CARD}').length`), 0, 'nothing undecided for Plan: no card');
+      T.states({ chat1: 'idle', chat2: undefined });
+      await T.js(`await readTeam(); pickChat('chat2'); reloadDock(); return 1`);
+      await T.until('the stopped Build session asks about its own item', `[...document.querySelectorAll('${CARD}')].map((r) => r.dataset.parked).join() === '6'`, 10000);
+    } finally {
+      fs.writeFileSync(gj, was);
+      fs.writeFileSync(inbox, inboxWas);
+      fs.writeFileSync(statesFile, statesWere);
+      fs.rmSync(list, { force: true });
+      if (started) fs.rmSync(path.join(fx.g, 'docs', 'handoffs', `${started}.md`), { force: true });
+      await T.js('return readTeam()');
+    }
+  });
 };

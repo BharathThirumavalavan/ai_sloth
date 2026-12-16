@@ -24,6 +24,7 @@ ATTRIBUTION = re.compile(r"^.*(co-authored-by:.*(claude|anthropic)|generated wit
 KEYLIKE = re.compile(r"(^|/)(\.env(\.(?!example$)[^/]*)?|credentials/.*|[^/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa|dsa))$")
 LOGIN_IN_LINK = re.compile(r"(\w+://)[^/@\s]+@")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(\.git)?/?$")
+PULL_LINK = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)")
 
 
 def request(method, url, headers, body=None):
@@ -149,6 +150,14 @@ def pull_request(g, r, title, body):
     return False, f"no pull request: GitHub said {code or 'nothing (not reached)'}: {out.get('message', '') if isinstance(out, dict) else ''}".rstrip(": ")
 
 
+def pull_request_links(g):
+    return [u for u in R.load(Path(g) / "published.json", {}).get("pull_requests") or [] if isinstance(u, str) and PULL_LINK.fullmatch(u)]
+
+
+def pull_requests(g):
+    return [{"url": u, "number": int(PULL_LINK.fullmatch(u)[1])} for u in pull_request_links(g)]
+
+
 def run(g, choices):
     g, c = Path(g), card(g)
     if c["open_comments"]:
@@ -171,7 +180,8 @@ def run(g, choices):
                 said.append(line)
         out.append({"repo": r["repo"], "name": r["name"], "ok": ok, "said": said})
     if out and all(x["ok"] for x in out) and any(x["said"] for x in out):
-        R.save(g / "published.json", json.dumps({"at": R.now()}) + "\n")
+        opened = [m[0] for x in out for m in map(PULL_LINK.search, x["said"]) if m]
+        R.save_json(g / "published.json", {"at": R.now(), "pull_requests": list(dict.fromkeys([*pull_request_links(g), *opened]))})
     return {"ok": all(x["ok"] for x in out), "rows": out, "did": any(x["said"] for x in out),
             "status": " ".join(f"{x.get('name', x['repo'])}: {' '.join(x['said'])}" for x in out) or "Nothing was ticked."}
 

@@ -103,7 +103,7 @@ async function answerPerm(p, choice, scope) {
   await refreshState(true);
 }
 
-const DOCK = { stamp: null, asks: [], scope: true };
+const DOCK = { stamp: null, asks: [], parked: [], scope: true };
 const tried = async (cmd, args = {}) => { const r = await api.call(cmd, args); return r && !r.error && r.ok !== false ? r : null; };
 const quoteInChat = (text) => { REPLY.quote = { text, at: null }; paintStrip(); msg.focus(); };
 const sendLine = (line) => api.call('send', { line, files: [], role: S.chatWith, plan_version: null });
@@ -113,6 +113,10 @@ function loadDock() {
   DOCK.stamp = S.st.stamp;
   tried('ask_cards').then((a) => {
     DOCK.asks = (a?.cards || []).filter((c) => c.answer == null && !c.problem && Array.isArray(c.options));
+    paintCard();
+  });
+  tried('parked_list').then((p) => {
+    DOCK.parked = p?.items || [];
     paintCard();
   });
 }
@@ -253,15 +257,41 @@ function lintDock(c) {
   return el;
 }
 
+async function decideParked(item, how) {
+  const r = await api.call('parked_decide', { n: item.n, text: item.text, how });
+  if (!r?.ok) say(r);
+  reloadDock();
+}
+
+function parkedDock(items) {
+  const shown = items.slice(0, 4);
+  const row = (item) => withId(askLine(item.text, h('span', { class: 'text-body-small text-on-surface-variant', text: `Parked by ${item.by} · ${item.at}` }),
+    h('div', { class: 'flex flex-wrap items-center gap-2' },
+      M3.button({ label: 'Drop', variant: 'text', size: 28, onClick: () => decideParked(item, 'drop') }),
+      M3.button({ label: 'Start a session', variant: 'tonal', size: 28, onClick: (e) => typeMenu(e.currentTarget, 'Start a session', (step) => newChat(step, '', item)) }),
+      M3.button({ label: 'New task', variant: 'tonal', size: 28, onClick: () => openTaskForm(item) }))), null, { 'data-parked': item.n });
+  return dock({ kind: 'Parked', title: 'Parked: what happens to each?', meta: items.length > 4 ? `1 to 4 of ${items.length}` : plural(items.length, 'item'),
+    body: shown.map(row), actions: [] });
+}
+
+const sessionEnding = (c) => c.handed || c.ending || c.state === 'stopped';
+function parkedHere() {
+  const chats = S.team?.chats || [], here = chats.find((c) => c.name === S.chatWith);
+  if (!here) return [];
+  const labels = new Set(chats.map((c) => c.label));
+  return DOCK.parked.filter((x) => (x.by === here.label && sessionEnding(here)) || !labels.has(x.by));
+}
+
 const askedHere = (by) => !!S.chatWith && chatOf({ from: String(by || '').replace(/^agent:/, '') }) === S.chatWith;
 const chatPerms = () => waitingPerms().filter((p) => askedHere(p.role));
 function otherDock() {
-  const asks = DOCK.asks.filter((c) => askedHere(c.by));
+  const asks = DOCK.asks.filter((c) => askedHere(c.by)), parked = parkedHere();
   const p = chatPerms()[0], lf = asks.find((c) => c.kind === 'lint'), pb = asks.find((c) => c.kind === 'push_back'), qs = asks.filter((c) => !['push_back', 'lint'].includes(c.kind));
   if (p) return [['perm', p.id, DOCK.scope], () => permDock(p)];
   if (lf) return [['lint', lf.id], () => lintDock(lf)];
   if (pb) return [['ask', pb.id], () => pushBackDock(pb)];
   if (qs.length) return [['asks', qs.map((q) => q.id)], () => questionsDock(qs)];
+  if (parked.length) return [['parked', parked.map((x) => `${x.n}:${x.text}`)], () => parkedDock(parked)];
   return null;
 }
 
