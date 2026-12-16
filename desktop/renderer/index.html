@@ -89,6 +89,7 @@
 
   <div id="pages" hidden>
     <div id="page-chat" class="view">
+    <div id="chat-col" class="relative flex min-w-0 flex-1 flex-col">
     <div id="views">
       <section id="view-chat" class="view font-sans">
         <div id="build-pin"></div>
@@ -119,7 +120,16 @@
         <div id="box-tools" class="flex items-center justify-between"></div>
       </div>
     </div>
+    <span id="pane-edge" class="absolute right-0 top-1/2 z-10 flex -translate-y-1/2" hidden></span>
+    </div>
 
+    <aside id="progress-pane" aria-label="Progress" class="flex w-80 shrink-0 flex-col border-0 border-l border-solid border-outline-variant bg-surface font-sans xl:w-96" hidden>
+      <div id="pane-head" class="pt-2"></div>
+      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3">
+        <section id="needs-you" class="flex flex-col gap-2" hidden><div id="needs-head" class="flex items-center gap-2"></div><div id="needs-list" class="flex flex-col gap-2"></div></section>
+        <div id="pane-progress"></div>
+      </div>
+    </aside>
     </div>
       <section id="view-settings" class="view" aria-label="Settings" hidden></section>
 

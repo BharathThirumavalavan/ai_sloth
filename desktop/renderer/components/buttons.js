@@ -108,6 +108,15 @@
     if (label) tooltip(el, label);
     return el;
   }
+
+  function edgeTab({ icon: name, label, onClick } = {}) {
+    const badge = h('span', { class: 'absolute -left-2 -top-2 flex' });
+    const el = h('button', { type: 'button', 'aria-label': label, onclick: onClick, 'data-variant': 'edge',
+      class: `${BASE} relative h-20 w-6 rounded-l-medium rounded-r-none border-0 bg-surface-container-high text-on-surface-variant shadow-level-1 hover:shadow-level-2` }, icon(name, { size: 18 }), badge);
+    el.setCount = (n, words) => badge.replaceChildren(...(n ? [root.M3.countBadge({ count: n, role: 'attention', label: words })] : []));
+    if (label) tooltip(el, label);
+    return el;
+  }
   function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [] } = {}) {
     if (!editing) { const f = fab({ icon: 'edit', label, disabled, onClick: onEdit }); f.dataset.act = `${id}-edit`; return f; }
     const save = button({ label: 'Save', icon: 'check', size: 48, onClick: onSave });
@@ -129,5 +138,5 @@
   }
   document.addEventListener('fullscreenchange', () => { for (const b of document.querySelectorAll('[data-full-screen]')) b.paintFullScreen(); });
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, floatingToolbar, actionPill, fab, editActions, fullScreenButton });
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, floatingToolbar, actionPill, fab, edgeTab, editActions, fullScreenButton });
 })(window);

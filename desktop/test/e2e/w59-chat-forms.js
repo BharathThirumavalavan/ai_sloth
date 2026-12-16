@@ -111,7 +111,7 @@ module.exports = (step, T) => {
     await T.sleep(400);
     const card = await T.js(`const f = ${CARD};
       return [[...f.querySelectorAll('.ask-question')].map((p) => p.textContent), f.querySelectorAll('.ask-text').length, [...f.querySelectorAll('.ask-why')].map((w) => w.hidden),
-        [...f.querySelectorAll('.ask-choice input')].some((i) => i.checked), f.querySelector('.ask-send').disabled, f.querySelector('.ask-send').textContent,
+        !!f.querySelector('.ask-choice[aria-checked="true"]'), f.querySelector('.ask-send').disabled, f.querySelector('.ask-send').textContent,
         f.textContent.split(${JSON.stringify(ASK.question)}).length - 1, f.textContent.includes('three questions for you'),
         waitingItems().filter((w) => w.key.startsWith('Q')).map((w) => w.detail).at(-1)]`);
     assert.deepEqual(card, [[`1. ${ASK.question}`, `2. ${ASK2.question}`, `3. ${ASK3.question}`], 3, [true, true, true], false, true, 'checkWrite an answer', 1, false,
@@ -135,7 +135,7 @@ module.exports = (step, T) => {
     const NOTE = noteWith('three questions for you, on the card below'), CARD = `${NOTE}.querySelector('.answer > [data-q]')`;
     assert.equal(await T.js(`return ${NOTE}.querySelector('.answer > button')`), null, 'the message has no link while it waits');
     const q = await T.js(`return S.st.items.find((x) => x.type === 'note' && x.title.startsWith('The retry works for emails; three')).q`);
-    await T.js(`const f = ${CARD}; f.querySelector('.ask-choice input').click(); const t = f.querySelectorAll('.ask-text')[1]; t.value = 'fix/retry'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await T.js(`const f = ${CARD}; f.querySelector('.ask-choice').click(); const t = f.querySelectorAll('.ask-text')[1]; t.value = 'fix/retry'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
     assert.equal(await T.js(`return ${CARD}.querySelector('.ask-send').textContent`), 'checkSend answers');
     await T.js(`${CARD}.querySelector('.ask-send').click()`);
     const LINE = `[...document.querySelectorAll('#items .item.activity')].find((l) => l.textContent.includes('3 questions: ${ASK.question}'))`;

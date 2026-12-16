@@ -79,7 +79,9 @@
       cell(`${v} off`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true })),
       cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])),
     row(cell('with a count badge', M3.iconButton({ icon: 'comment', label: 'Show comments', toggle: true, badge: M3.countBadge({ count: 3, role: 'secondary' }) })),
-      cell('full screen of its box', fullScreenBox)));
+      cell('full screen of its box', fullScreenBox),
+      cell('edge tab', M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' })),
+      cell('edge tab with a count', (() => { const b = M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' }); b.setCount(2, '2 questions'); return b; })())));
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('extended FAB', M3.fab({ icon: 'add', label: 'New task', extended: true })),
       cell('floating toolbar', M3.floatingToolbar({ label: 'Files', buttons: ['note_add', 'refresh', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) })),
@@ -224,7 +226,9 @@
         const c = inState(M3.card({ variant: 'elevated', title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }), 'dragged');
         c.dataset.dragged = '';
         return c;
-      })())));
+      })())),
+    row(...[true, false].map((open) => cell(open ? 'fold card, open' : 'fold card, folded', M3.foldCard({ icon: 'flag', title: 'Goal checks', count: '1 of 3 checked', open,
+      children: [h('span', { class: 'text-body-medium text-on-surface', text: 'Reminder emails name the assigned technician.' })] })))));
   section('floating-card', 'Floating card',
     M3.floatingCard({ title: 'Sloth suggests', body: 'Extract the palette into tokens.ts',
       actions: [M3.button({ label: 'Apply', variant: 'tonal' }), M3.button({ label: 'Dismiss', variant: 'text' })] }));

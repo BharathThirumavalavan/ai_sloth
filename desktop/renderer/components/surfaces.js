@@ -100,6 +100,23 @@
     return el;
   }
 
+  function foldCard({ variant = 'outlined', icon: name, title, count, badges = [], action, open = true, onFold, children = [] } = {}) {
+    const body = h('div', { class: 'flex flex-col gap-2 pb-1 pl-9', hidden: !open }, children);
+    const sum = h('span', { class: 'min-w-0 truncate text-label-medium text-on-surface-variant', 'data-fold-count': '', text: count ? `· ${count}` : '', hidden: open });
+    const fold = root.M3.iconButton({ icon: 'chevron_right', label: open ? 'Fold' : 'Unfold', onClick: () => setOpen(body.hidden) });
+    const turn = (on) => animate(fold.firstChild, { transform: on ? 'rotate(90deg)' : 'rotate(0deg)' }, 'standard-spatial-fast');
+    const setOpen = (on) => { body.hidden = !on; sum.hidden = on; fold.setAttribute('aria-expanded', String(on)); fold.set({ label: on ? 'Fold' : 'Unfold' }); turn(on); onFold?.(on); };
+    fold.setAttribute('aria-expanded', String(open));
+    fold.dataset.fold = '';
+    if (open) fold.firstChild.style.transform = 'rotate(90deg)';
+    const el = h('div', { 'data-variant': variant, class: `box-border flex flex-col gap-1 rounded-medium px-2 py-1.5 font-sans ${CARD[variant]}` },
+      h('div', { class: 'flex min-h-8 min-w-0 items-center gap-2' }, fold, typeof name === 'string' ? icon(name, { size: 20, cls: 'shrink-0 text-on-surface-variant' }) : name,
+        h('h3', { class: 'm-0 shrink-0 text-title-small-emphasized text-on-surface', text: title }), ...badges, sum, h('span', { class: 'flex-1' }), action),
+      body);
+    el.setOpen = setOpen;
+    return el;
+  }
+
   function floatingCard({ icon: name = 'auto_awesome', title, body, actions = [] } = {}) {
     return h('div', { role: 'dialog', 'aria-label': title, class: 'box-border flex w-75 flex-col gap-2 rounded-extra-large bg-surface-container-highest p-4 font-sans shadow-level-3' },
       h('div', { class: 'flex items-center gap-3' },
@@ -316,5 +333,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

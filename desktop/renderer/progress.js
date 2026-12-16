@@ -18,16 +18,55 @@ async function sessionTypes() {
 
 const SESSION_STATES = { working: ['success', 'Working'], waiting: ['warn', 'Waiting for you'], idle: ['neutral', 'Idle'], stopped: ['neutral', 'Stopped'], ended: ['neutral', 'Ended'] };
 const openSessions = () => Tabs.open({ kind: 'sessions', key: 'sessions' });
-const progressTab = (role) => ({ kind: 'progress', key: `progress:${role}`, role });
-const openProgress = (role) => Tabs.open(progressTab(role));
-function openChatProgress(how) {
-  if (isSession(S.chatWith)) return openBeside(progressTab(S.chatWith), how);
-  status('Open a session\'s chat first: its Progress tab shows this', 'bad');
+const paneShown = () => !!prefs.paneOpen && isSession(S.chatWith);
+const openProgress = (role) => { pickChat(role); return setPane(true); };
+function openChatProgress() {
+  if (isSession(S.chatWith)) { showChat(); return setPane(true); }
+  status('Open a session\'s chat first: its Progress shows this', 'bad');
   return null;
 }
+const togglePane = () => (paneShown() ? setPane(false) : openChatProgress());
+
+async function setPane(open) {
+  const pane = $('#progress-pane'), was = !pane.hidden;
+  if (!open && was) await M3.motion.slide(pane, { marginRight: `-${pane.offsetWidth}px` });
+  pane.style.marginRight = '';
+  prefs.paneOpen = open;
+  savePrefs();
+  paintPane(open);
+  if (open && !was) pane.lastElementChild.scrollTop = 0;
+  if (open && !was && !pane.hidden) M3.motion.slide(pane, { marginRight: [`-${pane.offsetWidth}px`, '0px'] });
+}
+
+const waitingSlots = () => S.rows.filter((r) => r.slot?.querySelector('.answer-form') && chatOf(r.it) === S.chatWith).map((r) => r.slot);
+function paintPane(fresh = false) {
+  const on = paneShown(), card = $('#card'), slots = waitingSlots(), pane = $('#progress-pane');
+  pane.hidden = !on;
+  if (on && (fresh || pane.dataset.who !== S.chatWith)) paintPaneBody(pane.dataset.who = S.chatWith);
+  if (!on) delete pane.dataset.who;
+  $('#pane-toggle')?.setAttribute('aria-pressed', String(on));
+  for (const r of S.rows) if (r.slot && r.slot.parentElement !== r.el && !(on && slots.includes(r.slot))) r.el.append(r.slot);
+  if (!on && card.parentElement !== $('#chat-col')) $('#composer').before(card);
+  $('#needs-list').replaceChildren(...(on ? [...slots, card] : []));
+  const asked = slots.reduce((n, s) => n + s.querySelectorAll('.ask-row').length, 0), words = plural(asked, 'open question');
+  $('#needs-you').hidden = !on || (!slots.length && card.hidden);
+  $('#needs-head').replaceChildren(h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'Needs you' }), ...[asked > 0 && M3.countBadge({ count: asked, role: 'attention', label: words })].filter(Boolean));
+  const edge = $('#pane-edge');
+  if (!edge.firstChild) edge.append(withId(M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress (ctrl+alt+b)', onClick: () => setPane(true) }), 'pane-open'));
+  edge.hidden = on || !isSession(S.chatWith);
+  edge.firstChild.setCount(asked, words);
+}
+
+function paintPaneBody(who) {
+  $('#pane-head').replaceChildren(M3.header({ title: `Progress: ${roleName(who)}`, actions: [
+    withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => paintPane(true) }), null, { 'data-progress-refresh': who }),
+    withId(M3.iconButton({ icon: 'close', label: 'Close Progress (ctrl+alt+b)', onClick: () => setPane(false) }), 'pane-close')] }));
+  paintProgress(who, $('#pane-progress'));
+}
+
 function repaintSessions() {
-  const open = (S.layout?.groups || []).flatMap((g) => g.tabs).filter((t) => t.kind === 'sessions' || t.kind === 'progress');
-  for (const t of open) Tabs.repaint(t.key);
+  if ((S.layout?.groups || []).some((g) => g.tabs.some((t) => t.kind === 'sessions'))) Tabs.repaint('sessions');
+  if (paneShown()) paintProgress(S.chatWith, $('#pane-progress'));
 }
 const countLine = (s) => (s.decisions || s.parked) ? h('div', { class: 'flex items-center gap-3 text-label-medium text-on-surface-variant', 'data-session-counts': s.name },
   [['gavel', s.decisions, 'decision'], ['inventory_2', s.parked, 'parked item']].filter(([, n]) => n).map(([icon, n, word]) =>
@@ -116,27 +155,27 @@ function workCard(who, mine, allowed) {
   const assumed = mine.filter((x) => x.state === 'assumed').length, now = sessionRow(who)?.state === 'working';
   const ran = allowed.filter((a) => sessionOf(a.role) === who);
   const approvals = (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && sessionOf(c.by) === who);
-  return M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-2', 'data-progress-session': who },
-    h('div', { class: 'flex items-center gap-2' }, M3.icon(now ? M3.runningGlyph() : 'check_circle', { size: 20, cls: now ? 'text-primary' : 'text-success-icon' }),
-      h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: now ? 'Where it is' : 'What was done' }),
-      doneBadge(who, now),
-      assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })),
-    approvals.map((c) => panelLine(`${c.title || 'Approval'} · ${approvedBy(c)}`, 'text-body-medium text-on-surface-variant')),
-    !mine.length && !approvals.length && panelLine('Nothing on its list yet.', 'text-body-medium text-on-surface-variant'),
-    mine.map((x) => h('div', { class: 'flex flex-col gap-1', 'data-progress-item': x.id },
+  const card = panelCard('work', M3.icon(now ? M3.runningGlyph() : 'check_circle', { size: 20, cls: `shrink-0 ${now ? 'text-primary' : 'text-success-icon'}` }), now ? 'Where it is' : 'What was done', [
+    ...approvals.map((c) => panelLine(`${c.title || 'Approval'} · ${approvedBy(c)}`, 'text-body-medium text-on-surface-variant')),
+    ...mine.map((x) => h('div', { class: 'flex flex-col gap-1', 'data-progress-item': x.id },
       h('span', { class: 'flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon(x.state, x.title), x.title),
       x.note && panelLine(x.note, 'pl-6 text-body-small text-on-surface-variant'),
       (x.evidence || []).map((e) => panelLine([e.kind, e.path, e.passed === 1 ? 'passed' : e.passed === 0 ? 'failed' : null].filter(Boolean).join(' · '), 'pl-6 font-mono text-label-medium text-on-surface-variant')),
       x.state === 'assumed' ? assumedAnswer(x) : x.answer && panelLine(`You answered: ${x.answer}`, 'pl-6 text-body-small text-on-surface-variant'))),
-    ran.map((a) => h('span', { class: 'flex items-center gap-2 text-body-small text-on-surface-variant' }, M3.icon('verified_user', { size: 16 }),
-      h('span', { class: 'min-w-0 truncate font-mono', title: a.command, text: a.command }), [a.scope && (a.scope === 'once' ? 'allowed once' : `allowed for this ${a.scope}`), a.grant].filter(Boolean).join(' · '))))] });
+    ...ran.map((a) => h('span', { class: 'flex items-center gap-2 text-body-small text-on-surface-variant' }, M3.icon('verified_user', { size: 16 }),
+      h('span', { class: 'min-w-0 truncate font-mono', title: a.command, text: a.command }), [a.scope && (a.scope === 'once' ? 'allowed once' : `allowed for this ${a.scope}`), a.grant].filter(Boolean).join(' · ')))],
+  'Nothing on its list yet.', { variant: 'filled', count: mine.length ? `${mine.filter((x) => x.state === 'done').length} of ${mine.length} done` : '', badges: [
+    doneBadge(who, now),
+    assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })] });
+  card.dataset.progressSession = who;
+  return card;
 }
 
-function panelCard(id, icon, title, rows, empty, action) {
-  const card = M3.card({ variant: 'outlined', children: [h('div', { class: 'flex flex-col gap-2', 'data-panel-card': id },
-    h('div', { class: 'flex items-center gap-2' }, M3.icon(icon, { size: 20, cls: 'text-on-surface-variant' }), h('h3', { class: 'm-0 flex-1 text-title-small-emphasized text-on-surface', text: title }), action),
-    rows.length ? rows : panelLine(empty, 'text-body-medium text-on-surface-variant'))] });
-  card.classList.add('min-w-64', 'flex-1');
+function panelCard(id, icon, title, rows, empty, { variant = 'outlined', count, badges, action } = {}) {
+  const card = M3.foldCard({ variant, icon, title, count, badges, action, open: !prefs.paneFolded?.[id],
+    onFold: (open) => { prefs.paneFolded = { ...prefs.paneFolded, [id]: !open }; savePrefs(); },
+    children: rows.length ? rows : [panelLine(empty, 'text-body-medium text-on-surface-variant')] });
+  card.dataset.panelCard = id;
   return card;
 }
 
@@ -144,7 +183,7 @@ const GOAL_DRAFTS = new Map();
 const GOAL_EDIT = new Set();
 function goalForm(name, goal, { onSkip, onCancel } = {}) {
   const was = GOAL_DRAFTS.get(name) || { by_end: goal.by_end, checks: goal.checks.join('\n'), not_touching: goal.not_touching };
-  const field = (id, label, rows, placeholder) => withId(M3.textField({ label, value: was[id], rows, placeholder }), null, { 'data-goal-field': id });
+  const field = (id, label, rows, placeholder) => withId(M3.textField({ label, value: was[id], rows, placeholder }), null, { 'data-goal-field': id, class: 'max-w-md' });
   const end = field('by_end', 'By the end', 2), know = field('checks', 'How we\'ll know', 3, 'One check per line'), apart = field('not_touching', 'Not touching', 1);
   const values = () => ({ by_end: end.input.value, checks: know.input.value, not_touching: apart.input.value });
   const send = withId(M3.button({ label: 'Write the goal', icon: 'send', size: 32, disabled: true, onClick: async () => {
@@ -185,16 +224,19 @@ function goalCard(goal, who, ended) {
         M3.icon(c.done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: `shrink-0 ${c.done ? 'text-success-icon' : 'text-outline'}` }), c.text),
       c.proof && panelLine(`Proof: ${c.proof}`, 'pl-7 text-body-small text-on-surface-variant'))),
     goal.not_touching && h('div', { class: 'mt-1 flex flex-col' }, panelLine('Not touching', 'text-label-medium text-on-surface-variant'),
-      panelLine(goal.not_touching, 'text-body-small text-on-surface'))] : [], 'No goal yet.', edit);
+      panelLine(goal.not_touching, 'text-body-small text-on-surface'))] : [], 'No goal yet.',
+  { action: edit, count: checks.length ? `${checks.filter((c) => c.done).length} of ${checks.length} checked` : '' });
 }
 
 const decisionsCard = (said) => panelCard('decisions', 'gavel', 'Decisions', said.map((d) => h('div', { class: 'flex flex-col', 'data-decision': d.id },
-  panelLine(d.what, 'text-body-medium text-on-surface'), d.reason && panelLine(d.reason), d.advice && panelLine(`Your choice over the advice: ${d.advice}`))), 'No decisions yet.');
+  panelLine(d.what, 'text-body-medium text-on-surface'), d.reason && panelLine(d.reason), d.advice && panelLine(`Your choice over the advice: ${d.advice}`))), 'No decisions yet.',
+{ count: said.length ? String(said.length) : '' });
 
 const parkedCard = (open, done) => panelCard('parked', 'inventory_2', 'Parked', [
   ...open.map((p) => h('div', { class: 'flex items-start gap-2', 'data-parked': 'open' }, panelLine(p.text, 'min-w-0 flex-1 text-body-medium text-on-surface'),
     M3.statusBadge({ role: 'warn', label: 'to decide', icon: null, small: true }))),
-  ...done.map((p) => h('div', { class: 'flex flex-col', 'data-parked': 'decided' }, panelLine(p.text, 'text-body-medium text-on-surface-variant line-through'), panelLine(capital(p.outcome))))], 'Nothing parked.');
+  ...done.map((p) => h('div', { class: 'flex flex-col', 'data-parked': 'decided' }, panelLine(p.text, 'text-body-medium text-on-surface-variant line-through'), panelLine(capital(p.outcome))))], 'Nothing parked.',
+{ count: open.length ? `${open.length} to decide` : done.length ? `${done.length} decided` : '' });
 
 async function paintProgress(who, host) {
   const asked = host.progressAsked = (host.progressAsked || 0) + 1;
@@ -202,14 +244,12 @@ async function paintProgress(who, host) {
   if (asked !== host.progressAsked) return;
   const s = (team?.sessions || []).find((x) => x.name === who), label = s?.label || roleName(who);
   const mine = (prog?.items || []).filter((x) => (x.session || x.step) === who), parkedBy = (p) => p.by === label;
-  host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex max-w-6xl flex-col gap-4 p-6 font-sans', 'data-progress-panel': who },
-    h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: `Progress: ${label}` }),
-      withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => Tabs.repaint(progressTab(who).key) }), null, { 'data-progress-refresh': who })),
+  host.replaceChildren(h('div', { class: 'flex flex-col gap-2', 'data-progress-panel': who },
     REFS.opened && openedCard(REFS.opened),
-    h('div', { class: 'flex flex-wrap items-start gap-4' }, goalCard(s?.goal, who, s?.state === 'ended'),
-      decisionsCard((dec?.decisions || []).filter((d) => sessionOf(d.by) === who)),
-      parkedCard((park?.items || []).filter(parkedBy), (park?.decided || []).filter(parkedBy))),
-    workCard(who, mine, prog?.allowed || []))));
+    goalCard(s?.goal, who, s?.state === 'ended'),
+    decisionsCard((dec?.decisions || []).filter((d) => sessionOf(d.by) === who)),
+    parkedCard((park?.items || []).filter(parkedBy), (park?.decided || []).filter(parkedBy)),
+    workCard(who, mine, prog?.allowed || [])));
 }
 
 const RECORD_TITLE = { review: (x) => `Review ${x.handle}, round ${x.round}`, error: (x) => x.summary, terminal: (x) => `Terminal ${x.handle}`, chat: (x) => x.title,
@@ -249,7 +289,3 @@ function openedCard(o) {
     card?.text && h('div', { class: 'md text-body-medium' }, md(card.text)),
     body && h('div', { class: 'md text-body-medium' }, body))] });
 }
-
-Tabs.register('progress', { view: 'progress', glyph: 'timeline', name: (t) => `Progress: ${roleName(t.role)}`,
-  title: (t) => `Progress of ${roleName(t.role)}: its goal checks, decisions, parked items and where its work is`,
-  icon: () => M3.icon('timeline', { size: 16 }), paint: (t, { host }) => paintProgress(t.role, host) });

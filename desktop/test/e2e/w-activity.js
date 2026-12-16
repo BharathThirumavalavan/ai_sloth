@@ -48,13 +48,13 @@ module.exports = (step, T) => {
       T.key('Tab');
       await T.until('Tab moved to the next line', `document.activeElement === ${LINE('a-2')}`, 3000);
       T.key('Enter');
-      await T.until('Progress opened beside the chat with the card', `!!document.querySelector('[data-opened="activity:a-2"]') && !!Layout.groupOf(S.layout, 'progress:' + S.chatWith) && Layout.groupOf(S.layout, 'progress:' + S.chatWith).id !== Layout.groupOf(S.layout, 'chat')?.id`, 10000);
+      await T.until('the Progress pane opened beside the chat with the card', `!!document.querySelector('#progress-pane:not([hidden]) [data-opened="activity:a-2"]') && document.querySelector('#progress-pane').parentElement === document.querySelector('#page-chat')`, 10000);
       assert.deepEqual(await T.js(`const c = document.querySelector('[data-opened="activity:a-2"]'); return [c.querySelector('h3').textContent, c.textContent.includes('Approved by you'), c.textContent.includes('One shared name lookup'), c.textContent.includes('Slice 2: reminder uses it')]`),
         ['Plan v2', true, true, true]);
       assert.deepEqual(await T.js(`return [...document.querySelectorAll('#items [data-activity][aria-current="true"]')].map((l) => l.dataset.link)`), ['activity:a-2'], 'only the opened line is marked');
       await T.shot('w-activity-open');
     } finally {
-      await T.js(`REFS.read = window.realRead; return true`);
+      await T.js(`REFS.read = window.realRead; await setPane(false); return true`);
     }
   });
 

@@ -7,14 +7,14 @@ module.exports = (step, T) => {
   const py = (code) => execFileSync('python3', ['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\n${code}`, SCRIPTS, fx.g], { env: process.env, encoding: 'utf8' });
   const progressText = `(document.querySelector('[data-progress-panel="${T.SESSION}"]')?.textContent || '')`;
 
-  step('W67 a change in the task database repaints an open session Progress tab, with no click on Refresh', async () => {
+  step('W67 a change in the task database repaints the open Progress pane, with no click on Refresh', async () => {
     await T.openSession();
-    await T.js(`openProgress('${T.SESSION}'); return 1`);
+    await T.js(`await openProgress('${T.SESSION}'); return 1`);
     try {
-      await T.until('the session\'s Progress tab', `!!document.querySelector('[data-progress-panel="${T.SESSION}"]')`, 10000);
+      await T.until('the session\'s Progress pane', `!!document.querySelector('[data-progress-panel="${T.SESSION}"]')`, 10000);
       py(`import db\ndb.add_progress(g, kind='case', title='W67 empty list gives NaN', note='[] -> NaN', session='${T.SESSION}')`);
       await T.until('the new case shows in Progress', `(${progressText}).includes('W67 empty list gives NaN')`, 15000);
-    } finally { await T.js(`const g = Layout.groupOf(S.layout, 'progress:${T.SESSION}'); if (g) await closeTab('progress:${T.SESSION}', g.id); return 1`); }
+    } finally { await T.js(`await setPane(false); return 1`); }
   });
 
   step('W67 the cases card lists its cases, 4 at a time, the rest behind "N more"', async () => {
