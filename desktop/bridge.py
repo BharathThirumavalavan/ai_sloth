@@ -246,7 +246,8 @@ def team(issue, g, cached_git=False):
     agents, names = j.get("agents") or {}, helpers_of(j)
     ok, hsnap = R.team_snapshot(issue, names)
     facts = session_facts(g, j, names, hsnap, R.jsonl(g / "inbox.jsonl")) if names else {}
-    chats = [{"name": n, "label": agents[n].get("label") or "Chat", "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
+    icons = S.icons() if names else {}
+    chats = [{"name": n, "label": agents[n].get("label") or "Chat", "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
               "handoff": agents[n].get("handoff"), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
               "handed": bool(facts[n]["handoff"])} for n in names]
     usage = usage_of(issue, [n for n in names if hsnap[n][0] != "stopped"])
@@ -531,9 +532,9 @@ def sessions(issue: str, g: Path) -> dict:
     saved = {n: agents[n].get("model") and f"{agents[n]['model']} · {agents[n].get('effort')}" for n in names}
     decided = Counter(d["by"] for d in LS.decisions_list(issue, g)["decisions"])
     parked = Counter(p["by"] for p in PK.undecided(g))
-    label = {n: agents[n].get("label") or "Chat" for n in names}
+    label, icons = {n: agents[n].get("label") or "Chat" for n in names}, S.icons()
     return {"ok": True,
-            "sessions": [{"name": n, "label": label[n], "step": agents[n].get("step"), "model": model_of(issue, j, n) or saved[n], **facts[n],
+            "sessions": [{"name": n, "label": label[n], "step": agents[n].get("step"), "icon": icons[agents[n].get("step")], "model": model_of(issue, j, n) or saved[n], **facts[n],
                           "now": doing.get(n) or said.get(n) or "", "decisions": decided[f"agent:{n}"], "parked": parked[label[n]]} for n in names]}
 
 

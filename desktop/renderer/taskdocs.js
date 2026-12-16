@@ -205,7 +205,7 @@ Tabs.action({ id: 'taskdoc-edit-spot', kind: 'taskdoc', place: 'edit', when: (t)
   edit: (t) => ({ id: 'taskdoc', label: 'Edit this doc', editing: tdState(t).draft != null, saveTitle: 'Save (ctrl+s)', onEdit: () => editDoc(t.slug, true), onSave: () => saveDoc(t.slug),
     menu: [{ value: 'taskdoc-discard', icon: 'undo', label: 'Discard', shortcut: 'Esc', onClick: () => editDoc(t.slug, false) }, 'divider', { value: 'taskdoc-delete', icon: 'delete', label: 'Delete', onClick: () => askRemoveDoc(t.slug) }] }) });
 Tabs.action({ id: 'taskdoc-start-session', kind: 'taskdoc', place: 'float', group: 'view', order: 30, icon: 'move_up', title: 'Start a session from this doc',
-  when: (t) => !!tdDoc(t.slug)?.path, run: (t, gid, b) => typeMenu(b, 'Start a session from this doc', (step) => newChat(step, tdDoc(t.slug).path)) });
+  when: (t) => !!tdDoc(t.slug)?.path, run: (t) => newChat(tdDoc(t.slug).path) });
 async function paintDocTab(t, host) {
   paintTaskDocs();
   const s = TD.open.get(t.slug) || TD.open.set(t.slug, { edit: false, draft: null, said: '' }).get(t.slug);

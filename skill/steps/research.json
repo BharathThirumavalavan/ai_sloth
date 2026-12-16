@@ -1,6 +1,7 @@
 {
   "id": "research",
   "name": "Research",
+  "icon": "travel_explore",
   "kind": "builder",
   "goal": "Answers the user can trust: every claim checked against a source, and anything unchecked marked as such.",
   "pushes_back_when": [

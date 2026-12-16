@@ -1,6 +1,7 @@
 {
   "id": "brainstorm",
   "name": "Brainstorm",
+  "icon": "lightbulb",
   "kind": "builder",
   "goal": "We both know exactly what is needed and why, before any code: the user's words, the cases, and what is out.",
   "pushes_back_when": [

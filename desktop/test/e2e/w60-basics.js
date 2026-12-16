@@ -55,9 +55,7 @@ module.exports = (step, T) => {
     await T.js(UI);
     await home();
     await press('#chat-new');
-    await T.until('+ offers the session types', `!!__ui.menu()?.querySelector('[data-value="normal"]')`, 10000);
-    await press('[role=menu] [data-value="normal"]');
-    await T.until('the New session dialog opens', `!!document.querySelector('dialog[open]')`);
+    await T.until('+ opens the New session dialog', `!!document.querySelector('dialog[open] #chat-new-type')`, 10000);
     await settled('the dialog is on top', `__ui.reach(document.querySelector('dialog[open]').panel, 1)`);
     const ids = await mark(`((e) => !!e.closest('dialog[open]'))`, '[aria-haspopup=menu], [aria-haspopup=listbox]');
     assert.ok(ids.length >= 2, `the dialog has its Model and Effort dropdowns (found ${ids.length})`);

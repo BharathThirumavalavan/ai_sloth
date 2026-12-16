@@ -69,13 +69,16 @@ module.exports = (step, T) => {
     await T.js(`go('chat'); return 1`);
     await allWhole('#chat-new', 'the Sessions + button');
     await T.click('#chat-new');
-    await T.until('the + menu offers the new step as a session type', `!!document.querySelector('[role=menu] [data-value="security-check"]')`, 10000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.dataset.value)`),
-      ['normal', 'brainstorm', 'research', 'identify', 'plan', 'implement', 'test', 'review', 'write-up', 'security-check'], 'Normal and the eight types in order, then the user\'s own step');
-    await allWhole('[role=menu] [role=menuitem]', 'the + menu rows');
+    await T.until('the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
+    await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
+    await T.until('its Type menu offers the new step as a session type', `!!document.querySelector('[role=menu] [data-value="security-check"]')`, 10000);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => [m.dataset.value, m.firstChild.textContent])`),
+      [['normal', 'chat'], ['brainstorm', 'lightbulb'], ['research', 'travel_explore'], ['identify', 'troubleshoot'], ['plan', 'checklist'], ['implement', 'build'], ['test', 'science'], ['review', 'rate_review'], ['write-up', 'article'], ['security-check', 'chat_bubble']],
+      'Normal and the eight types in order, each with its icon, then the user\'s own step with the plain chat icon');
+    await allWhole('[role=menu] [role^=menuitem]', 'the Type menu rows');
     await T.shot('w64-step-add-menu');
     await pickMenu('security-check');
-    await T.until('it asks to start a session of that type', `document.querySelector('[data-scm-dialog="chat-new"]')?.textContent.includes('New Security check session')`);
+    await T.until('it picks that type', `document.querySelector('#chat-new-type')?.textContent.includes('Security check')`);
     await T.js(`[...document.querySelectorAll('[data-scm-dialog="chat-new"] button')].find((b) => b.textContent === 'Cancel').click(); return 1`);
     await T.until('Cancel starts nothing', `!document.querySelector('[data-scm-dialog="chat-new"]')`);
   });
@@ -116,8 +119,12 @@ module.exports = (step, T) => {
     assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan', 'security-check'] }, 'and back in the guideline\'s list');
     await T.js(`go('chat'); setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); return 1`);
     await T.click('#chat-new');
-    await T.until('the task\'s + offers it again as a session type', `!!document.querySelector('[role=menu] [data-value="security-check"]')`, 10000);
+    await T.until('the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
+    await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
+    await T.until('its Type menu offers it again as a session type', `!!document.querySelector('[role=menu] [data-value="security-check"]')`, 10000);
     await T.key('Escape');
+    await T.js(`[...document.querySelectorAll('[data-scm-dialog="chat-new"] button')].find((b) => b.textContent === 'Cancel').click(); return 1`);
+    await T.until('Cancel starts nothing', `!document.querySelector('[data-scm-dialog="chat-new"]')`);
   });
 
   step('W64 Guidelines › Used in: Review only goes to the review and not to Implement; the new-guideline box offers it too', async () => {
