@@ -107,7 +107,8 @@ refuses them without an approved card. Publish, in the Sessions header, makes on
 push and pull request rows, and runs only what the user ticks (`skill/scripts/publish.py`).
 
 The status bar lists the task's pull requests after the branch: "#<n>" for one, or a count that opens a menu. It holds
-the ones Publish opened plus any `gh pr list --head` finds on the task's branches. A click opens one in the browser.
+the ones Publish opened plus the ones GitHub's API lists for the task's branches. The Tasks board card shows the same list.
+A click opens one in the browser.
 
 ## Chat pictures
 

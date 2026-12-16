@@ -94,21 +94,25 @@ ok("published: the pull request's link is kept once, with its number", P.pull_re
 res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "commit": True, "message": "Three"}]})
 ok("published: a later publish with no pull request keeps the link", res["ok"] and P.pull_requests(g) == [{"url": "https://github.com/acme/app/pull/9", "number": 9}])
 
-bin_dir, keep_path = T / "bin", os.environ["PATH"]
-bin_dir.mkdir()
-(bin_dir / "gh").write_text('#!/bin/sh\necho "$@" >> "$FAKE_GH_LOG"\n[ -f "$FAKE_GH_PRS" ] && cat "$FAKE_GH_PRS" || exit 1\n')
-(bin_dir / "gh").chmod(0o755)
-os.environ.update(PATH=f"{bin_dir}:{keep_path}", FAKE_GH_LOG=str(T / "gh.log"), FAKE_GH_PRS=str(T / "gh.json"))
-ok("task pull requests: gh not signed in gives only the published one, with no title or state, and no error",
+CALLS.clear()
+ANSWERS.append((None, {"message": "offline"}))
+ok("task pull requests: offline gives only the published one, with no title or state, and no error",
    P.task_pull_requests(g) == [{"url": "https://github.com/acme/app/pull/9", "number": 9, "title": "", "state": ""}])
-(T / "gh.json").write_text(json.dumps([{"number": 9, "title": "Export button", "state": "MERGED", "url": "https://github.com/acme/app/pull/9"},
-                                       {"number": 12, "title": "Export follow-up", "state": "OPEN", "url": "https://github.com/acme/app/pull/12"},
-                                       {"number": 13, "title": "Bad link", "state": "OPEN", "url": "javascript:alert(1)"}]))
-ok("task pull requests: gh finds the branch's ones, asked by head branch; the published one gets its title and state; a bad link is dropped",
-   P.task_pull_requests(g) == [{"url": "https://github.com/acme/app/pull/9", "number": 9, "title": "Export button", "state": "merged"},
-                               {"url": "https://github.com/acme/app/pull/12", "number": 12, "title": "Export follow-up", "state": "open"}]
-   and (T / "gh.log").read_text().splitlines()[-1] == "pr list --head 2215 --state all --json number,title,state,url")
-os.environ["PATH"] = keep_path
+ANSWERS.append((200, [{"html_url": "https://github.com/acme/app/pull/9", "title": "Export button", "state": "closed", "merged_at": "2026-12-16T09:00:00Z"},
+                      {"html_url": "https://github.com/acme/app/pull/12", "title": "Export follow-up", "state": "open", "merged_at": None},
+                      {"html_url": "javascript:alert(1)", "title": "Bad link", "state": "open"}]))
+BOTH = [{"url": "https://github.com/acme/app/pull/9", "number": 9, "title": "Export button", "state": "merged"},
+        {"url": "https://github.com/acme/app/pull/12", "number": 12, "title": "Export follow-up", "state": "open"}]
+ok("task pull requests: GitHub's API finds the branch's ones, asked by head branch; the published one gets its title and state; a bad link is dropped",
+   P.task_pull_requests(g) == BOTH
+   and CALLS[-1][:2] == ("GET", "https://api.github.com/repos/acme/app/pulls?head=acme%3A2215&state=all&per_page=100") and CALLS[-1][2]["Authorization"] == f"Bearer {TOKEN}")
+ANSWERS.append((None, {"message": "offline"}))
+ok("task pull requests: the found ones are kept in the task folder, so the board card and a later offline lookup show them",
+   P.pull_requests(g) == [{"url": p["url"], "number": p["number"]} for p in BOTH] and P.task_pull_requests(g) == BOTH)
+SECRETS.clear()
+ok("task pull requests: with no saved token GitHub is not asked", P.task_pull_requests(g) == BOTH and len(CALLS) == 3)
+SECRETS["GITHUB_TOKEN"] = TOKEN
+(g / P.FOUND).unlink()
 
 SECRETS.clear()
 res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "pull_request": True}]})

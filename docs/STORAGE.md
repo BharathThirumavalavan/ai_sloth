@@ -183,9 +183,10 @@ handled by `skill/scripts/terms.py`. The task word list the window shows is the 
 
 ### Pull requests
 
-The status bar lists the task's pull requests: the ones Publish opened (`published.json`), plus the ones `gh pr list
---head <branch>` finds for each repository's branch. The window asks once when the task opens, after a publish and on
-the Source Control refresh button. Without `gh`, or signed out, only the published ones show.
+The status bar and the Tasks board card list the task's pull requests: the ones Publish opened (`published.json`), plus
+the ones GitHub's API lists for each repository's branch, with the saved `GITHUB_TOKEN`; those are kept in
+`pull-requests-found.json`. The window asks once when the task opens, after a publish and on the Source Control refresh
+button. Without a saved token, or offline, no new ones are found and no error shows.
 
 ## Secrets and attachments
 

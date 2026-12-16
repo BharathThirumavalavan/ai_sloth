@@ -81,7 +81,7 @@ function paintRulesTab(host) {
     link.classList.add('-ml-3');
     return link;
   };
-  host.replaceChildren(h('div', { class: 'flex flex-col gap-6 p-6 font-sans' },
+  host.replaceChildren(h('div', { class: 'flex flex-col gap-6 p-6 pb-24 font-sans' },
     problems.length ? h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Not checked' }, M3.header({ title: 'Not checked' }),
       h('ul', { class: 'm-0 flex flex-col gap-1 pl-8 text-body-medium text-warn-icon' }, problems.map((p) => h('li', { text: p })))) : null,
     lintSection(GP.rules?.lint),

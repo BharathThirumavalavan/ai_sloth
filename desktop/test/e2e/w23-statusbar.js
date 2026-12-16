@@ -37,8 +37,9 @@ module.exports = (step, T) => {
     await T.shot('w23-statusbar-basic');
   });
 
-  step('w23 pull requests sit right after the branch: the one Publish opened, then also the ones gh finds by the branch; one opens, several list in a menu', async () => {
-    const published = path.join(fx.g, 'published.json'), found = process.env.FAKE_GH_PRS, log = process.env.FAKE_GH_LOG;
+  step('w23 pull requests sit right after the branch: the one Publish opened, then also the ones GitHub\'s API finds by the branch; one opens, several list in a menu', async () => {
+    const published = path.join(fx.g, 'published.json'), found = process.env.FAKE_GITHUB_PULLS, log = process.env.FAKE_GITHUB_LOG;
+    const git = (...a) => require('node:child_process').execFileSync('git', ['-C', fx.repo, ...a]);
     const P9 = 'https://github.com/acme/app/pull/9', P12 = 'https://github.com/acme/app/pull/12';
     const ROWS = `[...document.querySelectorAll('[role=menu][aria-label="Pull requests"] [role=menuitem]')]`;
     const clickOpens = (el) => T.js(`window.__opened = []; window.__openLink = openLink; window.openLink = (u) => window.__opened.push(u); ${el}.click(); window.openLink = window.__openLink; return window.__opened`);
@@ -46,16 +47,20 @@ module.exports = (step, T) => {
     await T.until('no menu left open', `!document.querySelector('[role=menu]')`);
     try {
       fs.rmSync(log, { force: true });
+      git('remote', 'add', 'origin', 'https://github.com/acme/app.git');
       fs.writeFileSync(published, JSON.stringify({ at: '2026-12-16T09:00:00Z', pull_requests: [P9] }));
       await T.js('return Statusbar.readPulls()');
-      await wait('gh signed out: only the published one, no error', async () => (await text('sb-pulls')) === 'merge#9');
+      await wait('no saved GitHub token: only the published one, no error', async () => (await text('sb-pulls')) === 'merge#9');
+      assert.ok(!fs.existsSync(log), 'GitHub is not asked without a saved token');
       assert.equal((await items()).indexOf('sb-pulls'), (await items()).indexOf('sb-branch') + 1, 'right after the branch');
       assert.deepEqual(await clickOpens(`document.querySelector('#sb-pulls')`), [P9], 'one pull request: a click opens it');
       await T.shot('w23-pulls-one');
-      fs.writeFileSync(found, JSON.stringify([{ number: 9, title: 'Export button', state: 'MERGED', url: P9 }, { number: 12, title: 'Export follow-up', state: 'OPEN', url: P12 }]));
+      assert.deepEqual(await T.js(`return window.sloth.saveSecret('GITHUB_TOKEN', 'tok-w23-NOT-A-REAL-ONE', false)`), { ok: true }, 'a GitHub token saved');
+      fs.writeFileSync(found, JSON.stringify([{ title: 'Export button', state: 'closed', merged_at: '2026-12-16T09:00:00Z', html_url: P9 }, { title: 'Export follow-up', state: 'open', merged_at: null, html_url: P12 }]));
       await T.click('#scm-refresh');
-      await wait('the Source Control refresh asks gh again: two', async () => (await text('sb-pulls')) === 'merge2 pull requests');
-      assert.ok(fs.readFileSync(log, 'utf8').includes(`pr list --head master --state all --json number,title,state,url`), 'gh asked by the task branch');
+      await wait('the Source Control refresh asks GitHub again: two', async () => (await text('sb-pulls')) === 'merge2 pull requests');
+      assert.ok(fs.readFileSync(log, 'utf8').includes('GET https://api.github.com/repos/acme/app/pulls?head=acme%3Amaster&state=all'), 'GitHub asked by the task branch');
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'pull-requests-found.json'), 'utf8')).pull_requests.map((p) => p.number), [9, 12], 'the found ones kept in the task folder for the Tasks board card');
       await T.click('#sb-pulls');
       await T.until('a menu of both', `${ROWS}.length === 2`);
       assert.deepEqual(await T.js(`return ${ROWS}.map((m) => { const r = m.getBoundingClientRect(); return [m.textContent.replace('merge', ''), r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && m.scrollWidth <= m.clientWidth]; })`),
@@ -66,6 +71,9 @@ module.exports = (step, T) => {
     } finally {
       fs.rmSync(published, { force: true });
       fs.rmSync(found, { force: true });
+      fs.rmSync(path.join(fx.g, 'pull-requests-found.json'), { force: true });
+      await T.js(`return window.sloth.removeSecret('GITHUB_TOKEN', false)`);
+      try { git('remote', 'remove', 'origin'); } catch {}
       await T.js('return Statusbar.readPulls()');
     }
     await wait('none left: no item', async () => (await text('sb-pulls')) === null);

@@ -33,9 +33,9 @@ function repaintSessions() {
   const open = (S.layout?.groups || []).flatMap((g) => g.tabs).filter((t) => t.kind === 'sessions' || t.kind === 'progress');
   for (const t of open) Tabs.repaint(t.key);
 }
-const countLine = (s) => (s.decisions || s.parked) && h('div', { class: 'flex items-center gap-3 text-label-medium text-on-surface-variant', 'data-session-counts': s.name },
+const countLine = (s) => (s.decisions || s.parked) ? h('div', { class: 'flex items-center gap-3 text-label-medium text-on-surface-variant', 'data-session-counts': s.name },
   [['gavel', s.decisions, 'decision'], ['inventory_2', s.parked, 'parked item']].filter(([, n]) => n).map(([icon, n, word]) =>
-    h('span', { class: 'flex items-center gap-1', title: plural(n, word) }, M3.icon(icon, { size: 16 }), String(n))));
+    h('span', { class: 'flex items-center gap-1', title: plural(n, word) }, M3.icon(icon, { size: 16 }), String(n)))) : null;
 
 function sessionCard(s) {
   const [role, word] = SESSION_STATES[s.state] || ['neutral', capital(String(s.state || 'not known'))];

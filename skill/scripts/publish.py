@@ -7,9 +7,9 @@ The task folder is the one with group.json. Commit and push run git; a pull requ
 the secret GITHUB_TOKEN the user saved in ai_sloth (never printed). The base branch is never pushed to."""
 import json
 import re
-import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -26,6 +26,7 @@ KEYLIKE = re.compile(r"(^|/)(\.env(\.(?!example$)[^/]*)?|credentials/.*|[^/]*\.(
 LOGIN_IN_LINK = re.compile(r"(\w+://)[^/@\s]+@")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(\.git)?/?$")
 PULL_LINK = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)")
+FOUND = "pull-requests-found.json"
 
 
 def request(method, url, headers, body=None):
@@ -128,18 +129,24 @@ def push(repo, r):
     return ok, f"pushed {r['branch']}." if ok else "not pushed: " + LOGIN_IN_LINK.sub(r"\1", said)
 
 
+def github_headers(g):
+    off = R.SET.outside_refusal("github")
+    if off:
+        return None, off
+    token = secret(g, "GITHUB_TOKEN")
+    if not token:
+        return None, "save your GitHub token in ai_sloth's Secrets as GITHUB_TOKEN, then try again."
+    return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}, None
+
+
 def pull_request(g, r, title, body):
     if r["push_blocked"]:
         return False, f"no pull request: {r['push_blocked'][0]}"
     if not r["remote"]:
         return False, "no pull request: the remote origin is not a GitHub repository."
-    off = R.SET.outside_refusal("github")
-    if off:
-        return False, f"no pull request: {off}"
-    token = secret(g, "GITHUB_TOKEN")
-    if not token:
-        return False, "no pull request: save your GitHub token in ai_sloth's Secrets as GITHUB_TOKEN, then try again."
-    h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    h, why = github_headers(g)
+    if not h:
+        return False, f"no pull request: {why}"
     code, out = request("POST", f"{GITHUB}/repos/{r['remote']}/pulls", h, {"title": title or r["branch"], "body": body, "head": r["branch"], "base": r["base"]})
     if code == 201:
         return True, f"pull request opened: {out.get('html_url')}"
@@ -155,27 +162,41 @@ def pull_request_links(g):
     return [u for u in R.load(Path(g) / "published.json", {}).get("pull_requests") or [] if isinstance(u, str) and PULL_LINK.fullmatch(u)]
 
 
+def pull_row(url, title="", state=""):
+    return {"url": url, "number": int(PULL_LINK.fullmatch(url)[1]), "title": str(title or ""), "state": str(state or "")}
+
+
+def found_pull_requests(g):
+    rows = R.load(Path(g) / FOUND, {}).get("pull_requests") or []
+    return [pull_row(p["url"], p.get("title"), p.get("state")) for p in rows if isinstance(p, dict) and PULL_LINK.fullmatch(str(p.get("url")))]
+
+
+def known_pull_requests(g):
+    return list({p["url"]: p for p in [*map(pull_row, pull_request_links(g)), *found_pull_requests(g)]}.values())
+
+
 def pull_requests(g):
-    return [{"url": u, "number": int(PULL_LINK.fullmatch(u)[1])} for u in pull_request_links(g)]
+    return [{"url": p["url"], "number": p["number"]} for p in known_pull_requests(g)]
 
 
-def branch_pull_requests(repo, branch):
-    try:
-        r = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "number,title,state,url"],
-                           cwd=str(repo), capture_output=True, text=True, timeout=20)
-        listed = json.loads(r.stdout) if r.returncode == 0 else []
-    except (OSError, subprocess.TimeoutExpired, ValueError):
+def branch_pull_requests(repo, h):
+    remote, (ok, branch) = remote_of(repo), git(repo, "branch", "--show-current")
+    if not (remote and ok and branch):
         return []
-    return [p for p in listed if isinstance(p, dict) and isinstance(p.get("number"), int) and PULL_LINK.fullmatch(str(p.get("url")))] if isinstance(listed, list) else []
+    head = urllib.parse.quote(f"{remote.split('/')[0]}:{branch}")
+    code, listed = request("GET", f"{GITHUB}/repos/{remote}/pulls?head={head}&state=all&per_page=100", h)
+    if code != 200 or not isinstance(listed, list):
+        return []
+    return [pull_row(p["html_url"], p.get("title"), "merged" if p.get("merged_at") else p.get("state"))
+            for p in listed if isinstance(p, dict) and PULL_LINK.fullmatch(str(p.get("html_url")))]
 
 
 def task_pull_requests(g):
-    found = {p["url"]: {**p, "title": "", "state": ""} for p in pull_requests(g)}
-    for repo in repos_of(g):
-        ok, branch = git(repo, "branch", "--show-current")
-        for p in branch_pull_requests(repo, branch) if ok and branch else []:
-            found[p["url"]] = {"url": p["url"], "number": p["number"], "title": str(p.get("title") or ""), "state": str(p.get("state") or "").lower()}
-    return list(found.values())
+    h = github_headers(g)[0]
+    found = [p for repo in (repos_of(g) if h else []) for p in branch_pull_requests(repo, h)]
+    if found:
+        R.save_json(Path(g) / FOUND, {"at": R.now(), "pull_requests": list({p["url"]: p for p in [*found_pull_requests(g), *found]}.values())})
+    return known_pull_requests(g)
 
 
 def run(g, choices):
