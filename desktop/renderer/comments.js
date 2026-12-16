@@ -345,6 +345,7 @@ const liveComment = (x) => ({ ...x, ...CM.list.find((k) => k.id === x.id) });
 const commentPlace = (c) => `${c.file.startsWith('doc:') ? tdDoc(c.file.slice(4))?.title || c.file.slice(4) : c.file.startsWith('note:') ? noteLabel(c.file) : c.file.split('/').pop()}:${c.line}`;
 function showComment(c, how = {}) {
   CM.folded.delete(c.id);
+  if (/^(doc|note):/.test(c.file) && !commentsShown(c.file)) showPageComments(c.file, true);
   if (c.file.startsWith('doc:')) return REFS.open.doc(`${c.file.slice(4)}#L${c.line}`, how);
   if (c.file.startsWith('note:')) { const [, kind, ...id] = c.file.split(':'); return openNoteItem(kind, id.join(':')); }
   return openFileBeside(c.file, c.line, c.end_line, how);
@@ -361,22 +362,15 @@ function chatComment(x) {
 function paintChatComments() {
   for (const el of document.querySelectorAll('.cm-chat[data-comment]')) if (el.x) el.replaceWith(chatComment(el.x));
 }
-const pageView = (key) => prefs.pageComments?.[key] || {};
-function setPageView(key, change) {
-  prefs.pageComments = { ...prefs.pageComments, [key]: { ...pageView(key), ...change } };
+const commentsShown = (file) => !!prefs.commentsShown?.[file.split(':')[0]];
+function showPageComments(file, on) {
+  prefs.commentsShown = { ...prefs.commentsShown, [file.split(':')[0]]: on };
   savePrefs();
   paintDocComments();
   paintNoteComments();
   Tabs.paint();
 }
-const pageRows = (file, key) => (pageView(key).off ? [] : CM.list.filter((c) => c.file === file && (CM_SHOWN.includes(c.status) || (pageView(key).resolved && c.status === 'resolved')))
-  .sort((a, b) => a.line - b.line));
-function commentsMenu(key, anchor) {
-  const v = pageView(key);
-  M3.menu({ label: 'Comments on this page', items: [
-    { value: 'shown', icon: 'comment', label: 'Show comments', selected: !v.off, onClick: () => setPageView(key, { off: !v.off }) },
-    { value: 'resolved', icon: 'task_alt', label: 'Show resolved', selected: !!v.resolved, disabled: !!v.off, onClick: () => setPageView(key, { resolved: !v.resolved }) }] }).open(anchor, { align: 'end' });
-}
+const pageRows = (file) => (commentsShown(file) ? CM.list.filter((c) => c.file === file && CM_SHOWN.includes(c.status)).sort((a, b) => a.line - b.line) : []);
 function markQuotes(root, rows) {
   if (!root) return;
   const doc = root.ownerDocument, win = doc.defaultView;

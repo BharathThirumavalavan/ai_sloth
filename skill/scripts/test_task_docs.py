@@ -37,6 +37,10 @@ ok("D3 update replaces the text and records who and when; the first writer stays
 ok("D4 an unknown slug, an empty title or text, and a text over the limit are refused in words",
    "no document nope" in D.update(G, "x", "nope", "t")[1] and D.add(G, "x", " ", "t")[0] is None and D.add(G, "x", "t", " ")[0] is None
    and "at most" in D.add(G, "x", "t", "x" * (D.MAX + 1))[1])
+blank, _ = D.add(G, "user", "Empty one", "")
+ok("D4b the user makes and saves an empty doc; a session's empty text is still refused",
+   (G / "docs" / "empty-one.md").read_text() == "" and D.update(G, "user", blank["slug"], "")[0] is not None
+   and (G / "docs" / "empty-one.md").read_text() == "" and D.update(G, "agent:builder", blank["slug"], "")[0] is None)
 ok("D5 a slug never leaves the docs folder", D.slug_for("../../etc/passwd", set()) == "etc-passwd" and D.slug_for("///", set()) == "doc")
 (G / "docs" / ".lock").unlink()
 (G / "docs" / ".lock").symlink_to(G / "docs" / f"{e['slug']}.md")

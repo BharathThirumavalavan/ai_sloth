@@ -44,7 +44,7 @@ function paintNoteItem(t, host) {
   if (!x) { host.replaceChildren(h('div', { class: 'empty', text: NOTES.key ? 'This note is not there any more.' : 'Reading the notes…' })); if (!NOTES.key) refreshNotes(); return; }
   const page = h('article', { class: 'mx-auto box-border flex w-full max-w-180 flex-col gap-4 px-6 py-5 font-sans text-on-surface', 'data-note': t.key }, ...noteRead(x));
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1', 'data-note-row': '' }, h('div', { class: 'min-h-0 flex-1 overflow-y-auto', 'data-notes-scroll': '' }, page), noteComments(t)));
-  markQuotes(page, pageRows(`note:${t.note}:${t.id}`, t.key));
+  markQuotes(page, pageRows(`note:${t.note}:${t.id}`));
 }
 
 const noteTabOf = (key) => { const [, note, ...id] = key.split(':'); return { key, note, id: id.join(':') }; };
@@ -61,7 +61,7 @@ function paintNoteComments() {
     if (!page) continue;
     const t = noteTabOf(page.dataset.note), side = noteComments(t);
     if (side) row.append(side);
-    markQuotes(page, pageRows(`note:${t.note}:${t.id}`, t.key));
+    markQuotes(page, pageRows(`note:${t.note}:${t.id}`));
   }
 }
 function paintCommentList() {

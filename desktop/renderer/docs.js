@@ -327,11 +327,11 @@ const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind
 const valueOf = (v, tab, gid) => (typeof v === 'function' ? v(tab, gid) : v);
 function paintActions(g, tab) {
   const list = (tab ? actionsFor(tab, g.id) : ACTIONS.filter((a) => a.empty)).map((a) => ({ a, title: valueOf(a.title, tab, g.id), icon: valueOf(a.icon, tab, g.id), text: valueOf(a.text, tab, g.id),
-    pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id) }));
+    pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id), count: valueOf(a.badge, tab, g.id) }));
   const at = (place) => list.filter((x) => x.a.place === place);
   const top = at('top'), float = at('float'), centre = at('centre');
-  keyed(g.actions, [tab?.key, top.map(({ a, title, icon, pressed, off }) => [a.id, title, icon, pressed, off])], () => top.map(({ a, title, icon, pressed, off }) => withId(
-    M3.iconButton({ icon, label: title, toggle: pressed !== null, selected: !!pressed, disabled: off }), null, { 'data-action': a.id })));
+  keyed(g.actions, [tab?.key, top.map(({ a, title, icon, pressed, off, count }) => [a.id, title, icon, pressed, off, count])], () => top.map(({ a, title, icon, pressed, off, count }) => withId(
+    M3.iconButton({ icon, label: title, toggle: pressed !== null, selected: !!pressed, disabled: off, badge: count && M3.countBadge({ count, role: 'secondary', label: title }) }), null, { 'data-action': a.id })));
   const extended = ({ a, title, icon, text, off }) => M3.tooltip(withId(M3.button({ label: text, icon, size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone, 'aria-label': title, class: 'shadow-level-3' }), title);
   keyed(g.centre, [tab?.key, centre.map(({ a, title, icon, text, off }) => [a.id, title, icon, text, off])], () => centre.map(extended));
   const inPill = ({ a, title, icon, text, pressed, off }) => (a.part ? a.part(tab, g.id) : a.menu
