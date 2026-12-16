@@ -35,15 +35,16 @@
   }
 
   function textField({ label, value = '', placeholder, icon: name, rows = 1, grow = false, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
-    const filled = variant === 'filled', heading = variant === 'heading', inline = variant === 'inline';
-    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70' : inline ? 'h-6 rounded-extra-small border-0 bg-surface px-1 outline-1 outline-solid outline-primary' : heading ? 'border-0 bg-transparent px-0 py-1 text-ellipsis placeholder:text-on-surface-variant'
+    const filled = variant === 'filled', heading = variant === 'heading', inline = variant === 'inline', compact = variant === 'compact';
+    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70' : compact ? 'min-w-0 flex-1 border-0 bg-transparent p-0' : inline ? 'h-6 rounded-extra-small border-0 bg-surface px-1 outline-1 outline-solid outline-primary' : heading ? 'border-0 bg-transparent px-0 py-1 text-ellipsis placeholder:text-on-surface-variant'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
     const input = h(rows > 1 || grow ? 'textarea' : 'input', { rows: grow ? '1' : rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label || placeholder,
       class: `box-border w-full text-on-surface ${inline ? '' : 'outline-none '}${look} ${mono ? 'font-mono text-code' : inline ? 'font-sans text-label-large' : heading ? 'font-sans text-headline-medium-emphasized' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
     input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
-    const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled ? '' : 'absolute right-3'}` });
-    const el = heading || inline ? h('label', { class: `flex flex-col${inline ? ' min-w-0 flex-1' : ''}` }, h('span', { class: 'sr-only', text: label }), input) : filled
+    const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled || compact ? '' : 'absolute right-3'}` });
+    const el = heading || inline ? h('label', { class: `flex flex-col${inline ? ' min-w-0 flex-1' : ''}` }, h('span', { class: 'sr-only', text: label }), input) : compact
+      ? h('label', { class: 'box-border flex h-8 shrink-0 cursor-text items-center gap-2 rounded-medium bg-surface-container-high px-3 font-sans text-label-medium text-on-surface-variant outline-primary focus-within:outline-2' }, label, input, end) : filled
       ? h('label', { class: 'box-border flex cursor-text items-center gap-2 bg-surface-container-highest py-2 pl-4 pr-3 font-sans outline-primary rounded-extra-large focus-within:outline-2' },
         h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5 text-label-small text-on-surface-variant focus-within:text-primary' }, label, input), end)
       : h('label', { class: 'flex flex-col gap-2 font-sans text-label-large text-on-surface' }, label, h('span', { class: 'relative flex items-center' }, input, end));
@@ -209,5 +210,18 @@
     return el;
   }
 
-  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, chipField, dropdown, statusChip, switchControl, checkbox, radioList, slider });
+  function colourPicker({ value, label, onInput, onChange } = {}) {
+    const el = h('input', { type: 'color', value, 'aria-label': label, class: 'm-0 h-8 w-12 shrink-0 cursor-pointer rounded-small border-0 bg-transparent p-0' });
+    if (onInput) el.addEventListener('input', () => onInput(el.value));
+    if (onChange) el.addEventListener('change', () => onChange(el.value));
+    return el;
+  }
+
+  function filePicker({ multiple = true, onPick } = {}) {
+    const el = h('input', { type: 'file', multiple, hidden: true });
+    el.addEventListener('change', () => { const files = [...el.files]; el.value = ''; onPick?.(files); });
+    return el;
+  }
+
+  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, chipField, dropdown, statusChip, switchControl, checkbox, radioList, slider, colourPicker, filePicker });
 })(window);

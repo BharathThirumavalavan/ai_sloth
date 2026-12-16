@@ -294,12 +294,10 @@ const Settings = (() => {
       return ok;
     };
     const colourRow = ([k, words]) => {
-      const picker = h('input', { type: 'color', value: colourOf(k), 'aria-label': words, 'data-colour': k, onchange: save,
-        class: 'm-0 h-8 w-12 cursor-pointer rounded-small border-0 bg-transparent p-0' });
+      const picker = withId(M3.colourPicker({ value: colourOf(k), label: words, onChange: save, onInput: (v) => { pick(k, v); hex.value = v; } }), null, { 'data-colour': k });
       const field = M3.textField({ value: colourOf(k), mono: true, maxlength: 7, onInput: (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); } });
       const hex = withId(field.input, null, { 'aria-label': `${words}, hex`, 'data-hex': k });
       hex.addEventListener('change', save);
-      picker.addEventListener('input', () => { pick(k, picker.value); hex.value = picker.value; });
       return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, withId(field, null, { class: 'min-w-0 flex-1' }), picker));
     };
     const chip = M3.filterChip({ label: 'Tonal chip', selected: true, size: 'medium' }), bubble = M3.messageBubble({ from: 'user', content: 'Your chat message', align: 'center' });

@@ -626,9 +626,6 @@ async function moveFile(path, to) {
 const renameFile = (path) => S.filesTree.rename(path, (to) => moveFile(path, to));
 const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
 
-const textField = (label, value = '', attrs = {}) => h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': label, ...attrs,
-  class: 'h-10 rounded-small border-0 bg-surface-container-highest px-3 font-mono text-code text-on-surface outline-primary focus:outline-2' });
-
 function confirmDelete(name, body, run) {
   const d = M3.dialog({ icon: 'delete', headline: `Delete ${name}?`, body, onClose: () => d.remove(),
     actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: () => { d.closeDialog(); return run(); } })] });

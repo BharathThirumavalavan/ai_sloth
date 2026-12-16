@@ -59,16 +59,24 @@
       errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));
   }
 
-  function searchField({ placeholder = 'Search', value = '', matchCase = false, wholeWord = false, regex = false, onChange } = {}) {
-    const input = h('input', { type: 'text', value, placeholder, 'aria-label': placeholder, spellcheck: 'false',
-      class: 'm-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none placeholder:font-sans placeholder:text-on-surface-variant' });
+  const SEARCH_TOGGLES = [['matchCase', 'match_case', 'Match case (Alt+C)', 'c'], ['wholeWord', 'match_word', 'Whole word (Alt+W)', 'w'], ['regex', 'regular_expression', 'Regular expression (Alt+R)', 'r']];
+  function searchField({ placeholder = 'Search', label = placeholder, value = '', toggles = false, matchCase = false, wholeWord = false, regex = false, onChange } = {}) {
+    const input = h('input', { type: 'text', placeholder, 'aria-label': label, spellcheck: 'false', autocomplete: 'off',
+      class: 'm-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant' });
+    input.value = value;
     const options = { matchCase, wholeWord, regex };
+    const clear = iconButton({ icon: 'close', label: 'Clear', variant: 'quiet', size: 20, onClick: () => { input.value = ''; input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); } });
+    clear.hidden = !value;
     const report = () => onChange?.({ text: input.value, ...options });
-    const toggle = (key, glyph, label) => iconButton({ icon: glyph, label, variant: 'quiet', toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
-    input.addEventListener('input', report);
-    const el = h('div', { role: 'search', class: 'flex h-8 items-center gap-1 rounded-full bg-surface-container-high pl-3 pr-1 font-sans outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
-      icon('search', { size: 18, cls: 'text-on-surface-variant' }), input,
-      toggle('matchCase', 'match_case', 'Match case'), toggle('wholeWord', 'match_word', 'Whole word'), toggle('regex', 'regular_expression', 'Regular expression'));
+    const keys = toggles ? SEARCH_TOGGLES.map(([key, glyph, words, letter]) => {
+      const b = iconButton({ icon: glyph, label: words, variant: 'quiet', size: 20, toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
+      b.dataset.key = letter;
+      return b;
+    }) : [];
+    input.addEventListener('input', () => { clear.hidden = !input.value; report(); });
+    const el = h('div', { role: 'search', class: 'flex h-8 min-w-0 items-center gap-0.5 rounded-full bg-surface-container-high pl-1.5 pr-1 font-sans' },
+      icon('search', { size: 16, cls: 'text-on-surface-variant' }), input, h('span', { class: 'flex shrink-0 items-center' }, clear, ...keys));
+    el.addEventListener('keydown', (e) => { const b = e.altKey && keys.find((k) => k.dataset.key === e.key.toLowerCase()); if (b) { e.preventDefault(); b.click(); } });
     el.input = input;
     return el;
   }

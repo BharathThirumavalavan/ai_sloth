@@ -336,18 +336,14 @@
 
   function finder(body) {
     const M3 = root.M3;
-    const input = h('input', { class: 'fv-find-text h-full w-44 min-w-0 border-0 bg-transparent p-0 font-sans text-body-small text-on-surface outline-none placeholder:text-on-surface-variant',
-      type: 'text', spellcheck: 'false', placeholder: 'Find', 'aria-label': 'Find on this page' });
+    let opts = {};
+    const box = M3.searchField({ placeholder: 'Find', label: 'Find on this page', toggles: true, onChange: (o) => { opts = o; run(); } }), input = box.input;
+    box.classList.add('fv-find-box', 'w-72');
+    input.classList.add('fv-find-text');
     const count = h('span', { class: 'fv-find-count min-w-16 whitespace-nowrap px-1 font-sans text-label-small text-on-surface-variant' });
-    const option = (glyph, label, key) => { const b = M3.tooltip(M3.pressMorph(h('button', { type: 'button', 'aria-label': label, 'aria-pressed': 'false', 'data-key': key,
-      class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-extra-small border border-solid border-transparent bg-transparent p-0 font-mono text-label-small text-on-surface-variant aria-pressed:border-primary aria-pressed:bg-primary-container aria-pressed:text-on-primary-container' }, glyph)), label);
-    b.addEventListener('click', () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); run(); }); return b; };
-    const cased = option('Aa', 'Match case (Alt+C)', 'c'), word = option(h('span', { class: 'underline', text: 'ab' }), 'Match whole word (Alt+W)', 'w'), regex = option('.*', 'Use regular expression (Alt+R)', 'r');
     const small = (name, label) => M3.iconButton({ icon: name, label });
     const prev = small('arrow_upward', 'The match before (Shift+Enter)'), next = small('arrow_downward', 'The next match (Enter)'), close = small('close', 'Close (Esc)');
-    const box = h('div', { class: 'fv-find-box flex h-6 items-center gap-0.5 rounded-extra-small border border-solid border-outline-variant bg-surface-container-lowest pl-1.5 pr-0.5 focus-within:border-primary' },
-      input, cased, word, regex);
-    const bar = h('div', { role: 'search', class: 'fv-find h-8 items-center gap-0.5 rounded-extra-small bg-surface-container-high px-1 shadow-level-2' }, box, count, prev, next, close);
+    const bar = h('div', { class: 'fv-find h-10 items-center gap-0.5 rounded-full bg-surface-container-highest px-1 shadow-level-2' }, box, count, prev, next, close);
     for (const b of [prev, next]) b.dataset.step = '';
     const open = (on) => bar.classList.toggle('open', on);
     bar.addEventListener('focusout', (e) => { if (!input.value && !bar.contains(e.relatedTarget)) open(false); });
@@ -362,10 +358,9 @@
       marks.set('fv-cur', new Highlight(hits[at]));
       hits[at].startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest' });
     };
-    const on = (b) => b.getAttribute('aria-pressed') === 'true';
     const pattern = () => {
-      const src = on(regex) ? input.value : input.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      try { return new RegExp(on(word) ? `\\b(?:${src})\\b` : src, on(cased) ? 'g' : 'gi'); } catch { return null; }
+      const src = opts.regex ? input.value : input.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      try { return new RegExp(opts.wholeWord ? `\\b(?:${src})\\b` : src, opts.matchCase ? 'g' : 'gi'); } catch { return null; }
     };
     const run = () => {
       hits = [];
@@ -389,17 +384,15 @@
       show();
     };
     const step = (by) => { if (hits.length) { at = (at + by + hits.length) % hits.length; show(); } };
-    input.addEventListener('input', run);
+    const clear = () => { input.value = ''; input.dispatchEvent(new Event('input')); };
     bar.addEventListener('keydown', (e) => {
-      const toggle = e.altKey && [cased, word, regex].find((b) => b.dataset.key === e.key.toLowerCase());
-      if (toggle) { e.preventDefault(); toggle.click(); }
-      else if (e.target !== input) return;
-      else if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
-      else if (e.key === 'Escape') { e.stopPropagation(); if (input.value) { input.value = ''; run(); } else { open(false); input.blur(); } }
+      if (e.target !== input) return;
+      if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+      else if (e.key === 'Escape') { e.stopPropagation(); if (input.value) clear(); else { open(false); input.blur(); } }
     });
     prev.addEventListener('click', () => step(-1));
     next.addEventListener('click', () => step(1));
-    close.addEventListener('click', () => { input.value = ''; run(); open(false); });
+    close.addEventListener('click', () => { clear(); open(false); });
     return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
   }
 

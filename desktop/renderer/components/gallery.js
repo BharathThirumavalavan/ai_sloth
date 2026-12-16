@@ -101,7 +101,11 @@
       cell('with a value', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
       cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))),
     row(cell('filled', M3.textField({ variant: 'filled', label: 'Name', placeholder: 'docs' })),
-      cell('filled multiline', M3.textField({ variant: 'filled', label: 'Its job, in your words', rows: 3, placeholder: 'What this session is for' }))));
+      cell('filled multiline', M3.textField({ variant: 'filled', label: 'Its job, in your words', rows: 3, placeholder: 'What this session is for' })),
+      cell('compact, code', M3.textField({ variant: 'compact', label: 'Include', mono: true, value: 'app/*.ts' }))),
+    row(cell('colour picker', M3.colourPicker({ value: getComputedStyle(document.documentElement).getPropertyValue('--theme-primary').trim(), label: 'Primary' })),
+      cell('file picker, opened by a chip', (() => { const pick = M3.filePicker({ onPick: (files) => console.log('picked', files) });
+        return h('span', {}, M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), pick); })())));
   const attachEnd = () => M3.iconButton({ icon: 'attach_file', label: 'Attach files' });
   section('chip-field', 'Chip field',
     row(cell('empty', M3.chipField({ label: 'Output', end: attachEnd() })),
@@ -276,9 +280,10 @@
       })()));
   section('search-field', 'Search field',
     h('div', { id: 'search-field-demo', class: 'flex w-80 flex-col gap-3 rounded-large bg-surface-container-low p-3' },
-      M3.searchField({ placeholder: 'Search', onChange: (q) => console.log('search', q) }),
-      M3.searchField({ placeholder: 'Search', value: 'retry', wholeWord: true }),
-      M3.searchField({ placeholder: 'Search', value: 'retr(y|ies)', matchCase: true, regex: true })));
+      M3.searchField({ placeholder: 'Search tasks', onChange: (q) => console.log('search', q) }),
+      M3.searchField({ placeholder: 'Search tasks', value: 'reminder' }),
+      M3.searchField({ placeholder: 'Search', value: 'retry', toggles: true, wholeWord: true }),
+      M3.searchField({ placeholder: 'Search', value: 'retr(y|ies)', toggles: true, matchCase: true, regex: true })));
   const RULES = [['No camelCase variables', 'Python', 'ruff N806'], ['No console.log', 'TypeScript', 'eslint no-console'],
     ['Max 300 lines per file', 'TypeScript', 'eslint max-lines'], ['No unused imports', 'Python', 'ruff F401']];
   section('rules', 'Lint rules',

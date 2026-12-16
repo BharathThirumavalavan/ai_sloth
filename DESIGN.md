@@ -31,12 +31,17 @@ from Material 3 Expressive components. The components and their options are in
 
 ## Rules
 
-1. Build every page from `window.M3`. A missing part is added to the library first, then used.
-2. One look for the same thing: every button is `M3.button`, every link to a file, comment, note, doc or message is
-   `M3.linkChip`.
-3. Everything you read or edit is a tab; creating a thing is the + on its side bar section.
-4. The status bar's left is the task's state, its right the active tab's facts.
-5. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
+1. Build every page from `window.M3`. Every control is a library part, never hand-made; a missing part is added to the
+   library first (with its gallery entry and README line), then used.
+2. One look for the same thing: every button is `M3.button`, every search or find box is `M3.searchField`, every link
+   to a file, comment, note, doc or message is `M3.linkChip`.
+3. Colour comes from the area, never set by hand on a part: inside an area the primary roles are the area's colour,
+   and a dialog, menu or tooltip takes the area it was opened from by itself.
+4. Building from an approved drawing: list the drawing's visible parts, build each, put the screenshot beside the
+   drawing, and name any part left out on the decision page.
+5. Everything you read or edit is a tab; creating a thing is the + on its side bar section.
+6. The status bar's left is the task's state, its right the active tab's facts.
+7. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
 
 ## Interaction rules
 

@@ -444,15 +444,25 @@ app.whenReady().then(async () => {
     });
 
     await step('search field: off toggles are plain icons, on ones a tinted box; typing and each toggle report the text and the three options', async () => {
-      const r = await js(`const seen = [], f = M3.searchField({ wholeWord: true, onChange: (q) => seen.push(q) }), [mc, ww, re] = f.querySelectorAll('button');
+      const r = await js(`const seen = [], f = M3.searchField({ toggles: true, wholeWord: true, onChange: (q) => seen.push(q) }), [mc, ww, re] = f.querySelectorAll('[aria-pressed]');
         const before = [mc, ww, re].map((b) => b.getAttribute('aria-pressed'));
         f.input.value = 'retry'; f.input.dispatchEvent(new Event('input')); ww.click(); re.click();
         document.body.append(f); const boxes = [__rgb(getComputedStyle(mc).backgroundColor), __rgb(getComputedStyle(re).backgroundColor)]; f.remove();
         return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), boxes, seen]`);
-      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], ['rgba(0, 0, 0, 0)', 'rgb(0, 83, 79)'], [
+      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case (Alt+C) false', 'Whole word (Alt+W) false', 'Regular expression (Alt+R) true'], ['rgba(0, 0, 0, 0)', 'rgb(0, 83, 79)'], [
         { text: 'retry', matchCase: false, wholeWord: true, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
+    });
+
+    await step('search field: a full pill on surface-container-high with no outline; Clear shows only with text and empties it; no toggles unless asked', async () => {
+      const r = await js(`const seen = [], f = M3.searchField({ placeholder: 'Search tasks', onChange: (q) => seen.push(q.text) }); document.body.append(f);
+        const clear = f.querySelector('[aria-label="Clear"]'), s = getComputedStyle(f), plain = [clear.hidden, f.querySelectorAll('[aria-pressed]').length];
+        f.input.value = 'pla'; f.input.dispatchEvent(new Event('input')); const typed = clear.hidden; clear.click();
+        const probe = Object.assign(document.body.appendChild(document.createElement('i')), { className: 'bg-surface-container-high' });
+        const out = [plain, typed, clear.hidden, f.input.value, seen, parseFloat(s.borderRadius) >= f.offsetHeight / 2, s.borderStyle, s.outlineStyle, __rgb(s.backgroundColor) === __rgb(getComputedStyle(probe).backgroundColor), f.querySelector('.icon').textContent];
+        f.remove(); probe.remove(); return out`);
+      assert.deepEqual(r, [[true, 0], false, true, '', ['pla', ''], true, 'none', 'none', true, 'search']);
     });
 
     await step('lint rules: a row shows the rule, its language chip and linter rule; the proposal card reaches onApprove and onReject', async () => {

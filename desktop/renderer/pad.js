@@ -362,7 +362,7 @@ function paintPadFiles() {
 
 function buildPadBox() {
   const field = (id, options, attrs) => { const f = M3.textField(options); withId(f.input, id, attrs); return f; };
-  const pick = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { padTakeFiles([...e.target.files]); e.target.value = ''; } });
+  const pick = M3.filePicker({ onPick: padTakeFiles });
   $('#pad-box').replaceChildren(h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)', variant: 'heading' }), null, { class: 'flex-1' }),
       withId(M3.dropdown({ variant: 'outlined', label: 'Kind of guideline', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }), 'pad-new-kind')),
     h('div', { id: 'pad-new-text', class: 'box-border min-h-64 flex-1 overflow-hidden' }),

@@ -60,7 +60,7 @@
 
 .fv-find { display: inline-flex; }
 .fv-find:not(.open) { display: none; }
-.fv-find.none .fv-find-box { border-color: var(--color-error); }
+.fv-find.none .fv-find-box { outline: 1px solid var(--color-error); }
 .fv-find.none .fv-find-count { color: var(--color-error); }
 .fv-find.none [data-step] { opacity: .38; }
 ::highlight(fv-hit) { background-color: color-mix(in srgb, var(--color-primary) 22%, transparent); }

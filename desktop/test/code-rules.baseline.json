@@ -17,7 +17,7 @@
   },
   "docs.js": {
     "calls-itself": 3,
-    "hand-made-control": 2
+    "hand-made-control": 1
   },
   "editor.js": {
     "colour-outside-theme": 7
@@ -33,13 +33,13 @@
   },
   "files.js": {
     "calls-itself": 2,
-    "hand-made-control": 4
+    "hand-made-control": 2
   },
   "groups.css": {
     "font-outside-theme": 1
   },
   "index.html": {
-    "hand-made-control": 17
+    "hand-made-control": 25
   },
   "layout.js": {
     "calls-itself": 2
@@ -51,8 +51,7 @@
     "hand-made-control": 1
   },
   "pad.js": {
-    "calls-itself": 2,
-    "hand-made-control": 1
+    "calls-itself": 2
   },
   "peek.js": {
     "hand-made-control": 1
@@ -66,24 +65,18 @@
   "scm.js": {
     "calls-itself": 2
   },
-  "search.js": {
-    "hand-made-control": 1
-  },
   "settings.css": {
     "font-outside-theme": 2
   },
   "settings.js": {
     "calls-itself": 1,
-    "hand-made-control": 2
+    "hand-made-control": 1
   },
   "shell.js": {
     "hand-made-control": 1
   },
   "skills.js": {
     "hand-made-control": 3
-  },
-  "taskdocs.js": {
-    "hand-made-control": 1
   },
   "tasks.js": {
     "calls-itself": 1,
@@ -95,7 +88,7 @@
     "font-outside-theme": 6
   },
   "term.html": {
-    "hand-made-control": 1
+    "hand-made-control": 4
   },
   "term.js": {
     "colour-outside-theme": 4

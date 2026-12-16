@@ -131,8 +131,9 @@ module.exports = (step, T) => {
     await type('zoom level');
     assert.deepEqual([await count(), await T.js(`return document.querySelector('${BAR}').classList.contains('none')`)], ['No results', true]);
     await T.shot('w37-find-none');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box button')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
-      [['Aa', 'Match case (Alt+C)', 'false'], ['ab', 'Match whole word (Alt+W)', 'false'], ['.*', 'Use regular expression (Alt+R)', 'false']]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box [aria-pressed]')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
+      [['match_case', 'Match case (Alt+C)', 'false'], ['match_word', 'Whole word (Alt+W)', 'false'], ['regular_expression', 'Regular expression (Alt+R)', 'false']]);
+    assert.equal(await T.js(`return document.querySelector('${BAR} [aria-label="Clear"]').hidden`), false, 'the search bar offers Clear while it holds text');
     await type('o');
     const words = Number((await count()).split(' of ')[1]);
     await T.js(`document.querySelector('${BAR} .fv-find-text').focus()`);
