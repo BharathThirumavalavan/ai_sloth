@@ -125,13 +125,13 @@ TOOLS = [
                  "for you' pin, and it is the only way their choices are collected. Ask together what you would ask together: "
                  "one message with every question, never one message per question. The answers come back as one message, "
                  "numbered to match",
-                 "items": {"type": "object", "required": ["question", "why", "changes", "if_no_answer"], "properties": {
-                     "question": {**TEXT, "description": "The question, saying what it is about"},
-                     "why": {**TEXT, "description": "Why only the user can decide it"},
-                     "changes": {**TEXT, "description": "What each answer changes"},
-                     "if_no_answer": {**TEXT, "description": "What happens with no answer, shown as 'With no answer'. Anything only "
-                                      "the user may approve (an edit the guard holds, a commit, a push, a pull request, a "
-                                      "message to customers) waits; a card that would do one of those is refused"},
+                 "items": {"type": "object", "required": ["question"], "properties": {
+                     "question": {**TEXT, "description": "One plain, short question"},
+                     "why": {**TEXT, "description": "Why you ask: optional, one short line, only when not obvious"},
+                     "changes": {**TEXT, "description": "What each answer changes: optional, one short line, only when not obvious"},
+                     "if_no_answer": {**TEXT, "description": "What happens with no answer: optional, one short line, only when not "
+                                      "obvious. Anything only the user may approve (a guarded edit, a commit, a push, a pull "
+                                      "request, a message to customers) waits; a card that would do one of those is refused"},
                      "choices": {"type": "array", "minItems": 2, "maxItems": 6,
                                  "items": {**TEXT, "description": "1 to 12 words"}},
                      "answer": {"type": "string", "enum": ["one", "many", "text"],

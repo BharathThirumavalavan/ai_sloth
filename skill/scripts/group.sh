@@ -376,11 +376,6 @@ SECRETS
   echo "$out"
 }
 
-words() {
-  grep -vE '^(\*\*)?(What happened:|What I need from you:|Nothing needed)(\*\*)?$|^\| *Question *\| *Why I ask *\| *Answer changes *\| *Default *\|$' <<<"$1" \
-    | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/\*\*//g; s/\|/ /g; s/(^|[[:space:]])[-:]{3,}([[:space:]]|$)/ /g' | wc -w
-}
-
 unexplained() {
   local t tf
   [ -f "$READABLE" ] || return 0
@@ -398,10 +393,8 @@ labels_back() {
 }
 
 readable() {
-  local text="$1" lim="${2:-}" w
-  if [ -n "$lim" ]; then
-    w="$(words "$text")"
-    [ "$w" -le "$lim" ] || p+=("It is $w words; the limit is $lim. Keep the outcome, drop how you got there; the user asks for more if they want it.")
+  local text="$1"
+  if [ "${2:-}" = tables ]; then
     awk '/^[[:space:]]*[-*] [^:|]{1,40}: /{n++; if (n >= 3) f = 1; next} {n = 0} END {exit !f}' <<<"$text" \
       && p+=("Three or more bullets share one shape ('X: Y'). Put them in a small table, one row each.") || true
   fi
@@ -428,11 +421,10 @@ filler() {
 }
 
 explained() {
-  local text="$1" r cand; shift
+  local text="$1" r; shift
   r="$(printf '%s' "$text" | "$PY" "$SKILL/scripts/terms.py" resolve "$G" "$@")"
   while IFS= read -r l; do [ -z "$l" ] || p+=("$l"); done < <(jq -r '.problems[]' <<<"$r")
   mapfile -t cand < <(jq -r '.candidates[]' <<<"$r")
-  [ "${#p[@]}" -gt 0 ] || [ "${#cand[@]}" -eq 0 ] || term_check "$text" "${cand[@]}"
   tj="$(jq -c .terms <<<"$r")"
 }
 
@@ -454,7 +446,7 @@ Answer with JSON only, no prose: {\"jargon\": []} with phrases copied exactly fr
     if jq -e --arg c "$c" '.jargon | map(ascii_downcase) | index($c | ascii_downcase)' <<<"$out" >/dev/null; then jargon+=("$c"); else plain+=(--plain "$c"); fi
   done
   [ "${#plain[@]}" -eq 0 ] || "$PY" "$SKILL/scripts/terms.py" judged "$G" "${plain[@]}"
-  [ "${#jargon[@]}" -eq 0 ] || p+=("A newcomer would not know: $(IFS=,; echo "${jargon[*]}" | sed 's/,/, /g'). Keep each real name and put it on the word list with add_word (one call can add several words with their meanings), or say it in plain words in your next notes. The user already has this note: do not send it again.")
+  [ "${#jargon[@]}" -eq 0 ] || p+=("A newcomer would not know: $(IFS=,; echo "${jargon[*]}" | sed 's/,/, /g'). Cut the word or say it plainly; only when the word must stay, add its meaning with add_word.")
 }
 
 words_for() {
@@ -584,7 +576,7 @@ case "$cmd" in
       *) die "note: the kind must be info (a result or progress) or question (a decision for the user)" ;; esac
     [ -z "$rep" ] || [ -e "$rep" ] || [ -e "$G/$rep" ] || die "note refused: report file $rep not found"
     [ -z "$rep" ] || [ -e "$rep" ] || rep="$G/$rep"
-    p=()
+    p=(); qadv=""
     hint='Only these hold a message back; everything else the script finds comes back as a hint after "ok".\n'
     [ "$kind" = info ] || form=""
     asktext="$(printf '%s\n' ${aq[@]+"${aq[@]}"} ${awhy[@]+"${awhy[@]}"} ${achanges[@]+"${achanges[@]}"} ${adefault[@]+"${adefault[@]}"} ${choices[@]+"${choices[@]}"})"
@@ -594,7 +586,7 @@ case "$cmd" in
     [ -z "$ids" ] || p+=("Ids the user cannot read: $ids. Name the thing in words ('the cases card', 'the Plan session'), or link it in words: [your question about staging](msg:u12).")
     tj=null
     if sloth; then
-      WORDS=""
+      WORDS=""; cand=()
       explained "$text" ${targs[@]+"${targs[@]}"}
     else
     WORDS="$(words_for "$text" | jq -r .line)"
@@ -610,11 +602,6 @@ case "$cmd" in
         q="${aq[i]:-}" w="${awhy[i]:-}" c="${achanges[i]:-}" d="${adefault[i]:-}" qname="the card"
         [ "$nq" -le 1 ] || qname="question $((i + 1)) on the card"
         [ -n "${q// }" ] || p+=("A question for the user goes on the question card: add --question \"<the question>\" for $qname (send_message: ask [{question, ...}]). Nothing is lost: send the same text again with it.")
-        missing=""
-        [ -n "${w// }" ] || missing+=" --why"
-        [ -n "${c// }" ] || missing+=" --changes"
-        [ -n "${d// }" ] || missing+=" --if-no-answer"
-        [ -z "$missing" ] || hints+=("Hint: $qname has no$missing. The user often decides faster seeing why you ask, what each answer changes and what happens with no answer.")
         ! grep -qiE "\b(commit|commits|committed|committing|push|pushes|pushed|pushing|pull requests?|PR|merge|merges|merged)\b|\b(past|around|despite|bypass|bypasses|bypassing) the guard\b" <<<"$d" \
           || grep -qiE "\b(wait|waits|waiting|hold|holds|held|nothing|not|no|never|until|stays?)\b|n't" <<<"$d" \
           || p+=("With no answer, $qname would commit, push, open a pull request or edit past the guard: \"$d\". Only the user may approve those, so with no answer they wait. Say so in if_no_answer (--if-no-answer), as \"Nothing is pushed; it waits for your answer\".")
@@ -623,7 +610,7 @@ case "$cmd" in
       done
     else
       ! awk '/^[[:space:]]*```/{c=!c; next} !c && !/^[[:space:]]*(>|#)/' <<<"$text" | grep -qE '\?(\**)([[:space:]]|$)' \
-        || p+=("It asks the user a question. A question for the user goes on the question card, so it reaches the 'waiting for you' pin: send_message with ask [{question, why, changes, if_no_answer, choices}], or group.sh note $issue $from question \"<text>\" --question \"...\". Nothing is lost: send the same text with the question on its card.")
+        || qadv="It asked the user a question in the text. Next time put it on the question card (send_message with ask [{question, choices}]), so it reaches the 'waiting for you' pin."
     fi
     claims="$(grep -iE "\b(server|service|app|site|frontend|backend|api|port|localhost)" <<<"$text" | grep -iE "\b(is|are|it.?s|now|stays?) (up|running|live|listening)\b|\b(up|running|listening) (at|on)\b|\bstarted\b" || true)"
     if [ -n "$claims" ]; then
@@ -680,9 +667,13 @@ case "$cmd" in
       else "$0" pad "$issue" "$from" "$rt" "$(cat "$rep")" >/dev/null || true; fi
     fi
     adv="$G/notes/advice-$from.txt"
-    if [ "$CHECK_MODE" != refuse ] && ! sloth; then
-      [ ! -s "$adv" ] || { echo "A reader with only your previous note in front of them (the user already has it; do not send it again):"; sed 's/^/- /' "$adv"; rm -f "$adv"; }
-      ( p=(); model_check "$text" "$WORDS" "$frame"; [ "${#p[@]}" -eq 0 ] || printf '%s\n' "${p[@]}" >"$adv" ) </dev/null >/dev/null 2>&1 &
+    [ ! -s "$adv" ] || { echo "About your previous note (the user already has it; do not send it again):"; sed 's/^/- /' "$adv"; rm -f "$adv"; }
+    [ -z "$qadv" ] || { mkdir -p "$G/notes"; printf '%s\n' "$qadv" >>"$adv"; }
+    if sloth && [ "${#cand[@]}" -gt 0 ]; then
+      ( p=(); term_check "$text" "${cand[@]}"; [ "${#p[@]}" -eq 0 ] || printf '%s\n' "${p[@]}" >>"$adv" ) </dev/null >/dev/null 2>&1 &
+      disown
+    elif [ "$CHECK_MODE" != refuse ] && ! sloth; then
+      ( p=(); model_check "$text" "$WORDS" "$frame"; [ "${#p[@]}" -eq 0 ] || printf '%s\n' "${p[@]}" >>"$adv" ) </dev/null >/dev/null 2>&1 &
       disown
     fi ;;
 
@@ -708,7 +699,7 @@ case "$cmd" in
     text="$(cat "$src")"; p=()
     details="$(sed -n '/^\*\*Row details:\*\*/,$p' <<<"$text" | tail -n +2)"
     text="$(sed '/^\*\*Row details:\*\*/,$d' <<<"$text")"
-    readable "$text" 200
+    readable "$text" tables
     for h in 'What I understood' 'Main issue or side work' 'Side effects' 'Rules'; do
       grep -qE "^\*\*$h:\*\*" <<<"$text" || p+=("Add the line '**$h:**' followed by its answer.")
     done
@@ -718,14 +709,13 @@ case "$cmd" in
     rows="$(awk '/^\| *What changes/{on=1;next} on && /^\|/{n++} on && !/^\|/{on=0} END{print n - 1}' <<<"$text")"
     [ "$rows" -le 5 ] || p+=("The plan table has $rows rows; keep 5 at most (split the work into plans of their own).")
     if [ -n "${details// }" ]; then
-      readable "$details" $((rows * 60))
+      readable "$details" tables
       while IFS= read -r l; do
         [ -n "${l// }" ] || continue
         [[ $l =~ ^([0-9]+)\.\ (.+)$ ]] || { p+=("Row details: each line is '<row number>. <why, longer> Touches: <files or areas>'; not: $l"); continue; }
         n="${BASH_REMATCH[1]}"
         [ "$n" -ge 1 ] && [ "$n" -le "$rows" ] || p+=("Row details: row $n does not exist; the table has $rows rows.")
         [[ $l == *"Touches: "* ]] || p+=("Row details: row $n needs 'Touches: <files or areas it changes>'.")
-        [ "$(wc -w <<<"${BASH_REMATCH[2]}")" -le 60 ] || p+=("Row details: row $n is over 60 words; keep the why and what it touches.")
       done <<<"$details"
     fi
     [ "${#p[@]}" -gt 0 ] || model_check "$text${details:+$'\n'Row details:$'\n'$details}" "" "" "The text is a plan the user must agree to, in a fixed form: four labelled lines (What I understood, Main issue or side work, Side effects, Rules), a table of changes, and a detail line per row."
@@ -758,7 +748,7 @@ case "$cmd" in
     [ -n "$by" ] || die "card: say whose card it is: group.sh card $issue <file> by:<your name>"
     text="$(jq -r '[.title, .why, (.what_will_happen // [])[], (.what_else_changes // [])[], (.after_approve_you_will_be_asked // [])[]]
       | map(select(type == "string")) | .[]' "$spec" 2>/dev/null)" || die "card: $spec is not JSON"
-    p=(); ASK_OK=1 readable "$text" 120
+    p=(); ASK_OK=1 readable "$text" tables
     if [ "${#p[@]}" -eq 0 ]; then
       c="$("$PY" "$CARDS" new "$G" "$spec" --by "$by" "${rep[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
     fi
@@ -792,7 +782,8 @@ case "$cmd" in
     text="$(cat "$f")"; prose="$(awk '/^```mermaid/{m=1; next} m && /^```/{m=0; next} !m' <<<"$text")"
     [ "${7:-}" != html ] || prose="$(sed -E 's/<[^>]*>//g' <<<"$text")"
     [ -n "$summary" ] || summary="$(grep -m1 '[^[:space:]]' <<<"$prose" | sed -E 's/^#+[[:space:]]*//')"
-    p=(); ASK_OK=1 readable "$prose" 1000000; filler "$prose"; explained "$prose"
+    p=(); ASK_OK=1 readable "$prose" tables; filler "$prose"; explained "$prose"
+    [ "${#p[@]}" -gt 0 ] || [ "${#cand[@]}" -eq 0 ] || term_check "$prose" "${cand[@]}"
     while IFS= read -r l; do [ -z "$l" ] || p+=("A diagram: $l"); done < <(awk '/^```mermaid/{m=1; print "%%next"; next} m && /^```/{m=0; next} m' <<<"$text" \
       | "$PY" "$SKILL/scripts/window.py" mermaid --blocks)
     if [ "${#p[@]}" -gt 0 ]; then
