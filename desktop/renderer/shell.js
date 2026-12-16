@@ -163,7 +163,8 @@ function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
   $('#title-center').append(tasksButton());
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
-    withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }));
+    withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }),
+    withId(M3.iconButton({ icon: 'right_panel_open', label: 'Progress (ctrl+alt+b)', onClick: () => togglePane() }), 'pane-toggle', { 'aria-pressed': 'false' }));
   $('#win-ctl').replaceChildren(...(TORN ? [withId(M3.iconButton({ icon: 'keep', label: 'Always on top', toggle: true, onClick: () => api.win('top') }), 'win-top')] : []), ...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
     .map(([win, label]) => withId(M3.iconButton({ icon: winGlyph(win), label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ labels: 'wide', items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });

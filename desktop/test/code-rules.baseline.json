@@ -6,7 +6,7 @@
   },
   "app.js": {
     "calls-itself": 4,
-    "hand-made-control": 6
+    "hand-made-control": 5
   },
   "cards.js": {
     "calls-itself": 1,

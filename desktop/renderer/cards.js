@@ -302,6 +302,7 @@ function paintCard() {
   loadDock();
   const box = $('#card'), all = waitingCards().filter((c) => askedHere(c.by)), other = chatPerms().length || !all.length ? otherDock() : null, c = other ? null : all[0];
   box.hidden = !(c || other) || !chatShown();
+  paintPane();
   const key = c ? `${c.id}.${c.version}.${c.hash}` : other && JSON.stringify(other[0]);
   if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });
   if (other) keyed(box, other[0], other[1]);

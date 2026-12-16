@@ -205,6 +205,7 @@ button.row:hover { background: var(--ask); }
 .md .state-label.now { color: var(--color-primary); }
 .md .state-label.next { color: var(--color-on-surface-variant); }
 .md .state-label.blocked { color: var(--color-fail-icon); }
+.note-body > p.state + p.state { margin-top: -8px; }
 .md .stages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .md .stage { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--radius-small); font-size: var(--text-label-large); font-weight: 600; }
 .md .stage.done { background: var(--color-success-container); color: var(--color-success-icon); }
@@ -302,6 +303,9 @@ button.row:hover { background: var(--ask); }
 #card { margin: 8px max(24px, (100% - var(--chat-w)) / 2); display: flex; flex-direction: column;
   max-height: 52vh; overflow-y: auto; animation: item-in .2s var(--ease); }
 #card .ap-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+#page-chat { flex-direction: row; }
+#progress-pane #card { margin: 0; max-height: none; overflow: visible; }
+#items .ask-question.off-card { display: none; }
 .ap-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 .ap-head .title { font-weight: 600; flex: 1 1 24ch; }
 .ap-head .right { margin-left: auto; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
@@ -456,8 +460,6 @@ body[data-sec] #side .current { background: color-mix(in oklab, var(--sec) var(-
 .tab-group [data-part="close"] { display: none; }
 .tab-group-line { width: 1px; height: 0.875rem; background: color-mix(in oklab, var(--sec-group) 35%, transparent); }
 #send { width: 40px; height: 40px; border-radius: 14px; }
-.item.note:has(> .head.waiting) { background: color-mix(in oklab, var(--color-warn-icon) 8%, transparent); border-radius: 24px; padding: 14px 18px;
-  outline: 1px solid color-mix(in oklab, var(--color-warn-icon) 35%, transparent); }
 
 #side [role=option].state-layer { height: var(--side-row-h); margin-inline: var(--side-mx); gap: 6px; }
 #side .bg-side { background-color: var(--side); }
