@@ -706,7 +706,7 @@ async function openLink(href, how = null) {
       return how ? openBeside({ kind: 'doc', key, href }, how) : openTab({ kind: 'doc', key, href });
     }
   }
-  return api.open(href);
+  if (!await api.open(href)) status(`${href} can't be opened: it is not a file in this task's folder`, 'bad');
 }
 
 function colourPreview(md) {

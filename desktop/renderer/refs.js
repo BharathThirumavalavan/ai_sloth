@@ -4,7 +4,7 @@ const openRecord = (kind) => (id, how) => openAddress(`${kind}:${id}`, how);
 const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, opened: null, read: window.sloth?.address, open: { msg: goToMessage,
   decision: openRecord('decision'), activity: openRecord('activity'), progress: (id, how) => openChatProgress(how), message: (id) => openMessage(id), diff: (id) => openDiffAt(id),
   error: openRecord('error'), review: openRecord('review'), user: openRecord('user'), app: openRecord('app'), terminal: (id, how) => openTerminal(id, how),
-  chat: (id) => byHandle('chat', id, async (name) => { const to = isSession(name) ? name : await sessionToSend(); if (to) pickChat(to); }),
+  chat: (id) => byHandle('chat', id, (name) => (isSession(name) ? pickChat(name) : status(`There is no chat ${name} in this task.`, 'bad'))),
   session: (id, how) => byHandle('session', id, (role) => (isSession(role) ? Tabs.open(sessionTab(role)) : openAddress(`session:${role}`, how))),
   evidence: (id, how) => openChatProgress(how), lint: () => Panel.show('problems') } };
 

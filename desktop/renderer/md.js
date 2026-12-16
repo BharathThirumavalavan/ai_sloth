@@ -6,6 +6,7 @@
   const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source, 'g');
   const FILE_ONLY = /^(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?$/;
   const statusNode = (word) => ['status', { role: STATUS_ROLE[word.toLowerCase()] }, word];
+  const fileNode = ([, path, line, end], text) => ['span', { class: 'fileref', 'data-path': path, 'data-line': line, ...(end && Number(end) >= Number(line) ? { 'data-end': end } : {}) }, text];
 
   function inline(text, statuses = true) {
     const out = [];
@@ -15,16 +16,18 @@
       if (m[1] !== undefined) out.push(['strong', {}, ...inline(m[1])]);
       else if (m[2] !== undefined) {
         const file = FILE_ONLY.exec(m[2]);
-        out.push(file ? ['span', { class: 'fileref', 'data-path': file[1], 'data-line': file[2], ...(file[3] && Number(file[3]) >= Number(file[2]) ? { 'data-end': file[3] } : {}) }, m[2]] : ['code', {}, m[2]]);
+        out.push(file ? fileNode(file, m[2]) : ['code', {}, m[2]]);
       }
       else if (m[3] !== undefined) {
-        out.push(m[4].startsWith('term:') ? ['span', { class: 'term', 'data-term': m[4].slice(5) }, m[3]]
+        const file = FILE_ONLY.exec(m[4]);
+        out.push(file ? fileNode(file, m[3])
+          : m[4].startsWith('term:') ? ['span', { class: 'term', 'data-term': m[4].slice(5) }, m[3]]
           : ADDRESS.test(m[4]) ? ['span', { class: 'ref', 'data-ref': m[4] }, m[3]] : ['a', { href: m[4] }, ...inline(m[3])]);
       } else if (m[5] !== undefined) {
         const url = m[5].replace(/[.,;:!?]+$/, '');
         out.push(['a', { href: url }, url], m[5].slice(url.length));
       } else if (m[6] !== undefined) {
-        out.push(['span', { class: 'fileref', 'data-path': m[6], 'data-line': m[7], ...(m[8] && Number(m[8]) >= Number(m[7]) ? { 'data-end': m[8] } : {}) }, m[0]]);
+        out.push(fileNode([m[0], m[6], m[7], m[8]], m[0]));
       } else if (m[13] !== undefined) out.push(statuses ? statusNode(m[13]) : m[0]);
       else {
         out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12] }, m[0]]);
