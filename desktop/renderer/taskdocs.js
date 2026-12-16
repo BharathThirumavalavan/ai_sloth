@@ -1,7 +1,7 @@
 'use strict';
 
 const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null, more: new Set() };
-const TD_KINDS = ['plan', 'report', 'handoff', 'doc'];
+const TD_KINDS = ['plan', 'report', 'goal', 'handoff', 'doc'];
 const TD_TITLE = $('#taskdoc-add').parentElement.cloneNode(true);
 const tdWho = (by) => (by === 'user' ? 'You' : String(by).replace(/^(agent|reviewer):/, ''));
 const tdStamp = (by, at) => [tdWho(by), MD.hm(at)].filter(Boolean).join(' · ');
@@ -63,7 +63,7 @@ function docSection(kind) {
   const title = TD_TITLE.cloneNode(true), add = title.querySelector('.add'), inner = h('div', { class: 'fold-inner plain-list', 'data-empty': 'None yet.' });
   title.querySelector('.fold-name').textContent = `${capital(kind)}s`;
   add.removeAttribute('id');
-  if (kind === 'handoff') add.remove();
+  if (kind === 'handoff' || kind === 'goal') add.remove();
   else { add.setAttribute('aria-label', `New ${kind}`); add.title = `New ${kind}`; wireDocAdd(add, kind); }
   inner.addEventListener('contextmenu', docMenu);
   const g = h('section', { class: 'group', 'data-group': tdGroup(kind) }, title, h('div', { class: 'fold-body pane-body' }, inner));
@@ -222,7 +222,7 @@ async function paintDocTab(t, host) {
   if (s.naming) { s.naming = false; requestAnimationFrame(() => title.querySelector('input')?.select()); }
   if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, docWriter(t.slug, s))); return; }
   const changed = d?.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${MD.hm(d.updated_at)}` : '', open = tdWritable(t);
-  const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto', 'data-doc': open ? t.slug : null }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant' },
+  const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto', 'data-doc': open ? t.slug : null, 'data-kind': d?.kind }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant' },
     d?.origin ? originLine(d.origin, changed) : d ? `${tdStamp(d.by, d.at)}${changed}` : ''),
     /\.html$/.test(d?.path) ? htmlFrame(s.text, open ? (words, box) => pagePill(t.slug, words, page, box) : null) : MD.markdown(s.text).map((n) => Files.dom(n)));
   const side = open && docComments(t.slug);

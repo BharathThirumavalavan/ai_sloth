@@ -332,10 +332,20 @@ def note_heading(note, task):
     return title, body
 
 
-def question_parts(note):
+NO_CHOICES = {"type": "text", "choices": []}
+
+
+def questions(note):
     ask = note.get("ask")
-    if isinstance(ask, dict) and str(ask.get("question") or "").strip():
-        return tuple(str(ask.get(k) or "").strip() for k in ("question", "why", "changes")) + (str(ask.get("if_no_answer") or ask.get("default") or "").strip(),)
+    ask = [{**ask, "answer": note.get("answer")}] if isinstance(ask, dict) else ask
+    if isinstance(ask, list) and ask:
+        return [{"question": str(a.get("question") or "").strip(), "why": str(a.get("why") or "").strip(), "changes": str(a.get("changes") or "").strip(),
+                 "if_no_answer": str(a.get("if_no_answer") or a.get("default") or "").strip(), "answer": a.get("answer") or NO_CHOICES} for a in ask]
+    question, why, changes, if_no_answer = text_question(note)
+    return [{"question": question, "why": why, "changes": changes, "if_no_answer": if_no_answer, "answer": note.get("answer") or NO_CHOICES}]
+
+
+def text_question(note):
     lines = str(note.get("text", "")).splitlines()
     for i, l in enumerate(lines):
         if l.replace(" ", "").lower().startswith("|question|whyiask|"):

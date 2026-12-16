@@ -511,12 +511,13 @@ function paintNewHint(came) {
 }
 
 const questionField = (label, text) => text && h('p', { class: 'm-0 text-body-medium text-on-surface-variant' }, h('span', { class: 'text-label-large text-on-surface', text: `${label}: ` }), text);
-const askAbout = (a) => h('div', { class: 'ask-about flex flex-col gap-1' }, h('p', { class: 'ask-question m-0 text-title-small text-on-surface', text: a.question }),
-  questionField('Why I ask', a.why), questionField('What each answer changes', a.changes), questionField('With no answer', a.if_no_answer));
+function askWhy(row) {
+  const why = h('div', { class: 'ask-why flex flex-col gap-1', hidden: true },
+    questionField('Why I ask', row.why), questionField('What each answer changes', row.changes), questionField('With no answer', row.if_no_answer));
+  return (row.why || row.changes || row.if_no_answer) && [M3.replyLink({ glyph: 'help', label: 'Why?', tip: 'Why this is asked', onClick: () => { why.hidden = !why.hidden; } }), why];
+}
 
 const QUESTION_BOX = 'mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans';
-
-const cardLink = (it) => it.title && M3.replyLink({ label: firstWords(it.title), tip: `The message this question belongs to: "${it.title}". Click to go to it.`, onClick: () => lightUp($(`#items [data-msg="${it.msg}"]`), 'start') });
 
 function answerOf(it) {
   const named = new RegExp(`^\\s*q${it.q}\\b[\\s:.,—-]*`, 'i');
@@ -533,27 +534,39 @@ function questionLink(you) {
 function paintAnswer(slot, it, a) {
   const q = it.q;
   if (!a) { const you = (q && answerOf(it)) || {}; keyed(slot, q ? [q, 'answered', you] : 'none', () => (q ? questionLink(you) : [])); return; }
-  keyed(slot, [q, a.answer, a.on_card, it.title], () => [h('div', { class: `answer-form ${QUESTION_BOX}`, 'data-q': String(q) },
-    a.on_card ? [cardLink(it), askAbout(a)] : null,
-    h('div', { class: 'answer-label text-label-medium text-on-surface-variant', text: 'Your answer' }),
-    a.answer.choices.length ? h('div', { class: 'flex flex-col gap-0.5' }, a.answer.choices.map((c) => h('label', { class: 'ask-choice state-layer flex min-h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-body-medium text-on-surface' },
-      h('input', { type: a.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}`, value: c, class: 'm-0 size-4 accent-primary',
-        onmousedown: (e) => { e.target.dataset.was = String(e.target.checked); },
-        onclick: (e) => { if (e.target.type === 'radio' && e.target.dataset.was === 'true') e.target.checked = false; } }), h('span', { text: c })))) : null,
-    h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-h-10 w-full resize-none rounded-extra-large border-0 bg-surface-container-highest px-4 py-2.5 font-sans text-body-large text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
-      rows: 1, 'aria-label': `Your answer to question ${q}`, placeholder: a.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
-      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) answerQuestion(q); } } }),
-    h('div', { class: 'flex gap-2' },
-      withId(M3.button({ label: 'Send answer', icon: 'check', size: 32, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
-      withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
-    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))]);
+  const many = a.questions.length > 1;
+  keyed(slot, [q, a.questions, a.on_card, it.title], () => {
+    const send = withId(M3.button({ label: 'Write an answer', icon: 'check', size: 32, disabled: true, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' });
+    const ready = () => {
+      const on = answerRows(form).some((x) => x.picked.length || x.text.trim());
+      send.disabled = !on;
+      send.setLabel(on ? 'Send answers' : 'Write an answer');
+    };
+    const form = h('div', { class: `answer-form ${QUESTION_BOX}`, 'data-q': String(q), oninput: ready, onchange: ready },
+      a.questions.map((row, i) => h('div', { class: 'ask-row flex flex-col gap-1.5', 'data-row': String(i + 1) },
+        a.on_card && h('p', { class: 'ask-question m-0 text-title-small text-on-surface', text: many ? `${i + 1}. ${row.question}` : row.question }),
+        a.on_card && askWhy(row),
+        row.answer.choices.length ? h('div', { class: 'flex flex-col gap-0.5' }, row.answer.choices.map((c) => h('label', { class: 'ask-choice state-layer flex min-h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-body-medium text-on-surface' },
+          h('input', { type: row.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}-${i}`, value: c, class: 'm-0 size-4 accent-primary',
+            onmousedown: (e) => { e.target.dataset.was = String(e.target.checked); },
+            onclick: (e) => { if (e.target.type === 'radio' && e.target.dataset.was === 'true') { e.target.checked = false; ready(); } } }), h('span', { text: c })))) : null,
+        h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-h-10 w-full resize-none rounded-extra-large border-0 bg-surface-container-highest px-4 py-2.5 font-sans text-body-large text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
+          rows: 1, 'aria-label': many ? `Your answer to question ${q}, part ${i + 1}` : `Your answer to question ${q}`, placeholder: row.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
+          onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat && !send.disabled) answerQuestion(q); } } }))),
+      h('div', { class: 'flex gap-2' }, send,
+        withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
+      h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }));
+    return [form];
+  });
 }
+
+const answerRows = (form) => [...form.querySelectorAll('.ask-row')].map((row) => ({
+  picked: [...row.querySelectorAll('.ask-choice input:checked')].map((i) => i.value), text: row.querySelector('.ask-text').value }));
 
 async function answerQuestion(q, reject = false) {
   const form = document.querySelector(`#items .answer-form[data-q="${q}"]`);
   if (!form) return;
-  const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
-  const r = await api.call('answer_question', reject ? { q, reject } : { q, picked, text: form.querySelector('.ask-text').value });
+  const r = await api.call('answer_question', reject ? { q, reject } : { q, answers: answerRows(form) });
   form.querySelector('.ask-error').textContent = r.ok ? '' : r.error || r.status;
   if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
@@ -691,6 +704,7 @@ function chatRow(c) {
 function paintChats() {
   const groups = inGroups(S.team?.chats || []), first = groups[0]?.[2][0]?.name || null;
   if (S.team && !groups.some(([, , rows]) => rows.some((c) => c.name === S.chatWith)) && S.chatWith !== first) { S.chatWith = first; if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); } }
+  paintGoalCard();
   if (S.chatNaming) return;
   keyed($('#grp-chats'), [S.chatWith, groups], () => groups.length > 0 && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
     groups.map(([id, label, rows]) => [h('div', { class: 'flex items-center gap-2 px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id }, h('span', { text: label }), h('span', { text: String(rows.length) })),

@@ -32,7 +32,7 @@ table: `[your question about staging](msg:u12)`.
 
 | Tool (mcp__notepad__) | Use it to |
 |---|---|
-| send_message | answer in the chat (reply_to u12 makes it the reply); with ask, put up the question card |
+| send_message | answer in the chat (reply_to u12 makes it the reply); with ask, put up one question card for every question asked together |
 | send_diagram | show a Mermaid diagram in the chat |
 | ask_approval | put up an approval card |
 | submit_review | leave a review: a summary and comments on diff lines |

@@ -269,14 +269,16 @@ Q.mkdir()
 (D / "calls.jsonl").unlink(missing_ok=True)
 (Q / "inbox.jsonl").write_text(json.dumps({"at": "2026-11-18T10:00:00Z", "from": "chat1", "kind": "question", "text": "**Pick**\n**What I need from you:**\n- Which one?",
                                            "answer": {"type": "one", "choices": ["Emails only", "Emails and texts"]}}) + "\n")
-check("the window is told how a question is answered", bridge.state("sloth-q", Q)["asks"][1]["answer"], {"type": "one", "choices": ["Emails only", "Emails and texts"]})
-check("an answer must be one of the question's own choices, and only one when it asks for one",
-      (bridge.answer_question("sloth-q", Q, 1, ["Something else"])["ok"], bridge.answer_question("sloth-q", Q, 1, ["Emails only", "Emails and texts"])["ok"],
-       bridge.answer_question("sloth-q", Q, 1)["status"], calls()), (False, False, "Choose or type an answer first.", []))
+check("the window is told how a question is answered", bridge.state("sloth-q", Q)["asks"][1]["questions"][0]["answer"], {"type": "one", "choices": ["Emails only", "Emails and texts"]})
+pick = lambda *picked, text="": [{"picked": list(picked), "text": text}]
+check("an answer must be one of the question's own choices, only one when it asks for one, and one per question on the card",
+      (bridge.answer_question("sloth-q", Q, 1, pick("Something else"))["ok"], bridge.answer_question("sloth-q", Q, 1, pick("Emails only", "Emails and texts"))["ok"],
+       bridge.answer_question("sloth-q", Q, 1, pick())["status"], bridge.answer_question("sloth-q", Q, 1, pick("Emails only") * 2)["ok"], calls()),
+      (False, False, "Write an answer first.", False, []))
 check("the answer goes to the session that asked, as one line naming the question, and the question is then answered",
-      (bridge.answer_question("sloth-q", Q, 1, ["Emails only"], "texts later")["ok"], calls(), bridge.state("sloth-q", Q)["waiting"]),
+      (bridge.answer_question("sloth-q", Q, 1, pick("Emails only", text="texts later"))["ok"], calls(), bridge.state("sloth-q", Q)["waiting"]),
       (True, [["send", "sloth-q-chat1", "[from the user, message 1] Q1: Emails only — texts later"]], []))
-check("a question already answered takes no second answer", bridge.answer_question("sloth-q", Q, 1, ["Emails only"])["status"], "Not sent: question 1 is answered already, or is no longer there.")
+check("a question already answered takes no second answer", bridge.answer_question("sloth-q", Q, 1, pick("Emails only"))["status"], "Not sent: question 1 is answered already, or is no longer there.")
 with (Q / "inbox.jsonl").open("a") as f:
     f.write(json.dumps({"at": "2026-11-18T10:05:00Z", "from": "chat2", "kind": "question", "text": "**Old**\n**What I need from you:**\n- Keep the old server?"}) + "\n")
 (D / "calls.jsonl").unlink(missing_ok=True)
@@ -293,9 +295,9 @@ check("the chat shows one line per answered question instead of the question, wi
       [("activity", "question", "Which one?: Emails only — texts later", "activity:a-1", "msg:n1"), ("activity", "question", "Keep the old server?: Rejected", "activity:a-2", "msg:n2")])
 ASKED_NOTE = {"at": "2026-11-18T10:07:00Z", "from": "chat1", "kind": "question",
               "text": "The link works in emails; one question for you, on the card below.",
-              "ask": {"question": "Which reminders get the link?", "why": "Texts cost per message.",
-                      "changes": "Texts carry it too, or stay as they are.", "default": "Emails only."},
-              "answer": {"type": "one", "choices": ["Emails only", "Emails and texts"]}}
+              "ask": [{"question": "Which reminders get the link?", "why": "Texts cost per message.",
+                       "changes": "Texts carry it too, or stay as they are.", "default": "Emails only.",
+                       "answer": {"type": "one", "choices": ["Emails only", "Emails and texts"]}}]}
 TABLE_NOTE = {"at": "2026-11-18T10:08:00Z", "from": "chat1", "kind": "question",
               "text": "**Old form**\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n"
                       "|---|---|---|---|\n| 1. Keep the server? | It costs memory. | Kept or stopped. | Kept. |"}
@@ -305,11 +307,13 @@ st = bridge.state("sloth-q", Q)
 FIELDS = ("question", "why", "changes", "if_no_answer")
 check("a question sent with its card fields reaches the card and the pin from those fields (a stored default is its no-answer "
       "outcome); an old table question still does, from its table",
-      (st["waiting"], [tuple(st["asks"][q][k] for k in FIELDS) for q in (3, 4)], [st["asks"][q]["on_card"] for q in (3, 4)]),
+      (st["waiting"], [tuple(st["asks"][q]["questions"][0][k] for k in FIELDS) for q in (3, 4)], [st["asks"][q]["on_card"] for q in (3, 4)]),
       ([3, 4], [("Which reminders get the link?", "Texts cost per message.", "Texts carry it too, or stay as they are.",
                  "Emails only."), ("Keep the server?", "It costs memory.", "Kept or stopped.", "Kept.")], [True, False]))
-check("a card stored with if_no_answer shows it as what happens with no answer",
-      bridge.R.question_parts({"ask": {"question": "Push now?", "if_no_answer": "Nothing is pushed; it waits."}})[3], "Nothing is pushed; it waits.")
+check("a card stored with if_no_answer shows it as what happens with no answer; one stored before cards held several questions still reads",
+      ([q["if_no_answer"] for q in bridge.R.questions({"ask": [{"question": "Push now?", "if_no_answer": "Nothing is pushed; it waits."}]})],
+       bridge.R.questions({"ask": {"question": "Push now?"}, "answer": {"type": "text", "choices": []}})[0]["question"]),
+      (["Nothing is pushed; it waits."], "Push now?"))
 check("a free-form message's first line is its title, whatever its style; the rest is its body",
       [(i["title"], i["body"]) for i in st["items"] if i["type"] == "note" and i["at"] == ASKED_NOTE["at"]],
       [("The link works in emails; one question for you, on the card below.", "")])
@@ -317,8 +321,23 @@ check("a numbered list stays one list, so it counts 1, 2, 3 and not 1, 1, 1",
       bridge.blocks("Three questions:\n1. One?\n2. Two?\n3) Three?\nThe end."), "Three questions:\n\n1. One?\n2. Two?\n3) Three?\n\nThe end.")
 (D / "calls.jsonl").unlink(missing_ok=True)
 check("answering the asked question names it from its card fields",
-      (bridge.answer_question("sloth-q", Q, 3, ["Emails only"])["ok"], bridge.DB.list_activity(Q)[-1]["what"]),
+      (bridge.answer_question("sloth-q", Q, 3, pick("Emails only"))["ok"], bridge.DB.list_activity(Q)[-1]["what"]),
       (True, "Which reminders get the link?"))
+GROUPED = {"at": "2026-11-18T10:09:00Z", "from": "chat1", "kind": "question", "text": "Three questions for you, on the card below.",
+           "ask": [{"question": "Which reminders?", "why": "w", "changes": "c", "if_no_answer": "It waits.", "answer": {"type": "one", "choices": ["Emails", "Texts"]}},
+                   {"question": "Which branch?", "why": "w", "changes": "c", "if_no_answer": "It waits."},
+                   {"question": "Who reviews?", "why": "w", "changes": "c", "if_no_answer": "It waits."}]}
+with (Q / "inbox.jsonl").open("a") as f:
+    f.write(json.dumps(GROUPED) + "\n")
+(D / "calls.jsonl").unlink(missing_ok=True)
+st = bridge.state("sloth-q", Q)
+check("three questions sent together are one waiting question with three rows, pinned under its first question",
+      (st["waiting"], [r["question"] for r in st["asks"][5]["questions"]], st["asks"][5]["question"]),
+      ([4, 5], ["Which reminders?", "Which branch?", "Who reviews?"], "3 questions: Which reminders?"))
+check("their answers reach the session as one message, numbered to match, a skipped one said as such",
+      (bridge.answer_question("sloth-q", Q, 5, [{"picked": ["Texts"], "text": ""}, {"picked": [], "text": "fix/reminders"}, {"picked": [], "text": ""}])["ok"],
+       calls(), bridge.state("sloth-q", Q)["waiting"]),
+      (True, [["send", "sloth-q-chat1", "[from the user, message 4] Q5:\n1. Texts\n2. fix/reminders\n3. no answer"]], [4]))
 
 check("the user's entry is kept as a task document, its slug the id", bridge.pad_add("sloth-t", S, "How to run the tests", "pnpm test")["id"], "how-to-run-the-tests")
 bridge.pad_add("sloth-t", S, "Second", "x", {"note": "2026-11-18T10:00:00Z"})
@@ -1514,6 +1533,32 @@ check("the Sessions board reads each session's goal, its checks with each tick's
                                  "checks": [{"text": "the test passes", "done": True, "proof": "npm test, 12 passed"},
                                             {"text": "the email shows Dana", "done": False, "proof": None}]}},
               "chat2": {"label": "Build", "step": "implement", "now": "", "handoff": "handoffs-chat2", "goal": None, "decisions": 0, "parked": 1}})
+J = json.loads((SB / "group.json").read_text())
+J["agents"].update(chat3={"role": "helper", "helper": True, "label": "Brainstorm", "after": "x"}, chat4={"role": "helper", "helper": True, "label": "Research"})
+(SB / "group.json").write_text(json.dumps(J))
+(SB / "notes").mkdir(exist_ok=True)
+(SB / "notes" / "goal-proposed-chat3.md").write_text("**By the end:** the cases\n**How we'll know:**\n- [ ] five cases\n**Not touching:** the code\n")
+cards_of = lambda: {n: bridge.goal_card(SB, n, json.loads((SB / "group.json").read_text())["agents"][n]) for n in ("chat1", "chat2", "chat3", "chat4")}
+check("the Goal card: none once a goal is saved; empty for a session started plainly; filled from the proposal of one started from a file",
+      cards_of(), {"chat1": None, "chat2": {"by_end": "", "checks": [], "not_touching": ""},
+                   "chat3": {"by_end": "the cases", "checks": ["five cases"], "not_touching": "the code"}, "chat4": {"by_end": "", "checks": [], "not_touching": ""}})
+ASKED.clear()
+sent = bridge.call("sloth-sb", SB, "goal_send", {"name": "chat3", "by_end": " the five  cases ", "checks": "five cases\n\n  the user agrees\n", "not_touching": "the code"})
+check("Send writes the goal file itself in the owner's words, drops the proposal, and tells the session in one message",
+      (sent["ok"], (SB / "docs" / "goals" / "chat3.md").read_text(), (SB / "notes" / "goal-proposed-chat3.md").exists(), ASKED, cards_of()["chat3"]),
+      (True, "**By the end:** the five cases\n**How we'll know:**\n- [ ] five cases\n- [ ] the user agrees\n**Not touching:** the code\n", False,
+       [["helper", "ask", "chat3", "[from the user, message 1] My goal for this session (saved as docs/goals/chat3.md):\nBy the end: the five cases\n"
+         "How we'll know:\n- five cases\n- the user agrees\nNot touching: the code"]], None))
+check("a goal with nothing by the end is not sent, and nothing is written",
+      (bridge.call("sloth-sb", SB, "goal_send", {"name": "chat2", "by_end": "  "})["ok"], (SB / "docs" / "goals" / "chat2.md").exists()), (False, False))
+bridge.call("sloth-sb", SB, "goal_send", {"name": "chat1", "by_end": "the reminder names the right technician", "checks": "the test passes\nthe email shows the name"})
+check("editing a goal keeps a check's tick and proof while its words stay the same",
+      (SB / "docs" / "goals" / "chat1.md").read_text(), "**By the end:** the reminder names the right technician\n**How we'll know:**\n"
+      "- [x] the test passes\n  Proof: npm test, 12 passed\n- [ ] the email shows the name\n")
+ASKED.clear()
+check("Skip tells the session to write the goal from the owner's first message, and the Goal card goes",
+      (bridge.call("sloth-sb", SB, "goal_skip", {"name": "chat4"})["ok"], [c[3] for c in ASKED], cards_of()["chat4"]),
+      (True, ["[from the user, message 3] I skipped the Goal card: write this session's goal from my first message and save it (see Your goal first)."], None))
 check("the parked list keeps decided items with their outcome beside the undecided ones",
       (len(bridge.call("sloth-sb", SB, "parked_list", {})["items"]), bridge.call("sloth-sb", SB, "parked_list", {})["decided"]),
       (2, [{"n": 4, "at": "2026-12-16", "by": "Plan", "text": "lint is slow", "outcome": "dropped"}]))

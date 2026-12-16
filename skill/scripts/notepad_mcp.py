@@ -105,7 +105,8 @@ TOOLS = [
          "limit": {"type": "integer", "minimum": 1, "description": "The newest this many (50 if left out)"}}}},
     {"name": "send_message",
      "description": "Post a message in the chat, where the user reads it. With reply_to it answers that message of the user's; "
-                    "with ask it also puts up the question card and the 'waiting for you' pin; with chart it draws a chart under the text.",
+                    "with ask it also puts up one question card for all its questions and the 'waiting for you' pin; with chart it "
+                    "draws a chart under the text.",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {**TEXT, "description": "Markdown, plain sentences by default, as 'Writing to the user in the chat' says. "
                   "The first line is the answer and the title. Name each thing in full: no ids (card a1, msg n15, "
@@ -115,9 +116,12 @@ TOOLS = [
          "reply_to": {**TEXT, "description": "As u12"},
          "chart": {"type": "object", "description": "Helps when the shape of numbers is the point (a trend, a big gap): "
                    "the picture JSON your prompt describes for group.sh note --with; a problem in it is refused, named"},
-         "ask": {"type": "object", "description": "Helps for a decision only the user can make: it shows on the question card "
-                 "and the 'waiting for you' pin, and is the only way their choice is collected",
-                 "required": ["question", "why", "changes", "if_no_answer"], "properties": {
+         "ask": {"type": "array", "minItems": 1, "maxItems": 4,
+                 "description": "Helps for decisions only the user can make: the questions show numbered on one card and the 'waiting "
+                 "for you' pin, and it is the only way their choices are collected. Ask together what you would ask together: "
+                 "one message with every question, never one message per question. The answers come back as one message, "
+                 "numbered to match",
+                 "items": {"type": "object", "required": ["question", "why", "changes", "if_no_answer"], "properties": {
                      "question": {**TEXT, "description": "The question, saying what it is about"},
                      "why": {**TEXT, "description": "Why only the user can decide it"},
                      "changes": {**TEXT, "description": "What each answer changes"},
@@ -127,7 +131,7 @@ TOOLS = [
                      "choices": {"type": "array", "minItems": 2, "maxItems": 6,
                                  "items": {**TEXT, "description": "1 to 12 words"}},
                      "answer": {"type": "string", "enum": ["one", "many", "text"],
-                                "description": "one or many of the choices, or text the user types (no choices)"}}}}}},
+                                "description": "one or many of the choices, or text the user types (no choices)"}}}}}}},
     {"name": "send_diagram",
      "description": "Post a message with a Mermaid diagram in the chat. Helps when several parts call each other, or a flow branches "
                     "or loops; flowchart, state, class and ER diagrams open as whiteboards. The user may edit the diagram and "

@@ -42,7 +42,7 @@ function sessionCard(s) {
     h('div', { class: 'flex items-center gap-2' }, M3.icon(s.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }), h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized text-on-surface', text: s.label }),
       M3.statusBadge({ role, label: word, icon: null, small: true })),
     h('span', { class: 'text-body-small text-on-surface-variant', text: s.model || '' }),
-    h('div', { class: 'text-body-medium text-on-surface', text: s.goal ? s.goal.by_end : 'No goal yet: it asks for one first.' }),
+    h('div', { class: 'text-body-medium text-on-surface', text: s.goal ? s.goal.by_end : 'No goal yet.' }),
     checks.length > 0 && h('div', { class: 'flex flex-col gap-0.5' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: `${done} of ${plural(checks.length, 'check')} done` }),
       checks.slice(0, 4).map((c) => line(c.done ? 'check_circle' : 'radio_button_unchecked', c.text, c.done ? 'text-on-surface' : 'text-on-surface-variant'))),
     s.now && h('div', { class: 'mt-1 flex flex-col gap-0.5' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Last update' }),
@@ -124,16 +124,52 @@ function workCard(who, mine, allowed) {
       h('span', { class: 'min-w-0 truncate font-mono', title: a.command, text: a.command }), [a.scope && (a.scope === 'once' ? 'allowed once' : `allowed for this ${a.scope}`), a.grant].filter(Boolean).join(' · '))))] });
 }
 
-function panelCard(id, icon, title, rows, empty) {
+function panelCard(id, icon, title, rows, empty, action) {
   const card = M3.card({ variant: 'outlined', children: [h('div', { class: 'flex flex-col gap-2', 'data-panel-card': id },
-    h('div', { class: 'flex items-center gap-2' }, M3.icon(icon, { size: 20, cls: 'text-on-surface-variant' }), h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: title })),
+    h('div', { class: 'flex items-center gap-2' }, M3.icon(icon, { size: 20, cls: 'text-on-surface-variant' }), h('h3', { class: 'm-0 flex-1 text-title-small-emphasized text-on-surface', text: title }), action),
     rows.length ? rows : panelLine(empty, 'text-body-medium text-on-surface-variant'))] });
   card.classList.add('min-w-64', 'flex-1');
   return card;
 }
 
-function goalCard(goal) {
+const GOAL_DRAFTS = new Map();
+const GOAL_EDIT = new Set();
+function goalForm(name, goal, { onSkip, onCancel } = {}) {
+  const was = GOAL_DRAFTS.get(name) || { by_end: goal.by_end, checks: goal.checks.join('\n'), not_touching: goal.not_touching };
+  const field = (id, label, rows, placeholder) => withId(M3.textField({ label, value: was[id], rows, placeholder }), null, { 'data-goal-field': id });
+  const end = field('by_end', 'By the end', 2), know = field('checks', 'How we\'ll know', 3, 'One check per line'), apart = field('not_touching', 'Not touching', 1);
+  const values = () => ({ by_end: end.input.value, checks: know.input.value, not_touching: apart.input.value });
+  const send = withId(M3.button({ label: 'Write the goal', icon: 'send', size: 32, disabled: true, onClick: async () => {
+    const r = await api.call('goal_send', { name, ...values() });
+    status(r.ok ? 'Goal sent.' : r.status || r.error, r.ok ? 'ok' : 'bad');
+    if (r.ok) { GOAL_DRAFTS.delete(name); GOAL_EDIT.delete(name); await refreshTeam(); repaintSessions(); await refreshState(true); }
+  } }), null, { 'data-goal': 'send' });
+  const ready = () => { const on = !!end.input.value.trim(); send.disabled = !on; send.setLabel(on ? 'Send' : 'Write the goal'); };
+  ready();
+  return h('div', { class: 'flex flex-col gap-3', 'data-goal-form': name, oninput: () => { GOAL_DRAFTS.set(name, values()); ready(); },
+    onkeydown: (e) => { if (e.key === 'Escape' && onCancel) onCancel(); } }, end, know, apart,
+  h('div', { class: 'flex gap-2' }, send, onSkip && withId(M3.button({ label: 'Skip', variant: 'text', size: 32, onClick: onSkip }), null, { 'data-goal': 'skip' })));
+}
+
+async function skipGoal(name) {
+  const r = await api.call('goal_skip', { name });
+  status(r.ok ? 'Skipped: the session proposes the goal from your first message.' : r.status || r.error, r.ok ? 'ok' : 'bad');
+  if (r.ok) { GOAL_DRAFTS.delete(name); await refreshTeam(); await refreshState(true); }
+}
+
+function paintGoalCard() {
+  const card = (S.team?.chats || []).find((c) => c.name === S.chatWith)?.goal_card || null;
+  keyed($('#goal-card'), [S.chatWith, card], () => card && h('div', { class: QUESTION_BOX, 'data-goal-card': S.chatWith },
+    h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'Goal' }), goalForm(S.chatWith, card, { onSkip: () => skipGoal(S.chatWith) })));
+}
+
+function goalCard(goal, who, ended) {
   const checks = goal?.checks || [];
+  if (goal && GOAL_EDIT.has(who)) {
+    const cancel = () => { GOAL_DRAFTS.delete(who); GOAL_EDIT.delete(who); repaintSessions(); };
+    return panelCard('goal', 'flag', 'Goal checks', [goalForm(who, { by_end: goal.by_end, checks: checks.map((c) => c.text), not_touching: goal.not_touching || '' }, { onCancel: cancel })], '');
+  }
+  const edit = goal && !ended && withId(M3.iconButton({ icon: 'edit', label: 'Edit the goal', onClick: () => { GOAL_EDIT.add(who); repaintSessions(); } }), null, { 'data-goal': 'edit' });
   return panelCard('goal', 'flag', 'Goal checks', goal ? [
     h('p', { class: 'm-0 text-body-medium text-on-surface', text: goal.by_end }),
     ...checks.map((c) => h('div', { class: 'flex flex-col', 'data-goal-check': c.done ? 'ticked' : 'open' },
@@ -141,7 +177,7 @@ function goalCard(goal) {
         M3.icon(c.done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: `shrink-0 ${c.done ? 'text-success-icon' : 'text-outline'}` }), c.text),
       c.proof && panelLine(`Proof: ${c.proof}`, 'pl-7 text-body-small text-on-surface-variant'))),
     goal.not_touching && h('div', { class: 'mt-1 flex flex-col' }, panelLine('Not touching', 'text-label-medium text-on-surface-variant'),
-      panelLine(goal.not_touching, 'text-body-small text-on-surface'))] : [], 'No goal yet: it asks for one first.');
+      panelLine(goal.not_touching, 'text-body-small text-on-surface'))] : [], 'No goal yet.', edit);
 }
 
 const decisionsCard = (said) => panelCard('decisions', 'gavel', 'Decisions', said.map((d) => h('div', { class: 'flex flex-col', 'data-decision': d.id },
@@ -162,7 +198,7 @@ async function paintProgress(who, host) {
     h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: `Progress: ${label}` }),
       withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => Tabs.repaint(progressTab(who).key) }), null, { 'data-progress-refresh': who })),
     REFS.opened && openedCard(REFS.opened),
-    h('div', { class: 'flex flex-wrap items-start gap-4' }, goalCard(s?.goal),
+    h('div', { class: 'flex flex-wrap items-start gap-4' }, goalCard(s?.goal, who, s?.state === 'ended'),
       decisionsCard((dec?.decisions || []).filter((d) => sessionOf(d.by) === who)),
       parkedCard((park?.items || []).filter(parkedBy), (park?.decided || []).filter(parkedBy))),
     workCard(who, mine, prog?.allowed || []))));

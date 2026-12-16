@@ -56,6 +56,7 @@
 .fv-md { padding: 14px 24px; display: flex; flex-direction: column; gap: 6px; color: var(--body); }
 .fv-md > * { flex-shrink: 0; }
 .fv-md h4 { margin-top: 8px; }
+.fv-md[data-kind="goal"] h4:not([data-level]) { margin-top: 0; font-size: inherit; font-weight: 700; color: var(--text); }
 
 .fv-find { display: inline-flex; }
 .fv-find:not(.open) { display: none; }

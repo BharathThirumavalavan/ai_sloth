@@ -177,20 +177,22 @@ typed_session() {
   printf '\n## Your session\n\n- You are %s, a %s session. The user starts each session by its type and talks to you directly in the\n  window'"'"'s chat.\n  Message no other session unless the user asks.\n' "$1" "$label"
   printf -- '- The user reads only the window: every answer goes through send_message, reply_to the user'"'"'s message (u<N> from\n  "[from the user, message N]"). Text you type in your terminal is unseen.\n'
   printf -- '- When the user asks you to hand off, write your handoff file with handoff_write; the user decides where it goes.\n'
+  printf -- '- Ask together what you would ask together: one send_message whose ask lists every question (4 at most) makes one\n  card, never one message per question.\n'
   cat <<GOAL
 
 ## Your goal first
-1. Before any other work, ask the user three questions in one message: what must work by the end of this session;
-   how you both will know (checks that pass or fail: a test, a screen that loads, a command's output); what you are
-   not touching. When the user brought a file into this session, propose the three answers from it and ask for their
-   OK instead.
-2. Write the agreed answers, in the user's words, to $G/notes/goal-$1.md, under ten lines:
-   \`# Goal\`, \`**By the end:** <one sentence>\`, \`**How we'll know:**\` with one \`- [ ] <check>\` per check, and
-   \`**Not touching:** <what>\`. Then run \`$SKILL/scripts/group.sh goal $issue $1 notes/goal-$1.md\`: the user sees it in Docs.
-3. Every step of your work moves one of those checks forward. Tick check <n> only when it passes, with its proof in
-   one line (what ran and what it showed): \`$SKILL/scripts/group.sh goal $issue $1 tick <n> "<proof>"\`. You never change the goal's words; when the
-   user changes the goal, write the new one and run the goal command again.
-4. Anything off the goal, raised by the user or found by you, is parked, not done:
+1. ai_sloth asks the user for this session's goal on its Goal card: "By the end", "How we'll know" (checks that pass
+   or fail: a test, a screen that loads, a command's output) and "Not touching". Never ask these yourself. Their
+   answer reaches you as one message and is already saved as $G/docs/goals/$1.md; do no work before it comes.
+2. A goal file is under ten lines: \`**By the end:** <one sentence>\`, \`**How we'll know:**\` with one \`- [ ] <check>\`
+   per check, and \`**Not touching:** <what>\`. When the user brought a file or an item into this session, propose the
+   goal from it: write $G/notes/goal-$1.md and run \`$SKILL/scripts/group.sh goal $issue $1 propose notes/goal-$1.md\`.
+   It fills the Goal card; the user edits and sends it, and you wait for that message.
+3. When the user skips the Goal card, their message says so: write the goal from their first message to
+   $G/notes/goal-$1.md and run \`$SKILL/scripts/group.sh goal $issue $1 notes/goal-$1.md\`; the user edits it in Progress.
+4. Every step of your work moves one of those checks forward. Tick check <n> only when it passes, with its proof in
+   one line (what ran and what it showed): \`$SKILL/scripts/group.sh goal $issue $1 tick <n> "<proof>"\`. You never change the goal's words.
+5. Anything off the goal, raised by the user or found by you, is parked, not done:
    \`$SKILL/scripts/group.sh park $issue $1 "<one line: what it is>"\`, then say only "1 parked" and carry on.
 GOAL
   if [ "$code" = true ]; then
@@ -342,10 +344,12 @@ for a yes is refused.
   this task on the note itself: \`--term "<the term, as the note writes it>=<what it is here, 25 words at most>"\`
   (repeat for each). The window underlines the term and shows the meaning on a click; there is no "Words:" line. A
   term explained once in this task needs no second explanation. A word the user dropped may not be used again.
-- A question of yours (a question note) shows in the window with an answer box. Say how it is answered: add
-  \`--answer one --choice "<first>" --choice "<second>"\` (2 to 6 choices, the user picks one), \`--answer many\` with
-  choices (any number of them), or nothing (the user types). The answer arrives as "[from the user, message N] Q<n>:
-  <what they picked or typed>".
+- A question of yours (a question note) shows in the window as one card with an answer box per question. Ask
+  together what you would ask together: up to 4 questions on one note, each starting with its own \`--question\`
+  and followed by its \`--why\`, \`--changes\`, \`--if-no-answer\` and how it is answered: \`--answer one --choice
+  "<first>" --choice "<second>"\` (2 to 6 choices, the user picks one), \`--answer many\` with choices (any number of
+  them), or nothing (the user types). The answers arrive as one message, "[from the user, message N] Q<n>: <answer>",
+  or for several questions "Q<n>:" with one numbered line per question.
 - The card file: {"type": "approval", "kind": <one of the kinds below>, "title": <12 words at most>, "why": <25 words
   at most>, "scope": "main issue" or "side work", "what_will_happen": [1 to 4 lines], "what_else_changes": [0 to 3
   lines], "after_approve_you_will_be_asked": [what needs its own card next], "exact": {...}}. \`exact\` per kind:
@@ -489,7 +493,7 @@ first_message() {
     "$(jq -r --arg n "$1" '.agents[$n].handoff' "$G/group.json")" \
     "$(jq -r --arg n "$1" 'if .agents[$n].after then "Read this file in full first; it is what the user brought into this session: \(.agents[$n].after)\nThen propose the goal from it (see Your goal first)."
       elif .agents[$n].goal then "The user started this session for: \(.agents[$n].goal)\nPropose the goal from it (see Your goal first)."
-      else "Ask the user your three goal questions now (see Your goal first)." end' "$G/group.json")"
+      else "Wait for the user'"'"'s goal from the Goal card (see Your goal first)." end' "$G/group.json")"
 }
 
 case "$cmd" in
@@ -504,16 +508,16 @@ case "$cmd" in
 
   note)
     from="${1:-}"; kind="${2:-}"; text="${3:-}"; rep="" re="" asked="" pic="" mmd=""; imgs=()
-    atype=""; choices=(); targs=(); fform="" fwhy="" aq="" awhy="" achanges="" adefault=""; set -- "${@:4}"
+    targs=(); fform="" fwhy=""; qi=0 nq=0; aq=(); awhy=(); achanges=(); adefault=(); atype=(); choices=(); cq=(); set -- "${@:4}"
     while [ $# -gt 0 ]; do
       case "$1" in
-        --answer) atype="${2:-}"; shift || true ;;
-        --question) aq="${2:-}"; shift || true ;;
-        --why) awhy="${2:-}"; shift || true ;;
-        --changes) achanges="${2:-}"; shift || true ;;
-        --if-no-answer|--default) adefault="${2:-}"; shift || true ;;
+        --question) [ -z "${aq[qi]+x}" ] || qi=$((qi + 1)); aq[qi]="${2:-}"; nq=$((qi + 1)); shift || true ;;
+        --answer) atype[qi]="${2:-}"; nq=$((qi + 1)); shift || true ;;
+        --why) awhy[qi]="${2:-}"; nq=$((qi + 1)); shift || true ;;
+        --changes) achanges[qi]="${2:-}"; nq=$((qi + 1)); shift || true ;;
+        --if-no-answer|--default) adefault[qi]="${2:-}"; nq=$((qi + 1)); shift || true ;;
         --form) fform="${2:-}"; fwhy="${3:-}"; shift 2 || shift || true ;;
-        --choice) choices+=("${2:-}"); shift || true ;;
+        --choice) choices+=("${2:-}"); cq+=("$qi"); nq=$((qi + 1)); shift || true ;;
         --term) targs+=(--term "${2:-}"); shift || true ;;
         --with) pic="${2:-}"; shift || true ;;
         --mermaid) mmd="${2:-}"; shift || true ;;
@@ -534,21 +538,24 @@ case "$cmd" in
         [ "$(stat -c %s "$i")" -le 10485760 ] || die "note: $i is larger than 10 MB"
       done
     fi
-    ans=null
-    if [ -n "$atype" ] || [ "${#choices[@]}" -gt 0 ]; then
+    ans=()
+    for ((i = 0; i < nq; i++)); do
+      ans[i]=null; mine=()
+      for j in "${!cq[@]}"; do [ "${cq[j]}" != "$i" ] || mine+=("${choices[j]}"); done
+      [ -n "${atype[i]:-}" ] || [ "${#mine[@]}" -gt 0 ] || continue
       sloth || die "note: --answer and --choice are for tasks started with ai_sloth"
       [ "$kind" = question ] || die "note: --answer and --choice belong to a question note"
-      atype="${atype:-one}"
-      case "$atype" in
-        text) [ "${#choices[@]}" -eq 0 ] || die "note: --answer text takes no choices (the user types the answer)" ;;
-        one|many) [ "${#choices[@]}" -ge 2 ] && [ "${#choices[@]}" -le 6 ] || die "note: --answer $atype needs 2 to 6 --choice lines" ;;
+      t="${atype[i]:-one}"
+      case "$t" in
+        text) [ "${#mine[@]}" -eq 0 ] || die "note: --answer text takes no choices (the user types the answer)" ;;
+        one|many) [ "${#mine[@]}" -ge 2 ] && [ "${#mine[@]}" -le 6 ] || die "note: --answer $t needs 2 to 6 --choice lines" ;;
         *) die "note: --answer is text (the user types), one (one choice) or many (any number of the choices)" ;;
       esac
-      for c in ${choices[@]+"${choices[@]}"}; do
+      for c in ${mine[@]+"${mine[@]}"}; do
         [ -n "${c// }" ] && [ "$(wc -w <<<"$c")" -le 12 ] || die "note: a choice is 1 to 12 words: $c"
       done
-      ans="$(jq -nc --arg t "$atype" '{type: $t, choices: $ARGS.positional}' --args ${choices[@]+"${choices[@]}"})"
-    fi
+      ans[i]="$(jq -nc --arg t "$t" '{type: $t, choices: $ARGS.positional}' --args ${mine[@]+"${mine[@]}"})"
+    done
     if [ -n "$re" ]; then
       asked="$(jq -rs --argjson n "$re" '.[$n - 1].text // empty' "$G/talk-sent.jsonl" 2>/dev/null || true)"
       [ -n "$asked" ] || die "note: there is no user message $re (the number comes from '[from the user, message N]')"
@@ -580,7 +587,7 @@ case "$cmd" in
     p=()
     hint='Only these hold a message back; everything else the script finds comes back as a hint after "ok".\n'
     [ "$kind" = info ] || form=""
-    asktext="$(printf '%s\n' "$aq" "$awhy" "$achanges" "$adefault" ${choices[@]+"${choices[@]}"})"
+    asktext="$(printf '%s\n' ${aq[@]+"${aq[@]}"} ${awhy[@]+"${awhy[@]}"} ${achanges[@]+"${achanges[@]}"} ${adefault[@]+"${adefault[@]}"} ${choices[@]+"${choices[@]}"})"
     [ "$kind" = question ] || [ -z "${asktext//[[:space:]]/}" ] || die "note: --question, --why, --changes and --if-no-answer belong to a question note"
     ASK_OK=1 readable "$text"$'\n'"$asktext"
     ids="$(grep -oiE "\b(card|msg|message|note|comment)s? [a-z][0-9]+\b|\bstep[0-9]+\b" <<<"$text"$'\n'"$asktext" | sort -u | paste -sd, | sed 's/,/, /g' || true)"
@@ -597,19 +604,26 @@ case "$cmd" in
     asks_yes "$text"
     askj=null
     if [ "$kind" = question ]; then
-      [ -n "${aq// }" ] || p+=("A question for the user goes on the question card: add --question \"<the question>\" (send_message: ask {question, ...}). Nothing is lost: send the same text again with it.")
-      missing=""
-      [ -n "${awhy// }" ] || missing+=" --why"
-      [ -n "${achanges// }" ] || missing+=" --changes"
-      [ -n "${adefault// }" ] || missing+=" --if-no-answer"
-      [ -z "$missing" ] || hints+=("Hint: the card has no$missing. The user often decides faster seeing why you ask, what each answer changes and what happens with no answer.")
-      ! grep -qiE "\b(commit|commits|committed|committing|push|pushes|pushed|pushing|pull requests?|PR|merge|merges|merged)\b|\b(past|around|despite|bypass|bypasses|bypassing) the guard\b" <<<"$adefault" \
-        || grep -qiE "\b(wait|waits|waiting|hold|holds|held|nothing|not|no|never|until|stays?)\b|n't" <<<"$adefault" \
-        || p+=("With no answer, the card would commit, push, open a pull request or edit past the guard: \"$adefault\". Only the user may approve those, so with no answer they wait. Say so in if_no_answer (--if-no-answer), as \"Nothing is pushed; it waits for your answer\".")
-      askj="$(jq -nc --arg q "$aq" --arg w "$awhy" --arg c "$achanges" --arg d "$adefault" '{question: $q, why: $w, changes: $c, if_no_answer: $d}')"
+      [ "$nq" -le 4 ] || p+=("One card holds 4 questions at most; this one has $nq. Send the first 3 or 4 and ask the rest after their answers.")
+      askj='[]'
+      for ((i = 0; i < (nq > 0 ? nq : 1); i++)); do
+        q="${aq[i]:-}" w="${awhy[i]:-}" c="${achanges[i]:-}" d="${adefault[i]:-}" qname="the card"
+        [ "$nq" -le 1 ] || qname="question $((i + 1)) on the card"
+        [ -n "${q// }" ] || p+=("A question for the user goes on the question card: add --question \"<the question>\" for $qname (send_message: ask [{question, ...}]). Nothing is lost: send the same text again with it.")
+        missing=""
+        [ -n "${w// }" ] || missing+=" --why"
+        [ -n "${c// }" ] || missing+=" --changes"
+        [ -n "${d// }" ] || missing+=" --if-no-answer"
+        [ -z "$missing" ] || hints+=("Hint: $qname has no$missing. The user often decides faster seeing why you ask, what each answer changes and what happens with no answer.")
+        ! grep -qiE "\b(commit|commits|committed|committing|push|pushes|pushed|pushing|pull requests?|PR|merge|merges|merged)\b|\b(past|around|despite|bypass|bypasses|bypassing) the guard\b" <<<"$d" \
+          || grep -qiE "\b(wait|waits|waiting|hold|holds|held|nothing|not|no|never|until|stays?)\b|n't" <<<"$d" \
+          || p+=("With no answer, $qname would commit, push, open a pull request or edit past the guard: \"$d\". Only the user may approve those, so with no answer they wait. Say so in if_no_answer (--if-no-answer), as \"Nothing is pushed; it waits for your answer\".")
+        askj="$(jq -c --arg q "$q" --arg w "$w" --arg c "$c" --arg d "$d" --argjson a "${ans[i]:-null}" \
+          '. + [{question: $q, why: $w, changes: $c, if_no_answer: $d} + (if $a == null then {} else {answer: $a} end)]' <<<"$askj")"
+      done
     else
       ! awk '/^[[:space:]]*```/{c=!c; next} !c && !/^[[:space:]]*(>|#)/' <<<"$text" | grep -qE '\?(\**)([[:space:]]|$)' \
-        || p+=("It asks the user a question. A question for the user goes on the question card, so it reaches the 'waiting for you' pin: send_message with ask {question, why, changes, if_no_answer, choices}, or group.sh note $issue $from question \"<text>\" --question \"...\". Nothing is lost: send the same text with the question on its card.")
+        || p+=("It asks the user a question. A question for the user goes on the question card, so it reaches the 'waiting for you' pin: send_message with ask [{question, why, changes, if_no_answer, choices}], or group.sh note $issue $from question \"<text>\" --question \"...\". Nothing is lost: send the same text with the question on its card.")
     fi
     claims="$(grep -iE "\b(server|service|app|site|frontend|backend|api|port|localhost)" <<<"$text" | grep -iE "\b(is|are|it.?s|now|stays?) (up|running|live|listening)\b|\b(up|running|listening) (at|on)\b|\bstarted\b" || true)"
     if [ -n "$claims" ]; then
@@ -650,12 +664,12 @@ case "$cmd" in
       mkdir -p "$G/attachments"; d="$G/attachments/$(date +%s%N)-$(basename "$i" | tr -c 'A-Za-z0-9._-' '_')"; cp "$i" "$d"
       fj="$(jq -c --arg n "$(basename "$i")" --arg p "$d" '. + [{name: $n, path: $p, kind: "image"}]' <<<"$fj")"
     done
-    jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text${WORDS:+$'\n'$WORDS}" --arg r "$rep" --arg a "$asked" --arg n "$re" --argjson ans "$ans" --argjson terms "$tj" --argjson pic "$pj" --argjson files "$fj" --arg form "$form" --argjson mmd "$mj" --argjson ask "$askj" \
+    jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text${WORDS:+$'\n'$WORDS}" --arg r "$rep" --arg a "$asked" --arg n "$re" --argjson terms "$tj" --argjson pic "$pj" --argjson files "$fj" --arg form "$form" --argjson mmd "$mj" --argjson ask "$askj" \
       '{at: $at, from: $f, kind: $k, text: $t, report: (if $r == "" then null else $r end)} + (if $ask == null then {} else {ask: $ask} end) + (if $pic == null then {} else {picture: $pic} end)
        + (if $mmd == null then {} else {mermaid: $mmd} end)
        + (if $form == "" then {} else {form: $form} end)
        + (if $files == [] then {} else {files: $files} end)
-       + (if $a == "" then {} else {re: ($n | tonumber), asked: $a} end) + (if $ans == null then {} else {answer: $ans} end)
+       + (if $a == "" then {} else {re: ($n | tonumber), asked: $a} end)
        + (if $terms == null or $terms == {} then {} else {terms: $terms} end)' >>"$G/inbox.jsonl"
     echo ok
     [ "${#hints[@]}" -eq 0 ] || printf '%s\n' "${hints[@]}"
@@ -809,16 +823,22 @@ case "$cmd" in
         {print}' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
       echo "check $n ticked: $(grep '^- \[[ x]\] ' "$f" | sed -n "${n}p" | cut -c7-)"; exit 0
     fi
-    src="${2:-}"; [ -s "$src" ] || src="$G/$src"; [ -s "$src" ] || die "goal: give the goal's file: group.sh goal $issue $who notes/goal-$who.md"
-    text="$(cat "$src")"; p=()
+    to="$f" src="${2:-}"
+    [ "$src" != propose ] || { to="$G/notes/goal-proposed-$who.md"; src="${3:-}"; }
+    [ -s "$src" ] || src="$G/$src"; [ -s "$src" ] || die "goal: give the goal's file: group.sh goal $issue $who notes/goal-$who.md"
+    text="$(grep -v '^# ' "$src" || true)"; p=()
     for pair in '\*\*By the end:\*\* .|a "**By the end:** <one sentence>" line' "\*\*How we'll know:\*\*|a \"**How we'll know:**\" line" \
         '^- \[ \] .|a "- [ ] <check>" line per check' '\*\*Not touching:\*\* .|a "**Not touching:** <what>" line'; do
       grep -q "${pair%%|*}" <<<"$text" || p+=("it needs ${pair#*|}")
     done
     [ "$(grep -c . <<<"$text")" -le 10 ] || p+=("it must be ten lines at most")
     [ "${#p[@]}" -eq 0 ] || die "goal refused; the user has not seen it: $(IFS=';'; echo "${p[*]}")"
-    mkdir -p "$G/docs/goals"; printf '%s\n' "$text" >"$f"
-    echo "goal saved as $f; the user sees it in Docs" ;;
+    if [ "$to" != "$f" ]; then
+      mkdir -p "$(dirname "$to")"; printf '%s\n' "$text" >"$to"
+      echo "goal proposed: the user sees it on the Goal card in the chat, edits it and sends it; wait for their message"; exit 0
+    fi
+    "$PY" "$SKILL/scripts/task_docs.py" goal "$G" "$who" <(printf '%s\n' "$text") >/dev/null
+    echo "goal saved as $f; the user sees it in Docs and edits it in Progress" ;;
 
   park)
     sloth || die "park: the parked list is for tasks started with ai_sloth"

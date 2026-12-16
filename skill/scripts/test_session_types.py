@@ -65,9 +65,12 @@ def gs(*args):
 
 
 plan_prompt, (r, ran, agents) = (G / "prompts" / "chat1.md").read_text(), start("sonnet", "low", "test")
-ok("G1 a typed session asks the goal before any work, and parks what is off it",
-   "## Your goal first" in plan_prompt and f"group.sh goal {G.name} chat1 notes/goal-chat1.md" in plan_prompt
-   and f"group.sh park {G.name} chat1" in plan_prompt and "Ask the user your three goal questions now" in ran)
+ok("G1 a typed session waits for the goal from the Goal card, never asks it, proposes it when started from a file, and parks what is off it",
+   "## Your goal first" in plan_prompt and "Never ask these yourself" in plan_prompt
+   and f"group.sh goal {G.name} chat1 propose notes/goal-chat1.md" in plan_prompt and f"group.sh park {G.name} chat1" in plan_prompt
+   and "Wait for the user's goal from the Goal card" in ran and "goal questions" not in ran)
+ok("Q1 a typed session is told to ask together what it would ask together, on one card",
+   "Ask together what you would ask together" in plan_prompt and "never one message per question" in plan_prompt)
 (G / "notes").mkdir(exist_ok=True)
 (G / "notes" / "goal-chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**Not touching:** the email layout\n")
 r = gs("goal", "chat1", "notes/goal-chat1.md")
@@ -75,9 +78,16 @@ ok("G2 a goal without checks is refused, saying what it needs, and nothing is sa
    r.returncode != 0 and "**How we'll know:**" in r.stderr and "- [ ] <check>" in r.stderr and not (G / "docs" / "goals" / "chat1.md").exists())
 (G / "notes" / "goal-chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**How we'll know:**\n"
                                           "- [ ] the reminder test passes\n- [ ] the email shows Dana\n**Not touching:** the email layout\n")
-r = gs("goal", "chat1", "notes/goal-chat1.md")
+r = gs("goal", "chat1", "propose", "notes/goal-chat1.md")
 saved = G / "docs" / "goals" / "chat1.md"
-ok("G3 a goal in the right shape is saved under docs, where the user sees it", r.returncode == 0 and saved.read_text().startswith("# Goal\n**By the end:**"))
+ok("G2b a proposed goal fills the Goal card and is not saved as the goal until the user sends it",
+   r.returncode == 0 and "Goal card" in r.stdout and (G / "notes" / "goal-proposed-chat1.md").read_text().startswith("**By the end:**") and not saved.exists())
+(G / "docs" / "handoffs").mkdir(parents=True, exist_ok=True)
+(G / "docs" / "handoffs" / "goal-chat1.md").write_text("**By the end:** an old copy filed under handoffs\n")
+r = gs("goal", "chat1", "notes/goal-chat1.md")
+ok("G3 a goal in the right shape is saved under docs/goals without a heading of its own; a copy filed under handoffs moves there",
+   r.returncode == 0 and saved.read_text().startswith("**By the end:**") and "# Goal" not in saved.read_text()
+   and not (G / "docs" / "handoffs" / "goal-chat1.md").exists())
 r = gs("goal", "chat1", "tick", "2")
 ok("G4 ticking a check marks only that check, its words unchanged", r.returncode == 0
    and [l for l in saved.read_text().splitlines() if l.startswith("- [")] == ["- [ ] the reminder test passes", "- [x] the email shows Dana"])
@@ -85,7 +95,7 @@ ok("G5 a check that is not there cannot be ticked", gs("goal", "chat1", "tick", 
 gs("goal", "chat1", "tick", "1", "npm test:\n 12 passed")
 r = gs("goal", "chat1", "tick", "1", "npm test, 13 passed")
 ok("G4b a tick keeps its proof on one line under the check; ticking again replaces it",
-   r.returncode == 0 and saved.read_text().splitlines()[3:6] == ["- [x] the reminder test passes", "  Proof: npm test, 13 passed", "- [x] the email shows Dana"])
+   r.returncode == 0 and saved.read_text().splitlines()[2:5] == ["- [x] the reminder test passes", "  Proof: npm test, 13 passed", "- [x] the email shows Dana"])
 r1, r2 = gs("park", "chat1", "the retry  sends twice"), gs("park", "chat2", "lint is slow")
 parked = (G / "docs" / "parked.md").read_text()
 ok("G6 parking adds one line for the task, named for the session that parked it, in order",
@@ -93,7 +103,9 @@ ok("G6 parking adds one line for the task, named for the session that parked it,
    and parked.splitlines()[-2:] == [f"- {date.today()} · Plan: the retry sends twice", f"- {date.today()} · Build: lint is slow"])
 ok("G7 an empty line or a session that is not there is refused", gs("park", "chat1", "  ").returncode != 0 and gs("park", "coordinator", "x").returncode != 0)
 import task_docs
-ok("G8 the goal and the parked list are among the task's documents", {"docs/goals/chat1.md", "docs/parked.md"} <= {d["path"] for d in task_docs.listing(G)})
+listed = {d["path"]: (d["kind"], d["title"], d["by"]) for d in task_docs.listing(G)}
+ok("G8 the goal and the parked list are among the task's documents; the goal is filed as a goal, titled once with the session's name",
+   "docs/parked.md" in listed and listed.get("docs/goals/chat1.md") == ("goal", "Goal: Plan", "agent:Plan"))
 import parked as PK
 items = PK.undecided(G)
 ok("P1 each parked line is an undecided item: its line, date, the session type that parked it, and its words",
