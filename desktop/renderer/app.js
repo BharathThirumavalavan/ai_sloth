@@ -583,9 +583,9 @@ function paintState() {
 }
 
 const SIDE_TABS = { chats: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notes: 'notes',
-  notepads: 'rules', skills: 'skills', builtin: 'skills' };
+  notepads: 'rules', skills: 'skills', bundled: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
-const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, builtin: 3, notes: 0, taskdocs: 1 };
+const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, bundled: 3, builtin: 4, notes: 0, taskdocs: 1 };
 const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Context', rules: 'Rules', skills: 'Skills' };
 const SIDE_ORDER = ['changes', 'secrets', 'pad', 'files', 'tasks'];
 function sideTab() {

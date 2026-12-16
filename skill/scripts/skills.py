@@ -10,8 +10,8 @@ folder holds:
 Import copies from ~/.claude and never changes anything there. The copies are frozen: import --refresh copies the
 installed version again, the old copy kept in .prev/. The first use imports the skills today's sessions use (TICKED).
 
-  skills.py list                           every skill by folder, aisloth first (JSON)
-  skills.py read <plugin>:<name>           one SKILL.md (JSON)
+  skills.py list                           every skill by folder, aisloth first, then the bundled ones by source (JSON)
+  skills.py read <plugin>:<name>           one SKILL.md, bundled ones too (JSON)
   skills.py save <plugin>:<name>           the text on stdin: front matter checked, written, the old copy kept as SKILL.md.prev
   skills.py new <name>                     aisloth:<name> from the template
   skills.py remove <plugin>:<name>         moved to .prev/
@@ -176,6 +176,26 @@ def overrides(g, role):
     return {n: "off" for n in every if n not in named}
 
 
+def bundled():
+    import steps
+    src = json.loads((PLUGIN_DIR / "skills/sources.json").read_text())
+    rows = {r["name"]: r["source"] for r in src["skills"]}
+    types = [(s.get("name") or i, s.get("icon") or "chat_bubble", s.get("skills") or []) for i, s in steps.offered().items()]
+    out = {k: [] for k in src["sources"]}
+    for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md")):
+        n, full = f.parent.name, f"{BUNDLED_PLUGIN}:{f.parent.name}"
+        out.setdefault(rows.get(n, "ai_sloth"), []).append({
+            "name": n, "full": full, "description": (front(f.read_text(errors="replace")) or {}).get("description", ""), "file": str(f),
+            "types": [{"name": t, "icon": i} for t, i, named in types if n in named or full in named]})
+    return [{"source": k, "skills": v} for k, v in out.items() if v]
+
+
+def bundled_dir(full):
+    m = FULL.fullmatch(full or "")
+    d = PLUGIN_DIR / "skills" / m[2] if m and m[1] == BUNDLED_PLUGIN else None
+    return d if d and (d / "SKILL.md").is_file() else None
+
+
 def listing():
     d = folder()
     out = []
@@ -187,7 +207,7 @@ def listing():
                          "file": str(f)})
         out.append({"plugin": p.name, "folder": str(p), "skills": rows})
     out.sort(key=lambda x: (x["plugin"] != OWN, x["plugin"]))
-    return {"folder": str(d), "plugins": out, "builtin": builtin()}
+    return {"folder": str(d), "plugins": out, "bundled": bundled(), "builtin": builtin()}
 
 
 def save(full, text):
@@ -233,7 +253,7 @@ def main(argv):
     if cmd == "list" and not args:
         out = listing()
     elif cmd == "read" and len(args) == 1:
-        d = skill_dir(args[0])
+        d = skill_dir(args[0]) or bundled_dir(args[0])
         out = {"problems": [f"There is no skill {args[0]}."]} if d is None else {"skill": args[0], "file": str(d / "SKILL.md"), "text": (d / "SKILL.md").read_text()}
     elif cmd == "save" and len(args) == 1:
         out = save(args[0], sys.stdin.read())

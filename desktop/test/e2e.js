@@ -2085,7 +2085,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'comments', 'repos']], ['notes', ['notes:decisions', 'notes:words', 'secrets', 'taskdocs']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps']]]) {
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'comments', 'repos']], ['notes', ['notes:decisions', 'notes:words', 'secrets', 'taskdocs']], ['rules', ['notepads']], ['skills', ['builtin', 'bundled', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps']]]) {
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),
