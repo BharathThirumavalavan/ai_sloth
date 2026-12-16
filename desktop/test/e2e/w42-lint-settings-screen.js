@@ -15,6 +15,7 @@ const ANSWERS = {
         { id: 'i1', path: 'src/App.jsx', line: 12, rule: 'no-todo', code: '// TODO: drop once the API ships' },
         { id: 'i2', path: 'src/pages/Report.jsx', line: 88, rule: 'no-console', code: `console.log('report rows', rows.map((r) => [r.id, r.name, r.total, r.owner, r.createdAt, r.updatedAt, r.status]).join(' | '), filters, sort, page, pageSize)` }] },
     { name: 'agent-builder', framework: 'python', builtin_on: true, repo_command: null, last: { builtin: 'clean', repo: null, yours: null },
+      missing: ['ruff isn\'t installed, so agent-builder wasn\'t checked. Install it to check this repository.'],
       yours: { rules_file: '~/.config/ai_sloth/lint/python/ruff.toml', runs_file: null, rules: [
         { name: 'E501', level: 'warning', source: 'ruff', on: false },
         { name: 'F401', level: 'error', source: 'ruff', on: true }] } }] },
@@ -108,7 +109,10 @@ async function offersConvertForJson(T) {
 async function pythonOnlySwitches(T) {
   assert.deepEqual(await T.js(`const g = document.querySelector('${PYTHON}'); return [g.querySelector('h2').textContent, !!g.querySelector('[data-lint-row="add"]'), !!g.querySelector('[aria-label^="Remove"]'), g.querySelector('[data-lint-row="ruff"]')?.textContent, g.querySelectorAll('[data-lint-rule] [role="switch"]').length, g.querySelector('[data-lint-row="repository"]').textContent]`),
     ['agent-builder · Python', false, false, 'Ruff can\'t load rules you write; switch its own rules on or off', 2, 'RepositoryNone in this repository']);
+  assert.deepEqual(await T.js(`const w = [...document.querySelectorAll('${PYTHON} [data-lint-missing] [data-role="warn"]')]; return [w.map((x) => x.textContent), w.flatMap((x) => [...x.querySelectorAll('button')]).length, !!document.querySelector('${REACT} [data-lint-missing]')]`),
+    [['warningruff isn\'t installed, so agent-builder wasn\'t checked. Install it to check this repository.'], 0, false], 'what the last lint run could not check is one warning line on its repository, with no install button');
   await T.js(`document.querySelector('${PYTHON}').scrollIntoView()`);
+  assert.ok(await T.js(`const r = document.querySelector('${PYTHON} [data-lint-missing]').getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight`), 'the warning line is on screen');
   await T.shot('w42-lint-python');
 }
 

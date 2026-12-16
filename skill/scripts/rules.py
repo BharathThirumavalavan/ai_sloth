@@ -662,12 +662,17 @@ def eslint_config(repo, entries):
     return f
 
 
+def not_installed(linters, repo):
+    one, names = len(linters) == 1, " and ".join([", ".join(linters[:-1]), linters[-1]] if len(linters) > 1 else linters)
+    return (f"{names} {'isn' if one else 'aren'}'t installed, so {Path(repo).name} wasn't checked. "
+            f"Install {'it' if one else 'them'} to check this repository.")
+
+
 def lint_command(repo, lang, rules, typescript):
-    ids = ", ".join(r["id"] for r in rules)
     if lang == "python":
         exe = shutil.which("ruff") or next((str(p) for p in [Path(repo) / ".venv/bin/ruff"] if p.exists()), None)
         if not exe:
-            return None, f"Ruff is not installed, so lint rules {ids} are not checked. Install it with `pipx install ruff`."
+            return None, not_installed(["Ruff"], repo)
         names = sorted({n for r in rules for n in rule_names(r["enforce"][lang])})
         return [exe, "check", "--isolated", "--output-format", "json", "--select", ",".join(names)], None
     exe = installed(repo, ".bin/eslint") or shutil.which("eslint")
@@ -675,9 +680,7 @@ def lint_command(repo, lang, rules, typescript):
     if typescript and not installed(repo, "@typescript-eslint/parser"):
         need.append("@typescript-eslint/parser")
     if not exe or need:
-        pkgs = " ".join((["eslint"] if not exe else []) + need)
-        return None, (f"{pkgs} {'is' if len(pkgs.split()) == 1 else 'are'} not installed for {Path(repo).name}, so lint rules {ids} are not "
-                      f"checked there. Install it in {repo} with `npm install --save-dev {pkgs}`.")
+        return None, not_installed((["eslint"] if not exe else []) + need, repo)
     return [str(exe), "--config", str(eslint_config(repo, [r["enforce"][lang] for r in rules])), "--format", "json"], None
 
 
@@ -766,9 +769,6 @@ def repo_check(g, only=None):
     return out
 
 
-MISSING = re.compile(r"^(?P<what>.*?),? so lint rules (?P<ids>.+?) are not checked(?: there)?\. Install it(?: in (?P<where>.+?))? with `(?P<cmd>[^`]+)`\.$")
-
-
 def lint_report(g):
     check = cards.load(g / "lint-repo.json", {})
     when = datetime.fromisoformat(check.get("at", disk.now()).replace("Z", "+00:00")).astimezone()
@@ -784,10 +784,7 @@ def lint_report(g):
     out += ["", "## Missing", ""]
     missing = [(Path(r["repo"]).name, m) for r in check.get("repos", []) for m in r["missing"]]
     for name, m in missing:
-        hit = MISSING.match(m)
-        out += [f"### {name}", ""]
-        out += ([f"{hit['what']}. Lint rules {hit['ids']} wait on it.", "", f"Install it in `{hit['where']}`:" if hit["where"] else "Install it:",
-                 "", "```sh", hit["cmd"], "```", ""] if hit else [m, ""])
+        out += [f"### {name}", "", m, ""]
     if not missing:
         out += ["Nothing: every linter and plugin the rules need is installed.", ""]
     out += ["## Findings", ""]

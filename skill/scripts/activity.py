@@ -11,6 +11,7 @@ import disk
 import group_read as R
 import ids
 import lint_run
+import progress_items
 import step_files
 
 HELP = """Agent activity in ai_sloth tasks: the progress board and the reminders of background agents.
@@ -218,7 +219,7 @@ def hook(g, role, event):
         record_messages(g, role, event.get("transcript_path"))
     if event.get("hook_event_name") == "UserPromptSubmit":
         handed(g, role, event.get("prompt"))
-        waiting = "\n".join(x for x in (comments.take_delivered(g, role), word_news(g, role)) if x)
+        waiting = "\n".join(x for x in (comments.take_delivered(g, role), word_news(g, role), progress_items.answers_waiting(g, role)) if x)
         if waiting:
             return json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": waiting}})
     due = after_tool(g, role, event) if event.get("hook_event_name") == "PostToolUse" else ""

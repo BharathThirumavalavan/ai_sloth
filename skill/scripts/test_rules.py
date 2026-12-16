@@ -260,7 +260,8 @@ ok("K2 a broken rule is named: no words, an unknown language, the wrong linter, 
                                         {"words": "x", "enforce": {"python": {"linter": "eslint", "rule": "N806"}}}, {"words": "x", "enforce": {"python": {"linter": "ruff"}}}))
    and rules.lint_problem(LR[0]) is None)
 f, m = lint("api/b.py", "userName = 1\n")
-ok("K3 Ruff missing: nothing found, and the warning names it and how to install it", f == [] and len(m) == 1 and "pipx install ruff" in m[0] and "L1" in m[0])
+ok("K3 Ruff missing: nothing found, and the warning says in plain words that the repository wasn't checked, with no install command",
+   f == [] and m == [f"Ruff isn't installed, so {REPO.name} wasn't checked. Install it to check this repository."])
 (FAKE / "ruff.out").write_text(json.dumps([
     {"code": "N816", "message": "Variable `userName` in global scope should not be mixedCase", "location": {"row": 2, "column": 1}, "end_location": {"row": 2, "column": 9}},
     {"code": "N816", "message": "Variable `oldName` in global scope should not be mixedCase", "location": {"row": 1, "column": 1}, "end_location": {"row": 1, "column": 8}}]))
@@ -276,8 +277,9 @@ why = edit(A, "VALUE = 1", "VALUE = 1\nuserName = 2")
 os.environ["PATH"] = real_path
 ok("K6 the edit gate refuses an edit that breaks a lint rule, naming it like a notepad rule", why and 'L1 "I don\'t want variables to be in camelCase" (Lint rules.json): api/a.py line 8' in why)
 f, m = lint("web/a.tsx", "useEffect(() => go());\n")
-ok("K7 ESLint and its packages missing: the warning lists each package and the npm command", f == [] and len(m) == 1 and
-   "npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks @typescript-eslint/parser" in m[0])
+ok("K7 ESLint and its packages missing: the warning lists each package", f == [] and m == [
+   f"eslint, @typescript-eslint/eslint-plugin, eslint-plugin-react-hooks and @typescript-eslint/parser aren't installed, so {REPO.name} wasn't checked. "
+   "Install them to check this repository."])
 for pkg in ("@typescript-eslint/eslint-plugin", "eslint-plugin-react-hooks", "@typescript-eslint/parser"):
     (REPO / "node_modules" / pkg).mkdir(parents=True)
     (REPO / "node_modules" / pkg / "package.json").write_text("{}")
@@ -302,7 +304,7 @@ ok("K9 the config loads the plugins from the repository and turns on only the ru
 ok("K10 an ESLint finding of a rule becomes a finding; a parse error with no rule does not", [(x["rule"], x["lines"]) for x in f] == [("L2", [3, 3])])
 cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint", str(REPO), "api/c.py"], input="x = 1\n", capture_output=True, text=True,
                      env={**os.environ, "PATH": str(NOBIN)})
-ok("K11 rules.py lint answers in JSON: findings, and what could not be checked", json.loads(cli.stdout)["missing"][0].startswith("Ruff is not installed"))
+ok("K11 rules.py lint answers in JSON: findings, and what could not be checked", json.loads(cli.stdout)["missing"][0].startswith("Ruff isn't installed"))
 shown = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, text=True).stdout)["lint"]
 ok("K12 rules.py show lists the lint rules for the window", [r["id"] for r in shown["rules"]] == ["L1", "L2"] and shown["problems"] == [])
 lspec = {"type": "approval", "kind": "lint-rule", "title": "Add the user's rule: no print calls", "why": "The user asked for it in chat",
@@ -371,9 +373,9 @@ os.environ["PATH"] = str(NOBIN)
 missing_vue, missing_web = rules.lint_findings(str(FW / "vue"), "a.jsx", "", "x()\n")[1], rules.lint_findings(str(FW / "web"), "a.jsx", "", "x()\n")[1]
 os.environ["PATH"] = real_path
 ok("S5 only a repository that uses react is asked to install the react rule's plugin",
-   "eslint-plugin-react-hooks" not in missing_vue[0] and "npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks" in missing_web[0])
-ok("S5b a plain JavaScript repository is never asked for a TypeScript package: its rules there are only those that fit JavaScript",
-   "typescript" not in missing_vue[0] and "npm install --save-dev eslint`" in missing_vue[0] and "lint rules L3, L4, L6, L7 are not checked" in missing_vue[0]
+   "eslint-plugin-react-hooks" not in missing_vue[0] and missing_web[0].startswith("eslint, @typescript-eslint/eslint-plugin and eslint-plugin-react-hooks aren't installed"))
+ok("S5b a plain JavaScript repository is never asked for a TypeScript package",
+   missing_vue[0].startswith("eslint isn't installed, so vue wasn't checked.")
    and "@typescript-eslint/parser" in rules.lint_findings(str(FW / "vue"), "a.ts", "", "x()\n")[1][0])
 
 OLD = T / "old"
@@ -455,8 +457,8 @@ ok("R2 the linter gets the repository's own files and none it ignores", "web/w.j
 os.environ["PATH"] = str(NOBIN)
 lacking = rules.lint_repo(REPO)
 os.environ["PATH"] = real_path
-ok("R3 a linter that is not installed is named with its install command; the other language still runs",
-   any("Install it with `pipx install ruff`" in m for m in lacking["missing"]) and [f["rule"] for f in lacking["findings"]] == ["L4", "L2"])
+ok("R3 a linter that is not installed is named in plain words; the other language still runs",
+   any(m.startswith("Ruff isn't installed") for m in lacking["missing"]) and [f["rule"] for f in lacking["findings"]] == ["L4", "L2"])
 os.environ["PATH"] = f"{FAKE}:{real_path}"
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 ok_tool, said = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "app"})
@@ -469,16 +471,16 @@ ok("R4 the agent's tool answers the findings per repository, and the Rules page 
 cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": f"{FAKE}:{real_path}"})
 ok("R5 rules.py lint-repo answers the same in JSON", [len(r["findings"]) for r in json.loads(cli.stdout)["repos"]] == [3])
 ok("R8 the agent's tool keeps the check but writes no report notepad", not list(rules.SET.notepads_dir().glob("lint-check-repo-*")))
-kept["repos"][0]["missing"] = [f"eslint is not installed for web, so lint rules L4, L2 are not checked there. Install it in {WEB} with `npm install --save-dev eslint`."]
+kept["repos"][0]["missing"] = [rules.not_installed(["eslint"], WEB)]
 (G / "lint-repo.json").write_text(json.dumps(kept))
 rep = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-report", str(G)], capture_output=True, text=True).stdout)
 text = rep["text"]
-ok("R9 the report: named lint-check-repo-<date-time>; what was checked (branch, last commit), then Missing with the rules waiting and the "
-   "install command in a code block for its folder, then the findings as file:line",
+ok("R9 the report: named lint-check-repo-<date-time>; what was checked (branch, last commit), then Missing with each linter that "
+   "isn't installed, then the findings as file:line",
    re.fullmatch(r"lint-check-repo-\d{4}-\d{2}-\d{2}-\d{4}", rep["name"]) is not None
    and text.index("## Checked") < text.index("## Missing") < text.index("## Findings")
    and f"**{REPO.name}** in `" in text and "branch `" in text and "last commit " in text
-   and "Lint rules L4, L2 wait on it." in text and f"Install it in `{WEB}`:\n\n```sh\nnpm install --save-dev eslint\n```" in text
+   and f"eslint isn't installed, so {WEB.name} wasn't checked. Install it to check this repository.\n" in text
    and "- `web/w.jsx:1` L4 " in text)
 CRASH = T / "crashbin"
 CRASH.mkdir()

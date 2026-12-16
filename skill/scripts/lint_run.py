@@ -5,11 +5,13 @@ from pathlib import Path
 import cards
 import comments
 import db
+import disk
 import lint_adapter
 import rules
 import step_files
 
 SHOWN = 50
+MISSING = "lint-missing.json"
 
 
 def task_repositories(g: Path) -> list:
@@ -46,7 +48,7 @@ def lint_repository(g: Path, step: dict | None, repo: str, before: dict) -> dict
         found = [f for f in got["findings"] if f["set"] == lint_set]
         run = {"repository": name, "command": lint_adapter.CHECK[lint_set], "exit_code": int(bool(found))}
         runs.append(save_run(g, step, run, found, known))
-    missing = got["missing"] + ([] if lint_adapter.lint_commands(Path(repo)) else [f"no lint command for {name}"])
+    missing = got["missing"] + ([] if lint_adapter.lint_commands(Path(repo)) else [f"{name} has no lint command of its own, so only ai_sloth's rules and yours checked it."])
     return {"repository": name, "runs": runs, "missing": missing}
 
 
@@ -57,6 +59,8 @@ def run(g: Path, role: str, repository: str = "") -> tuple:
         return False, why
     before = cards.load(Path(g) / "build-baseline.json", {}).get("repos") or {}
     found = [lint_repository(g, step, repo, before.get(repo, {})) for repo in repos]
+    shown = Path(g) / MISSING
+    disk.save(shown, json.dumps({**cards.load(shown, {}), **{r["repository"]: r["missing"] for r in found}}, ensure_ascii=False))
     return True, json.dumps({"repos": found, "baseline": bool(before)}, ensure_ascii=False)
 
 

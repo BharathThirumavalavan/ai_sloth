@@ -187,7 +187,7 @@ def built_in(repo: Path) -> tuple:
 
 def run_set(repo: Path, lint_set: str, args: list) -> tuple:
     if not shutil.which(args[0]):
-        return [], [f"{lint_set}: {Path(args[0]).name} is not on this computer"]
+        return [], [rules.not_installed([Path(args[0]).name], repo)]
     out = subprocess.run(args, cwd=repo, capture_output=True, text=True, timeout=TIMEOUT, check=False)
     found = read(out.stdout, repo, lint_set) or read(out.stderr, repo, lint_set)
     if out.returncode and not found:

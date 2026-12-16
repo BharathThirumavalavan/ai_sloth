@@ -36,10 +36,10 @@ def item_problem(x, have):
     return None
 
 
-def save_item(c, x, step):
+def save_item(c, x, step, role):
     cols = {k: x[k].strip() if k == "title" else x[k] for k in FIELDS if k in x}
     if not x.get("id"):
-        return db.insert(c, "progress", {**cols, "step": step}), "create"
+        return db.insert(c, "progress", {**cols, "step": step, "session": role}), "create"
     with c:
         sets = {**cols, "seen": 0, "updated_at": db.now()}
         c.execute(f"UPDATE progress SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", [*sets.values(), x["id"]])
@@ -58,7 +58,7 @@ def update(g, role, a):
         if bad:
             return False, "Nothing saved: " + "; ".join(bad) + "."
         step = db.keep_step(c, session)
-        done = [save_item(c, x, step) for x in items]
+        done = [save_item(c, x, step, role) for x in items]
         for pid, act in done:
             db.insert(c, "changes", {"by": f"agent:{role}", "address": f"progress:{pid}", "action": act})
         said = f"Saved {', '.join(f'progress:{p}' for p, _ in done)}." if done else ""
@@ -80,6 +80,38 @@ def listing(g):
         for x in items:
             x["evidence"] = [e for e in proof if e["progress"] == x["id"]]
         return {"items": items, "doing_now": run[0]["doing_now"] if run else None}
+    return db.with_task(Path(g), go)
+
+
+def writer(x):
+    return x.get("session") or x.get("step")
+
+
+def assumed_item(g, pid):
+    found = db.with_task(Path(g), lambda c: db.rows(c, "SELECT * FROM progress WHERE id = ? AND state = 'assumed'", (pid,)))
+    return found[0] if found else None
+
+
+def answer_text(x, answer):
+    return f"About your assumption \"{x['title']}\": {answer}"
+
+
+def keep_answer(g, pid, answer, waiting):
+    def go(c):
+        with c:
+            c.execute("UPDATE progress SET answer = ?, answer_waiting = ? WHERE id = ?", (answer, int(waiting), pid))
+    db.with_task(Path(g), go)
+
+
+def answers_waiting(g, role):
+    if not (Path(g) / "ai_sloth.db").exists():
+        return ""
+
+    def go(c):
+        rows = [x for x in db.rows(c, "SELECT * FROM progress WHERE answer_waiting = 1 ORDER BY rowid") if writer(x) == role]
+        with c:
+            c.executemany("UPDATE progress SET answer_waiting = 0 WHERE id = ?", [(x["id"],) for x in rows])
+        return "\n".join(answer_text(x, x["answer"]) for x in rows)
     return db.with_task(Path(g), go)
 
 

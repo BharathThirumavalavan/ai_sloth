@@ -1186,7 +1186,7 @@ const ROUTE_RUNS = {
   working: () => { refreshTeam(true); refreshTasks(); },
   comments: () => once('comments', refreshComments),
   taskdocs: () => once('taskdocs', refreshTaskDocs),
-  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); if (Layout.groupOf(S.layout, 'progress')) Tabs.repaint('progress'); },
+  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); repaintSessions(); },
 };
 
 window.__debug = () => ({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role,

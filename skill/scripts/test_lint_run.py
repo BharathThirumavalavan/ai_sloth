@@ -79,6 +79,8 @@ runs = json.loads(said)["repos"][0]["runs"]
 ok("L2 the lint_run tool: with no baseline the app check and npm run lint both report new findings",
    good and [r["command"] for r in runs] == [CHECK["built_in"], CHECK["repository"]] and runs[0]["new_total"] == 1
    and runs[1]["exit_code"] == 1 and any("Unexpected var" in f["message"] for f in runs[1]["new"]))
+ok("L2b what could not be checked is kept per repository for the window",
+   json.loads((G / lint_run.MISSING).read_text()) == {"app": json.loads(said)["repos"][0]["missing"]})
 ok("L3 each run and its findings are saved in the task database under the step",
    [s["step"] for s in saved_runs()] == ["step2", "step2"] and all(s["n"] >= 1 for s in saved_runs()))
 

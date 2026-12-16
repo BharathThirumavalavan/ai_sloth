@@ -82,6 +82,10 @@ r = gs("goal", "chat1", "tick", "2")
 ok("G4 ticking a check marks only that check, its words unchanged", r.returncode == 0
    and [l for l in saved.read_text().splitlines() if l.startswith("- [")] == ["- [ ] the reminder test passes", "- [x] the email shows Dana"])
 ok("G5 a check that is not there cannot be ticked", gs("goal", "chat1", "tick", "3").returncode != 0)
+gs("goal", "chat1", "tick", "1", "npm test:\n 12 passed")
+r = gs("goal", "chat1", "tick", "1", "npm test, 13 passed")
+ok("G4b a tick keeps its proof on one line under the check; ticking again replaces it",
+   r.returncode == 0 and saved.read_text().splitlines()[3:6] == ["- [x] the reminder test passes", "  Proof: npm test, 13 passed", "- [x] the email shows Dana"])
 r1, r2 = gs("park", "chat1", "the retry  sends twice"), gs("park", "chat2", "lint is slow")
 parked = (G / "docs" / "parked.md").read_text()
 ok("G6 parking adds one line for the task, named for the session that parked it, in order",
