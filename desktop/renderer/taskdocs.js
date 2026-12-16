@@ -232,35 +232,32 @@ async function paintDocTab(t, host) {
   const side = open && docComments(t.slug);
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, h('div', { class: 'flex min-h-0 flex-1' }, page, side || null)));
   Figure.drawAll(page);
+  if (open) { markDoc(page); page.querySelector('iframe')?.addEventListener('load', () => markDoc(page)); }
   if (s.line && side) { side.querySelector(`[data-line="${s.line}"]`)?.scrollIntoView({ block: 'nearest' }); s.line = null; }
 }
-const unsent = (c) => c.by === 'user' && !c.delivered_to;
-async function sendPageComments(what, list) {
-  for (const c of list) if (!(await act(c.id, 'send'))) return;
-  const r = await sendLine(`Read my ${list.length > 1 ? `${list.length} comments` : `comment ${list[0].id}`} on ${what}.`);
-  status(r.ok ? 'Sent: the agent gets it with this message in the chat.' : `Not sent: ${r.error || r.status || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
-  if (r.ok) refreshState(true);
-}
 function pageComments(file, key, what) {
-  const rows = CM.list.filter((c) => c.file === file && CM_SHOWN.includes(c.status)).sort((a, b) => a.line - b.line), waiting = rows.filter(unsent);
+  const rows = pageRows(file, key).filter((c) => !CM.folded.has(c.id));
   if (!rows.length) return null;
-  const note = (c) => (c.delivered ? 'Sent' : c.delivered_to ? 'Goes with your next message' : '');
   return h('aside', { class: 'flex w-96 shrink-0 flex-col gap-2 overflow-auto border-0 border-l border-solid border-surface-container-high py-2 pr-1', 'aria-label': `Comments on ${what}`, 'data-doc-comments': key },
-    waiting.length > 1 && h('div', { class: 'ml-10 flex' }, M3.button({ label: `Send all ${waiting.length}`, icon: 'send', onClick: () => sendPageComments(what, waiting) })),
-    rows.map((c) => h('div', { 'data-line': c.line }, commentCard(c), h('div', { class: 'ml-10 flex flex-wrap items-center gap-1.5' },
-      unsent(c) ? M3.button({ label: 'Send', icon: 'send', variant: 'tonal', onClick: () => sendPageComments(what, [c]) }) : h('span', { class: 'text-label-small text-on-surface-variant', text: note(c) }),
-      c.kind !== 'info' && M3.button({ label: 'Resolve', variant: 'text', onClick: () => act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve') })))));
+    rows.map((c) => h('div', { 'data-line': c.line }, commentCard(c))));
 }
 const docComments = (slug) => pageComments(`doc:${slug}`, slug, `the doc "${tdDoc(slug)?.title || slug}"`);
+const markDoc = (page) => { const frame = page.querySelector('iframe'); markQuotes(frame ? frame.contentDocument?.body : page, pageRows(`doc:${page.dataset.doc}`, page.dataset.doc)); };
 function paintDocComments() {
   for (const page of document.querySelectorAll('.view-taskdoc [data-doc]')) {
     page.nextElementSibling?.remove();
     const side = docComments(page.dataset.doc);
     if (side) page.after(side);
+    markDoc(page);
   }
 }
+const pageOf = (t) => (t.kind === 'taskdoc' ? { file: `doc:${t.slug}`, key: t.slug } : { file: `note:${t.note}:${t.id}`, key: t.key });
+for (const kind of ['taskdoc', 'noteitem']) {
+  Tabs.action({ id: `${kind}-comments`, kind, place: 'top', icon: (t) => (pageView(pageOf(t).key).off ? 'comments_disabled' : 'comment'), title: 'Comments on this page',
+    when: (t) => CM.list.some((c) => c.file === pageOf(t).file && c.kind !== 'info'), run: (t, gid, b) => commentsMenu(pageOf(t).key, b) });
+}
 const pagePill = (slug, words, anchor, box) => selectionPill([COPY(words), { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => commentOnPage(slug, words, anchor, box) },
-  { id: 'ask', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => askInline(anchor, box, `doc:${slug}`, words) }], anchor, box, `page|${slug}|${words}`);
+  { id: 'ask', icon: 'forum', label: 'Ask in chat', split: true, onClick: () => askInline(anchor, box, `doc:${slug}`, words) }], anchor, box, `page|${slug}|${words}`);
 const flat = (x) => x.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\]\([^)]*\)/g, ' ').replace(/[*_`~#>|[\]]/g, ' ').replace(/\s+/g, ' ').trim();
 function lineOf(source, words) {
   const lines = source.split('\n').map(flat), want = flat(words);
@@ -271,24 +268,12 @@ function lineOf(source, words) {
   return 1;
 }
 function commentOnPage(slug, words, anchor, box) {
-  const line = lineOf(TD.open.get(slug)?.text || '', words), html = /\.html$/.test(tdDoc(slug)?.path);
-  commentAt({ file: `doc:${slug}`, line, key: slug, where: `line ${line} of the ${html ? 'page\'s HTML' : 'doc\'s Markdown'}` }, words, anchor, box);
+  const line = lineOf(TD.open.get(slug)?.text || '', words);
+  commentAt({ file: `doc:${slug}`, line, key: slug, where: `line ${line} of the doc "${tdDoc(slug)?.title || slug}"` }, words, anchor, box);
 }
 function commentAt({ file, line, key, where }, words, anchor, box) {
-  let close = null;
-  const shut = () => { const c = close; close = null; c?.(); };
-  const head = h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' }, h('span', { text: `New comment on ${where}` }),
-    h('div', { class: 'reply-quote border-0 border-l-2 border-solid border-primary px-2 text-body-small line-clamp-3', text: words }));
-  const panel = h('div', { class: 'w-96 rounded-large bg-surface-container p-2 shadow-level-2', 'data-page-comment': key }, commentEditor({ head, onCancel: shut, onSave: async (text) => {
-    shut();
-    const r = await api.call('comment_add', { file, line, body: `> ${words}\n\n${text}`, kind: 'review', side: 'new', hold: true });
-    if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return; }
-    CM.key = '';
-    await refreshComments();
-    status(`Comment ${r.comment.id} added on ${where}: press Send beside it when you want the agent to read it.`, 'ok');
-  } }));
-  close = M3.popover(panel, anchor, { side: 'below', align: 'start', box });
-  requestAnimationFrame(() => panel.querySelector('textarea')?.focus());
+  boxAt(anchor, box, { 'data-page-comment': key }, { head: quoteHead(where, words), to: liveChat(madeIn(file)),
+    onSave: (text, to) => keepComment({ file, line, body: `> ${words}\n\n${text}` }, to, where) });
 }
 function docWriter(slug, s) {
   if (!s.writer) {
@@ -334,7 +319,7 @@ async function removeDoc(slug) {
   status('The doc went to ai_sloth\'s backups folder.', 'ok');
 }
 
-Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc(t.slug)?.title || t.slug, title: (t) => `The doc ${t.slug}`, icon: (t) => Files.iconFor(tdDoc(t.slug)?.path || 'doc.md'), paint: (t, { host }) => paintDocTab(t, host),
+Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc(t.slug)?.title || t.slug, badge: (t) => saidCount(`doc:${t.slug}`), title: (t) => `The doc ${t.slug}`, icon: (t) => Files.iconFor(tdDoc(t.slug)?.path || 'doc.md'), paint: (t, { host }) => paintDocTab(t, host),
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
 addEventListener('DOMContentLoaded', () => {

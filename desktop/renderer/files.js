@@ -70,15 +70,19 @@
     const row = (entry, depth, kind) => root.M3.pressMorph(Tree.row(h('button', { type: 'button', draggable: 'true', 'data-path': entry.path, 'data-git': entry.git, title: entry.private ? `${entry.path}\n${HIDDEN}` : entry.path,
       class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
     iconFor(leaf(entry), kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name), ...(entry.private ? [hiddenMark()] : [])), depth, kind === 'ft-dir' ? false : null));
-    const mark = (entry) => h('span', { class: `ft-git w-4 shrink-0 text-center text-label-small${entry.dir ? ' ml-auto' : ''}`, title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
+    const mark = (entry) => h('span', { class: 'ft-git w-4 shrink-0 text-center text-label-small', title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
 
-    let errorsOf = () => 0;
+    let errorsOf = () => 0, commentsOf = () => 0;
+    const said = (el) => { const n = commentsOf(el.dataset.path, el.classList.contains('ft-dir'));
+      el.querySelector('.ft-said').replaceChildren(...(n ? [root.M3.icon('chat_bubble', { size: 14 }), String(n)] : [])); };
+    const saidBox = (dir) => h('span', { class: `ft-said flex shrink-0 items-center gap-0.5 text-label-small text-warn-icon empty:hidden${dir ? ' ml-auto' : ''}` });
     const flag = (el) => { const n = errorsOf(el.dataset.path); el.classList.toggle('ft-problem', n > 0); el.querySelector('.ft-count').textContent = n || ''; };
 
     function file(entry, depth) {
       const el = row(entry, depth, 'ft-file');
-      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap text-label-small text-on-surface-variant' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 text-label-small empty:hidden' }), mark(entry));
+      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap text-label-small text-on-surface-variant' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 text-label-small empty:hidden' }), saidBox(false), mark(entry));
       flag(el);
+      said(el);
       if (entry.path === current) el.classList.add('current');
       el.addEventListener('click', () => {
         list.querySelector('.ft-row.current')?.classList.remove('current');
@@ -91,7 +95,8 @@
 
     async function folder(entry, depth) {
       const el = row(entry, depth, 'ft-dir');
-      el.append(mark(entry));
+      el.append(saidBox(true), mark(entry));
+      said(el);
       const kids = Tree.kids(h('div', { class: 'ft-kids' }), depth + 1);
       const show = async (want) => {
         if (want === open.has(entry.path)) return;
@@ -238,7 +243,8 @@
     list.append(note('…', 0));
     container.replaceChildren(Tree.mount(list));
     refresh();
-    return { refresh, rename, create, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); } };
+    return { refresh, rename, create, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); },
+      comments: (fn) => { commentsOf = fn; list.querySelectorAll('.ft-row[data-path]').forEach(said); } };
   }
 
   const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote']);

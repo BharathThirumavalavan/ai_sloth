@@ -17,14 +17,17 @@ module.exports = (step, T) => {
     await T.click('#reply-pill [data-act="comment"]');
     await T.until('the comment box', `!!document.querySelector('[data-page-comment="${slug}"] textarea')`);
     assert.ok((await T.js(`return document.querySelector('[data-page-comment="${slug}"]').textContent`)).includes(where), `it names ${where}`);
+    const picked = await T.js(`return document.querySelector('[data-page-comment="${slug}"] [data-goes-to]').value`);
     await T.js(`const t = document.querySelector('[data-page-comment="${slug}"] textarea'); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event('input', { bubbles: true }));
+      const d = document.querySelector('[data-page-comment="${slug}"] [data-goes-to]'); if (!d.value) { d.value = '${T.SESSION}'; d.dispatchEvent(new Event('change')); }
       document.querySelector('[data-page-comment="${slug}"] .rv-ok').click(); return 1`);
+    return picked;
   };
   const sideList = async (slug, words) => {
     const card = `[...document.querySelectorAll('.egroup.focus [data-doc-comments="${slug}"] [data-line]')].find((c) => c.textContent.includes(${JSON.stringify(words)}))`;
     await T.until('the comment beside the page', `!!${card}`, 10000);
     const buttons = await T.js(`return [...${card}.querySelectorAll('button')].map((b) => b.textContent.trim())`);
-    assert.ok(buttons.some((b) => b.endsWith('Send')) && buttons.includes('Resolve'), buttons.join());
+    assert.ok(buttons.includes('Reply') && buttons.includes('Resolve'), buttons.join());
     assert.ok((await onScreen(`.egroup.focus [data-doc-comments="${slug}"] button`)).every(Boolean), 'its buttons sit on screen');
     return card;
   };
@@ -103,13 +106,14 @@ module.exports = (step, T) => {
     await T.until('drawn as a page', `!!${FRAME}?.contentDocument?.querySelector('b')`, 10000);
     await T.js(`const d = ${FRAME}.contentDocument, p = d.querySelectorAll('p')[1], r = d.createRange(); r.selectNodeContents(p);
       d.getSelection().removeAllRanges(); d.getSelection().addRange(r); d.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return 1`);
-    await commentOn('retry-page', 'line 3', 'Say why five');
-    await T.until('kept on line 3 with the words picked, not sent yet', `CM.list.some((c) => c.file === 'doc:retry-page' && c.line === 3 && c.body.includes('The third try waits five minutes.') && c.body.endsWith('Say why five') && !c.delivered_to)`, 10000);
+    assert.equal(await commentOn('retry-page', 'line 3', 'Say why five'), T.SESSION, 'Goes to starts on the session that made the page');
+    await T.until('kept on line 3 with the words picked, sent to that session', `CM.list.some((c) => c.file === 'doc:retry-page' && c.line === 3 && c.body.includes('The third try waits five minutes.') && c.body.endsWith('Say why five') && c.delivered_to === '${T.SESSION}')`, 10000);
     await sideList('retry-page', 'Say why five');
+    await T.until('a mark on the words inside the page', `!!${FRAME}.contentDocument.querySelector('.cm-qmark')`, 10000);
     await T.shot('w69-page-comment');
   });
 
-  step('w69 text picked on a Markdown doc opens a comment on its source line; Send hands it to the chat; Resolve clears it', async () => {
+  step('w69 text picked on a Markdown doc opens a comment on its source line; Comment hands it to the session picked; Resolve clears it', async () => {
     const MDTEXT = '# Retry notes\n\nThe first try waits a minute.\n\n| Try | Wait |\n|---|---|\n| 3 | **five** minutes |\n';
     assert.ok(!tool(T.SESSION,'add_doc', { title: 'Retry notes', text: MDTEXT }).error, 'the agent writes it');
     await T.until('it is listed', `!!document.querySelector('#grp-taskdocs [data-id="retry-notes"]')`, 10000);
@@ -118,15 +122,14 @@ module.exports = (step, T) => {
     await T.until('drawn as a page', `!!${CELL}`, 10000);
     await T.js(`const r = document.createRange(); r.selectNodeContents(${CELL}); getSelection().removeAllRanges(); getSelection().addRange(r);
       document.dispatchEvent(new Event('selectionchange')); ${CELL}.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return 1`);
+    const sentBefore = fx.rows('talk-sent.jsonl').length;
     await commentOn('retry-notes', 'line 7', 'Why five?');
     const card = await sideList('retry-notes', 'Why five?');
     await T.shot('w69-markdown-comment');
-    const sentBefore = fx.rows('talk-sent.jsonl').length;
-    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim().endsWith('Send')).click(); return 1`);
     await T.until('sent to the chat', `CM.list.some((c) => c.file === 'doc:retry-notes' && c.delivered_to === '${T.SESSION}')`, 10000);
     const id = await T.js(`return CM.list.find((c) => c.file === 'doc:retry-notes' && c.delivered_to === '${T.SESSION}').id`);
     for (let i = 0; i < 50 && fx.rows('talk-sent.jsonl').length <= sentBefore; i++) await T.sleep(200);
-    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `Read my comment ${id} on the doc "Retry notes".`);
+    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `Read my comment ${id} on line 7 of the doc "Retry notes".`);
     await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve').click(); return 1`);
     await T.until('resolved: gone from beside the page', `!document.querySelector('.egroup.focus [data-doc-comments="retry-notes"]')`, 10000);
   });

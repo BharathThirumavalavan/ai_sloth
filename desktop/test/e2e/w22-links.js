@@ -102,9 +102,9 @@ module.exports = (step, T) => {
 
   step('w22 Ask in chat opens a box at the selection with the lines\' address; Esc closes it and the chat box is untouched', async () => {
     await T.js(`const ed = ${editorOf}; ed.setSelection(new monaco.Selection(5, 1, 7, 8)); msg.value = 'why'; ed.getAction('sloth.ask-chat').run();`);
-    await T.until('the box with the address', `document.querySelector('.ask-inline')?.textContent.includes('file:${FILE}#L5-L7')`, 5000);
-    await T.js(`document.querySelector('.ask-inline textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
-    await T.until('closed', `!document.querySelector('.ask-inline')`);
+    await T.until('the box with the address', `document.querySelector('[data-ask-box]')?.textContent.includes('file:${FILE}#L5-L7')`, 5000);
+    await T.js(`document.querySelector('[data-ask-box] textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
+    await T.until('closed', `!document.querySelector('[data-ask-box]')`);
     assert.equal(await T.js(`return msg.value`), 'why');
     await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
     fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });

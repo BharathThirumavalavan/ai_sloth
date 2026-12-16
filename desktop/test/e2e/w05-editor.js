@@ -76,12 +76,12 @@ module.exports = (step, T) => {
     const labels = `[document, ...[...document.querySelectorAll('*')].map((e) => e.shadowRoot).filter(Boolean)].flatMap((r) => [...r.querySelectorAll('.monaco-menu .action-label')]).map((a) => a.textContent)`;
     await T.until('the editor\'s menu offers Ask in chat', `${labels}.includes('Ask in chat')`, 5000);
     assert.deepEqual(await T.js(`const l = ${labels}; return ['Add comment', 'Add info', 'Ask in chat', 'Add note', 'Add to notepad', 'Keep as a doc'].map((x) => l.includes(x))`),
-      [true, true, true, false, false, false], 'Add comment, Add info and Ask in chat; no note or notepad items');
+      [true, false, true, false, false, false], 'Add comment and Ask in chat; no Add info, note or notepad items');
     T.key('Escape');
     await T.js(`D.code.focus(); return D.code.getAction('sloth.ask-chat').run()`);
-    await T.until('Ask in chat: a box at the selection, the code quoted under its address, nothing sent yet', `/file:\\S*greet\\.js#L2/.test(document.querySelector('.ask-inline')?.textContent || '') && document.querySelector('.ask-inline .reply-quote').textContent.endsWith("return 'hi ' + name;") && document.activeElement === document.querySelector('.ask-inline textarea')`, 5000);
+    await T.until('Ask in chat: a box at the selection, the code quoted under its address, a Goes to picker, nothing sent yet', `/file:\\S*greet\\.js#L2/.test(document.querySelector('[data-ask-box]')?.textContent || '') && document.querySelector('[data-ask-box] .reply-quote').textContent.endsWith("return 'hi ' + name;") && !!document.querySelector('[data-ask-box] [data-goes-to]') && document.activeElement === document.querySelector('[data-ask-box] textarea')`, 5000);
     T.key('Escape');
-    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
+    await T.until('Esc closes it', `!document.querySelector('[data-ask-box]')`);
     await T.click('#doc-head [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     await openFile('w05-guide.md');

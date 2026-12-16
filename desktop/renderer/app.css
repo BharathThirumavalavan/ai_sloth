@@ -379,6 +379,7 @@ button.row:hover { background: var(--ask); }
 .rv-glyph:hover::before { background: color-mix(in oklab, var(--color-on-primary) 8%, var(--color-primary)); }
 .rv-glyph:active::before { background: color-mix(in oklab, var(--color-on-primary) 10%, var(--color-primary)); }
 .rv-edit { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); }
+.rv-edit.rv-float { margin: 0; }
 .rv-in { min-height: 72px; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: var(--fs-small); outline: none; white-space: pre-wrap; }
 .rv-in:focus { border-color: var(--accent); }
 .rv-btns { display: flex; justify-content: flex-end; gap: var(--gap); }
@@ -392,7 +393,7 @@ button.row:hover { background: var(--ask); }
 .sg-box { width: min(420px, calc(100% - 16px)); }
 .sg-note { width: min(420px, calc(100% - 16px)); }
 .sg-quote { padding-left: 8px; border-left: 2px solid var(--accent); color: var(--dim); font-size: var(--fs-small); overflow-wrap: anywhere; }
-::highlight(sg-mark) { text-decoration: underline 2px var(--accent-text); text-underline-offset: 3px; }
+::highlight(sg-mark), ::highlight(cm-quote) { text-decoration: underline 2px var(--accent-text); text-underline-offset: 3px; }
 ::highlight(sg-pick) { background-color: color-mix(in srgb, var(--color-primary) 40%, transparent); }
 .sg-mark { display: inline-block; margin-left: 2px; padding: 0 4px; border-radius: 4px; background: var(--band); color: var(--accent-text); font-size: var(--fs-caps); line-height: 16px; vertical-align: 1px; cursor: pointer; user-select: none; }
 .sg-mark::after { content: attr(data-n); }
