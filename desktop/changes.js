@@ -1,4 +1,5 @@
 const path = require('node:path');
+const ParcelWatcher = require('@parcel/watcher');
 
 const GROUP_IGNORE = ['**/credentials/**', '**/.git/**', '**/node_modules/**', '**/dist/**', '**/build/**', '**/.venv/**', '**/*.db-wal', '**/*.db-shm', '**/*.db-journal'];
 
@@ -16,4 +17,27 @@ function gather(root, send, ms = 75) {
   return callback;
 }
 
-module.exports = { gather, GROUP_IGNORE };
+const live = new Set(), pending = new Set();
+let ending = false;
+function track(work) {
+  pending.add(work);
+  work.catch(() => {}).finally(() => pending.delete(work));
+  return work;
+}
+function subscribe(dir, callback, opts) {
+  if (ending) return Promise.reject(new Error('the app is quitting'));
+  return track(ParcelWatcher.subscribe(dir, callback, opts).then((sub) => { live.add(sub); return sub; }));
+}
+function unsubscribe(sub) {
+  if (!sub || !live.delete(sub)) return Promise.resolve();
+  return track(sub.unsubscribe().catch(() => {}));
+}
+async function unsubscribeAll() {
+  ending = true;
+  while (pending.size || live.size) {
+    await Promise.allSettled([...pending]);
+    await Promise.all([...live].map(unsubscribe));
+  }
+}
+
+module.exports = { gather, GROUP_IGNORE, subscribe, unsubscribe, unsubscribeAll };

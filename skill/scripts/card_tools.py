@@ -69,7 +69,6 @@ def cases_card(g: Path, role: str, a: dict) -> tuple:
     changes = ["The cases are saved as progress items of kind case; later steps check each one",
                "Nothing is saved; you say in the chat what to change"]
     n, about = len(a["cases"]), a.get("about")
-    # The count the agent writes can drift from the cases it sends; the cases are the truth.
     about = re.sub(r"\b\d+ cases?\b", f"{n} case{'s' if n != 1 else ''}", about) if isinstance(about, str) else about
     return card(g, role, "cases", "Are these the cases?", {"cases": a["cases"], "show": SHOWN}, ["Approve the cases", "Change them"],
                 context=asked({**a, "about": about}, changes))

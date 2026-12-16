@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Ids and origins (schema/entities.sql): new() alone makes an id, a UUIDv7 uid plus a short handle unique per kind.
-origin() turns user / agent:<role> (the calling session's role, never tool input) / anything else into by and made_in."""
 import json
 import os
 import re
@@ -29,7 +27,7 @@ def uid7() -> bytes:
     global _last
     ms, rand = time.time_ns() // 1_000_000, int.from_bytes(os.urandom(10), "big") >> 6
     if ms <= _last[0]:
-        ms, rand = _last[0], _last[1] + 1  # same millisecond (or a clock step back): count up, so ids stay in order
+        ms, rand = _last[0], _last[1] + 1
     _last = (ms, rand)
     return ((ms << 80) | (7 << 76) | ((rand >> 62) << 64) | (2 << 62) | (rand & ((1 << 62) - 1))).to_bytes(16, "big")
 
@@ -40,7 +38,6 @@ def text(uid: bytes) -> str:
 
 def new(con, kind: str, by: int | None, made_in: int | None = None, handle: str | None = None, at: str | None = None) -> dict:
     uid, p = uid7(), PREFIX.get(kind, "")
-    # the next handle is counted inside the insert itself, so two writers never take the same one
     row = con.execute("INSERT INTO entities (uid, kind, handle, by, made_in, at) VALUES (?, ?, coalesce(?, ? || (coalesce((SELECT CAST(substr(handle, ?) "
                       "AS INTEGER) FROM entities WHERE kind = ? ORDER BY id DESC LIMIT 1), 0) + 1)), ?, ?, ?) RETURNING id, handle",
                       (uid, kind, handle, p, len(p) + 1, kind, by, made_in, at or now())).fetchall()[0]
@@ -79,7 +76,6 @@ def origin(con, who: str) -> tuple:
 
 
 def origins(con, kind: str, entity: int | None = None) -> dict:
-    """By handle: who made each one and where, as kind:handle, which the window turns into words."""
     rows = con.execute("SELECT e.handle, b.kind || ':' || b.handle, m.kind || ':' || m.handle, e.at FROM entities e LEFT JOIN entities b "
                        f"ON b.id = e.by LEFT JOIN entities m ON m.id = e.made_in WHERE {'e.id' if entity else 'e.kind'} = ?", (entity or kind,))
     return {r[0]: {"by": r[1], "made_in": r[2], "at": r[3]} for r in rows}

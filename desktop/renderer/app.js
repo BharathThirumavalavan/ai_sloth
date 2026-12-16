@@ -1186,7 +1186,7 @@ const ROUTE_RUNS = {
   working: () => { refreshTeam(true); refreshTasks(); },
   comments: () => once('comments', refreshComments),
   taskdocs: () => once('taskdocs', refreshTaskDocs),
-  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); repaintSessions(); },
+  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); repaintSessions(); paintSecrets(); },
 };
 
 window.__debug = () => ({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role,

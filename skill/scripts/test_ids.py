@@ -60,7 +60,7 @@ c = db.task_db(G)
 tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 SHARED = {"uid", "handle", "by", "made_in", "at", "links"}
 TABLE = {"entity": "entities", "link": "links", "event": "events", **ids.MODULES}
-EXPAND = {"docs": {"slug", "by", "at", "entity"}}  # the old columns the contract upgrade drops
+EXPAND = {"docs": {"slug", "by", "at", "entity"}}
 mismatch = {}
 for f in sorted((HERE.parent / "schema" / "modules").glob("*.json")):
     table = TABLE[f.stem]
@@ -81,8 +81,8 @@ for t in tables:
 ok("U3 every foreign key to entities leads an index (old tables' text keys aside)",
    [u for u in uncovered if u.split(".")[0] in TABLE.values()] == [])
 
-ok("D0 a fresh task database is at version 5, with the person and the app as rows 1 and 2, WAL and foreign keys on",
-   c.execute("SELECT version FROM schema_version").fetchone()[0] == 5 and c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+ok("D0 a fresh task database is at version 6, with the person and the app as rows 1 and 2, WAL and foreign keys on",
+   c.execute("SELECT version FROM schema_version").fetchone()[0] == 6 and c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
    and c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
    and [tuple(r) for r in c.execute("SELECT id, kind, handle FROM entities ORDER BY id")] == [(1, "user", "local"), (2, "app", "ai_sloth")])
 
@@ -229,7 +229,7 @@ o.close()
 u = db.task_db(OLD)
 handles = {(r[0], r[1]) for r in u.execute("SELECT kind, handle FROM entities WHERE kind IN ('doc', 'comment', 'review')")}
 ok("UP1 an old task database is upgraded once: each doc, comment and review is an entity whose handle is its old id",
-   u.execute("SELECT version FROM schema_version").fetchone()[0] == 5 and handles == {("doc", "plan"), ("doc", "notes"), ("comment", "k1"), ("comment", "k2"), ("review", "r1")}
+   u.execute("SELECT version FROM schema_version").fetchone()[0] == 6 and handles == {("doc", "plan"), ("doc", "notes"), ("comment", "k1"), ("comment", "k2"), ("review", "r1")}
    and u.execute("SELECT count(*) FROM docs WHERE entity IS NULL").fetchone()[0] == 0)
 got = {r[0]: (r[1], r[2], r[3]) for r in u.execute("SELECT e.handle, b.kind, b.handle, e.made_in FROM entities e JOIN entities b ON b.id = e.by WHERE e.kind IN ('doc', 'comment', 'review')")}
 ok("UP2 by is mapped (user to the person, agent:<role> to that session, others to the app) and old rows say made before origins were kept",

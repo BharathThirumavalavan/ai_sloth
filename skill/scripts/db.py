@@ -24,9 +24,24 @@ def drop_unused(con, _folder):
                 con.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
 
 
+DECISIONS_V6 = re.search(r"CREATE TABLE decisions \(.*?\n\)", (SCHEMA / "task-db.sql").read_text(), re.S)[0]
+
+
+def drop_decision_step(con, _folder):
+    if "step" not in {r["name"] for r in con.execute("PRAGMA table_info(decisions)")}:
+        return
+    con.execute("ALTER TABLE decisions RENAME TO decisions_v5")
+    con.execute(DECISIONS_V6)
+    con.execute("INSERT INTO decisions (id, what, reason, advice, by, at) "
+                "SELECT id, what, reason, advice, by, at FROM decisions_v5 ORDER BY rowid")
+    con.execute("DROP TABLE decisions_v5")
+
+
 UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt), 4: PROGRESS_V4,
-                            5: ("DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS task", drop_unused)}}
+                            5: ("DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS task", drop_unused),
+                            6: ("SELECT 1", drop_decision_step)}}
 TIME = ("at", "updated_at", "added_at")
+SECRET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 PREFIX = {"decisions": "d-", "evidence": "e-", "progress": "p-", "activity": "a-", "lint_runs": "lr-", "lint_findings": "lf-"}
 
 
@@ -46,7 +61,7 @@ def open_db(path, schema):
             if isinstance(step, str):
                 con.executescript(f"BEGIN; {step}; UPDATE schema_version SET version = {int(v)}; COMMIT;")
                 continue
-            sql, fill = step  # a schema change, then Python that fills it from the task's files, in one transaction
+            sql, fill = step
             try:
                 con.executescript(f"BEGIN; {sql}")
                 fill(con, path.parent)
@@ -96,6 +111,16 @@ def add_decision(task_dir, **cols):
 
 def list_decisions(task_dir):
     return with_task(task_dir, lambda c: rows(c, "SELECT * FROM decisions ORDER BY rowid"))
+
+
+def need_secrets(task_dir, names):
+    found = [(n, now()) for n in names if SECRET_NAME.fullmatch(n)]
+
+    def go(c):
+        with c:
+            c.executemany("INSERT OR IGNORE INTO secrets (name, file, added_at) VALUES (?, 'credentials', ?)", found)
+    if found:
+        with_task(task_dir, go)
 
 
 def add_word(task_dir, **cols):

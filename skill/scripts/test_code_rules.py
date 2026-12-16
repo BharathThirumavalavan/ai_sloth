@@ -127,12 +127,15 @@ def main() -> int:
     ruff = bool(shutil.which("ruff"))
     if not ruff:
         print("Ruff isn't installed, so ai_sloth wasn't checked with Ruff's rules. Install it to check this repository.")
-    if "--baseline" in sys.argv:
-        if not ruff:
-            return 1
-        BASELINE.write_text(json.dumps(current_counts(ruff), indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        return 0
     before = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else {}
+    if "--baseline" in sys.argv:
+        now = current_counts(ruff)
+        for file, rules in ({} if ruff else before).items():
+            kept = {r: n for r, n in rules.items() if r.startswith("ruff:")}
+            if kept and (ROOT / file).exists():
+                now.setdefault(file, {}).update(kept)
+        BASELINE.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return 0
     if not ruff:
         before = {f: {r: n for r, n in rules.items() if not r.startswith("ruff:")} for f, rules in before.items()}
     grown, shrunk = changes(current_counts(ruff), before)

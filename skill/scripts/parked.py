@@ -27,6 +27,17 @@ def decided(g: Path) -> list:
     return [{"n": n, "at": m[1], "by": m[2], "text": m[3], "outcome": m[4]} for n, m in found if m]
 
 
+def relabel(g: Path, old: str, new: str) -> None:
+    def moved(line: str) -> str:
+        m = DONE.match(line) or LINE.match(line)
+        return line.replace(f" · {old}: ", f" · {new}: ", 1) if m and m[2] == old else line
+    with disk.locked(Path(g) / ".parked.lock"):
+        lines = lines_of(g)
+        kept = [moved(line) for line in lines]
+        if kept != lines:
+            disk.save(parked_file(g), "\n".join(kept) + "\n")
+
+
 def decide(g: Path, n: int, text: str, how: str) -> tuple:
     if how not in DECIDED:
         return False, "Not saved: a parked item is dropped, or a session or a new task is made for it."

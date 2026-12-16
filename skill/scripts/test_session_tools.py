@@ -14,6 +14,7 @@ import activity
 import comments
 import db
 import notepad_mcp
+import session_tools
 import steps
 import task_docs
 
@@ -286,8 +287,6 @@ loose = comments.add(G, "user", "doc:retry-design", 2, "Who reads this?", kind="
 given = bridge.comment_do("t-1", G, loose["id"], "assign", assignee="chat1")
 ok("S3 a comment can be assigned to a session, which is told to fix it", given["ok"] and sent == [("chat1", f"fix review comment {loose['id']} on doc:retry-design:2: Who reads this?")])
 (G / "group.json").write_text(kept)
-
-import session_tools  # noqa: E402
 
 db.with_task(G, lambda c: c.executemany("INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, 'agent:chat1', 'new', '2026-12-16T00:00:00Z')",
                                         [("slot", "a free hour"), ("crew", "the people on a job")]) and c.commit())

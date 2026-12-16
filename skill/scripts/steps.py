@@ -65,7 +65,7 @@ def read(path):
 
 
 def settings_module():
-    import settings  # settings imports this module while it loads, so not at the top
+    import settings
     return settings
 
 
