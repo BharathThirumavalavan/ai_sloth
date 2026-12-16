@@ -358,10 +358,7 @@
       marks.set('fv-cur', new Highlight(hits[at]));
       hits[at].startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest' });
     };
-    const pattern = () => {
-      const src = opts.regex ? input.value : input.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      try { return new RegExp(opts.wholeWord ? `\\b(?:${src})\\b` : src, opts.matchCase ? 'g' : 'gi'); } catch { return null; }
-    };
+    const pattern = () => findPattern({ ...opts, text: input.value }, 'g');
     const run = () => {
       hits = [];
       at = 0;
@@ -419,7 +416,12 @@
     return find;
   }
 
-  const api = { h, link, dom, tree, nameField, view, previews, humanSize, finder, iconFor, picture, icon: (name) => icon(ICONS[name]) };
+  function findPattern({ text, regex, wholeWord, matchCase }, flags = '') {
+    const src = regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try { return new RegExp(wholeWord ? `\\b(?:${src})\\b` : src, matchCase ? flags : `${flags}i`); } catch { return null; }
+  }
+
+  const api = { h, link, dom, tree, nameField, view, previews, humanSize, finder, findPattern, iconFor, picture, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -134,9 +134,17 @@ def change_word(task_dir, word, meaning):
     return with_task(task_dir, go)
 
 
+def remove_word(task_dir, word):
+    def go(c):
+        with c:
+            return c.execute("DELETE FROM words WHERE word = ?", (str(word).strip().lower(),)).rowcount == 1
+    return with_task(task_dir, go)
+
+
 def list_words(task_dir, status=None):
     if status is None:
-        return with_task(task_dir, lambda c: rows(c, "SELECT * FROM words ORDER BY word"))
+        return with_task(task_dir, lambda c: rows(c, "SELECT w.*, (SELECT max(at) FROM changes WHERE address = 'word:' || w.word AND action = 'update') AS edited "
+                                                      "FROM words w ORDER BY word"))
     return with_task(task_dir, lambda c: rows(c, "SELECT * FROM words WHERE state = ? ORDER BY word", (status,)))
 
 

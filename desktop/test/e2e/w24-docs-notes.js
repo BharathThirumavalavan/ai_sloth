@@ -154,84 +154,177 @@ module.exports = (step, T) => {
     await T.until('Cancel closes the box, nothing kept', `!document.querySelector('.monaco-editor .rv-edit')`);
   });
 
-  step('w24 Dictionary and Decisions are the two note sections in the side bar; a word opens in its own tab', async () => {
-    for (let i = 0; i < 40; i++) fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', [`word${String(i).padStart(2, '0')}`, `meaning number ${i}`, 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
+  const WORDS = [['van', 'the technician\'s vehicle'], ['slot', 'an hour on the calendar a customer can book'], ['crew', 'the technicians sent to one job'],
+    ['baseline', 'lint and build at the start of a task, so a failure seen later is known to be new and not something the task found already broken'],
+    ['sla', 'the promised response time'], ['dispatch', 'sending a technician to a job, with the route, the parts list and the customer\'s notes'],
+    ['work order', 'one job for one customer'], ['callback', 'a second visit for the same fault within thirty days'],
+    ['interoperability checklist', `the list a partner fills in before their system may talk to ours: ${'each endpoint, its fields, the errors it returns, how it retries and who answers when it breaks; '.repeat(3)}signed by both sides`],
+    ['eta', 'when the technician arrives'], ['geofence', 'the area around a job site; crossing it starts or stops the clock'],
+    ['parts', 'what the van carries'], ['quote', 'the price offered before the work starts, valid for fourteen days'], ['zone', 'a group of postcodes one crew covers']];
+  const listed = `[...document.querySelectorAll('[data-dictionary] [role="option"]')].map((r) => r.dataset.id)`;
+  const headings = `[...document.querySelectorAll('[data-dictionary] [data-group-id]')].map((g) => g.dataset.groupId)`;
+  const inView = (sel) => `(() => { const c = document.querySelector(${JSON.stringify(sel)}), box = c?.closest('[data-notes-scroll]').getBoundingClientRect(), r = c?.getBoundingClientRect();
+    return !!r && r.width > 0 && r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right; })()`;
+  const picked = (w) => `document.querySelector('[data-dictionary] [data-word] h1')?.textContent === ${JSON.stringify(w)}
+    && JSON.stringify([...document.querySelectorAll('[data-dictionary] [role="option"][aria-selected="true"]')].map((r) => r.dataset.id)) === ${JSON.stringify(JSON.stringify([w]))}`;
+  const nonePicked = `!document.querySelector('[data-dictionary] [data-word]') && !document.querySelector('[data-dictionary] [role="option"][aria-selected="true"]')`;
+  const buttonsOf = (sel) => `[...document.querySelectorAll(${JSON.stringify(`${sel} button`)})].filter((b) => b.getClientRects().length).map((b) => b.getAttribute('aria-label') || (${T.buttonWords})(b).trim())`;
+  const allOnScreen = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter((b) => b.getClientRects().length).every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`;
+  const typeFind = (text) => T.js(`const i = document.getElementById('word-find'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
+  const sideCount = `document.querySelector('#grp-notes-words [data-id="dictionary"] [role="status"]')?.textContent`;
+  const LETTERS_OF = (words) => [...new Set(words.map(([w]) => w[0].toUpperCase()))].sort();
+  const listFits = `${allOnScreen('#word-new, #word-find, [data-dictionary] nav button, [data-dictionary] [data-word] button')} && (() => { const box = document.querySelector('[data-dictionary] [data-notes-scroll]').getBoundingClientRect();
+    return [...document.querySelectorAll('[data-dictionary] [role="option"]')].every((t) => { const r = t.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right; }); })()`;
+
+  step('w24 the Dictionary is one side bar row with its count, beside Decisions; a click opens the Dictionary tab with nothing picked', async () => {
+    for (const [w, m] of WORDS) fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', [w, m, 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
+    await T.size(1280, 800);
     await T.openTab('notes');
     await T.js(`NOTES.key = ''; await refreshNotes(); return 1`);
-    await T.until('the Dictionary section lists the words', `document.querySelectorAll('#grp-notes-words [data-id^="word"]').length === 40`, 15000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.group[data-group^="notes:"] .fold-name')].map((n) => n.textContent)`), ['Dictionary', 'Decisions']);
-    await T.js(`document.querySelector('#grp-notes-words [data-id="word39"]').scrollIntoView({ block: 'center' }); return 1`);
-    await T.click('#grp-notes-words [data-id="word39"]');
-    await T.until('its tab, the word and its meaning', `document.querySelector('[data-note="noteitem:words:word39"]')?.textContent === 'word39meaning number 39'`, 10000);
-    await T.shot('w24-dictionary-word');
-    fx.taskDb("DELETE FROM words WHERE word LIKE 'word__'");
+    await T.until('one Dictionary row with the word count', `${sideCount} === '${WORDS.length}'`, 15000);
+    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-notes-words [data-id]')].map((r) => r.dataset.id), [...document.querySelectorAll('.group[data-group^="notes:"] .fold-name')].map((n) => n.textContent)]`),
+      [['dictionary'], ['Decisions']], 'no row per word; Decisions keeps its section');
+    await T.click('#grp-notes-words [data-id="dictionary"]');
+    await T.until('the Dictionary tab, every word listed, nothing picked', `activeTab()?.key === 'dictionary' && ${listed}.length === ${WORDS.length} && ${nonePicked}`, 10000);
+    assert.equal(await T.js(`return document.querySelector('[data-dictionary] [data-word-detail]').textContent`), 'Pick a word to read its meaning.');
+    assert.equal(await T.js(`return document.querySelector('#grp-notes-words [aria-selected="true"]')?.dataset.id`), 'dictionary', 'the side bar row is selected while its tab shows');
   });
 
-  step('w24 a word is edited like a doc: Edit, the unsaved dot, Esc discards, Ctrl+S saves', async () => {
-    fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['stale', 'an old saved copy', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
+  step('w24 the list: letter headings, each word with its meaning on one line; the A to Z index beside it dims empty letters and jumps; it fits at 1280 and 1920', async () => {
+    await T.size(1280, 800);
+    assert.deepEqual(await T.js(`return ${listed}`), WORDS.map(([w]) => w).sort(), 'every word, A to Z');
+    assert.deepEqual(await T.js(`return ${headings}`), LETTERS_OF(WORDS), 'a heading per letter');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('[data-dictionary] [data-id="baseline"] span, [data-dictionary] [data-id="callback"] span')].map((s) => s.textContent)`),
+      ['baseline', WORDS[3][1], 'callback', WORDS[7][1]], 'the word, its meaning under it');
+    assert.ok(await T.js(`const m = document.querySelector('[data-dictionary] [data-id="interoperability checklist"]').lastElementChild; return m.scrollWidth > m.clientWidth && m.getClientRects().length === 1`), 'a long meaning stays on one line');
+    const dimmed = await T.js(`return [...document.querySelectorAll('[data-dictionary] nav[aria-label="Jump to letter"] button')].filter((b) => b.disabled).map((b) => b.textContent).join('')`);
+    assert.equal(dimmed, [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((l) => !LETTERS_OF(WORDS).includes(l)).join(''), 'letters with no word are dimmed');
+    assert.ok(await T.js(`return ${listFits}`), 'every control inside the window at 1280, no row wider than the list');
+    await T.shot('dictionary-1280');
+    await T.js(`document.querySelector('[data-dictionary] [data-jump="Z"]').click(); return 1`);
+    await T.until('Z jumps to the last group', inView('[data-group-id="Z"]'), 5000);
+    await T.size(1920, 1080);
+    await T.until('the list still fits at 1920', listFits, 5000);
+    await T.js(`document.querySelector('[data-dictionary] [data-notes-scroll]').scrollTop = 0; return 1`);
+    await T.shot('dictionary-1920');
+    await T.size(1280, 800);
+  });
+
+  step('w24 the search pill narrows the list by word or meaning as you type; empty letters go and dim on the index; nothing matching says so', async () => {
+    assert.equal(await T.js(`return document.querySelectorAll('[data-dictionary] [aria-pressed]').length`), 0, 'no match toggles on the pill');
+    await typeFind('technician');
+    const hits = WORDS.filter(([w, m]) => /technician/i.test(w + m));
+    await T.until('only the words with technician in the word or the meaning', `JSON.stringify(${listed}) === ${JSON.stringify(JSON.stringify(hits.map(([w]) => w).sort()))}`);
+    assert.deepEqual(await T.js(`return ${headings}`), LETTERS_OF(hits), 'only the letters with a match');
+    assert.equal(await T.js(`return [...document.querySelectorAll('[data-dictionary] nav button:not(:disabled)')].map((b) => b.textContent).join('')`), LETTERS_OF(hits).join(''));
+    await T.shot('dictionary-search');
+    await typeFind('zone');
+    await T.until('a word matches as well as a meaning', `JSON.stringify(${listed}) === '["zone"]'`);
+    await typeFind('no such thing');
+    await T.until('nothing matches: no row and an empty state', `${listed}.length === 0 && document.querySelector('[data-words-none]')?.textContent === 'No word or meaning matches "no such thing".'`);
+    await typeFind('');
+    await T.until('every word back, the empty state gone', `${listed}.length === ${WORDS.length} && !document.querySelector('[data-words-none]')`);
+  });
+
+  step('w24 a click on a word picks it: the word large, its meaning, when it was added, Edit and Delete; no comments on words', async () => {
+    await T.click('[data-dictionary] [data-id="geofence"]');
+    await T.until('geofence picked', picked('geofence'), 5000);
+    assert.deepEqual(await T.js(`return ${buttonsOf('[data-dictionary] [data-word]')}`), ['Edit', 'Delete']);
+    assert.equal(await T.js(`return document.querySelector('[data-word] [data-meaning]').textContent`), WORDS[10][1]);
+    assert.equal(await T.js(`return document.querySelector('[data-word] [data-dates]').textContent`), await T.js(`return 'Added ' + MD.hm('2026-12-16T00:00:00Z')`));
+    assert.equal(await T.js(`return document.querySelectorAll('[data-dictionary] textarea, [data-dictionary] [data-line], [data-dictionary] aside').length`), 0, 'no comment box or comment');
+    assert.ok(await T.js(`return ${listFits}`), 'every control on screen');
+    await T.sleep(300);
+    await T.shot('dictionary-picked');
+    fx.taskDb(`DELETE FROM words WHERE word IN (${WORDS.map(() => '?').join(', ')})`, WORDS.map(([w]) => w));
+  });
+
+  step('w24 Edit turns the meaning into a field with Discard and Save: the unsaved dot; several words keep their own unsaved text; Esc discards one, Ctrl+S saves one and shows when it was edited', async () => {
+    for (const [w, m] of [['stale', 'an old saved copy'], ['other', 'a second word']]) fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', [w, m, 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
     const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-words'],
       { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
     assert.equal(nextPrompt(), '', 'a session\'s first prompt hears of no change: its start-up prompt had the list');
     await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'stale'); return 1`);
-    const EDIT = '[data-act="noteitem-edit"]', KEY = 'noteitem:words:stale';
-    await T.until('the Edit button', `!!document.querySelector('${EDIT}')`, 10000);
-    await T.click(EDIT);
-    await T.until('the meaning box, focused', `document.activeElement?.id === 'note-text' && document.activeElement.value === 'an old saved copy'`);
-    await T.js(`const i = document.getElementById('note-text'); i.value = 'a copy that no longer matches'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
-    assert.equal(await T.js(`return isDirty('${KEY}')`), true, 'a change marks the tab not saved');
+    const box = `document.querySelector('[data-dictionary] [data-word] textarea')`, meaningOf = `document.querySelector('[data-word] [data-meaning]')?.textContent`;
+    const typeIn = (text, save = false) => T.js(`const i = ${box}; i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true }));
+      ${save ? "i.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));" : ''} return 1`);
+    const press = (id) => T.js(`document.querySelector('#${id}').click(); return 1`);
+    await T.until('stale picked', picked('stale'), 10000);
+    await press('word-edit');
+    await T.until('the meaning field, focused; Discard and Save in place of Edit and Delete', `document.activeElement === ${box} && ${box}.value === 'an old saved copy'
+      && JSON.stringify(${buttonsOf('[data-dictionary] [data-word]')}) === '["Discard","Save"]'`);
+    await typeIn('a copy that no longer matches');
+    assert.equal(await T.js(`return isDirty('dictionary')`), true, 'a change marks the tab not saved');
+    assert.ok(await T.js(`return ${allOnScreen('[data-word] button, [data-word] textarea')}`), 'Save, Discard and the field sit on screen');
+    await T.sleep(300);
+    await T.shot('dictionary-edit');
+    await T.click('[data-dictionary] [data-id="other"]');
+    await T.until('the other word, not in edit', `${picked('other')} && !${box}`);
+    await press('word-edit');
+    await T.until('other in edit', `document.activeElement === ${box}`);
+    await typeIn('a second word, changed');
+    await T.js(`openWord('stale'); return 1`);
+    await T.until('stale keeps its unsaved text', `${picked('stale')} && ${box}?.value === 'a copy that no longer matches' && document.activeElement === ${box}`);
     T.key('Escape');
-    await T.until('Esc discards', `!document.getElementById('note-text') && document.querySelector('[data-note="${KEY}"]').textContent.includes('an old saved copy')`);
-    await T.click(EDIT);
-    await T.until('the box again', `document.activeElement?.id === 'note-text'`);
-    await T.js(`const i = document.getElementById('note-text'); i.value = 'a copy that no longer matches'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })); return 1`);
-    await T.until('saved and shown', `!document.getElementById('note-text') && document.querySelector('[data-note="${KEY}"]')?.textContent.includes('a copy that no longer matches')`, 10000);
-    assert.deepEqual(fx.taskDb("SELECT meaning FROM words WHERE word = 'stale'"), [{ meaning: 'a copy that no longer matches' }]);
+    await T.until('Esc discards that word only', `!${box} && ${meaningOf} === 'an old saved copy'`);
+    assert.equal(await T.js(`return isDirty('dictionary')`), true, 'the other word is still not saved');
+    await press('word-edit');
+    await T.until('the field again', `document.activeElement === ${box}`);
+    await typeIn('a copy that no longer matches', true);
+    await T.until('saved and shown', `!${box} && ${meaningOf} === 'a copy that no longer matches'`, 10000);
+    await T.until('the dates say it was edited', `/^Added .+ · edited .+$/.test(document.querySelector('[data-word] [data-dates]').textContent)`, 5000);
+    assert.deepEqual(fx.taskDb("SELECT word, meaning FROM words WHERE word IN ('stale', 'other') ORDER BY word"), [{ word: 'other', meaning: 'a second word' }, { word: 'stale', meaning: 'a copy that no longer matches' }]);
     assert.equal(JSON.parse(nextPrompt()).hookSpecificOutput.additionalContext, 'Word: stale now means a copy that no longer matches.', 'the running session hears of it at its next prompt');
     assert.equal(nextPrompt(), '', 'once');
-    assert.equal(await T.js(`return isDirty('${KEY}')`), false);
-    await T.shot('w24-word-saved');
+    await T.js(`openWord('other'); return 1`);
+    await T.until('other still in edit with its text', `${picked('other')} && ${box}?.value === 'a second word, changed'`);
+    await press('word-discard');
+    await T.until('Discard ends the other edit', `!${box} && ${meaningOf} === 'a second word'`);
+    assert.equal(await T.js(`return isDirty('dictionary')`), false);
+    fx.taskDb("DELETE FROM words WHERE word = 'other'");
   });
 
-  step('w24 the + on Dictionary adds a word with its meaning; the list shows it and a running session hears of it once at its next prompt', async () => {
+  step('w24 Delete acts at once: the word is off the list and the count, the next word is picked, a running session hears of it once; Undo puts it back', async () => {
+    fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['old term', 'a word nobody uses now', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
+    const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-delete'],
+      { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
+    nextPrompt();
+    await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'old term'); return 1`);
+    await T.until('old term picked, counted', `${picked('old term')} && ${sideCount} === '2'`, 10000);
+    await T.js(`document.querySelector('#word-delete').click(); return 1`);
+    await T.until('no question; the word gone from the list and the count, the next word picked', `!document.querySelector('dialog[open]') && ${picked('stale')} && JSON.stringify(${listed}) === '["stale"]' && ${sideCount} === '1'`, 10000);
+    assert.deepEqual(fx.taskDb("SELECT word FROM words WHERE word = 'old term'"), []);
+    assert.equal(JSON.parse(nextPrompt()).hookSpecificOutput.additionalContext, 'Word: old term is off the word list.');
+    assert.equal(nextPrompt(), '', 'once');
+    await T.js(`[...document.querySelectorAll('#status button')].find((b) => b.textContent.includes('Undo')).click(); return 1`);
+    await T.until('Undo: the word back and picked', `${picked('old term')} && ${sideCount} === '2'`, 10000);
+    assert.deepEqual(fx.taskDb("SELECT meaning FROM words WHERE word = 'old term'"), [{ meaning: 'a word nobody uses now' }]);
+    fx.taskDb("DELETE FROM words WHERE word = 'old term'");
+    nextPrompt();
+  });
+
+  step('w24 the + beside the search opens an empty word and meaning; Discard closes it; Add keeps it, picks it, counts it, and a running session hears of it once at its next prompt', async () => {
     const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-add'],
       { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
     nextPrompt();
-    const onScreen = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`;
     try {
-      await T.js(`setLayout({ ...S.layout, activity: 'notes', sideOpen: true }); document.querySelector('.group[data-group="notes:words"]').scrollIntoView(); return 1`);
-      await T.js(`document.querySelector('#word-add').click(); return 1`);
-      await T.until('the Add a word dialog, the Word box focused', `!!document.querySelector('#word-box') && document.activeElement?.id === 'word-name'`, 5000);
-      assert.deepEqual(await T.js(`return [document.querySelector('#word-save').disabled, ${onScreen('#word-box button')}]`), [true, true], 'Add is off until both are typed; every button on screen');
+      await T.js(`document.querySelector('#word-new').click(); return 1`);
+      await T.until('New word: the empty form, the Word box focused', `!!document.querySelector('#word-box') && document.activeElement?.id === 'word-name'`, 5000);
+      await T.js(`document.querySelector('#word-discard').click(); return 1`);
+      await T.until('Discard: the form gone', `!document.querySelector('#word-box') && !!document.querySelector('#word-new')`, 5000);
+      await T.js(`document.querySelector('#word-new').click(); return 1`);
+      await T.until('the form again', `!!document.querySelector('#word-box') && document.activeElement?.id === 'word-name'`, 5000);
+      assert.deepEqual(await T.js(`return [document.querySelector('#word-save').disabled, ${allOnScreen('#word-box button, #word-box input, #word-box textarea')}]`), [true, true], 'Add is off until both are typed; every control on screen');
       await T.js(`for (const [id, v] of [['word-name', 'Van'], ['word-meaning', 'the technician\\'s vehicle']]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return 1`);
       await T.shot('w24-word-add');
       await T.click('#word-save');
-      await T.until('the dialog closes and the word is listed', `!document.querySelector('#word-box') && !!document.querySelector('#grp-notes-words [data-id="van"]')`, 10000);
+      await T.until('the new word picked and listed, counted in the side bar', `${picked('van')} && ${sideCount} === '2'`, 10000);
       assert.deepEqual(fx.taskDb("SELECT meaning, by FROM words WHERE word = 'van'"), [{ meaning: 'the technician\'s vehicle', by: 'user' }]);
       assert.equal(JSON.parse(nextPrompt()).hookSpecificOutput.additionalContext, 'Word: van means the technician\'s vehicle.', 'the running session hears of the new word');
       assert.equal(nextPrompt(), '', 'once');
     } finally {
-      fx.taskDb("DELETE FROM words WHERE word = 'van'");
+      fx.taskDb("DELETE FROM words WHERE word IN ('van', 'stale')");
     }
-  });
-
-  step('w24 words picked on a note get the same Add comment and Ask in chat as a doc; the comment sits beside the note, then is resolved', async () => {
-    const KEY = 'noteitem:words:stale', P = `document.querySelector('[data-note="${KEY}"] p')`;
-    await T.until('the word page', `!!${P}`, 10000);
-    await T.js(`const r = document.createRange(); r.selectNodeContents(${P}); getSelection().removeAllRanges(); getSelection().addRange(r);
-      document.dispatchEvent(new Event('selectionchange')); ${P}.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return 1`);
-    await T.until('the selection pill', `!!document.querySelector('#reply-pill [data-act="comment"]') && !!document.querySelector('#reply-pill [data-act="ask"]')`);
-    await T.click('#reply-pill [data-act="comment"]');
-    await T.until('the comment box names the word', `document.querySelector('[data-page-comment="${KEY}"]')?.textContent.includes('the Dictionary word "stale"')`);
-    await T.js(`const t = document.querySelector('[data-page-comment="${KEY}"] textarea'); t.value = 'Too vague?'; t.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('[data-page-comment="${KEY}"] .rv-ok').click(); return 1`);
-    const card = `[...document.querySelectorAll('[data-doc-comments="${KEY}"] [data-line]')].find((c) => c.textContent.includes('Too vague?'))`;
-    await T.until('the comment beside the note', `!!${card}`, 10000);
-    assert.equal(await T.js(`return CM.list.find((c) => c.body.endsWith('Too vague?')).file`), 'note:words:stale');
-    assert.ok(await T.js(`return [...${card}.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`), 'its buttons sit on screen');
-    await T.shot('w24-note-comment');
-    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve').click(); return 1`);
-    await T.until('resolved: gone from beside the note', `!document.querySelector('[data-doc-comments="${KEY}"]')`, 10000);
-    fx.taskDb("DELETE FROM words WHERE word = 'stale'");
   });
 
   step('w24 comment: and doc: links in the chat open them', async () => {
@@ -247,17 +340,18 @@ module.exports = (step, T) => {
     await T.until('the comment\'s file is open at its line', `[...G.values()].some((g) => g.codeKey === 'file:${FILE}' && g.code?.getPosition().lineNumber === 15)`, 15000);
   });
 
-  step('w24 a side bar row looks selected only while its tab is the one on screen', async () => {
+  step('w24 a side bar row looks selected only while its tab is the one on screen; the Dictionary row while the Dictionary is', async () => {
     fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['notes', 'a word for this check', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
     await T.js(`NOTES.key = ''; await refreshNotes(); return 1`);
+    await T.until('the Dictionary row', `!!document.querySelector('#grp-notes-words [data-id="dictionary"]')`, 10000);
     const SEL = `[...document.querySelectorAll('#grp-taskdocs [aria-selected="true"], #grp-notes-words [aria-selected="true"]')].map((r) => r.dataset.id)`;
     await T.click('#grp-taskdocs [data-id="design-notes"]');
     await T.until('the doc row is selected', `JSON.stringify(${SEL}) === '["design-notes"]'`, 10000);
     await T.js(`go('chat'); return 1`);
     await T.until('on the chat no row is selected', `${SEL}.length === 0`);
-    await T.click('#grp-notes-words [data-id="notes"]');
-    await T.until('the word row is selected', `JSON.stringify(${SEL}) === '["notes"]'`, 10000);
-    await T.js(`await closeTab('noteitem:words:notes', Layout.groupOf(S.layout, 'noteitem:words:notes').id); return 1`);
+    await T.click('#grp-notes-words [data-id="dictionary"]');
+    await T.until('the Dictionary row is selected', `JSON.stringify(${SEL}) === '["dictionary"]'`, 10000);
+    await T.js(`await closeTab('dictionary', Layout.groupOf(S.layout, 'dictionary').id); return 1`);
     await T.until('its tab closed, nothing is selected', `${SEL}.length === 0`);
     fx.taskDb("DELETE FROM words WHERE word = 'notes'");
   });

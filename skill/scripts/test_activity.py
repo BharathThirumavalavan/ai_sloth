@@ -184,6 +184,9 @@ db.add_word(W, word="van", meaning="the technician's vehicle", by="user", state=
 db.add_change(W, "user", "word:van", "create")
 ok("W2 a change made between a session's start and its first prompt reaches it at that prompt; a word the user added says means",
    news("chat3") == "Word: slot now means a paid hour.\nWord: van means the technician's vehicle.")
+db.remove_word(W, "van")
+db.add_change(W, "user", "word:van", "delete")
+ok("W4 a word the user deletes reaches each running session as off the list", news("chat3") == "Word: van is off the word list.")
 (T / "nodb").mkdir()
 A.mark_words_seen(T / "nodb", "chat1")
 ok("W3 a session started before the task has a word list counts every later change", R.load(T / "nodb" / A.WORDS_SEEN, {}) == {"chat1": 0})
