@@ -187,7 +187,7 @@ function docNaming(kind) {
     e.preventDefault();
     const title = input.value.trim();
     if (!title) return;
-    const r = await api.call('taskdoc_add', { title, text: `# ${title}\n\n`, kind });
+    const r = await api.call('taskdoc_add', { title, text: '', kind });
     if (!r?.ok) { status(r?.error || 'The doc was not kept.', 'bad'); return; }
     TD.naming = null;
     TD.key = '';
@@ -237,13 +237,13 @@ async function paintDocTab(t, host) {
   if (s.line && side) { side.querySelector(`[data-line="${s.line}"]`)?.scrollIntoView({ block: 'nearest' }); s.line = null; }
 }
 function pageComments(file, key, what) {
-  const rows = pageRows(file, key).filter((c) => !CM.folded.has(c.id));
+  const rows = pageRows(file).filter((c) => !CM.folded.has(c.id));
   if (!rows.length) return null;
   return h('aside', { class: 'flex w-96 shrink-0 flex-col gap-2 overflow-auto border-0 border-l border-solid border-surface-container-high py-2 pr-1', 'aria-label': `Comments on ${what}`, 'data-doc-comments': key },
     rows.map((c) => h('div', { 'data-line': c.line }, commentCard(c))));
 }
 const docComments = (slug) => pageComments(`doc:${slug}`, slug, `the doc "${tdDoc(slug)?.title || slug}"`);
-const markDoc = (page) => { const frame = page.querySelector('iframe'); markQuotes(frame ? frame.contentDocument?.body : page, frame?.hasAttribute('data-away') ? [] : pageRows(`doc:${page.dataset.doc}`, page.dataset.doc)); };
+const markDoc = (page) => { const frame = page.querySelector('iframe'); markQuotes(frame ? frame.contentDocument?.body : page, frame?.hasAttribute('data-away') ? [] : pageRows(`doc:${page.dataset.doc}`)); };
 function paintDocComments() {
   for (const page of document.querySelectorAll('.view-taskdoc [data-doc]')) {
     page.nextElementSibling?.remove();
@@ -252,10 +252,10 @@ function paintDocComments() {
     markDoc(page);
   }
 }
-const pageOf = (t) => (t.kind === 'taskdoc' ? { file: `doc:${t.slug}`, key: t.slug } : { file: `note:${t.note}:${t.id}`, key: t.key });
+const fileOf = (t) => (t.kind === 'taskdoc' ? `doc:${t.slug}` : `note:${t.note}:${t.id}`);
 for (const kind of ['taskdoc', 'noteitem']) {
-  Tabs.action({ id: `${kind}-comments`, kind, place: 'top', icon: (t) => (pageView(pageOf(t).key).off ? 'comments_disabled' : 'comment'), title: 'Comments on this page',
-    when: (t) => CM.list.some((c) => c.file === pageOf(t).file && c.kind !== 'info'), run: (t, gid, b) => commentsMenu(pageOf(t).key, b) });
+  Tabs.action({ id: `${kind}-comments`, kind, place: 'top', icon: 'comment', badge: (t) => commentsOn(fileOf(t)), pressed: (t) => commentsShown(fileOf(t)),
+    title: (t) => (commentsShown(fileOf(t)) ? 'Hide comments' : 'Show comments'), when: (t) => commentsOn(fileOf(t)) > 0, run: (t) => showPageComments(fileOf(t), !commentsShown(fileOf(t))) });
 }
 const pagePill = (slug, words, anchor, box) => selectionPill([COPY(words), { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => commentOnPage(slug, words, anchor, box) },
   { id: 'ask', icon: 'forum', label: 'Ask in chat', split: true, onClick: () => askInline(anchor, box, `doc:${slug}`, words) }], anchor, box, `page|${slug}|${words}`);
@@ -274,7 +274,7 @@ function commentOnPage(slug, words, anchor, box) {
 }
 function commentAt({ file, line, key, where }, words, anchor, box) {
   boxAt(anchor, box, { 'data-page-comment': key }, { head: quoteHead(where, words), to: liveChat(madeIn(file)),
-    onSave: (text, to) => keepComment({ file, line, body: `> ${words}\n\n${text}` }, to, where) });
+    onSave: async (text, to) => { if (await keepComment({ file, line, body: `> ${words}\n\n${text}` }, to, where)) showPageComments(file, true); } });
 }
 function docWriter(slug, s) {
   if (!s.writer) {

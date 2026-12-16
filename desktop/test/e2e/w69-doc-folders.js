@@ -13,7 +13,7 @@ module.exports = (step, T) => {
   };
   const commentOn = async (slug, where, words) => {
     await T.until('the selection pill', `!!document.querySelector('#reply-pill [data-act="comment"]')`);
-    assert.equal(await T.js(`return document.querySelector('.page-actions [data-action="taskdoc-comments"]')`), null, 'no Comments button: comments are always on');
+    assert.equal(await T.js(`return document.querySelector('.page-actions [data-action="taskdoc-comments"]')`), null, 'no Comments button on a page with no comment');
     await T.click('#reply-pill [data-act="comment"]');
     await T.until('the comment box', `!!document.querySelector('[data-page-comment="${slug}"] textarea')`);
     assert.ok((await T.js(`return document.querySelector('[data-page-comment="${slug}"]').textContent`)).includes(where), `it names ${where}`);
@@ -51,7 +51,18 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('#newdoc-path').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1`);
     await T.until('it opens for writing', `Tabs.active()?.key === 'taskdoc:howitworks'`, 10000);
     assert.equal(fs.readFileSync(path.join(DOCS, 'report/20261209/howitworks.md'), 'utf8'), '', 'a new doc starts empty: no heading copied from its name');
-    await T.js(`editDoc('howitworks', false); return 1`);
+    await T.js(`await saveDoc('howitworks'); return 1`);
+    await T.until('the empty doc saves and shows as a page under its title', `TD.open.get('howitworks').draft === null && !!document.querySelector('.egroup.focus .view-taskdoc .fv-md') && !TD.open.get('howitworks').said`, 10000);
+    assert.equal(await T.js(`return document.querySelector('.egroup.focus .view-taskdoc .fv-md').innerText.includes('howitworks')`), false, 'the title is not repeated in the page');
+    await T.shot('w69-empty-doc');
+  });
+
+  step('w69 a new plan made from its + starts empty: the title names it, the text is not a copy', async () => {
+    await T.js(`const f = docNaming('plan'); window.w69Field = f; document.body.append(f); f.input.value = 'Launch plan';
+      f.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1`);
+    await T.until('it opens', `Tabs.active()?.key === 'taskdoc:launch-plan'`, 10000);
+    assert.equal(fs.readFileSync(path.join(DOCS, 'launch-plan.md'), 'utf8'), '', 'no heading copied from the title');
+    await T.js(`window.w69Field.remove(); editDoc('launch-plan', false); await removeDoc('launch-plan'); return 1`);
   });
 
   step('w69 the Docs list is a tree: folders, then docs; the new doc\'s folders are open', async () => {

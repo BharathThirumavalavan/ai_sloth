@@ -78,7 +78,8 @@
     row(...['standard', 'filled', 'tonal', 'outlined'].flatMap((v) => [
       cell(`${v} off`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true })),
       cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])),
-    row(cell('full screen of its box', fullScreenBox)));
+    row(cell('with a count badge', M3.iconButton({ icon: 'comment', label: 'Show comments', toggle: true, badge: M3.countBadge({ count: 3, role: 'secondary' }) })),
+      cell('full screen of its box', fullScreenBox)));
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',

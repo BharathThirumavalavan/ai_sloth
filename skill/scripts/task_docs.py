@@ -233,7 +233,7 @@ def doc_event(c: db.sqlite3.Connection, slug: str, kind: str, by: str, data: dic
 
 
 def update(g, by, slug, text, summary=None):
-    bad = problems("x", text)
+    bad = problems("x", text, blank=by == "user")
     if bad:
         return None, " ".join(bad)
     with locked(g):

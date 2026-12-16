@@ -412,15 +412,22 @@ module.exports = (step, T) => {
     await T.until('resolved: gone from beside the note', `!document.querySelector('[data-doc-comments="${KEY}"]')`, 10000);
     await T.until('Notes › Comments keeps it as resolved', `/resolved$/.test(document.querySelector('#grp-notes-comments [data-id="${id}"]')?.textContent || '')`, 10000);
     const HEAD = '#doc-head [data-action="noteitem-comments"]';
+    await T.until('no open comment: no Comments button and no column', `!document.querySelector('${HEAD}') && !document.querySelector('[data-doc-comments="${KEY}"]')`, 10000);
+    await T.shot('w24-page-no-comments');
+  });
+
+  step('w24 a page with comments has one Comments button with the open count; the column starts hidden, a click shows it, another hides it, remembered for notes', async () => {
+    const KEY = 'noteitem:decisions:d-w24', HEAD = '#doc-head [data-action="noteitem-comments"]', SIDE = `[data-doc-comments="${KEY}"]`;
+    await T.js(`showPageComments('note:x', false); const r = await api.call('comment_add', { file: 'note:decisions:d-w24', line: 1, body: '> The saved copy goes stale\\n\\nHow stale?', kind: 'review', side: 'new', to: '${T.SESSION}' });
+      CM.key = ''; await refreshComments(); return r.ok`);
+    await T.until('the button shows with a count of 1, not pressed, and no column', `document.querySelector('${HEAD}')?.textContent.endsWith('1') && document.querySelector('${HEAD}').getAttribute('aria-pressed') === 'false' && !document.querySelector('${SIDE}') && !document.querySelector('[data-note="${KEY}"] .cm-qmark')`, 10000);
+    assert.ok((await T.js(`const r = document.querySelector('${HEAD} [role=status]').getBoundingClientRect(); return [r.width > 0 && r.top >= 0 && r.right <= innerWidth]`))[0], 'the count sits on screen');
+    await T.shot('w24-comments-hidden');
     await T.click(HEAD);
-    await T.until('the page header holds Show comments and Show resolved', `[...document.querySelectorAll('[role=menu] [data-value]')].map((r) => r.dataset.value).join() === 'shown,resolved'`);
-    await T.shot('w24-page-comments-menu');
-    await T.click('[role=menu] [data-value="resolved"]');
-    await T.until('Show resolved brings it back beside the note', `!!${card}`, 10000);
+    await T.until('one click shows the column and the marks', `!!document.querySelector('${SIDE}') && !!document.querySelector('[data-note="${KEY}"] .cm-qmark') && prefs.commentsShown.note === true && document.querySelector('${HEAD}').getAttribute('aria-pressed') === 'true'`, 10000);
+    await T.shot('w24-comments-shown');
     await T.click(HEAD);
-    await T.click('[role=menu] [data-value="shown"]');
-    await T.until('hiding them takes the cards and the marks away, remembered for the page', `!document.querySelector('[data-doc-comments="${KEY}"]') && !document.querySelector('[data-note="${KEY}"] .cm-qmark') && prefs.pageComments['${KEY}'].off === true`, 10000);
-    await T.js(`setPageView('${KEY}', { off: false, resolved: false }); return 1`);
+    await T.until('another click hides it again', `!document.querySelector('${SIDE}') && prefs.commentsShown.note === false`, 10000);
     fx.taskDb("DELETE FROM decisions WHERE id = 'd-w24'");
   });
 
