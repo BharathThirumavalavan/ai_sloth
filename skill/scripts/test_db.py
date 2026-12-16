@@ -68,12 +68,8 @@ ok("B6 progress and evidence get ids and times; evidence points to its file", (p
 ok("B7 a change line is who, what, when", db.add_change(G, "agent:builder", "progress:p-1") == 1
    and [tuple(r)[1:] for r in db.task_db(G).execute("SELECT at, by, address, action FROM changes")] == [("agent:builder", "progress:p-1", "update")])
 
-l1 = db.add_learning(scope="everyone", task_id="t1", body="Run the build before the tests", by="s1")
-db.add_learning(scope="repository", task_id="t1", repository="git@x:a/front.git", body="Use pnpm", by="s1")
-db.add_learning(scope="repository", task_id="t1", repository="git@x:a/back.git", body="Use uv", by="s1")
-ok("B8 the app database is made in the data folder; learnings for a repository come with the ones for everyone",
-   db.APP_DB.exists() and l1 == "l-1" and len(db.list_learnings()) == 3
-   and [r["body"] for r in db.learnings_for(["git@x:a/front.git"], None)] == ["Run the build before the tests", "Use pnpm"])
+db.app_db().close()
+ok("B8 the app database is made in the data folder", db.APP_DB.exists())
 
 db.UPGRADES["task-db.sql"][4] = "ALTER TABLE words ADD COLUMN example TEXT"
 c = db.task_db(G)

@@ -16,7 +16,7 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 | `preload.js` | Exposes the small `window.sloth` API to the renderer. The page has no Node.js access. |
 | `bridge.py` | Answers the window's requests as JSON lines: chat, cards, Docs, Guidelines, comments, files, Git. |
 | `calls.py`, `task_steps.py` | Bridge requests for steps: the step list, choosing a flow, starting and moving back a step, the build check. |
-| `lists.py` | Bridge requests for decisions, learnings, secret names, lint settings, import and the board. |
+| `lists.py` | Bridge requests for decisions, secret names, lint settings, import and the board. |
 | `scm.py` | Git status, diffs and the user's Git actions: stage, unstage, discard, Stage block, commit, push, branches, stash, worktrees. |
 | `filetree.py` | Lists, reads and saves the working folder's files; never leaves the folder. |
 | `viz.py` | Checks the flow and chart pictures a chat note may carry. |

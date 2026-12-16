@@ -35,7 +35,7 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W72b the pull request Publish opened is a link chip on the task\'s card in Tasks and in the Sessions board header; a click opens it in the browser, not the task', async () => {
+  step('W72b the pull request Publish opened is a link chip on the task\'s card in Tasks, not in the Sessions board header; a click opens it in the browser, not the task', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), file = path.join(fx.g, 'published.json');
     const { shell } = require('electron'), real = shell.openExternal, opened = [], url = 'https://github.com/acme/app/pull/9';
     const CHIP = '[data-pull-request="9"]';
@@ -52,12 +52,8 @@ module.exports = (step, T) => {
       for (let i = 0; i < 40 && !opened.length; i++) await T.sleep(50);
       assert.deepEqual([opened, await T.js('return Board.isOpen()')], [[url], true], 'the link opens in the browser and the board stays as it was');
       await T.js('Board.toggle(false); openSessions(); Tabs.repaint("sessions"); return 1');
-      await T.until('the chip in the Sessions board header', `!!document.querySelector('#sessions-refresh')?.parentElement.querySelector('${CHIP}')`, 10000);
-      assert.ok(await T.js(`return ${onScreen(`#sessions-refresh, div:has(> #sessions-refresh) ${CHIP}`)}`), 'the chip and Refresh are on screen');
-      await T.shot('w72b-sessions-header');
-      await T.js(`document.querySelector('#sessions-refresh').parentElement.querySelector('${CHIP}').click(); return 1`);
-      for (let i = 0; i < 40 && opened.length < 2; i++) await T.sleep(50);
-      assert.deepEqual(opened, [url, url], 'the header chip opens it too');
+      await T.until('the Sessions board', `!!document.querySelector('#sessions-refresh')`, 10000);
+      assert.equal(await T.js(`return document.querySelectorAll('div:has(> #sessions-refresh) ${CHIP}').length`), 0, 'no pull request chip in the Sessions board header: the status bar has it');
     } finally {
       shell.openExternal = real;
       fs.writeFileSync(gj, was);

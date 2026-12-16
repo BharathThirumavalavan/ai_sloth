@@ -57,7 +57,6 @@ function makeFixture() {
   fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-test.md'), 'tested\n');
-  fs.writeFileSync(path.join(g, 'prs.json'), JSON.stringify([{ number: 7, state: 'open', url: 'https://example.com/pr/7' }]));
 
   fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ chat1: 'working', builder: 'blocked', tester: 'idle' }));
   fs.writeFileSync(path.join(hc, `${issue}-chat1.screen`),

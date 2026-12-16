@@ -41,14 +41,19 @@
     class: `state-layer m-0 inline-flex h-5 max-w-md shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` },
   [kids].flat().map((k) => (typeof k === 'string' ? h('span', { class: 'min-w-0 truncate', title: k, text: k }) : k)));
 
-  function statusBar({ folder, branch, more = 0, board, session, week, errors, onClick } = {}) {
+  const pullState = (p) => (p.state ? p.state[0].toUpperCase() + p.state.slice(1) : '');
+  const pullWords = (p) => [`#${p.number} ${p.title || ''}`.trim(), pullState(p)].filter(Boolean).join(' · ');
+
+  function statusBar({ folder, branch, more = 0, pulls = [], session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
+    const [pull] = pulls;
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
       folder && item('folder', `Folder: ${folder}`, folder),
       [branch || []].flat().map((b, i) => item(i ? `branch-${i}` : 'branch', `Branch: ${b}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: b, text: b })])),
       more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
-      board && item('board', `Task board: ${board}`, [icon('view_kanban', { size: 14 }), board], 'link'),
+      pulls.length === 1 && item('pulls', `Pull request ${pullWords(pull)}: open it`, [icon('merge', { size: 14 }), [`#${pull.number}`, pullState(pull)].filter(Boolean).join(' ')], 'link'),
+      pulls.length > 1 && item('pulls', `${pulls.length} pull requests: show them`, [icon('merge', { size: 14 }), `${pulls.length} pull requests`], 'link'),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
       errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));
@@ -203,5 +208,5 @@
       body, clear);
   }
 
-  Object.assign(root.M3, { taskCard, boardColumn, statusBar, barItem, searchField, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
+  Object.assign(root.M3, { taskCard, boardColumn, statusBar, pullWords, barItem, searchField, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
 })(window);

@@ -610,7 +610,7 @@ addEventListener('DOMContentLoaded', () => {
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }
   $('#scm-commit').addEventListener('click', () => { const r = shownRepo(); if (r) commitShown(r); });
-  $('#scm-refresh').addEventListener('click', scmRefresh);
+  $('#scm-refresh').addEventListener('click', () => { Statusbar.readPulls(); scmRefresh(); });
   $('#scm-more').addEventListener('click', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); });
   addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], scmRefresh);

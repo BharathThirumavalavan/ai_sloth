@@ -21,7 +21,6 @@
     { "module": "decision", "id": "decision id", "part": "", "opens": "The decision with its reason, in the Progress tab", "example": "decision:d-3" },
     { "module": "activity", "id": "activity id", "part": "", "opens": "The answered card in full, in the Progress tab (plan, question and cases lines; a permission line is plain text)", "example": "activity:a-12" },
     { "module": "word", "id": "the word, lowercase", "part": "", "opens": "The row in the task word list", "example": "word:session-token" },
-    { "module": "learning", "id": "learning id", "part": "", "opens": "The learning, with where it came from", "example": "learning:l-4" },
     { "module": "secret", "id": "secret name", "part": "", "opens": "The name and which repository uses it; never the value", "example": "secret:API_TOKEN" }
   ]
 }

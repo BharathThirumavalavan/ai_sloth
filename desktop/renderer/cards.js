@@ -231,7 +231,9 @@ async function openPublish() {
       pub.not_done.map((l) => h('div', { class: 'flex items-center gap-2' }, M3.statusBadge({ role: 'warn', label: 'Not done', icon: null, small: true }), h('span', { text: l })))), yes];
   if (!await askYes({ icon: 'cloud_upload', headline: 'Publish', body, hook: 'publish', yes: 'Publish', ready: false,
     content: [(b) => { go = b; return h('div', { class: 'flex flex-col gap-3' }, parts.filter(Boolean)); }] })) return null;
-  return say(await api.call('publish_run', { choices: { yes: yes ? yes.input.value : '', repos: pub.repos.map((p, i) => ({ repo: p.repo, message: p.message, title: p.title, body: p.body, ...ticks[i] })) } }));
+  const done = await api.call('publish_run', { choices: { yes: yes ? yes.input.value : '', repos: pub.repos.map((p, i) => ({ repo: p.repo, message: p.message, title: p.title, body: p.body, ...ticks[i] })) } });
+  Statusbar.readPulls();
+  return say(done);
 }
 
 function lintDock(c) {

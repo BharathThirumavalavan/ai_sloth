@@ -45,7 +45,7 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
   button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
   :is(button.row, button.st-row):focus-visible { outline-offset: -3px; }
 }
-#chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #help-box:focus-visible { outline: none; }
+#chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible { outline: none; }
 .link { color: var(--color-primary); cursor: pointer; }
 .link:hover { color: #fff; text-decoration: underline; }
 [hidden] { display: none !important; }
@@ -291,25 +291,8 @@ button.row:hover { background: var(--ask); }
 #status:empty { opacity: 0; padding: 0; }
 #status button { pointer-events: auto; vertical-align: middle; }
 #status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
-#links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
-  background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: var(--fs); display: flex; flex-direction: column; gap: 2px;
-  animation: item-in .18s var(--ease); max-height: 50vh; overflow-y: auto; }
-#links-panel .section-label { margin-top: 4px; }
-#links-panel .close { position: sticky; top: 0; align-self: flex-end; flex-shrink: 0; margin: -4px 0 -24px 0; z-index: 1; background: var(--ask); }
-.link-row { display: flex; gap: 10px; padding-left: 12px; min-width: 0; }
-.link-row .what { color: var(--dim); white-space: nowrap; }
-.link-row .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-#help-box { position: relative; }
-.dlg-x { position: absolute; top: var(--dlg-pad); right: var(--dlg-pad); }
-#help-box { padding: var(--dlg-pad); }
-#help-box h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
-#help, #viewer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; background: #0009; animation: fade .12s; }@keyframes fade { from { opacity: 0; } }
+#viewer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; background: #0009; animation: fade .12s; }@keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
-#help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
-  display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: var(--fs); }
-#help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
-#help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: var(--fs); font-weight: 600; }
 .card-row .right .auto { color: var(--amber); }
 .row.secret { align-items: center; }
 .secret.asking { background: var(--amber-bg); }

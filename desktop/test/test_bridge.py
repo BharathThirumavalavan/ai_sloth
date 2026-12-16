@@ -368,7 +368,7 @@ check("a status line that does not say it gives none", bridge.team("sloth-t", S)
 t = bridge.team("sloth-t", S)
 check("the team read holds the task's sessions only, a stopped one with the model it was started on so Resume can offer it; no terminal, no role list",
       (sorted(t), [(c["name"], c["state"], c["model"]) for c in t["chats"]]),
-      (["changes", "chats", "links", "ok", "usage"], [("chat1", "idle", None), ("chat2", "stopped", "sonnet · high")]))
+      (["changes", "chats", "ok", "usage"], [("chat1", "idle", None), ("chat2", "stopped", "sonnet · high")]))
 (S / "group.json").write_text(J_BEFORE)
 
 for name, extra in (("sloth-one", {"task_title": "First"}), ("sloth-two", {})):
@@ -1221,7 +1221,6 @@ check("import_list through the bridge: the skills this device has, graphify not 
 check("import_run through the bridge copies only the ticked skill",
       (bridge.call("g", SG, "import_run", {"items": [{"group": "skills", "name": "graphify"}]})["imported"],
        (SKD / "aisloth/skills/graphify/SKILL.md").is_file()), (1, True))
-check("help_pages through the bridge answers with a list of pages", bridge.call("g", SG, "help_pages", {})["ok"], True)
 check("skill_remove: out of what sessions load",
       (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:coding-discipline"}), (SKD / "aisloth/skills/coding-discipline").exists(), bridge.skill_remove("g", SG, "aisloth:coding-discipline")),
       ({"removed": "aisloth:coding-discipline"}, False, {"problems": ["There is no skill aisloth:coding-discipline."]}))
@@ -1507,10 +1506,10 @@ check("the Sessions board reads each session's goal and checks, its last message
       board, {"chat1": {"label": "Plan", "step": "plan", "now": "Found the cause", "handoff": None, "goal": {"by_end": "the reminder names the right technician",
                         "checks": [{"text": "the test passes", "done": True}, {"text": "the email shows Dana", "done": False}]}},
               "chat2": {"label": "Build", "step": "implement", "now": "", "handoff": "handoffs-chat2", "goal": None}})
-pr_before = bridge.call("sloth-sb", SB, "sessions", {})["pull_requests"]
+pr_before = bridge.call("sloth-sb", SB, "pull_requests", {})["pull_requests"]
 (SB / "published.json").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "pull_requests": ["https://github.com/acme/app/pull/31"]}))
-check("the Sessions board carries the task's pull request once Publish opened one, and none before",
-      (pr_before, bridge.call("sloth-sb", SB, "sessions", {})["pull_requests"]), ([], [{"url": "https://github.com/acme/app/pull/31", "number": 31}]))
+check("the status bar's pull requests: the one Publish opened once it did, and none before",
+      (pr_before, bridge.call("sloth-sb", SB, "pull_requests", {})["pull_requests"]), ([], [{"url": "https://github.com/acme/app/pull/31", "number": 31, "title": "", "state": ""}]))
 check("a line to a session waits for its reply until a note comes after it",
       [u["n"] for u in bridge.R.unanswered([{"at": "2026-12-06T09:00:30Z", "from": "chat1", "kind": "info", "text": "x"}],
                                            [{"at": "2026-12-06T09:00:00Z", "text": "a", "to": "chat1"}, {"at": "2026-12-06T09:01:00Z", "text": "b", "to": "chat1"}], "2026-12-06T10:00:00Z")], [2])

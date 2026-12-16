@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -39,10 +38,9 @@ TOOLS = [
          "case": {**TEXT, "description": "The case's progress id, as p-3"}, "kind": {"type": "string", "enum": list(EVIDENCE)},
          "path": {**TEXT, "description": "The file, inside the task's folder"}, "passed": {"type": "boolean"}}}},
     {"name": "list",
-     "description": "List records of one module in this task, optionally filtered. Learnings are this task's own plus those kept for its "
-                    "repositories or everyone; a stopped one has in_use false and is no longer followed.",
+     "description": "List records of one module in this task, optionally filtered.",
      "inputSchema": {"type": "object", "required": ["module"], "properties": {
-         "module": {"type": "string", "enum": ["learning", "decision", "word"]},
+         "module": {"type": "string", "enum": ["decision", "word"]},
          "where": {"type": "object", "description": "Field -> value; only records with those values come back"}}}},
 ]
 TOOLS += card_tools.TOOLS
@@ -90,30 +88,13 @@ def evidence_add(g: Path, by: str, a: dict) -> tuple:
     return True, f"Evidence {eid} ({kind}, {'passed' if passed else 'failed'}) is attached to progress:{case}."
 
 
-def repository_urls(g: Path) -> list:
-    found = [subprocess.run(["git", "-C", f, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=20, check=False)
-             for f in cards.folders(g) if (Path(f) / ".git").exists()]
-    return [r.stdout.strip() for r in found if r.returncode == 0 and r.stdout.strip()]
-
-
-def learnings_block(g: Path) -> str:
-    kept = [r for r in db.learnings_for(repository_urls(g), None) if r["scope"] != "task"]
-    lines = [f"- learning:{r['id']} ({r['repository'] if r['scope'] == 'repository' else 'everyone'}): {r['body']}" for r in kept]
-    return "\n".join(["", "## Learnings", "", "Kept by the user for this task's repositories or everyone. Follow them; "
-                      "`list` with module learning shows more.", "", *lines, ""]) if lines else ""
-
-
 def words_block(g: Path) -> str:
     lines = [f"- {w['word']}: {w['meaning']}" for w in db.list_words(g)] if (g / "ai_sloth.db").exists() else []
     return "\n".join(["", "## Words", "", "The task's word list: use each word with the meaning given here. "
                       "A meaning the user changes later reaches you as a line \"Word: <word> now means <meaning>.\"", "", *lines, ""]) if lines else ""
 
 
-BLOCKS = {"learnings": learnings_block, "words": words_block}
-
-
-RECORDS = {"learning": lambda g: [{**r, "in_use": r["stopped_at"] is None} for r in db.learnings_for(repository_urls(g), g.name, True)],
-           "decision": db.list_decisions, "word": db.list_words}
+RECORDS = {"decision": db.list_decisions, "word": db.list_words}
 
 
 def list_records(g: Path, by: str, a: dict) -> tuple:
@@ -135,8 +116,7 @@ def call(g: Path, role: str, name: str, a: dict) -> tuple:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] not in (["learnings"], ["words"]) or len(sys.argv) != (4 if sys.argv[1] == "words" else 3):
-        sys.exit("session_tools.py learnings <task folder> | words <task folder> <session>: the session's word changes count from now")
-    if sys.argv[1] == "words":
-        activity.mark_words_seen(Path(sys.argv[2]), sys.argv[3])
-    print(BLOCKS[sys.argv[1]](Path(sys.argv[2])), end="")
+    if sys.argv[1:2] != ["words"] or len(sys.argv) != 4:
+        sys.exit("session_tools.py words <task folder> <session>: the session's word changes count from now")
+    activity.mark_words_seen(Path(sys.argv[2]), sys.argv[3])
+    print(words_block(Path(sys.argv[2])), end="")

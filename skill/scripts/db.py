@@ -111,30 +111,6 @@ def list_decisions(task_dir):
     return with_task(task_dir, lambda c: rows(c, "SELECT * FROM decisions ORDER BY rowid"))
 
 
-def add_learning(**cols):
-    return with_app(lambda c: insert(c, "learnings", cols))
-
-
-def list_learnings():
-    return with_app(lambda c: rows(c, "SELECT * FROM learnings ORDER BY rowid"))
-
-
-def learnings_for(repos: list, task: str | None, stopped: bool = False) -> list:
-    sql = (f"SELECT * FROM learnings WHERE (scope = 'everyone' OR (scope = 'repository' AND repository IN ({', '.join('?' * len(repos))})) "
-           f"OR task_id = ?){'' if stopped else ' AND stopped_at IS NULL'} ORDER BY rowid")
-    return with_app(lambda c: rows(c, sql, (*repos, task)))
-
-
-def change_learning(learning_id: str, column: str, value: str | None) -> bool:
-    if column not in ("body", "stopped_at", "scope"):
-        raise ValueError(f"a learning's {column} is not changed here")
-
-    def go(c: sqlite3.Connection) -> bool:
-        with c:
-            return c.execute(f"UPDATE learnings SET {column} = ? WHERE id = ?", (value, learning_id)).rowcount == 1
-    return with_app(go)
-
-
 def add_word(task_dir, **cols):
     return with_task(task_dir, lambda c: insert(c, "words", {**cols, "word": str(cols.get("word", "")).strip().lower()}))
 

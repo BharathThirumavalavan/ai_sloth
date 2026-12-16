@@ -29,7 +29,7 @@ Each session has a type (Plan, Build, Review ...) and its own chat; you start on
                                  make the task for the folder and open the window. No folder: the one you are in.
                                  No id: the folder's name. Examples: ai_sloth start .   ai_sloth start abc-123
                                  A task already there: the window opens on it, and its stopped sessions come back.
-                                 The preset says which outside tools its sessions may use and what the side bar shows.
+                                 The preset says which outside tools its sessions may use.
   ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
   ai_sloth ls                    every task: its sessions' state and its folder
   ai_sloth status [id]           one task: each session's type, model, state and Claude session id
@@ -51,7 +51,7 @@ Each session has a type (Plan, Build, Review ...) and its own chat; you start on
   ai_sloth rm [id]               stop the sessions and delete the task's notes, plan and secrets. Your folder and
                                  its repositories are not touched.
   ai_sloth preset                every preset and its connections; * marks the one new tasks start with
-  ai_sloth preset show [name]    one preset in full: its connections and its side bar
+  ai_sloth preset show [name]    one preset in full: its connections
   ai_sloth preset save <name> [id]   keep a preset under that name: the one task <id> runs with, or (no id) a copy
                                  of the default one, ready for you to edit
   ai_sloth preset rm <name>      delete a preset you saved
@@ -298,14 +298,11 @@ Settings file: $cf$([ -f "$cf" ] || echo "  (not made yet: the defaults hold; ai
   "preset"         the preset a new task starts with: default or a name you saved (default default)
   "presets"        your own presets, by name. Each may hold:
                      "connections"  the MCP servers its sessions may use: {"tools": ["sentry"]}
-                     "side_bar"     the side bar's groups, in order: any of changes, secrets, pad, files, tasks
   "permissions"    what a task may be asked to approve, per kind of card (implement, commit, push, pull-request,
                    pull-request-edit): ask (default) | ask-each-time (never "Approve always") | deny (no such card)
-  "pull_requests"  which pull requests count as a task's own
-  "artifacts"      whether a task's artifact links are recorded
 
 One task's own changes go under "overrides" in <task id>.json in its notes folder (ai_sloth status <id> names it):
-"side_bar" and "permissions" may be set there. A task keeps the preset it started with.
+"permissions" may be set there. A task keeps the preset it started with.
 
 Now:
 $("$PY" "$SETTINGS" list | sed 's/^/  /')

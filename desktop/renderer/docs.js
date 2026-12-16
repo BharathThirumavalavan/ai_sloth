@@ -28,7 +28,7 @@ const TABS = {
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
 const AREAS = { chat: 'chat', sessions: 'chat', session: 'chat', progress: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
-  notes: 'notes', noteitem: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings', help: 'settings',
+  notes: 'notes', noteitem: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
   issue: 'task', issues: 'task', newtask: 'task' };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
@@ -44,7 +44,7 @@ let ACTIONS = [
     icon: (t) => (mdMode(t) === 'rendered' ? 'code' : 'visibility'), title: (t) => (mdMode(t) === 'rendered' ? 'Show the source' : 'Show the preview'),
     run: (t) => mdShow(t, mdMode(t) === 'rendered' ? 'raw' : 'rendered') },
   { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', tone: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
-    text: () => `Submit review · ${review().length}`, title: 'Send every comment to a session, to be fixed' },
+    text: () => `Send comments · ${review().length}`, title: 'Send every comment to a session, to be fixed' },
   { id: 'diff-menu', kind: 'diff', place: 'float', group: 'review', order: 30, menu: true, text: 'Review', title: 'Review: the diff view, and discarding the changes',
     run: (t, gid, b) => M3.menu({ label: 'Review', items: diffMenu(t, gid) }).open(b, { side: 'above', align: 'end' }) },
   { id: 'diff-review', kind: 'diff', place: 'float', group: 'review', order: 60, icon: 'rate_review', variant: 'quiet', pressed: () => !!D.reviewing,

@@ -201,7 +201,7 @@ def state(issue, g, since=None):
     shown = R.SET.for_task(g)
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
             "cwd": cwds.get("coordinator"),
-            "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"],
+            "preset": shown["preset"], "permissions": shown["permissions"], "settings_problem": shown["problem"],
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": sloth, "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g),
@@ -262,7 +262,7 @@ def team(issue, g, cached_git=False):
         perf_log.record("tree_refresh_ms", round((time.perf_counter() - started) * 1000, 2))
     except ImportError:
         pass
-    return {"ok": ok, "chats": chats, "links": R.group_links(g), "changes": tree, "usage": usage}
+    return {"ok": ok, "chats": chats, "changes": tree, "usage": usage}
 
 
 def running(issue, role):
@@ -513,7 +513,7 @@ def sessions(issue: str, g: Path) -> dict:
     said = {x["from"]: R.note_title(x["text"], j.get("task_title"))[0] for x in inbox if x.get("from") in names and x.get("text") and x.get("kind") != "handoff"}
     facts = session_facts(g, j, names, snap, inbox)
     saved = {n: agents[n].get("model") and f"{agents[n]['model']} · {agents[n].get('effort')}" for n in names}
-    return {"ok": True, "pull_requests": PB.pull_requests(g),
+    return {"ok": True,
             "sessions": [{"name": n, "label": agents[n].get("label") or "Chat", "step": agents[n].get("step"),
                           "model": model_of(issue, j, n) or saved[n], **facts[n], "now": doing.get(n) or said.get(n) or ""} for n in names]}
 
@@ -863,15 +863,6 @@ def skill_new(issue, g, name):
 
 def skill_remove(issue, g, skill):
     return skills_cli("remove", skill) if skill_ok(skill) else SKILL_BAD
-
-
-def help_pages(issue: str, g: Path) -> dict:
-    pages = []
-    for f in sorted((SKILL / "app" / "help").glob("*.md")):
-        text = f.read_text()
-        title = next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")), f.stem)
-        pages.append({"name": f.stem, "title": title, "text": text})
-    return {"ok": True, "pages": pages}
 
 
 def answer(issue, g, role, n, prompt_id):
@@ -1255,8 +1246,12 @@ def publish_run(issue, g, choices):
         return PB.run(g, choices if isinstance(choices, dict) else {})
 
 
-COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "help_pages": help_pages,
-            "publish_card": publish_card, "publish_run": publish_run,
+def pull_requests(issue, g):
+    return {"ok": True, "pull_requests": PB.task_pull_requests(g)}
+
+
+COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
+            "publish_card": publish_card, "publish_run": publish_run, "pull_requests": pull_requests,
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,

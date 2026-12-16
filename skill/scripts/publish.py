@@ -7,6 +7,7 @@ The task folder is the one with group.json. Commit and push run git; a pull requ
 the secret GITHUB_TOKEN the user saved in ai_sloth (never printed). The base branch is never pushed to."""
 import json
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -156,6 +157,25 @@ def pull_request_links(g):
 
 def pull_requests(g):
     return [{"url": u, "number": int(PULL_LINK.fullmatch(u)[1])} for u in pull_request_links(g)]
+
+
+def branch_pull_requests(repo, branch):
+    try:
+        r = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "number,title,state,url"],
+                           cwd=str(repo), capture_output=True, text=True, timeout=20)
+        listed = json.loads(r.stdout) if r.returncode == 0 else []
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+    return [p for p in listed if isinstance(p, dict) and isinstance(p.get("number"), int) and PULL_LINK.fullmatch(str(p.get("url")))] if isinstance(listed, list) else []
+
+
+def task_pull_requests(g):
+    found = {p["url"]: {**p, "title": "", "state": ""} for p in pull_requests(g)}
+    for repo in repos_of(g):
+        ok, branch = git(repo, "branch", "--show-current")
+        for p in branch_pull_requests(repo, branch) if ok and branch else []:
+            found[p["url"]] = {"url": p["url"], "number": p["number"], "title": str(p.get("title") or ""), "state": str(p.get("state") or "").lower()}
+    return list(found.values())
 
 
 def run(g, choices):

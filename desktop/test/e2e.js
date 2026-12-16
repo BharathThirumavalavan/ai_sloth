@@ -18,6 +18,9 @@ Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_
   PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
   CLAUDE_GROUP_CHECK_CMD: path.join(fx.root, 'model-stub'), MODEL_STUB_LOG: path.join(fx.root, 'model-stub.log') });
 fs.writeFileSync(process.env.CLAUDE_GROUP_CHECK_CMD, '#!/bin/sh\ncat > /dev/null\necho "$3" >> "$MODEL_STUB_LOG"\necho \'{"verdict": "match", "items": []}\'\n', { mode: 0o755 });
+fs.mkdirSync(path.join(fx.root, 'bin'));
+fs.writeFileSync(path.join(fx.root, 'bin', 'gh'), '#!/bin/sh\necho "$@" >> "$FAKE_GH_LOG"\n[ -f "$FAKE_GH_PRS" ] && cat "$FAKE_GH_PRS" || exit 1\n', { mode: 0o755 });
+Object.assign(process.env, { PATH: `${path.join(fx.root, 'bin')}${path.delimiter}${process.env.PATH}`, FAKE_GH_PRS: path.join(fx.root, 'gh-prs.json'), FAKE_GH_LOG: path.join(fx.root, 'gh.log') });
 const keyringHolds =() => { try { return JSON.parse(fs.readFileSync(process.env.FAKE_KEYRING_FILE, 'utf8')); } catch { return {}; } };
 fs.mkdirSync(path.join(fx.root, 'skills', 'ponytail', 'skills', 'ponytail'), { recursive: true });
 fs.writeFileSync(path.join(fx.root, 'skills', 'ponytail', 'skills', 'ponytail', 'SKILL.md'), '---\nname: ponytail\n---\n');
@@ -481,7 +484,7 @@ step('a changed file opens its diff, side by side by default or one column; the 
   assert.equal(await js(`return document.querySelector('#grp-changes .scm-file.current')`), null);
 });
 
-step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on this line") opens a box under it, comments wait on their lines, and Submit review sends them all as one message', async () => {
+step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on this line") opens a box under it, comments wait on their lines, and Send comments sends them all as one message', async () => {
   const open = async (file) => {    await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === ${JSON.stringify(file)}).click()`);
     await until(`the diff of ${file}`, `${CRUMBS}.endsWith(${JSON.stringify(file)}) && ${diffEd()}.getModel()?.uri.path === ${JSON.stringify(`/${file}`)} && ${DIFF}.getLineChanges()?.length > 0`, 10000);
   };
@@ -534,7 +537,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   assert.equal(fs.readFileSync(file, 'utf8'), was);
   await click(ACT('diff-review'));
   await until('Review on', `document.querySelector('${ACT('diff-review')}').getAttribute('aria-pressed') === 'true' && ${diffEd()}.getAction('sloth.comment').isSupported() && !${diffEd()}.getAction('sloth.discard').isSupported()`);
-  assert.equal(await js(`return ${submit}`), null, 'no Submit review with no comment');
+  assert.equal(await js(`return ${submit}`), null, 'no Send comments with no comment');
   assert.equal(await js(`return ${diffEd()}.getAction('sloth.comment')?.label`), 'Comment on this line');
   await sleep(SETTLE);
   const headBefore = await boxes([ACT('diff-menu')]);
@@ -550,7 +553,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   key('Enter', ['control']);
   await until('Ctrl+Enter adds it under its line', `!document.querySelector('.rv-edit') && !!document.querySelector('${side()} .rv-zone .rv-held')`);
   await notesAre([[2, 'why is this needed?']]);
-  assert.deepEqual(await js(`return ${submit}`), [false, 'Submit review · 1', 'Send every comment to a session, to be fixed'], 'the first comment brings Submit review, with its count');
+  assert.deepEqual(await js(`return ${submit}`), [false, 'Send comments · 1', 'Send every comment to a session, to be fixed'], 'the first comment brings Send comments, with its count');
   assert.deepEqual(await js(`const b = document.querySelector('${SUBMIT}').getBoundingClientRect(), g = document.querySelector('.egroup.focus .group-body').getBoundingClientRect();
     return [Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, g.bottom - b.bottom, getComputedStyle(document.querySelector('${SUBMIT}')).boxShadow !== 'none']`), [true, 24, true], 'at the page\'s bottom centre, raised');
   await shot('monaco-diff-comment');
@@ -570,10 +573,10 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await hover(5);
   await shot('diff-review');
   await shot('diff-review-on');
-  assert.deepEqual(await boxes([ACT('diff-menu')]), headBefore, 'Submit review on does not move the Review menu');
+  assert.deepEqual(await boxes([ACT('diff-menu')]), headBefore, 'Send comments on does not move the Review menu');
   key('Escape');
   await until('Esc cancels the box only', `!document.querySelector('.rv-edit') && !document.querySelector('#view-diff').hidden`);
-  assert.deepEqual(await js(`return [document.querySelectorAll('#diff-body .rv-held').length, ...${submit}.slice(0, 2)]`), [2, false, 'Submit review · 2']);
+  assert.deepEqual(await js(`return [document.querySelectorAll('#diff-body .rv-held').length, ...${submit}.slice(0, 2)]`), [2, false, 'Send comments · 2']);
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
   await diffView(true);
   await until('side by side', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
@@ -588,7 +591,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await actionOpens(1);
   await typeIn('needs a test');
   key('Enter', ['control']);
-  await until('three comments', `document.querySelector('${SUBMIT}')?.textContent.endsWith('Submit review · 3')`);
+  await until('three comments', `document.querySelector('${SUBMIT}')?.textContent.endsWith('Send comments · 3')`);
   await open('app/reminders.js');
   const held = `[...document.querySelectorAll('#diff-body .rv-held .md')].map((x) => x.textContent).join()`;
   await until('its two comments are back on their lines', `document.querySelectorAll('#diff-body .rv-held').length === 2`);
@@ -609,7 +612,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await click('#status button');
   await until('Undo brings it back', `document.querySelectorAll('#diff-body .rv-held').length === 2`);
   await js(`[...document.querySelectorAll('#diff-body .rv-held')].find((c) => c.querySelector('.md').textContent.startsWith('why')).querySelector('[aria-label="Delete comment"]').click()`);
-  await until('the first is gone', `${held} === 'rename this' && document.querySelector('${SUBMIT}')?.textContent.endsWith('Submit review · 2')`);
+  await until('the first is gone', `${held} === 'rename this' && document.querySelector('${SUBMIT}')?.textContent.endsWith('Send comments · 2')`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
   await click(SUBMIT);
   await statusIs('sent', 'Review sent to Build: 2 comments.');
@@ -619,7 +622,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   const want = ['Code review: 2 comments to fix.', `1. work/app/reminders.js:${n1} \`${t1}\` — rename this`, `2. work/app/names.js:${n2} \`${t2}\` — needs a test`].join('\n');
   assert.equal(/^\[from the user, message \d+\] (.*)$/s.exec(sent)?.[1], want);
   assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, want);
-  await until('the notes are gone and Submit review with them', `!document.querySelector('#diff-body .rv-held') && !document.querySelector('#diff-body .has-comment') && !document.querySelector('${SUBMIT}')`);
+  await until('the notes are gone and Send comments with them', `!document.querySelector('#diff-body .rv-held') && !document.querySelector('#diff-body .has-comment') && !document.querySelector('${SUBMIT}')`);
   await click(ACT('diff-review'));
   await click(CHAT_TAB);
   await until('back in the chat, the review as the user\'s line',`document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('#items .you .bubble')].at(-1)?.textContent.startsWith('Code review: 2 comments to fix.')`);
@@ -1086,21 +1089,6 @@ step('a word\'s meaning card on the last row of a table stays whole inside the w
     return [w.bottom > innerHeight / 2, !t.hidden && r.height > 0 && t.textContent === ${JSON.stringify(meaning)}, r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= floor]`);
   assert.deepEqual([low, shown, inside], [true, true, true], 'the word sits low in the window, and its card shows whole inside it, above the working line and the message box');
   await shot('meaning-card-last-row');
-});
-
-step('help opens and closes; the links panel lists what the status bar names', async () => {
-  await js(`document.querySelector('#msg').value = ''; document.querySelector('#msg').focus()`);
-  key('?');
-  await until('help', `!document.querySelector('#help').hidden && document.activeElement.id === 'help-box'`);
-  await shot('10-help');
-  key('Escape');
-  await until('help closed', `document.querySelector('#help').hidden`);
-  key('l', ['control']);
-  await until('links panel', `!document.querySelector('#links-panel').hidden`);
-  assert.match(await text('#links-panel'), /https:\/\/example\.com\/pr\/7/);
-  await shot('11-links');
-  await click('#links-panel .close');
-  await until('the × closes the links panel', `document.querySelector('#links-panel').hidden`);
 });
 
 step('files: the task folder as a tree that starts closed, with VS Code\'s file pictures; a file opens in the editor and can be copied; a key file opens for the user, marked hidden from sessions', async () => {
@@ -1678,7 +1666,7 @@ step('a session\'s page is a real terminal on its session: it shows what the ses
   await until('back to the chat alone', PANEL_SHUT);
 });
 
-step('settings pages: approvals, connections and the side bar are set for every task or for this task only', async () => {
+step('settings pages: approvals are set for every task or for this task only; connections and the Tasks page for every task', async () => {
   const config = process.env.CLAUDE_GROUP_CONFIG, read = () => JSON.parse(fs.readFileSync(config, 'utf8'));
   const title = `document.querySelector('#view-settings h1')?.textContent`;
   await openSettings();
@@ -1843,18 +1831,17 @@ step('settings pages: approvals, connections and the side bar are set for every 
   await until('the settings again',`!document.querySelector('#view-settings').hidden`);
   await click('.st-menu [data-id="tasks"]');
   await until('the Tasks page', `${title} === 'Tasks'`);
-  await click('[data-row="bar"]');
-  await click('[data-group-toggle="files"]');
+  assert.deepEqual(await js(`return [[...document.querySelectorAll('#view-settings .st-list > .st-row')].map((r) => r.firstChild.textContent), !!document.querySelector('#view-settings .st-scope')]`),
+    [['New tasks start with', 'Sessions start with'], false], 'Tasks: two rows, for every task; no side bar, pull request or links rows');
   await choose('[data-default]', 'pair');
   await shot('settings-tasks');
   await click(SAVE);
-  await until('saved for every task, and this window\'s side bar follows', `document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
-  assert.deepEqual([read().preset, read().side_bar.includes('files'), read().side_bar.length], ['pair', false, 4]);
+  await until('saved for every task', async () => read().preset === 'pair');
+  assert.deepEqual(['side_bar', 'pull_requests', 'artifacts'].filter((k) => k in read()), [], 'none of the removed settings is written');
   await click(CHAT_TAB);
   await until('back in the chat, with its message box', `document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden`);
   fs.rmSync(config);
   fs.rmSync(path.join(fx.g, 'e2e.json'), { force: true });
-  await until('with no settings file the usual side bar is back', `!document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
 });
 
 step('tasks: the side bar lists the tasks opened in this app; the task board lists all, stops one from its card, switches the window to it and back, and removes it after a yes; New task is its own page', async () => {
@@ -1985,7 +1972,6 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await steady('group-fold', [['#secret-add', [0, 2, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
     () => click('.group[data-group="secrets"] .fold'), () => click('.group[data-group="secrets"] .fold'));
   await openTab('chat');
-  await steady('help', ['#box', '#sb-messages', '#chat'], () => js(`toggleHelp(true)`), () => js(`toggleHelp(false)`));
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   await until('the diff', `!document.querySelector('#view-diff').hidden && ${DIFF}?.getLineChanges()?.length === 2`, 10000);
   const SWITCH = ACT('diff-menu');
@@ -2100,7 +2086,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'comments', 'repos']], ['notes', ['notes:decisions', 'notes:learnings', 'notes:words', 'secrets', 'taskdocs']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps']]]) {
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'comments', 'repos']], ['notes', ['notes:decisions', 'notes:words', 'secrets', 'taskdocs']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps']]]) {
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),
