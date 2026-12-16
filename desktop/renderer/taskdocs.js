@@ -214,7 +214,7 @@ async function paintDocTab(t, host) {
     const r = await api.call('taskdoc_read', { slug: t.slug });
     if (!r?.ok) { host.replaceChildren(h('div', { class: 'empty', text: r?.error || 'That doc is not there.' })); return; }
     s.text = r.text;
-    if (s.edit) s.draft = r.text;
+    if (s.edit) Object.assign(s, { draft: r.text, edit: false });
     Tabs.repaint(`taskdoc:${t.slug}`);
     return;
   }

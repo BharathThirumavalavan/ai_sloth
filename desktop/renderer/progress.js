@@ -20,7 +20,7 @@ async function typeMenu(anchor, label, start) {
   return M3.menu({ label, items: (await sessionTypes()).map((step) => ({ label: step.name, value: step.id, onClick: () => start(step) })) }).open(anchor);
 }
 
-const SESSION_STATES = { working: ['success', 'Working'], waiting: ['warn', 'Waiting for you'], idle: ['neutral', 'Idle'], stopped: ['neutral', 'Stopped'] };
+const SESSION_STATES = { working: ['success', 'Working'], waiting: ['warn', 'Waiting for you'], idle: ['neutral', 'Idle'], stopped: ['neutral', 'Stopped'], ended: ['neutral', 'Ended'] };
 const openSessions = () => Tabs.open({ kind: 'sessions', key: 'sessions' });
 const progressTab = (role) => ({ kind: 'progress', key: `progress:${role}`, role });
 const openProgress = (role) => Tabs.open(progressTab(role));
@@ -41,7 +41,8 @@ function sessionCard(s) {
   const [role, word] = SESSION_STATES[s.state] || ['neutral', capital(String(s.state || 'not known'))];
   const checks = s.goal?.checks || [], done = checks.filter((c) => c.done).length;
   const line = (icon, text, cls = 'text-on-surface-variant') => h('div', { class: `flex items-start gap-1.5 text-body-small ${cls}` }, M3.icon(icon, { size: 16, cls: 'shrink-0' }), h('span', { class: 'min-w-0 line-clamp-2', text }));
-  const card = M3.card({ variant: 'outlined', onClick: () => { pickChat(s.name); showChat(); }, children: [
+  const ended = s.state === 'ended';
+  const card = M3.card({ variant: 'outlined', onClick: ended ? undefined : () => { pickChat(s.name); showChat(); }, children: [
     h('div', { class: 'flex items-center gap-2' }, h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized text-on-surface', text: s.label }),
       M3.statusBadge({ role, label: word, icon: null, small: true })),
     h('span', { class: 'text-body-small text-on-surface-variant', text: s.model || '' }),
@@ -52,7 +53,7 @@ function sessionCard(s) {
       h('span', { class: 'line-clamp-2 text-body-small text-on-surface', text: s.now })),
     countLine(s),
     s.handoff && h('div', { class: 'mt-1 flex' }, M3.statusBadge({ role: 'success', label: 'Handoff ready', icon: null, small: true })),
-    h('div', { class: 'mt-1 flex gap-2' },
+    !ended && h('div', { class: 'mt-1 flex gap-2' },
       withId(M3.button({ label: 'Terminal', icon: 'terminal', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openSession(s.name); } }), null, { 'data-session-terminal': s.name }),
       withId(M3.button({ label: 'Progress', icon: 'timeline', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openProgress(s.name); } }), null, { 'data-session-progress': s.name }))] });
   card.classList.add('w-72');

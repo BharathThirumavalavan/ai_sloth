@@ -165,6 +165,27 @@ def chat_turns(lines: list) -> list:
     return out
 
 
+ASKED, ASKED_AT = re.compile(r"\[from the user, message (\d+)\]"), "asked-at.json"
+
+
+def mark_asked(g: Path, role: str, prompt) -> None:
+    m = ASKED.search(str(prompt or ""))
+    with locked(g):
+        R.save_json(g / ASKED_AT, {**R.load(g / ASKED_AT, {}), role: {"at": R.now(), "re": int(m[1]) if m else None}})
+
+
+def answer_to_chat(g: Path, role: str, text) -> None:
+    # The Stop hook's own text: the transcript can lag behind the turn's last answer.
+    text, asked = str(text or "").strip(), R.load(g / ASKED_AT, {}).get(role) or {}
+    sent, since, n = R.jsonl(g / "talk-sent.jsonl"), str(asked.get("at") or ""), asked.get("re")
+    n = n if isinstance(n, int) and 0 < n <= len(sent) else None
+    with disk.locked(g / ".inbox.lock"):
+        if not text or any(x.get("from") == role and str(x.get("at") or "") >= since for x in R.jsonl(g / "inbox.jsonl")):
+            return
+        R.record(g, "inbox.jsonl", {"at": R.now(), "from": role, "kind": "info", "text": text, "report": None,
+                                    **({"re": n, "asked": str(sent[n - 1].get("text") or "")} if n else {})})
+
+
 def record_messages(g: Path, role: str, transcript) -> None:
     f = Path(str(transcript or ""))
     if not str(transcript or "") or not f.is_file():
@@ -217,6 +238,10 @@ def word_news(g: Path, role: str) -> str:
 def hook(g, role, event):
     if event.get("hook_event_name") in ("UserPromptSubmit", "Stop"):
         record_messages(g, role, event.get("transcript_path"))
+    if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "UserPromptSubmit":
+        mark_asked(g, role, event.get("prompt"))
+    if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "Stop":
+        answer_to_chat(g, role, event.get("last_assistant_message"))
     if event.get("hook_event_name") == "UserPromptSubmit":
         handed(g, role, event.get("prompt"))
         waiting = "\n".join(x for x in (comments.take_delivered(g, role), word_news(g, role), progress_items.answers_waiting(g, role)) if x)

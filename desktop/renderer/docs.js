@@ -32,7 +32,7 @@ const AREAS = { chat: 'chat', sessions: 'chat', session: 'chat', progress: 'chat
   issue: 'task', issues: 'task', newtask: 'task' };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
-const activeTab = (gid = S.layout.focus) => { const g = Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
+const activeTab = (gid = S.layout?.focus) => { const g = S.layout && Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
 const isDirty = (key) => {
   const tab = S.layout && Layout.groupOf(S.layout, key)?.tabs.find((t) => t.key === key);
   if (tab && tabKind(tab).dirty) return tabKind(tab).dirty(tab);

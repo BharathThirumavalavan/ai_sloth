@@ -45,10 +45,12 @@ session_cmd() {
   printf '%s\n' "${CCS_ENV[@]}" | grep -q '^ANTHROPIC_BASE_URL=.' \
     || die "\"Sessions start with\" is ccs claude, but ccs gave no proxy address; nothing was started."
 }
-helpers() { jq -r '(.agents // {}) | to_entries[] | select(.value.helper == true) | .key' "$G/group.json" 2>/dev/null; }
-is_helper() { jq -e --arg n "${1:-}" '.agents[$n].helper == true' "$G/group.json" >/dev/null 2>&1; }
+helpers() { jq -r '(.agents // {}) | to_entries[] | select(.value.helper == true and .value.ended == null) | .key' "$G/group.json" 2>/dev/null; }
+is_helper() { jq -e --arg n "${1:-}" '.agents[$n] | .helper == true and .ended == null' "$G/group.json" >/dev/null 2>&1; }
+# end_helper <name> [kept]: kept leaves it on the board as ended; without, a session that never started is forgotten.
 end_helper() {
-  jq --arg n "$1" 'del(.agents[$n], .cwd[$n], .sessions[$n], .models[$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+  jq --arg n "$1" --arg at "$(now)" --arg k "${2:-}" 'if $k == "kept" then .agents[$n] |= (del(.ending) + {ended: $at}) else del(.agents[$n]) end
+    | del(.cwd[$n], .sessions[$n], .models[$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
   if [ -n "${CLAUDECODE:-}" ]; then setsid bash -c '"$0" kill "$1"; "$0" rm "$1"' "$HC" "$issue-$1" </dev/null >/dev/null 2>&1 &
   else "$HC" kill "$issue-$1" >/dev/null 2>&1 || true; "$HC" rm "$issue-$1" >/dev/null 2>&1 || true; fi
 }
@@ -893,12 +895,12 @@ case "$cmd" in
       end)
         if [ "${3:-}" = --handoff ]; then
           "$HC" send "$issue-$name" "[from the user] I am ending this chat. Write your handoff file with handoff_write now, every heading. Then run: $SKILL/scripts/group.sh helper $issue end $name" >/dev/null 2>&1 \
-            || { end_helper "$name"; echo "ended $name; it was not running, so no handoff was written"; exit 0; }
+            || { end_helper "$name" kept; echo "ended $name; it was not running, so no handoff was written"; exit 0; }
           jq --arg n "$name" '.agents[$n].ending = true' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
           echo "asked $name to write its handoff; it ends itself after"; exit 0
         fi
         [ -z "${3:-}" ] || die "helper: $use"
-        end_helper "$name"; echo "ended $name" ;;
+        end_helper "$name" kept; echo "ended $name" ;;
       *) die "helper: $use" ;;
     esac ;;
 

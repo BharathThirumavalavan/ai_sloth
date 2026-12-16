@@ -71,7 +71,7 @@ app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
 protocol.registerSchemesAsPrivileged([{ scheme: 'sloth', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 const sessionsIn = (folder) => {
-  try { return Object.entries(JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).agents || {}).filter(([, a]) => a?.helper === true).map(([n]) => n); } catch { return []; }
+  try { return Object.entries(JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).agents || {}).filter(([, a]) => a?.helper === true && !a.ended).map(([n]) => n); } catch { return []; }
 };
 const stoppedIn = (folder) => { try { const r = JSON.parse(fs.readFileSync(path.join(folder, 'stopped.json'), 'utf8')); return Array.isArray(r) ? r : []; } catch { return []; } };
 // The sessions the user stopped on purpose; the rest come back when the task opens.
