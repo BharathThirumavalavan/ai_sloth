@@ -1,9 +1,9 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
-    progress: ['role'], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], image: ['url', 'name'], dictionary: [] };
+    progress: ['role'], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], image: ['url', 'name'], dictionary: [], stack: ['items'], board: [] };
   const MAYBE = { diff: ['stage', 'commit', 'old'], settings: ['page'] };
-  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'dictionary']);
+  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'dictionary', 'board']);
   const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
   const wordTab = (t) => (t?.kind === 'noteitem' && t.note === 'words' ? DICTIONARY : t);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';

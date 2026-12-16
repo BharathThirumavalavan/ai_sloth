@@ -85,16 +85,16 @@ module.exports = (step, T) => {
     assert.notEqual(task, teal, 'the task colour is not the teal');
     assert.notEqual(await T.js(`return getComputedStyle(document.querySelector('#command-center')).backgroundColor`), taskBox, 'the top bar\'s switcher pill is not filled with the task colour');
     assert.equal(await role('primary', '#title-center'), teal, 'the top bar keeps the teal');
-    for (const sel of ['#task-quick', '#board']) assert.equal(await role('primary', sel), task, `${sel} takes the task colour as its accent`);
     assert.equal(await role('primary', '#chat-box'), teal, 'the chat keeps the teal');
     assert.equal(await role('primary-container', '#activity'), tealBox, 'the rail keeps the teal container');
     const colour = (sel) => T.js(`return getComputedStyle(document.querySelector('${sel}')).color`);
     await T.js(`Board.toggle(true)`);
     await T.until('the Tasks board', `!!document.querySelector('#board-new')`);
+    for (const sel of ['#task-quick', '#board']) assert.equal(await role('primary', sel), task, `${sel} takes the task colour as its accent`);
     for (const sel of ['#task-board .icon', '#task-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#board-new')).backgroundColor`), task, 'the board\'s New task button is filled with the task colour');
     await T.js(`Board.toggle(false)`);
-    await T.until('the board closed', `document.querySelector('#board').hidden`);
+    await T.until('the board closed', `!Board.isOpen()`);
     assert.notEqual(await colour('#tasks-open .icon'), task, 'the Task board button in the title bar is grey, like the other title bar icons');
   });
 

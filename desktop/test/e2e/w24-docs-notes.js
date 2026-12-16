@@ -26,7 +26,7 @@ module.exports = (step, T) => {
     await T.shot('w24-docs-part');
   });
 
-  step('w24 docs fold by kind: Plans, Reports, Handoffs, then Docs; a long one shows three and "N more"; a handoff saved without the index is listed and read only', async () => {
+  step('w24 docs fold by kind: Plans, Reports, Handoffs, then Docs; a long one shows every row; a handoff saved without the index is listed and read only', async () => {
     const plans = Array.from({ length: 5 }, (_, i) => [`plan-${i + 1}`, `Plan ${i + 1}`, 'plan', `docs/plan-${i + 1}.md`, '', 'agent:builder', `2026-11-2${i + 1}T03:30:00Z`]);
     const rows = [...plans, ['test-report', 'Test report', 'report', 'docs/test-report.md', '', 'agent:tester', '2026-11-28T04:00:00Z']];
     for (const [slug] of rows) fs.writeFileSync(path.join(DOCS, `${slug}.md`), `# ${slug}\n`);
@@ -36,14 +36,11 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(DOCS, 'handoffs', 'chat1.log'), 'not a doc\n');
     const SECTIONS = `[...document.querySelectorAll('#side-scroll .group[data-group^="taskdocs"]')].map((g) => [g.querySelector('.fold-name').textContent, [...g.querySelectorAll('.fold-inner [data-id]')].map((r) => r.dataset.id), !!g.querySelector('.side-title > .add[aria-label^="New"]')])`;
     await T.until('three sections above Docs', `document.querySelectorAll('#side-scroll .group[data-group^="taskdocs:"]').length === 3`, 15000);
-    assert.deepEqual(await T.js(`return ${SECTIONS}`), [['Plans', ['plan-5', 'plan-4', 'plan-3', 'more:plan'], true], ['Reports', ['test-report'], true],
-      ['Handoffs', ['handoffs-chat1'], false], ['Docs', ['design-notes'], false]], 'newest first; Plans shows three and a row for the other two; Handoffs has no +; Docs is made from the toolbar\'s Doc; the log is not listed');
-    assert.match(await T.text('#side-scroll .group[data-group="taskdocs:plan"] [data-id="more:plan"]'), /2 more$/);
+    assert.deepEqual(await T.js(`return ${SECTIONS}`), [['Plans', ['plan-5', 'plan-4', 'plan-3', 'plan-2', 'plan-1'], true], ['Reports', ['test-report'], true],
+      ['Handoffs', ['handoffs-chat1'], false], ['Docs', ['design-notes'], false]], 'newest first; Plans shows all five, no "more" row; Handoffs has no +; Docs is made from the toolbar\'s Doc; the log is not listed');
     const edges = await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group^="taskdocs"], [data-group="secrets"], [data-group^="notes:"]):not(.tab-off) .fold')].map((f) => Math.round(f.getBoundingClientRect().left))`);
     assert.equal(new Set(edges).size, 1, `every fold starts at the same left edge as Secrets and Notes: ${edges}`);
     await T.shot('w24-docs-by-kind');
-    await T.click('#side-scroll .group[data-group="taskdocs:plan"] [data-id="more:plan"]');
-    await T.until('the other two plans unfold', `document.querySelectorAll('#side-scroll .group[data-group="taskdocs:plan"] [data-id^="plan-"]').length === 5`);
     await T.click('#side-scroll .group[data-group="taskdocs:handoff"] [data-id="handoffs-chat1"]');
     await T.until('the handoff opens', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('Kept the retry')`, 10000);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.egroup.focus .page-actions [data-act^="taskdoc-"], .egroup.focus .page-actions [data-action^="taskdoc-"]')].map((b) => b.dataset.act || b.dataset.action), [...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).title]`),
@@ -158,7 +155,7 @@ module.exports = (step, T) => {
     await T.until('and opens it again', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.dataset.comment === '${info}')`);
     await T.openTab('scm');
     await T.until('listed under Comments', `!!document.querySelector('#grp-comments [data-id="${info}"]')`, 10000);
-    assert.match(await T.text(`#grp-comments [data-id="${info}"]`), /Check the bounds.*notes-target\.js:15$/);
+    assert.match(await T.text(`#grp-comments [data-id="${info}"]`), /Check the bounds.*notes-target\.js:15(checkclose)?$/);
     await T.until('its file in Changes has a count badge', `document.querySelector('.scm-file[data-path$="notes-target.js"] .scm-comments')?.textContent === '1'`, 15000);
     await T.shot('w24-scm-comments');
     await T.js(`G.forEach((g) => { if (g.codeKey === 'file:${FILE}') g.code.setPosition({ lineNumber: 1, column: 1 }); }); return 1`);

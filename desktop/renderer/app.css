@@ -100,7 +100,6 @@ section.group:not(.solo) > .side-title:has(> [data-refresh]) > .add[data-filter]
 section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> .add:not(:empty)) .fold-count { visibility: hidden; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
-#board { position: fixed; left: 0; right: 0; top: var(--title-h); bottom: var(--status-h); z-index: 20; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
 .side-title { position: relative; display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }
@@ -112,6 +111,8 @@ section.group.off, section.group.tab-off { display: none; }
 .plain-list { display: flex; flex-direction: column; gap: 2px; }
 .plain-list .row { padding-left: 26px; }
 .plain-list [role=treeitem]:not(:hover, :focus-within) > .dir-add { opacity: 0; }
+.side-title:has([data-picked-sum]) .fold-count { display: none; }
+.plain-list [role=option]:not(:hover, :focus-within) > .row-acts, .plain-list [role=option]:is(:hover, :focus-within) > .row-where { display: none; }
 .plain-list .dir-add { margin: -4px -8px -4px 0; }
 .quiet { color: var(--faint); padding: 2px 8px; font-size: var(--fs-small); }
 .fold { display: flex; gap: 8px; align-items: center; height: var(--sec-h); padding: 0 8px; font-size: var(--fs-small); color: var(--dim); width: 100%; border-radius: 6px; }
@@ -433,10 +434,10 @@ button.row:hover { background: var(--ask); }
 }
 
 #activity nav { gap: 10px; }
-#activity nav [data-sec] > span, #settings-open { width: 40px; height: 40px; border-radius: 50%; color: var(--sec);
+#activity nav [data-sec] > span:first-child, #settings-open { width: 40px; height: 40px; border-radius: 50%; color: var(--sec);
   background: color-mix(in oklab, var(--sec) var(--tint-icon), transparent); transition: border-radius 350ms var(--ease-spatial-fast), background-color 200ms var(--ease-effects-fast); }
 #activity nav [data-sec] > span > span:first-child { display: none; }
-#activity nav [data-sec][aria-current="page"] > span, body[data-sec="settings"] #settings-open { background: var(--sec); color: var(--sec-ink); border-radius: 14px; }
+#activity nav [data-sec][aria-current="page"] > span:first-child, body[data-sec="settings"] #settings-open { background: var(--sec); color: var(--sec-ink); border-radius: 14px; }
 body { --sec: gray; --sec-mix: 0%; --screen: color-mix(in oklab, var(--sec) var(--sec-mix), var(--color-surface-container-lowest));
   --side: color-mix(in oklab, var(--sec) var(--sec-mix), var(--color-surface-container-low)); }
 body[data-sec] { --sec-mix: var(--tint-bar); }

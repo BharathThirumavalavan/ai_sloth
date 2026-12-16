@@ -40,10 +40,7 @@ async function taskDo(issue, act) {
   if (!t) return null;
   if (act === 'remove' && !await M3.choose({ icon: 'delete', headline: `Remove ${t.id}?`, body: 'Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.',
     choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Yes, remove', variant: 'error', value: true }] })) return null;
-  if (act === 'sessions') {
-    if (Board.isOpen()) Board.toggle(false);
-    return t.current ? openSessions() : switchTask(issue);
-  }
+  if (act === 'sessions') return t.current ? openSessions() : switchTask(issue);
   if (act === 'hide' || act === 'show') await api.tasks.show(issue, act === 'show');
   else {
     status(`${t.id}: working on it…`);
@@ -108,7 +105,6 @@ async function startTask(anyway = false) {
 }
 
 function openTaskForm(parked) {
-  if (Board.isOpen()) Board.toggle(false);
   Object.assign(NEW, { folder: null, parked });
   Tabs.open({ kind: 'newtask', key: 'newtask' });
 }
