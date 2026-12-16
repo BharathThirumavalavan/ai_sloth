@@ -10,7 +10,7 @@ Each rule is checked by machine where it can be:
 | `ruff.toml` | `ruff check` at the repository root | Python rules a linter knows |
 | `desktop/test/code-rules.test.js` | `npm test` | Comments, recursion, timers, hand-made controls, colours and fonts outside the theme, in the window's files |
 | `desktop/test/no-arbitrary.test.js` | `npm test` | Tailwind values outside the standard scale (D5) |
-| `skill/scripts/test_code_rules.py` | `python3 skill/scripts/test_code_rules.py` | Comments, docstrings, recursion, sleep loops, functions over 60 lines and files over 1000 lines in Python; Ruff findings (Ruff must be installed) |
+| `skill/scripts/test_code_rules.py` | `python3 skill/scripts/test_code_rules.py` | Comments, docstrings, recursion, sleep loops, functions over 60 lines and files over 1000 lines in Python; Ruff findings when Ruff is installed; without it, Ruff's rules are skipped and the run says so |
 
 Existing code is not rewritten at once. Each check keeps a list of the breaks that were there when it was added (ESLint's `eslint-suppressions.json`, the two tests' `code-rules.baseline.json`); a change may shrink that list, never grow it. Fix a break when you touch its file, then lock the smaller list in the same change: `npx eslint . --prune-suppressions`, `node test/code-rules.test.js --baseline`, `python3 skill/scripts/test_code_rules.py --baseline`. The checks fail until you do, so a fixed break cannot come back.
 

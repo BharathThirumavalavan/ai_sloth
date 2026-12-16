@@ -1,7 +1,7 @@
 # Desktop app
 
-The desktop app is an Electron window for one task. It shows the chat, steps, questions and approval cards, each
-session's terminal, files, source control, Docs, Guidelines, comments and secrets. The window does not run the AI
+The desktop app is an Electron window for one task. It shows each session's chat, the Sessions board, questions and
+approval cards, each session's terminal, files, source control, Docs, Guidelines, comments and secrets. The window does not run the AI
 itself: `skill/scripts/group.sh` starts the Claude Code sessions in ai_sloth's own terminal host.
 
 For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
@@ -11,11 +11,12 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 
 | File | Responsibility |
 |---|---|
-| `ai_sloth` | The command. Picks a task ID, working folder and preset, asks `group.sh` to start the team, then opens Electron. |
+| `ai_sloth` | The command. Picks a task ID, working folder and preset, asks `group.sh` to set up the task, then opens Electron. Sessions start from the + in the window. |
 | `main.js` | Electron main process. One window and one Python bridge per task; IPC, attachments, secrets, terminals, folder watching. |
 | `preload.js` | Exposes the small `window.sloth` API to the renderer. The page has no Node.js access. |
 | `bridge.py` | Answers the window's requests as JSON lines: chat, cards, Docs, Guidelines, comments, files, Git. |
-| `calls.py`, `task_steps.py` | Bridge requests for steps: the step list, choosing a flow, starting and moving back a step, the build check. |
+| `calls.py` | Bridge requests for card answers, addresses, the Dictionary's words and parked items. |
+| `task_steps.py` | Bridge requests for session types: the list, and saving, removing or resetting the user's own. |
 | `lists.py` | Bridge requests for decisions, secret names, lint settings, import and the board. |
 | `scm.py` | Git status, diffs and the user's Git actions: stage, unstage, discard, Stage block, commit, push, branches, stash, worktrees. |
 | `filetree.py` | Lists, reads and saves the working folder's files; never leaves the folder. |
@@ -24,14 +25,15 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 | `secret_store.js`, `keyring_helper.py`, `secrets.sh` | Save secrets in the desktop keyring and with GPG; load them for one command. |
 | `browser.js` | The window's own browser, which a session's browser tool can drive. |
 | `renderer/app.js` | Builds the chat and task views, sends user actions through the preload API, refreshes changed data. |
-| `renderer/composer.js` | The message box, with @ mentions for Docs, files, comments and the Q&A agent. |
-| `renderer/reply.js` | The selection toolbar: Ask sends the selection and a question to the Q&A agent. |
-| `renderer/progress.js`, `renderer/start.js` | The step list, and choosing a flow and size. |
+| `renderer/composer.js` | The message box, with @ mentions for Docs, files and comments. |
+| `renderer/reply.js` | The selection toolbar: Ask sends the selection and a question to a session. |
+| `renderer/progress.js` | The Sessions board and each session's Progress panel. |
+| `renderer/whiteboard.src.js` | The whiteboard: a session's diagram to edit, and Send to session. |
 | `renderer/taskdocs.js`, `renderer/docs.js` | Docs, and the file and diff views beside the chat. |
 | `renderer/pad.js` | Guidelines. |
 | `renderer/comments.js` | Review, lint and info comments on lines. |
 | `renderer/scm.js` | The Source control view. |
-| `renderer/statusbar.js` | The status bar: each session's state, then folder, step and branch. |
+| `renderer/statusbar.js` | The status bar: each repository's branch, the task's pull requests, usage limits and errors. |
 | `renderer/term.js` | Connects xterm to the main process terminal API. |
 | `renderer/components/` | The Material 3 parts every view is built from ([README](renderer/components/README.md)). |
 | `test/` | Unit, bridge, file access, picture and Electron end-to-end checks. |
@@ -50,13 +52,11 @@ the task.
 
 ## Chat, questions and approvals
 
-- A chat line goes to the coordinator by default, or to a chosen session. The bridge refuses to send while that
-  session waits at its own question.
-- A line starting `@qa`, or Ask on a selection, goes to the Q&A agent. Its answer is a chat note; Send to step
-  passes it to the running step session.
+- A chat line goes to the open session; with none open the window asks which one. The bridge refuses to send while
+  that session waits at its own question. A plain reply answers that session's oldest open question.
 - @ mentions insert addresses such as `doc:<slug>#L12`, `file:<path>#L42` and `comment:<id>`
   (`skill/schema/address.json`). Each one opens that exact spot.
-- A typed "yes" approves nothing. The user answers the exact, current approval card; `bridge.py` records the card
+- A typed "yes" approves nothing; only card buttons approve. The user answers the exact, current approval card; `bridge.py` records the card
   ID, version, content hash and choice, and `group.sh do` checks that record before it runs the action.
 - Attachments are copied into the task's `attachments/` folder. The original file is not moved.
 

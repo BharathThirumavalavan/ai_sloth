@@ -1,4 +1,4 @@
-# Handoff: file drag onto tabs (still broken) and Chats side bar (not started in code)
+# Handoff: file drag onto tabs (still broken)
 
 Written 8 Dec 2026. Worktree `alpha-int/.worktrees/cleanup`, branch `cleanup`, pull request 6.
 Commit as `git -c user.name=BharathThirumavalavan -c user.email=t.bharathvignesh@gmail.com commit`, no AI attribution lines.
@@ -48,38 +48,10 @@ Run from `desktop/`:
 (add `E2E_STEP="name"` for one step). Code rules: `node test/code-rules.test.js`.
 Old failures not from this work: w14 open_terminal, w30 whiteboard, w05 first step.
 
-## 3. Chats side bar: designed, no code written yet
+## 3. Chats side bar: built another way
 
-The user's decisions:
-- A "Chats" section above Steps in the side bar. "Sloth" (the main session, the coordinator) is pinned at the top.
-  - Icon: the same `ai-sloth.svg` paths with the rounded square and the outer teal head (#8ee3dc) removed. Only recolour it.
-  - Colour: off-white (on-surface) when not selected, teal (primary) when selected. Bold name, and a small dot while it works.
-  - A mock is in `/tmp/claude-1001/s/989576791317/scratchpad/mock/w98-mock.js`. The scratchpad may be cleared.
-- "+" opens a helper chat with a model pick. It is named "Chat", then the agent renames it. It has full access.
-  Rows are one line each, with no model or effort shown, and a × to end the chat.
-- Model and effort go through the existing tune menu (`chatTune(anchor, role)` in `renderer/composer.js`). No slash commands.
-- A handoff doc is created when the helper starts. The user said `docs/handoff/<chat-name>`; the existing step handoffs use `docs/handoffs/`.
-  Confirm which folder with the user.
-- Closing a helper: a yes/no dialog (`askYes` in `renderer/scm.js`; it takes `content`) shows the handoff path.
-  It has a tick box, on by default: "Write the handoff before ending". Then the session is killed and removed. It is never restored.
-- The handoff is not given to Sloth; it can only be referenced.
-- Clicking the Chats rail item must not open the chat by itself. Remove `if (tab === 'chat' && !chatShown()) showChat();` in `showSideTab` (`renderer/app.js` ~line 611).
-
-Suggested build (copy the Q&A agent, which already works this way):
-- `skill/scripts/group.sh`: a `helper` command next to `qa)` (~line 1117), with `new <name> <model>`, `ask <name> "<line>"`, `label <name> "<title>"` and `end <name> [--handoff]`.
-  Like `member remove`, but it sends no message to the coordinator. Add a role card `skill/roles/helper.md`.
-  Add a `first_message` branch for it, and do not restrict `--tools` in `launch`.
-- `desktop/bridge.py`: `send(role=<helper>)` records `talk-sent.jsonl` with `to: <helper>`, the same as `ask_qa` does for `qa`.
-  `chat_items` must pass `to` on "you" items; notes already carry `from`.
-  `R.open_questions` in `skill/scripts/group_read.py` must skip every sent row that has a `to`, not only `qa`.
-  `R.unanswered` must do the same, or the coordinator's "no reply yet" timer fires for helper messages.
-  Add a `helpers` list (name, label, state) to the state.
-- `desktop/main.js` / `preload.js`: `chat:new(model)` and `chat:end(name, handoff)`, through `cli(ctx, ['helper', ...])`. Validate name and model as `team:add` does.
-- Renderer: add the section to `renderer/index.html` above `data-group="steps"`, and map it to `chats: 'chat'` in `SIDE_TABS`.
-  Add `S.chatWith` ('sloth' or a helper name), so the chat view shows only that chat's items and `submit()` sends with `role: S.chatWith`.
-  `chatTune` uses `S.chatWith`.
-  New Tailwind classes need `npm run -s css`, and `renderer/tailwind.css` is committed.
-- Check in a screenshot that the new buttons are on screen before committing.
+Built on 16 Dec as Sessions. There is no main chat any more: every session starts from the + in Sessions, by type.
+See [Architecture](ARCHITECTURE.md#sessions).
 
 ## 4. Other open items
 

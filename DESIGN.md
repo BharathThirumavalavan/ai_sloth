@@ -10,8 +10,10 @@ from Material 3 Expressive components. The components and their options are in
 
 - Quiet by default: little bold, few borders, one short line per thing; detail opens on a click.
 - Colour says a state: the five status roles (neutral, fail, warn, success, info) and the primary teal (seed `#167D8D`).
-- Show the work, not the workers: the title bar names the task; what each session is on is in the status bar and the
-  agents chip.
+- Show the work, not the workers: the title bar names the task; each session's state shows in Sessions and on the
+  Sessions board, and the status bar holds the branch and the task's pull requests.
+- Each area wears its own colour: a picked tab fills with its area's colour, a tab not picked shows it on its icon, and
+  the bottom panel's picked tab takes the colour of the area that is open. Chat tabs keep the teal.
 - Dark theme only.
 
 ## Foundations
