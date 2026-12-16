@@ -5,6 +5,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+import cards
 import db
 import lint_run
 from lint_adapter import (CHECK, LINT_HOME, builtin_saved, folder, framework_of, ignores_of, load_yours, remove_ignore,
@@ -125,7 +126,7 @@ def repository_row(g: Path, repo: Path, saved: dict) -> dict:
     framework = framework_of(repo)
     return {"name": repo.name, "path": str(repo), "framework": framework, "builtin_on": saved.get(repo_key(repo), True),
             "repo_command": repository_lint(repo, framework), "last": last_results(g, repo.name),
-            "ignores": ignores_shown(repo)}
+            "ignores": ignores_shown(repo), "missing": cards.load(Path(g) / lint_run.MISSING, {}).get(repo.name, [])}
 
 
 def ignores_shown(repo: Path) -> list:

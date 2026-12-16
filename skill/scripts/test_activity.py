@@ -189,5 +189,10 @@ ok("W2 a change made between a session's start and its first prompt reaches it a
 A.mark_words_seen(T / "nodb", "chat1")
 ok("W3 a session started before the task has a word list counts every later change", R.load(T / "nodb" / A.WORDS_SEEN, {}) == {"chat1": 0})
 
+pid = db.add_progress(W, kind="case", title="Times are local", state="assumed", session="chat4")
+A.progress_items.keep_answer(W, pid, "Use the office zone", True)
+ok("Q1 an answer to an assumption that could not be sent reaches the session that wrote it at its next prompt, once",
+   (news("chat5"), news("chat4"), news("chat4")) == ("", "About your assumption \"Times are local\": Use the office zone", ""))
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

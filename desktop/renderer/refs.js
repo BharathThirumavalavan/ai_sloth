@@ -2,11 +2,11 @@
 
 const openRecord = (kind) => (id, how) => openAddress(`${kind}:${id}`, how);
 const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, opened: null, read: window.sloth?.address, open: { msg: goToMessage,
-  decision: openRecord('decision'), activity: openRecord('activity'), progress: () => openProgress(), message: (id) => openMessage(id), diff: (id) => openDiffAt(id),
+  decision: openRecord('decision'), activity: openRecord('activity'), progress: (id, how) => openChatProgress(how), message: (id) => openMessage(id), diff: (id) => openDiffAt(id),
   error: openRecord('error'), review: openRecord('review'), user: openRecord('user'), app: openRecord('app'), terminal: (id, how) => openTerminal(id, how),
   chat: (id) => byHandle('chat', id, async (name) => { const to = isSession(name) ? name : await sessionToSend(); if (to) pickChat(to); }),
   session: (id, how) => byHandle('session', id, (role) => (isSession(role) ? Tabs.open(sessionTab(role)) : openAddress(`session:${role}`, how))),
-  evidence: () => openProgress(), lint: () => Panel.show('problems') } };
+  evidence: (id, how) => openChatProgress(how), lint: () => Panel.show('problems') } };
 
 async function readAddress(address) {
   const r = REFS.read ? await REFS.read(address).catch(() => null) : null;
@@ -24,7 +24,7 @@ async function openAddress(address, how = {}) {
   for (const el of document.querySelectorAll('#items [data-activity]')) {
     if (el.dataset.link === address) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
   }
-  return openBeside({ kind: 'progress', key: 'progress' }, how);
+  return openChatProgress(how);
 }
 
 const howOpened = (e) => ({ background: !!(e?.ctrlKey || e?.metaKey) });
@@ -148,7 +148,7 @@ async function openTerminal(id, how) {
   const [key, line] = id.split('#L'), r = await readAddress(`terminal:${key}`);
   if (!r) return null;
   const name = r.terminal.name, tab = shellTab(name), g = Layout.groupOf(S.layout, tab.key);
-  if (r.terminal.closed_at || !(g || Panel.has(shellId(name)))) { REFS.opened = { address: `terminal:${key}`, ...r }; return openBeside({ kind: 'progress', key: 'progress' }, how); }
+  if (r.terminal.closed_at || !(g || Panel.has(shellId(name)))) { REFS.opened = { address: `terminal:${key}`, ...r }; return openChatProgress(how); }
   if (g) showTab(tab.key, g.id); else Panel.show(shellId(name));
   if (line) frameOf(name)?.contentWindow.termLine?.(Number(line));
   return null;

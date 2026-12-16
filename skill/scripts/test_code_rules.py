@@ -74,8 +74,6 @@ def counts_for(text: str) -> dict:
 
 
 def ruff_counts() -> dict:
-    if not shutil.which("ruff"):
-        sys.exit("ruff is not installed: install it with `pipx install ruff`, then run this again")
     run = subprocess.run(["ruff", "check", "--output-format", "json", "--exit-zero", "."],
                          cwd=ROOT, capture_output=True, text=True, check=True)
     tally = Counter((str(Path(f["filename"]).relative_to(ROOT)), f"ruff:{f['code']}") for f in json.loads(run.stdout))
@@ -85,8 +83,8 @@ def ruff_counts() -> dict:
     return out
 
 
-def current_counts() -> dict:
-    out = ruff_counts()
+def current_counts(ruff: bool) -> dict:
+    out = ruff_counts() if ruff else {}
     for pattern in SOURCES:
         for path in sorted(ROOT.glob(pattern)):
             found = counts_for(path.read_text(encoding="utf-8"))
@@ -126,11 +124,18 @@ def check_samples() -> list:
 
 
 def main() -> int:
+    ruff = bool(shutil.which("ruff"))
+    if not ruff:
+        print("Ruff isn't installed, so ai_sloth wasn't checked with Ruff's rules. Install it to check this repository.")
     if "--baseline" in sys.argv:
-        BASELINE.write_text(json.dumps(current_counts(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        if not ruff:
+            return 1
+        BASELINE.write_text(json.dumps(current_counts(ruff), indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return 0
     before = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else {}
-    grown, shrunk = changes(current_counts(), before)
+    if not ruff:
+        before = {f: {r: n for r, n in rules.items() if not r.startswith("ruff:")} for f, rules in before.items()}
+    grown, shrunk = changes(current_counts(ruff), before)
     breaks = check_samples() + grown
     if shrunk:
         breaks += ["Fewer breaks than the baseline: run `python3 skill/scripts/test_code_rules.py --baseline`", *shrunk]

@@ -4,6 +4,7 @@ from pathlib import Path
 import disk
 
 LINE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) · ([^:\n]+): (.+)$")
+DONE = re.compile(r"^- ~~(\d{4}-\d{2}-\d{2}) · ([^:\n]+): (.+)~~ (.+)$")
 DECIDED = {"drop": "dropped", "session": "a session was started for it", "task": "a new task was made for it"}
 
 
@@ -19,6 +20,11 @@ def lines_of(g: Path) -> list:
 def undecided(g: Path) -> list:
     found = [(n, LINE.match(line)) for n, line in enumerate(lines_of(g), 1)]
     return [{"n": n, "at": m[1], "by": m[2], "text": m[3]} for n, m in found if m]
+
+
+def decided(g: Path) -> list:
+    found = [(n, DONE.match(line)) for n, line in enumerate(lines_of(g), 1)]
+    return [{"n": n, "at": m[1], "by": m[2], "text": m[3], "outcome": m[4]} for n, m in found if m]
 
 
 def decide(g: Path, n: int, text: str, how: str) -> tuple:

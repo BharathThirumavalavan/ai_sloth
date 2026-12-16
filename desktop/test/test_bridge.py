@@ -1498,14 +1498,43 @@ SB = D / "sloth-sb"
     "chat1": {"role": "helper", "helper": True, "label": "Plan", "step": "plan", "model": "opus", "effort": "high"},
     "chat2": {"role": "helper", "helper": True, "label": "Build", "step": "implement"}}}))
 (SB / "docs" / "goals" / "chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**How we'll know:**\n"
-                                                "- [x] the test passes\n- [ ] the email shows Dana\n**Not touching:** the layout\n")
+                                                "- [x] the test passes\n  Proof: npm test, 12 passed\n- [ ] the email shows Dana\n**Not touching:** the layout\n")
+(SB / "docs" / "parked.md").write_text("# Parked\n\n- 2026-12-16 · Plan: the retry sends twice\n- ~~2026-12-16 · Plan: lint is slow~~ dropped\n- 2026-12-16 · Build: old copy\n")
+bridge.DB.add_decision(SB, what="Read the current technician", reason="The saved copy goes stale", by="agent:chat1")
+bridge.DB.add_decision(SB, what="Keep the layout", reason="Out of scope", by="user")
 (SB / "inbox.jsonl").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "from": "chat1", "kind": "note", "text": "## Found the cause\nThe saved copy goes stale."}) + "\n"
                                 + json.dumps({"at": "2026-12-16T09:01:00Z", "from": "chat2", "kind": "handoff", "file": "x", "doc": "handoffs-chat2"}) + "\n")
-board = {s["name"]: {k: s[k] for k in ("label", "step", "goal", "now", "handoff")} for s in bridge.call("sloth-sb", SB, "sessions", {})["sessions"]}
-check("the Sessions board reads each session's goal and checks, its last message when it sent no progress line, and its ready handoff",
-      board, {"chat1": {"label": "Plan", "step": "plan", "now": "Found the cause", "handoff": None, "goal": {"by_end": "the reminder names the right technician",
-                        "checks": [{"text": "the test passes", "done": True}, {"text": "the email shows Dana", "done": False}]}},
-              "chat2": {"label": "Build", "step": "implement", "now": "", "handoff": "handoffs-chat2", "goal": None}})
+board = {s["name"]: {k: s[k] for k in ("label", "step", "goal", "now", "handoff", "decisions", "parked")} for s in bridge.call("sloth-sb", SB, "sessions", {})["sessions"]}
+check("the Sessions board reads each session's goal, its checks with each tick's proof, what it is not touching, its last message when it sent no "
+      "progress line, its ready handoff, and how many decisions it made and parked items wait",
+      board, {"chat1": {"label": "Plan", "step": "plan", "now": "Found the cause", "handoff": None, "decisions": 1, "parked": 1,
+                        "goal": {"by_end": "the reminder names the right technician", "not_touching": "the layout",
+                                 "checks": [{"text": "the test passes", "done": True, "proof": "npm test, 12 passed"},
+                                            {"text": "the email shows Dana", "done": False, "proof": None}]}},
+              "chat2": {"label": "Build", "step": "implement", "now": "", "handoff": "handoffs-chat2", "goal": None, "decisions": 0, "parked": 1}})
+check("the parked list keeps decided items with their outcome beside the undecided ones",
+      (len(bridge.call("sloth-sb", SB, "parked_list", {})["items"]), bridge.call("sloth-sb", SB, "parked_list", {})["decided"]),
+      (2, [{"n": 4, "at": "2026-12-16", "by": "Plan", "text": "lint is slow", "outcome": "dropped"}]))
+bridge.DB.add_progress(SB, kind="case", title="Times are in the technician's zone", state="assumed", session="chat1")
+bridge.DB.with_task(SB, lambda c: bridge.DB.keep_step(c, {"id": "chat2", "step_id": "implement"}))
+bridge.DB.add_progress(SB, kind="case", title="Old item from before sessions were kept", state="assumed", step="chat2")
+ASKED.clear()
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "ok\n", "")
+got = bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-1", "answer": "  No, the  office zone "})
+item = bridge.PI.listing(SB)["items"][0]
+check("answering an assumed item sends it to the session that wrote it through group.sh helper ask, and keeps the answer on the item, sent",
+      (got, ASKED, item["answer"], item["answer_waiting"], item["state"], bridge.PI.answers_waiting(SB, "chat1")),
+      ({"ok": True, "status": "Sent to Plan."}, [["helper", "ask", "chat1", "[from the user, assumption] About your assumption \"Times are in the technician's zone\": No, the office zone"]],
+       "No, the office zone", 0, "assumed", ""))
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: (1, "", "chat2 is not running")
+got = bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-2", "answer": "Yes"})
+check("an old item with no session goes to the session its step names; one that cannot be sent now waits for that session's next prompt, once",
+      (got, bridge.PI.answers_waiting(SB, "chat1"), bridge.PI.answers_waiting(SB, "chat2"), bridge.PI.answers_waiting(SB, "chat2")),
+      ({"ok": True, "status": "Build gets your answer at its next message: chat2 is not running"}, "",
+       "About your assumption \"Old item from before sessions were kept\": Yes", ""))
+check("an empty answer, or an item that is not assumed, is not sent",
+      (bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-1", "answer": "  "})["ok"],
+       bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-9", "answer": "x"})["ok"]), (False, False))
 pr_before = bridge.call("sloth-sb", SB, "pull_requests", {})["pull_requests"]
 (SB / "published.json").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "pull_requests": ["https://github.com/acme/app/pull/31"]}))
 check("the status bar's pull requests: the one Publish opened once it did, and none before",

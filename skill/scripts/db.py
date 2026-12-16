@@ -24,7 +24,9 @@ LEARNINGS_V3 = ("CREATE TABLE learnings_v3 (id TEXT PRIMARY KEY, scope TEXT NOT 
                 "SELECT id, scope, COALESCE(task, CASE WHEN instr(from_address, 'task ') > 0 THEN substr(from_address, instr(from_address, 'task ') + 5) "
                 "ELSE 'unknown' END), repository, body, kept_by, from_address, kept_at, stopped_at FROM learnings; "
                 "DROP TABLE learnings; ALTER TABLE learnings_v3 RENAME TO learnings")
-UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt)},
+PROGRESS_V4 = ("ALTER TABLE progress ADD COLUMN session TEXT; ALTER TABLE progress ADD COLUMN answer TEXT; "
+               "ALTER TABLE progress ADD COLUMN answer_waiting INTEGER NOT NULL DEFAULT 0")
+UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt), 4: PROGRESS_V4},
             "app-db.sql": {2: LEARNINGS_V2, 3: LEARNINGS_V3}}
 TIME = ("at", "updated_at", "saved_at", "added_at")
 PREFIX = {"decisions": "d-", "evidence": "e-", "progress": "p-", "learnings": "l-", "activity": "a-",

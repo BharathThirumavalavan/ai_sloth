@@ -55,11 +55,15 @@ module.exports = (step, T) => {
       fs.rmSync(path.join(BIN, 'eslint'));
       await T.js(`openRules()`);
       await T.click(BTN);
-      await T.until('the missing ESLint said first', `document.querySelector('.view-rules .lint-repo > .lint-missing [data-role="warn"]')?.textContent.includes('npm install --save-dev eslint')`, 20000);
-      assert.match(await T.js(`return document.querySelector('.view-rules .lint-missing [data-role="warn"] span.flex-1').textContent`), /Install it in .+ with:$/);
+      const said = `eslint isn't installed, so ${name} wasn't checked. Install it to check this repository.`;
+      await T.until('the missing ESLint said first', `document.querySelector('.view-rules .lint-repo > .lint-missing [data-role="warn"]')?.textContent.includes(${JSON.stringify(said)})`, 20000);
+      assert.deepEqual(await T.js(`const w = document.querySelector('.view-rules .lint-missing [data-role="warn"]'), r = w.getBoundingClientRect();
+        return [w.querySelector('span.flex-1').textContent, w.querySelectorAll('button').length, r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight]`),
+      [said, 0, true], 'one plain warning line, on screen, with no install button');
+      await T.shot('w35-lint-missing');
       for (let i = 0; i < 100 && reports().length < 2; i++) await T.sleep(100);
-      const second = reports().map((n) => fs.readFileSync(path.join(DOCS, n), 'utf8')).find((t) => t.includes('npm install'));
-      assert.ok(second && second.indexOf('## Missing') < second.indexOf('```sh\nnpm install --save-dev eslint\n```') && second.indexOf('```sh') < second.indexOf('## Findings'), 'Missing holds the install command in a code block');
+      const second = reports().map((n) => fs.readFileSync(path.join(DOCS, n), 'utf8')).find((t) => t.includes(said));
+      assert.ok(second && second.indexOf('## Missing') < second.indexOf(said) && second.indexOf(said) < second.indexOf('## Findings'), 'Missing says the same line');
       fs.writeFileSync(path.join(BIN, 'eslint'), ESLINT, { mode: 0o755 });
       await T.js(`openRules()`);
       await T.click(BTN);

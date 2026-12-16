@@ -72,7 +72,11 @@ web, api = repos()["web"], repos()["api"]
 ok("L1 lint_settings: framework from each repository's files, built-in on, its own lint command or none",
    s["ok"] and (web["framework"], web["repo_command"], web["builtin_on"]) == ("react", "npm run lint", True)
    and (api["framework"], api["repo_command"]) == ("python", None))
-ok("L1b nothing has run yet", web["last"] == {"builtin": "not run", "repo": "not run", "yours": "not run"})
+ok("L1b nothing has run yet", web["last"] == {"builtin": "not run", "repo": "not run", "yours": "not run"} and web["missing"] == [])
+(G / "lint-missing.json").write_text(json.dumps({"api": ["Ruff isn't installed, so api wasn't checked. Install it to check this repository."]}))
+ok("L1e what the last lint run could not check shows on that repository only",
+   (repos()["api"]["missing"], repos()["web"]["missing"]) == (["Ruff isn't installed, so api wasn't checked. Install it to check this repository."], []))
+(G / "lint-missing.json").unlink()
 ok("L1c it names both files: the user's rules file and the generated file ai_sloth runs",
    web["yours"]["rules_file"].endswith("react/eslint.config.mjs")
    and web["yours"]["runs_file"].endswith("react/ai_sloth.config.mjs"))

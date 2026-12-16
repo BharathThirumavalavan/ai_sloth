@@ -199,7 +199,7 @@ def word_do(issue, g, word, action, meaning=None):
 
 
 def parked_list(issue, g):
-    return {"ok": True, "items": parked.undecided(g)}
+    return {"ok": True, "items": parked.undecided(g), "decided": parked.decided(g)}
 
 
 def parked_decide(issue, g, n, text, how):

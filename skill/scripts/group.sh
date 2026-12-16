@@ -176,8 +176,8 @@ typed_session() {
 2. Write the agreed answers, in the user's words, to $G/notes/goal-$1.md, under ten lines:
    \`# Goal\`, \`**By the end:** <one sentence>\`, \`**How we'll know:**\` with one \`- [ ] <check>\` per check, and
    \`**Not touching:** <what>\`. Then run \`$SKILL/scripts/group.sh goal $issue $1 notes/goal-$1.md\`: the user sees it in Docs.
-3. Every step of your work moves one of those checks forward. Tick check <n> only when it passes, with the proof in
-   your message: \`$SKILL/scripts/group.sh goal $issue $1 tick <n>\`. You never change the goal's words; when the
+3. Every step of your work moves one of those checks forward. Tick check <n> only when it passes, with its proof in
+   one line (what ran and what it showed): \`$SKILL/scripts/group.sh goal $issue $1 tick <n> "<proof>"\`. You never change the goal's words; when the
    user changes the goal, write the new one and run the goal command again.
 4. Anything off the goal, raised by the user or found by you, is parked, not done:
    \`$SKILL/scripts/group.sh park $issue $1 "<one line: what it is>"\`, then say only "1 parked" and carry on.
@@ -792,7 +792,10 @@ case "$cmd" in
       [ -s "$f" ] || die "goal: $who has no goal yet; write it first"
       n="${3:-}"; [[ $n =~ ^[1-9][0-9]*$ ]] || die "goal: name the check by its number: group.sh goal $issue $who tick 2"
       [ "$(grep -c '^- \[[ x]\] ' "$f")" -ge "$n" ] || die "goal: the goal has no check $n"
-      awk -v n="$n" '/^- \[[ x]\] /{c++; if (c == n) sub(/^- \[ \]/, "- [x]")} {print}' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+      PROOF="$(tr -s '[:space:]' ' ' <<<"${4:-}" | sed 's/^ //; s/ $//')" awk -v n="$n" '
+        skip && /^[ \t]+Proof: /{skip = 0; next} {skip = 0}
+        /^- \[[ x]\] /{c++; if (c == n) {sub(/^- \[ \]/, "- [x]"); print; if (ENVIRON["PROOF"] != "") {print "  Proof: " ENVIRON["PROOF"]; skip = 1}; next}}
+        {print}' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
       echo "check $n ticked: $(grep '^- \[[ x]\] ' "$f" | sed -n "${n}p" | cut -c7-)"; exit 0
     fi
     src="${2:-}"; [ -s "$src" ] || src="$G/$src"; [ -s "$src" ] || die "goal: give the goal's file: group.sh goal $issue $who notes/goal-$who.md"

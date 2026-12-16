@@ -70,8 +70,8 @@ ok("B2 run_sets runs all three sets and tags each finding with its set",
 ok("B3 built-in switched off leaves only the other two sets",
    {f["set"] for f in la.run_sets(REPO, builtin_on=False)["findings"]} == {"repository", "yours"})
 rules.repo_lint_command = lambda repo: "no-such-linter-xyz ."
-ok("B4 a lint command not on this computer is named in missing, not raised",
-   any("no-such-linter-xyz is not on this computer" in m for m in la.run_sets(REPO)["missing"]))
+ok("B4 a lint command not on this computer is named in missing in plain words, not raised",
+   f"no-such-linter-xyz isn't installed, so {REPO.name} wasn't checked. Install it to check this repository." in la.run_sets(REPO)["missing"])
 rules.repo_lint_command = lambda repo: fake("crash", "echo boom >&2; exit 2")
 ok("B5 a command that crashes with no findings says how it stopped",
    any("stopped with 2" in m and "boom" in m for m in la.run_sets(REPO)["missing"]))

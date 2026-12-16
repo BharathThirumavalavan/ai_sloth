@@ -61,8 +61,13 @@ tool(doing_now="writing the reminder text", items=[{"kind": "plan-item", "title"
 got = call("progress_list")
 check("progress_list has the doing-now line, each item's evidence and the typed session it was made in",
       (got["doing_now"], [e["path"] for e in got["items"][1]["evidence"]], got["items"][2]["step"]), ("writing the reminder text", ["run.log"], "chat1"))
+tool("chat2", items=[{"kind": "case", "title": "Reminder in the right zone"}])
+tool("chat1", items=[{"id": "p-4", "state": "done"}])
+check("each item keeps the session that wrote it, a session with no type too, and an update by another session does not change it",
+      [(x["id"], x["session"], x["step"]) for x in call("progress_list")["items"]],
+      [("p-1", "chat1", "chat1"), ("p-2", "chat1", "chat1"), ("p-3", "chat1", "chat1"), ("p-4", "chat2", None)])
 check("every save is in the change log by the session",
-      NM.progress_items.db.with_task(G, lambda c: c.execute("SELECT count(*) FROM changes WHERE by = 'agent:chat1'").fetchone()[0]), 4)
+      NM.progress_items.db.with_task(G, lambda c: c.execute("SELECT count(*) FROM changes WHERE by = 'agent:chat1'").fetchone()[0]), 5)
 
 C = bridge.C
 npm = {"tool_name": "Bash", "tool_input": {"command": "npm install date-fns"}}

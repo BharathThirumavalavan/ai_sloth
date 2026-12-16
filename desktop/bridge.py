@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import traceback
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +45,8 @@ import rules as RU
 import steps as S
 import calls as CL
 import lists as LS
+import parked as PK
+import progress_items as PI
 from note_words import known_terms
 from talk_render import blocks
 
@@ -478,14 +481,26 @@ def helper_end(issue, g, name, handoff=False):
 
 
 GOAL_END = re.compile(r"^\*\*By the end:\*\*\s*(.+)$", re.M)
-GOAL_CHECK = re.compile(r"^- \[([ x])\] (.+)$", re.M)
+GOAL_CHECK = re.compile(r"^- \[([ x])\] (.+)$")
+GOAL_PROOF = re.compile(r"^\s+Proof: (.+)$")
+GOAL_APART = re.compile(r"^\*\*Not touching:\*\*\s*(.+)$", re.M)
+
+
+def goal_checks(text: str) -> list:
+    checks = []
+    for line in text.splitlines():
+        if m := GOAL_CHECK.match(line):
+            checks.append({"text": m[2].strip(), "done": m[1] == "x", "proof": None})
+        elif (m := GOAL_PROOF.match(line)) and checks:
+            checks[-1]["proof"] = m[1].strip()
+    return checks
 
 
 def goal_of(g: Path, name: str) -> dict | None:
     f = g / "docs" / "goals" / f"{name}.md"
     text = f.read_text(errors="replace") if f.is_file() else ""
-    end = GOAL_END.search(text)
-    return {"by_end": end[1].strip(), "checks": [{"text": t.strip(), "done": d == "x"} for d, t in GOAL_CHECK.findall(text)]} if end else None
+    end, apart = GOAL_END.search(text), GOAL_APART.search(text)
+    return {"by_end": end[1].strip(), "checks": goal_checks(text), "not_touching": apart[1].strip() if apart else None} if end else None
 
 
 def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dict:
@@ -513,9 +528,26 @@ def sessions(issue: str, g: Path) -> dict:
     said = {x["from"]: R.note_title(x["text"], j.get("task_title"))[0] for x in inbox if x.get("from") in names and x.get("text") and x.get("kind") != "handoff"}
     facts = session_facts(g, j, names, snap, inbox)
     saved = {n: agents[n].get("model") and f"{agents[n]['model']} · {agents[n].get('effort')}" for n in names}
+    decided = Counter(d["by"] for d in LS.decisions_list(issue, g)["decisions"])
+    parked = Counter(p["by"] for p in PK.undecided(g))
+    label = {n: agents[n].get("label") or "Chat" for n in names}
     return {"ok": True,
-            "sessions": [{"name": n, "label": agents[n].get("label") or "Chat", "step": agents[n].get("step"),
-                          "model": model_of(issue, j, n) or saved[n], **facts[n], "now": doing.get(n) or said.get(n) or ""} for n in names]}
+            "sessions": [{"name": n, "label": label[n], "step": agents[n].get("step"), "model": model_of(issue, j, n) or saved[n], **facts[n],
+                          "now": doing.get(n) or said.get(n) or "", "decisions": decided[f"agent:{n}"], "parked": parked[label[n]]} for n in names]}
+
+
+def progress_answer(issue, g, id, answer):
+    x, answer = PI.assumed_item(g, str(id or "")), " ".join(str(answer or "").split())
+    to = chat_to(g, PI.writer(x)) if x else None
+    if not answer or not to:
+        return {"ok": False, "status": "Not sent: write an answer to an assumed item of a running session."}
+    PI.keep_answer(g, x["id"], answer, True)
+    with SENDING:
+        code, out, err = CL.group_sh(issue, g, ["helper", "ask", to, f"[from the user, assumption] {PI.answer_text(x, answer)}"])
+    if code:
+        return {"ok": True, "status": f"{chat_label(g, to)} gets your answer at its next message: {CL.last_line(err, out)}"}
+    PI.keep_answer(g, x["id"], answer, False)
+    return {"ok": True, "status": f"Sent to {chat_label(g, to)}."}
 
 
 def helper_handoff(issue, g, name):
@@ -1262,7 +1294,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
             "helper_new": helper_new, "helper_end": helper_end, "helper_rename": helper_rename,
-            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions,
+            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "progress_answer": progress_answer,
             "terminal_record": terminal_record}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 
