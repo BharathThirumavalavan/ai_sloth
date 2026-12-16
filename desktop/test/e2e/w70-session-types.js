@@ -11,7 +11,7 @@ module.exports = (step, T) => {
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('no session open, the empty state shown', `S.chatWith === null && !document.querySelector('#chat-empty').hidden`, 8000);
       assert.deepEqual(await T.js(`const e = document.querySelector('#chat-empty'); return [e.textContent, msg.disabled, msg.placeholder, document.querySelector('#send')?.disabled, !!e.querySelector('button'), document.querySelectorAll('#grp-chats [data-chat]').length, ${onScreen('#chat-new')}, ${onScreen('#chat-empty')}]`),
-        ['forumNo session yetStart one with + in Sessions.', true, 'Start a session with + in Sessions to write here.', true, false, 0, true, true],
+        ['forumNo session runningStart one with + in Sessions.', true, 'Start a session with + in Sessions to write here.', true, false, 0, true, true],
         'the title and the way to start, no second start button, the box off with a hint; the + is on screen');
       await T.shot('w69-no-session');
     } finally {
