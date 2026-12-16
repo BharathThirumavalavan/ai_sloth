@@ -81,9 +81,21 @@
       };
       fig.board = await open(host, { source, saved: kept.scene, onChange: save });
       fig.dataset.board = key;
+      fig.append(make('div', 'fig-bar mt-2', [root.M3.button({ label: 'Send to session', icon: 'send', variant: 'tonal', onClick: () => sendBoard(fig) })]));
     } catch (e) {
       fig.replaceChildren(make('pre', 'fig-source', [source]), make('p', 'fig-error', [`The whiteboard could not open: ${String(e?.message || e).split('\n')[0]}`]));
     }
+  }
+
+  async function sendBoard(fig) {
+    const from = fig.closest('[data-from]')?.dataset.from;
+    const to = (S.team?.chats || []).some((c) => c.name === from) ? from : await sessionToSend();
+    if (!to) return;
+    const line = `My version of your diagram:\n${root.Outline.outline(fig.board.api.getSceneElements())}`;
+    const r = await root.sloth.call('send', { line, files: [], role: to, plan_version: null });
+    if (!r.ok) return say(r);
+    status(`Sent to ${roleName(to)}`, 'ok');
+    refreshTeam();
   }
 
   const make = (tag, cls, kids = []) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };

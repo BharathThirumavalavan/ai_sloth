@@ -130,7 +130,8 @@ TOOLS = [
                                 "description": "one or many of the choices, or text the user types (no choices)"}}}}}},
     {"name": "send_diagram",
      "description": "Post a message with a Mermaid diagram in the chat. Helps when several parts call each other, or a flow branches "
-                    "or loops; flowchart, state, class and ER diagrams open as whiteboards.",
+                    "or loops; flowchart, state, class and ER diagrams open as whiteboards. The user may edit the diagram and "
+                    "send back their version as a message; continue from that version.",
      "inputSchema": {"type": "object", "required": ["mermaid", "caption"], "properties": {
          "mermaid": {**TEXT, "description": "The diagram, starting with its type (flowchart TD ...)"},
          "caption": {**TEXT, "description": "The message under it: its first line is the answer and the title; "

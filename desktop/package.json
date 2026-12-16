@@ -13,6 +13,7 @@
     "css": "tailwindcss -i renderer/tw.src.css -o renderer/tailwind.css --minify",
     "whiteboard": "node tools/build-whiteboard.js",
     "postinstall": "node tools/build-whiteboard.js",
+    "preappimage": "node tools/build-whiteboard.js",
     "appimage": "electron-builder --linux AppImage"
   },
   "build": {
