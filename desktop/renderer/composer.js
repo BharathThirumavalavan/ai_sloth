@@ -4,6 +4,18 @@ function paintComposer() {
   msg.disabled = !S.chatWith;
   msg.placeholder = placeholder();
   sendReady();
+  paintReplyLength();
+}
+
+const REPLY_LENGTHS = [['auto', 'Auto'], ['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']];
+const lengthKey = () => `${S.info?.issue}/${S.chatWith}`;
+const replyLength = () => prefs.replyLength?.[lengthKey()] || 'auto';
+function paintReplyLength() {
+  const slot = $('#reply-length');
+  if (!slot || slot.dataset.key === `${lengthKey()}=${replyLength()}`) return;
+  slot.dataset.key = `${lengthKey()}=${replyLength()}`;
+  slot.replaceChildren(M3.connectedGroup({ label: 'Reply length', selected: replyLength(), options: REPLY_LENGTHS.map(([id, label]) => ({ id, label })),
+    onChange: (id) => { (prefs.replyLength ||= {})[lengthKey()] = id; savePrefs(); slot.dataset.key = `${lengthKey()}=${id}`; } }));
 }
 
 function placeholder() {
@@ -228,8 +240,7 @@ async function submit(card) {
   pending.classList.add('sending');
   M3.motion.enter(pending);
   toBottom();
-  const line = prefs.replySize ? `${text}\n\nReply size: ${prefs.replySize}.` : text;
-  const r = await api.call('send', { line, files, role: S.chatWith, plan_version: null });
+  const r = await api.call('send', { line: text, files, role: S.chatWith, plan_version: null, length: replyLength() === 'auto' ? null : replyLength() });
   if (r.ok) await refreshState(true);
   pending.remove();
   if (r.ok) {
@@ -250,7 +261,6 @@ async function submit(card) {
   return r.ok;
 }
 
-const REPLY_SIZES = [['', 'Auto: fits the question'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
 function chatTune(anchor, role = S.chatWith) {
   if (!role) return status('Start a session with + in Sessions first.', 'bad');
   const m = sessionRow(role), [model, effort] = String(m?.model || '').split(' · ');
@@ -264,8 +274,6 @@ function chatTune(anchor, role = S.chatWith) {
   M3.menu({ label: 'Model and effort', items: [
     { label: `Model: ${capital(model || 'its own')}`, icon: 'neurology', items: STEP_MODELS.map(([v, l]) => ({ value: v, label: l, selected: !!model?.includes(v), onClick: () => change({ model: v }) })) },
     { label: `Effort: ${STEP_EFFORTS.find(([v]) => v === effort)?.[1] || 'its own'}`, icon: 'speed', items: STEP_EFFORTS.map(([v, l]) => ({ value: v, label: l, selected: v === effort, onClick: () => change({ effort: v }) })) },
-    { label: `Reply size: ${capital(prefs.replySize || 'auto')}`, icon: 'short_text', items: REPLY_SIZES.map(([v, l]) => ({ value: v || 'auto', label: l, selected: (prefs.replySize || '') === v,
-      onClick: () => { prefs.replySize = v; savePrefs(); status(v ? `Replies: ${l}. Your messages ask for that size.` : 'Replies: Auto. The agent picks the size from your question.', 'ok'); } })) },
   ] }).open(anchor);
 }
 
@@ -276,7 +284,8 @@ function wireComposer() {
   msg.addEventListener('paste', onPaste);
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => pickFiles() }), 'attach'),
     withId(M3.iconButton({ icon: 'list_alt', label: 'Prompt card', variant: 'quiet', toggle: true, onClick: () => (PC.open ? closePromptCard() : openPromptCard()) }), 'chat-prompt-toggle'),
-    withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune', { class: 'mr-auto' }),
+    withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune'),
+    h('span', { id: 'reply-length', class: 'mr-auto ml-2 flex' }),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: () => submit() }), 'send'));
   const picker = withId(M3.filePicker({ onPick: (files) => addFiles(files, picker.to) }), 'file');
   $('#box').append(picker);

@@ -1433,6 +1433,15 @@ sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("a message in a helper chat goes to group.sh helper ask, numbered as the user's next message, kept for that chat",
       (said, ASKED[-1], sent[-1]["text"], sent[-1]["to"]),
       ({"ok": True, "status": "Sent."}, ["helper", "ask", "chat1", f"[from the user, message {len(sent)}] Why does it flake?"], "Why does it flake?", "chat1"))
+said = bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "short"})
+sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
+check("the reply length goes to the session as the message's last line and is not kept in the user's line; another length is refused",
+      (said["ok"], ASKED[-1][3], sent[-1]["text"], bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "huge"})["ok"]),
+      (True, f"[from the user, message {len(sent)}] Why?\nReply length: short", "Why?", False))
+said = bridge.call("sloth-qa", QA, "send", {"line": "And now?", "role": "chat1"})
+sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
+check("Auto sends no length: the next message without one carries no Reply length line",
+      (said["ok"], ASKED[-1][3]), (True, f"[from the user, message {len(sent)}] And now?"))
 
 
 def replied_finding(cid: str) -> str:

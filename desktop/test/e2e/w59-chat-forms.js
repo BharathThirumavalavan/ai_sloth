@@ -62,7 +62,7 @@ module.exports = (step, T) => {
     await zoom(NOTE, 'w59-fold-open-zoom');
   });
 
-  step('W59 Reply size sits in the chat\'s Model and effort menu, Auto by default; Medium adds one line to the messages sent; no size buttons under replies', async () => {
+  step('W59 Auto, Short, Medium and Long sit in the chat box\'s bottom row, Auto by default and sending no line; a click on Short sends "Reply length: short" to the session, not into the bubble; the pick survives a restart; back on Auto the line stops', async () => {
     const group = path.join(fx.g, 'group.json');
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
     ok(tool(T.SESSION,'send_message', { text: FREE }));
@@ -71,21 +71,35 @@ module.exports = (step, T) => {
     const NOTE = noteWith('The wait before a retry is 2 seconds');
     await T.until('the reply in the chat', `!!${NOTE}`, 15000);
     assert.equal(await T.js(`return document.querySelectorAll('#items .note-sizes').length`), 0, 'no size buttons under replies');
-    await T.js(`prefs.replySize = ''; document.querySelector('#chat-tune').click(); return 1`);
-    const item = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.textContent.includes('Reply size'))`;
-    await T.until('the Reply size line', `!!${item}`);
-    assert.ok((await T.js(`return ${item}.textContent`)).includes('Reply size: Auto'), 'Auto by default');
-    assert.ok(await T.js(`const r = ${item}.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth`), 'the menu line sits on screen');
-    await T.js(`${item}.click(); return 1`);
-    await T.until('the sizes', `!!document.querySelector('[role=menu] [data-value="medium"]')`);
-    await T.shot('w59-reply-size-menu');
-    await T.js(`document.querySelector('[role=menu] [data-value="medium"]').click(); return 1`);
-    assert.equal(await T.js(`return prefs.replySize`), 'medium');
-    await T.js(`msg.value = 'How long is the wait?'; msg.dispatchEvent(new Event('input')); submit(); return 1`);
+    assert.equal(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some((m) => m.textContent.includes('Reply size'))`), false, 'no Reply size in a menu');
+    const picked = `[...document.querySelectorAll('#reply-length [role=radio]')].map((b) => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join()`;
+    await T.js(`delete prefs.replyLength; savePrefs(); document.querySelector('#reply-length').dataset.key = ''; paintReplyLength(); return 1`);
+    assert.equal(await T.js(`return ${picked}`), 'checkAuto*,checkShort,checkMedium,checkLong', 'Auto by default');
     const sent = path.join(fx.g, 'talk-sent.jsonl');
-    for (let i = 0; i < 60 && !(fs.existsSync(sent) && fs.readFileSync(sent, 'utf8').includes('How long is the wait')); i++) await T.sleep(100);
-    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'How long is the wait?\n\nReply size: medium.', 'the message carries the size');
-    await T.js(`prefs.replySize = ''; savePrefs(); return 1`);
+    const ask = async (words) => {
+      await T.js(`msg.value = ${JSON.stringify(words)}; msg.dispatchEvent(new Event('input')); submit(); return 1`);
+      for (let i = 0; i < 60 && !(fs.existsSync(sent) && fs.readFileSync(sent, 'utf8').includes(words)); i++) await T.sleep(100);
+      return T.lastCall()[2];
+    };
+    assert.match(await ask('Is the retry on?'), /^\[from the user, message \d+\] Is the retry on\?$/, 'Auto sends no Reply length line');
+    const size = T.win.getContentSize();
+    for (const w of [1400, 1000]) {
+      await T.size(w, 800);
+      assert.ok(await T.js(`const box = document.querySelector('#box').getBoundingClientRect();
+        return [...document.querySelectorAll('#box-tools button')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= box.left && r.right <= box.right && r.bottom <= innerHeight; })`), `every button of the chat box's bottom row is on screen at ${w} px`);
+      await zoom(`document.querySelector('#composer')`, `w59-reply-length-${w}`);
+    }
+    await T.size(size[0], size[1]);
+    await T.click('#reply-length [role=radio]:nth-child(2)');
+    assert.equal(await T.js(`return ${picked}`), 'checkAuto,checkShort*,checkMedium,checkLong');
+    assert.match(await ask('How long is the wait?'), /^\[from the user, message \d+\] How long is the wait\?\nReply length: short$/, 'the session gets the length');
+    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'How long is the wait?', 'the user\'s line keeps only what they typed');
+    await T.until('the bubble shows only the question', `[...document.querySelectorAll('#items .you .bubble')].at(-1)?.textContent.includes('How long is the wait?') && ![...document.querySelectorAll('#items .you .bubble')].some((b) => b.textContent.includes('Reply length'))`);
+    await T.js(`location.reload()`);
+    await T.until('the window back with Short picked', `document.querySelector('#reply-length [aria-checked=true]')?.textContent.trim() === 'checkShort'`, 15000);
+    await T.click('#reply-length [role=radio]:first-child');
+    assert.equal(await T.js(`return ${picked}`), 'checkAuto*,checkShort,checkMedium,checkLong');
+    assert.match(await ask('And the backoff?'), /^\[from the user, message \d+\] And the backoff\?$/, 'back on Auto the line stops');
   });
 
   step('W59 questions asked together make one card under the message: numbered, each said once with its answer box, why folded behind "Why?", one Send off until an answer, and the pin', async () => {
