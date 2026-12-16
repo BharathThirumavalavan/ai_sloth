@@ -228,7 +228,8 @@ async function paintDocTab(t, host) {
   const changed = d?.updated_by ? ` · changed by ${byName(d.updated_by)} ${MD.hm(d.updated_at)}` : '', open = tdWritable(t);
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto', 'data-doc': open ? t.slug : null, 'data-kind': d?.kind }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant' },
     d?.origin ? originLine(d.origin, changed) : d ? `${tdStamp(d.by, d.at)}${changed}` : ''),
-    /\.html$/.test(d?.path) ? htmlFrame(s.text, open ? (words, box) => pagePill(t.slug, words, page, box) : null) : MD.markdown(s.text).map((n) => Files.dom(n)));
+    /\.html$/.test(d?.path) ? htmlPage(s.nav?.pages[0].text === s.text ? s.nav : (s.nav = pageNav(d.path, s.text)), open ? (words, box) => pagePill(t.slug, words, page, box) : null)
+      : MD.markdown(s.text).map((n) => Files.dom(n)));
   const side = open && docComments(t.slug);
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, h('div', { class: 'flex min-h-0 flex-1' }, page, side || null)));
   Figure.drawAll(page);
@@ -242,7 +243,7 @@ function pageComments(file, key, what) {
     rows.map((c) => h('div', { 'data-line': c.line }, commentCard(c))));
 }
 const docComments = (slug) => pageComments(`doc:${slug}`, slug, `the doc "${tdDoc(slug)?.title || slug}"`);
-const markDoc = (page) => { const frame = page.querySelector('iframe'); markQuotes(frame ? frame.contentDocument?.body : page, pageRows(`doc:${page.dataset.doc}`, page.dataset.doc)); };
+const markDoc = (page) => { const frame = page.querySelector('iframe'); markQuotes(frame ? frame.contentDocument?.body : page, frame?.hasAttribute('data-away') ? [] : pageRows(`doc:${page.dataset.doc}`, page.dataset.doc)); };
 function paintDocComments() {
   for (const page of document.querySelectorAll('.view-taskdoc [data-doc]')) {
     page.nextElementSibling?.remove();

@@ -3,7 +3,9 @@
   const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress|message|error|review|terminal|chat|session|user|app):[\w-]+|diff:\S+)$/;
   const STATUS_ROLE = { passed: 'success', done: 'success', failed: 'fail', blocked: 'fail', waiting: 'warn', skipped: 'warn' };
   const STATUS = /(?:✅|❌|⏳|⚠️?|✔️?|⛔|➖)\s*([Pp]assed|[Ff]ailed|[Ww]aiting|[Bb]locked|[Dd]one|[Ss]kipped)(?![\w-])/;
-  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source, 'g');
+  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source + /|\[\^([^\]\s]+)\]/.source, 'g');
+  const FOOTNOTE = /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/;
+  let notes = null;
   const FILE_ONLY = /^(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?$/;
   const statusNode = (word) => ['status', { role: STATUS_ROLE[word.toLowerCase()] }, word];
   const fileNode = ([, path, line, end], text) => ['span', { class: 'fileref', 'data-path': path, 'data-line': line, ...(end && Number(end) >= Number(line) ? { 'data-end': end } : {}) }, text];
@@ -29,6 +31,13 @@
       } else if (m[6] !== undefined) {
         out.push(fileNode([m[0], m[6], m[7], m[8]], m[0]));
       } else if (m[13] !== undefined) out.push(statuses ? statusNode(m[13]) : m[0]);
+      else if (m[14] !== undefined) {
+        if (!notes?.text.has(m[14])) out.push(m[0]);
+        else {
+          if (!notes.n.has(m[14])) notes.n.set(m[14], notes.n.size + 1);
+          out.push(['sup', { class: 'fn-ref px-px text-label-small leading-none', 'data-fn-id': `ref-${m[14]}` }, ['fn', { to: `def-${m[14]}` }, String(notes.n.get(m[14]))]]);
+        }
+      }
       else {
         out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12] }, m[0]]);
       }
@@ -90,7 +99,22 @@
   }
 
   function markdown(text) {
-    const lines = String(text || '').split('\n');
+    let fenced = false;
+    const said = new Map(), lines = String(text || '').split('\n').filter((line) => {
+      if (line.trim().startsWith('```')) fenced = !fenced;
+      const note = !fenced && FOOTNOTE.exec(line);
+      if (note && !said.has(note[1])) said.set(note[1], note[2]);
+      return !note;
+    });
+    notes = { text: said, n: new Map() };
+    try {
+      const blocks = blocksOf(lines), items = [];
+      for (const label of notes.n.keys()) items.push(['li', { 'data-fn-id': `def-${label}` }, ...inline(said.get(label)), ' ', ['fn', { to: `ref-${label}`, label: 'Back to the text' }, '↩']]);
+      return items.length ? [...blocks, ['ol', { class: 'footnotes m-0 mt-2 border-0 border-t border-solid border-outline-variant pl-5 pt-2 text-body-small text-on-surface-variant' }, ...items]] : blocks;
+    } finally { notes = null; }
+  }
+
+  function blocksOf(lines) {
     const blocks = [], open = [blocks];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i], out = open[open.length - 1];

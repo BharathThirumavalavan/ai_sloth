@@ -67,7 +67,7 @@ module.exports = (step, T) => {
     assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
     await shots('w09-docked');
     await T.openTab('notes');
-    const notes = ['notes:decisions', 'taskdocs', 'secrets'].map((n) => `.group[data-group="${n}"]`);
+    const notes = ['notes:comments', 'taskdocs', 'secrets'].map((n) => `.group[data-group="${n}"]`);
     for (const n of notes) await unfold(n);
     await T.click(`${notes[1]} .fold`);
     await T.until('Docs folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
