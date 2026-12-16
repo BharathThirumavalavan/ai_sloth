@@ -9,11 +9,12 @@
       h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) })), path);
   }
 
-  function taskCard({ id, title, path, step, at, waiting = false, running = false, archived = false, current = false, links = [], onClick } = {}) {
+  function taskCard({ id, title, path, step, at, waiting = false, running = false, done = false, archived = false, current = false, links = [], onClick } = {}) {
     const el = card({ variant: 'filled-high', selected: current, onClick, children: [
       h('div', { class: 'flex items-center gap-1.5' }, h('span', { class: 'min-w-0 flex-1 truncate font-mono text-label-medium text-primary', text: id }),
         waiting && h('span', { role: 'img', 'aria-label': 'Waiting for you', title: 'Waiting for you', 'data-waiting': '', class: 'flex text-warn-icon' }, icon('front_hand', { size: 18 })),
         running && !waiting && h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 })),
+        done && !waiting && !running && h('span', { role: 'img', 'aria-label': 'Done', title: 'Done', 'data-done': '', class: 'flex text-success-icon' }, icon('check', { size: 18 })),
         at && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: ago(at) })),
       title ? h('span', { class: 'line-clamp-2 text-pretty text-body-medium text-on-surface', text: title }) : path && pathLine(path),
       step && h('span', { 'data-step': '', class: 'mt-1 truncate text-label-medium text-on-surface-variant', text: step }),
@@ -21,7 +22,17 @@
       links.length > 0 && h('div', { class: 'mt-1 flex flex-wrap gap-1' }, links),
     ] });
     if (waiting) el.classList.add('border-0', 'border-l-4', 'border-solid', 'border-warn-icon');
+    if (running && !waiting) {
+      el.classList.add('relative', 'overflow-hidden');
+      el.append(root.M3.wavyProgress({ label: 'Working', cls: 'pointer-events-none absolute inset-x-0 bottom-0 text-primary' }));
+    }
     return el;
+  }
+
+  function stateMark({ state } = {}) {
+    if (state === 'working') return h('span', { role: 'status', 'aria-label': 'Working', title: 'Working', 'data-mark': state, class: 'm3-turn relative block size-3 shrink-0 text-primary' }, root.M3.shape('cookie9'));
+    if (state === 'waiting') return h('span', { role: 'status', 'aria-label': 'Waits for you', title: 'Waits for you', 'data-mark': state, class: 'relative block size-3.5 shrink-0 text-tertiary' }, root.M3.shape('sunny'));
+    return null;
   }
 
   function boardColumn({ title, icon: glyph, cards = [] } = {}) {
@@ -216,5 +227,5 @@
       body, clear);
   }
 
-  Object.assign(root.M3, { taskCard, boardColumn, statusBar, pullWords, barItem, searchField, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
+  Object.assign(root.M3, { taskCard, stateMark, boardColumn, statusBar, pullWords, barItem, searchField, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
 })(window);

@@ -180,8 +180,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.deepEqual(await js(`return [document.querySelector('#step-chip'), document.querySelector('#statusbar [data-item="folder"], #folder')?.textContent]`), [null, 'work'], 'no step chip in the status bar: the folder leads it');
   assert.doesNotMatch(await text('#alerts'), /waits for your answer/, 'no waiting chip over the chat: the waiting list says the question waits');
   assert.deepEqual(await js(`return [document.querySelector('#plan'), document.querySelector('#now')]`), [null, null], 'no plan bar and no floating "now" line');
-  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('#working .dots i')).animationName, getComputedStyle(document.querySelector('#working')).visibility, document.querySelector('#working-text').textContent]`),
-    ['dot', 'visible', 'Build is working'], 'the open session by its name');
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('#working .m3-wave')).animationName, getComputedStyle(document.querySelector('#working')).visibility, document.querySelector('#working-text').textContent]`),
+    ['m3-wave', 'visible', 'Build is working'], 'the wavy line beside the open session\'s name');
   assert.deepEqual(await js(`const i = document.querySelector('#brand img'); await i.decode(); const r = i.getBoundingClientRect();
     return [i.naturalWidth > 0, i.src.endsWith('brand/ai-sloth.svg'), Math.round(r.width), Math.round(r.height)]`), [true, true, 20, 20], 'the app logo shows in the window\'s top bar at 20px');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#win-ctl [data-win]')].map((b) => [b.dataset.win, b.getAttribute('aria-label'), b.querySelector('svg path, svg rect')?.tagName, b.getBoundingClientRect().right <= innerWidth])`),
@@ -767,8 +767,8 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   const secret = 'tok-4f9a-NOT-A-REAL-ONE', file = path.join(fx.g, 'credentials', 'ACCESS_TOKEN.keyring');
   const task = path.basename(fs.realpathSync(fx.g));
   await openTab('notes');
-  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*add\s*$/, 'an empty list shows only its + (nothing that cannot be acted on)');
-  assert.deepEqual(await js(`const b = document.querySelector('.group[data-group="secrets"] button.add'); return [b.getAttribute('aria-label'), b.querySelector('.icon')?.textContent]`), ['Add a secret', 'add'], 'the + is a Material icon named in its label');
+  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*No secrets saved: Secret below adds one\.\s*$/, 'an empty list says how to add one');
+  assert.deepEqual(await js(`const b = document.querySelector('#secret-add'); return [b.closest('[role=toolbar]')?.getAttribute('aria-label'), b.textContent]`), ['Add to the context', 'keySecret'], 'Secret sits in the Context toolbar, a Material icon and its word');
   await click('#secret-add');
   await until('the Add a secret dialog opens, the keys in its name', `document.querySelector('dialog[open] h2')?.textContent === 'Add a secret' && document.activeElement?.id === 'secret-name'`);
   assert.deepEqual(await js(`const v = document.querySelector('#secret-value'); return [v.type, v.autocomplete, document.querySelector('#secret-shared [aria-checked=true]')?.dataset.id, document.querySelector('#secret-uses').textContent, [...document.querySelectorAll('dialog[open] .justify-end > button')].map((b) => [b.textContent, b.disabled])]`),
@@ -1979,7 +1979,7 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await steady('side-bar', [['#side-toggle', [1, 3, 4, 6]], ['#sb-messages', [1, 2, 3, 4, 6]], ['.tab-bar', [1, 4]]], () => click('#side-toggle'), () => click('#side-toggle'));
   await until('side bar shown', async () => !(await hidden()));
   await openTab('notes');
-  await steady('group-fold', [['#secret-add', [0, 2, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
+  await steady('group-fold', [['#secret-add', [0, 1, 2, 3, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
     () => click('.group[data-group="secrets"] .fold'), () => click('.group[data-group="secrets"] .fold'));
   await openTab('chat');
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);

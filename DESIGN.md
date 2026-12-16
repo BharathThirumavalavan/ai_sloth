@@ -42,7 +42,9 @@ from Material 3 Expressive components. The components and their options are in
    and a dialog, menu or tooltip takes the area it was opened from by itself.
 4. Building from an approved drawing: list the drawing's visible parts, build each, put the screenshot beside the
    drawing, and name any part left out on the decision page.
-5. Everything you read or edit is a tab; creating a thing is the + on its side bar section.
+5. Everything you read or edit is a tab. A side bar part's actions sit in one floating toolbar at its foot, and its main
+   action is the FAB beside it (Source control's Commit, Skills' Import); a section's own + stays only for the kinds the
+   toolbar does not name.
 6. The status bar's left is the task's state, its right the active tab's facts.
 7. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
 

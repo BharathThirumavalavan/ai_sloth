@@ -129,7 +129,7 @@ module.exports = (step, T) => {
     await T.openTab('notes');
     await T.until('one filter button', `document.querySelectorAll('#side-scroll [data-filter]').length === 1`, 10000);
     assert.ok((await onScreen('#side-scroll [data-filter]')).every(Boolean), 'the filter button is on screen');
-    assert.equal(await T.js(`return document.querySelector('#side-scroll [data-filter]').parentElement === document.querySelector('#taskdoc-add').parentElement`), true, 'it sits in the Docs header beside +');
+    assert.equal(await T.js(`return document.querySelector('#side-scroll [data-filter]').parentElement === document.querySelector('#side-scroll .group[data-group="taskdocs"] > .side-title')`), true, 'it sits in the Docs header');
     assert.equal(await filterOn(), false, 'no filter on: the button is plain');
     await pickIn('by', 'session');
     await T.until('agents only', `!document.querySelector('#side-scroll [data-id="origin-check"]')`);

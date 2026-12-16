@@ -293,7 +293,6 @@ module.exports = (step, T) => {
   ];
 
   const tipOf = (sel) => js(`return document.querySelector(${JSON.stringify(sel)})?.dataset.tip ?? null`);
-  const opacity = (sel) => js(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).opacity`);
 
   step('w38 Checkout to…: picking the branch it is on closes the picker, as VS Code\'s does', async () => {
     await T.openTab('scm');
@@ -309,10 +308,15 @@ module.exports = (step, T) => {
     await T.openTab('code');
     await js(`[...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].reverse().forEach((r) => r.click())`);
     await T.until('every folder closed', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
-    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await opacity('#files-collapse'), await tipOf('#files-collapse')], [true, '0.38', 'No folder is open: nothing to collapse']);
+    const dimmed = () => js(`return getComputedStyle(document.querySelector('#files-collapse')).color`);
+    await T.sleep(400);
+    const off = await dimmed();
+    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await tipOf('#files-collapse')], [true, 'No folder is open: nothing to collapse']);
     await T.click('#grp-files .ft-dir');
     await T.until('a folder open', `!!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`, 8000);
-    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await opacity('#files-collapse'), await tipOf('#files-collapse')], [false, '1', 'Collapse all folders']);
+    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await tipOf('#files-collapse')], [false, 'Collapse all folders']);
+    await T.sleep(400);
+    assert.notEqual(await dimmed(), off, 'the icon dims while it is off');
     await T.click('#files-collapse');
     await T.until('folded again', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
   });

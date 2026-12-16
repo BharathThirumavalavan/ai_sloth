@@ -715,6 +715,11 @@ const rowWhy = (c) => { const [done, total] = c.checks || [0, 0];
   if (c.group === 'needs_you') return ['warn', waitsFor(c)];
   if (c.group === 'review') return ['info', c.handed ? 'handoff' : 'checks done'];
   return total > 0 ? [null, `${done} of ${total}`, `${done} of ${plural(total, 'goal check')} done`] : null; };
+const SEEN_WAITING = { names: null };
+function popWaiting(c, mark) {
+  if (mark && c.state === 'waiting' && SEEN_WAITING.names && !SEEN_WAITING.names.has(c.name)) M3.motion.pop(mark);
+  return mark;
+}
 function chatRow(c) {
   const on = S.chatWith === c.name, [role, words, tip] = rowWhy(c) || [];
   const ink = on ? 'text-on-secondary-container' : c.group === 'done' ? 'text-on-surface-variant' : 'text-on-surface';
@@ -722,6 +727,7 @@ function chatRow(c) {
     class: `group/row state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-medium pl-3 pr-1 text-left font-sans${on ? ' bg-secondary-container' : ''}` },
   M3.icon(c.icon, { size: 18, cls: on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
   h('span', { class: `min-w-0 flex-1 truncate text-label-large ${ink}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
+  popWaiting(c, M3.stateMark({ state: c.state })),
   role ? withId(M3.statusBadge({ role, label: words, icon: null, small: true }), null, { 'data-why': c.group })
     : words && h('span', { class: 'shrink-0 pr-2 text-label-small text-on-surface-variant', title: tip, 'data-checks': '', text: words }),
   h('span', { class: 'hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': c.name })));
@@ -735,6 +741,7 @@ function paintChats() {
   keyed($('#grp-chats'), [S.chatWith, groups, why], () => groups.length > 0 && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
     groups.map(([id, label, rows]) => [h('div', { class: 'px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id, text: label }),
       h('div', { role: 'list', 'aria-label': label, class: 'flex flex-col gap-0.5' }, rows.map(chatRow))])));
+  SEEN_WAITING.names = new Set((S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name));
   if (S.layout) paintTabs();
 }
 function renameChat(name) {
@@ -880,6 +887,15 @@ async function paintSecrets() {
     s.shared && M3.tooltip(withId(M3.icon('public', { size: 16, cls: 'mark every-task' }), null, { role: 'img', 'aria-label': 'For every task' }), 'For every task'))));
 }
 
+function sealSecret(row, from) {
+  if (!row) return;
+  const dots = h('span', { class: 'shrink-0 font-mono text-code text-on-surface-variant', 'aria-hidden': 'true', text: '••••••••' });
+  row.querySelector('button.grow').after(dots);
+  M3.motion.into(from, row);
+  M3.motion.keyIn(row.querySelector('.mark'));
+  M3.motion.foldAway(dots);
+}
+
 function openSecretForm(row) {
   const said = dialogError('secret-error'), changed = () => { said.textContent = ''; uses.textContent = `Sessions use it as $${row?.name || name.input.value.trim() || 'NAME'}`; ready(); };
   const name = !row && dialogField('secret-name', { label: 'Name', mono: true, onInput: changed });
@@ -896,9 +912,11 @@ function openSecretForm(row) {
     save.disabled = true;
     const r = await api.saveSecret(n, value.input.value, row && !row.missing ? !!row.shared : every);
     if (r.error) { said.textContent = r.error; ready(); return; }
+    const from = d.panel.getBoundingClientRect();
     d.closeDialog();
     status(`Saved ${n}.`, 'ok');
-    paintSecrets();
+    await paintSecrets();
+    sealSecret($(`#grp-secrets [data-key="${CSS.escape(secretKey({ name: n, shared: row && !row.missing ? !!row.shared : every }))}"]`), from);
   };
   const d = M3.dialog({ icon: 'key', headline: row ? `${row.missing ? 'Add' : 'Replace'} ${row.name}` : 'Add a secret', onClose: () => d.remove(),
     actions: [drop, M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), save].filter(Boolean) });
@@ -1140,6 +1158,7 @@ function wire() {
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
   $('#secret-add').addEventListener('click', () => openSecretForm());
+  $('#working-wave').replaceWith(M3.wavyProgress({ label: 'Working' }));
   $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: () => newChat() }), 'chat-new'));
   $('#chat-board').replaceWith(withId(M3.iconButton({ icon: 'dashboard', label: 'Sessions board: what each session is working on', onClick: () => openSessions() }), 'chat-board'));
   $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'), row = e.target.closest('[data-chat]'); if (end) endChat(end.dataset.end); else if (row && !e.target.closest('input')) pickChat(row.dataset.chat); });

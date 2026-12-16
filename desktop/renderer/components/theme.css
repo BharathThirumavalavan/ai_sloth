@@ -319,7 +319,15 @@
 .m3-ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: 0.2; transform: scale(0); animation: m3-ripple 550ms var(--ease-effects-default) forwards; }
 @keyframes m3-ripple { to { transform: scale(1); opacity: 0; } }
 
+.m3-wave { animation: m3-wave 1s linear infinite; }
+@keyframes m3-wave { to { transform: translateX(-16px); } }
+.m3-turn { animation: m3-turn 2.4s linear infinite; }
+@keyframes m3-turn { to { rotate: 360deg; } }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
 @media (prefers-reduced-motion: reduce) {
   .icon, .state-layer, .state-layer::before, .split-button > button { transition: none; }
   .m3-ripple { display: none; }
+  .m3-wave, .m3-turn { animation: none; }
+  .m3-wave path { d: path('M0 6 H808'); }
 }

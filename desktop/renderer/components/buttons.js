@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, morphCorners, pressMorph, tooltip, SHAPE } = root.M3;
+  const { h, icon, morphCorners, pressMorph, tooltip, onArrows, SHAPE } = root.M3;
 
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
@@ -73,12 +73,19 @@
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
-  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [] } = {}) {
-    const lead = pressMorph(button({ label, icon: name, disabled, onClick }), ['14px', '8px', '8px', '14px']);
-    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled: disabled && items.every((it) => it.disabled),
+  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [], size = 28, raised = false } = {}) {
+    const lead = pressMorph(button({ label, icon: name, disabled, onClick, size }), ['14px', '8px', '8px', '14px']);
+    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled: disabled && items.every((it) => it.disabled), size,
       onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
     arrow.setAttribute('aria-haspopup', 'menu');
+    if (raised) for (const b of [lead, arrow]) b.classList.add('shadow-level-3');
     return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
+  }
+
+  function floatingToolbar({ label, buttons = [] } = {}) {
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex items-center gap-0.5 rounded-full bg-surface-container-highest p-1 shadow-level-3' }, buttons);
+    onArrows(el, buttons, () => {});
+    return el;
   }
 
   function actionPill({ actions = [], label } = {}) {
@@ -92,10 +99,12 @@
     return el;
   }
 
-  function fab({ icon: name, label, disabled, onClick } = {}) {
+  function fab({ icon: name, label, extended = false, disabled, onClick } = {}) {
     const glyph = icon(name, { size: 24 });
     const el = h('button', { type: 'button', disabled, 'aria-label': label, onclick: onClick, 'data-variant': 'fab',
-      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-primary text-on-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
+      class: `${BASE} ${SHAPE.floating} ${extended ? 'h-14 gap-3 pl-4 pr-5 text-label-large' : 'size-14'} border-0 bg-primary text-on-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` },
+    glyph, extended && label);
+    if (extended) return pressMorph(el);
     if (label) tooltip(el, label);
     return el;
   }
@@ -120,5 +129,5 @@
   }
   document.addEventListener('fullscreenchange', () => { for (const b of document.querySelectorAll('[data-full-screen]')) b.paintFullScreen(); });
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, editActions, fullScreenButton });
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, floatingToolbar, actionPill, fab, editActions, fullScreenButton });
 })(window);

@@ -226,6 +226,7 @@ async function submit(card) {
   }
   const pending = $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
   pending.classList.add('sending');
+  M3.motion.enter(pending);
   toBottom();
   const line = prefs.replySize ? `${text}\n\nReply size: ${prefs.replySize}.` : text;
   const r = await api.call('send', { line, files, role: S.chatWith, plan_version: null });

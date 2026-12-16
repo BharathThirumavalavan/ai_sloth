@@ -23,6 +23,22 @@
     return svg;
   }
 
+  const WAVE = `M0 6 q4 -6 8 0${' t8 0'.repeat(100)}`;
+  function wavyProgress({ label = 'Working', cls = 'w-16 text-primary' } = {}) {
+    const svg = svgEl('svg', { viewBox: '0 0 808 12', width: 808, height: 12, 'aria-hidden': 'true', class: 'm3-wave block max-w-none' });
+    svg.append(svgEl('path', { d: WAVE, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+    return h('span', { role: 'progressbar', 'aria-label': label, class: `block h-3 shrink-0 overflow-hidden ${cls}` }, svg);
+  }
+  function waveWhile(el, work) {
+    const wave = wavyProgress({ label: 'Running', cls: 'pointer-events-none absolute inset-x-1.5 -bottom-1 text-primary' });
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.ariaBusy = 'true';
+    el.append(wave);
+    const done = () => { el.ariaBusy = 'false'; wave.remove(); };
+    Promise.resolve(work).then(done, done);
+    return work;
+  }
+
   const lobes = (n, depth) => (t) => 1 - depth * (1 - Math.cos(n * t)) / 2;
   const ellipse = (b, turn = 0) => (t) => 1 / Math.hypot(Math.cos(t - turn), Math.sin(t - turn) / b);
   const LOADER = [lobes(10, 0.16), lobes(9, 0.12), lobes(5, 0.14), ellipse(0.62), lobes(8, 0.14), lobes(4, 0.1), ellipse(0.78, Math.PI / 4)];
@@ -300,5 +316,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

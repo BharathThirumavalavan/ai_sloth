@@ -104,6 +104,14 @@ function assumedAnswer(x) {
   return h('div', { class: 'flex items-center gap-2 pl-6', 'data-assumed-answer': x.id }, h('span', { class: 'min-w-0 flex-1' }, typed), send);
 }
 
+const WAS_RUNNING = new Map();
+function doneBadge(who, now) {
+  const badge = M3.statusBadge({ role: now ? 'info' : 'success', label: now ? 'running' : 'done', icon: null, small: true });
+  if (!now && WAS_RUNNING.get(who)) requestAnimationFrame(() => { M3.motion.pop(badge); M3.motion.burst(badge); });
+  WAS_RUNNING.set(who, now);
+  return badge;
+}
+
 function workCard(who, mine, allowed) {
   const assumed = mine.filter((x) => x.state === 'assumed').length, now = sessionRow(who)?.state === 'working';
   const ran = allowed.filter((a) => sessionOf(a.role) === who);
@@ -111,7 +119,7 @@ function workCard(who, mine, allowed) {
   return M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-2', 'data-progress-session': who },
     h('div', { class: 'flex items-center gap-2' }, M3.icon(now ? M3.runningGlyph() : 'check_circle', { size: 20, cls: now ? 'text-primary' : 'text-success-icon' }),
       h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: now ? 'Where it is' : 'What was done' }),
-      M3.statusBadge({ role: now ? 'info' : 'success', label: now ? 'running' : 'done', icon: null, small: true }),
+      doneBadge(who, now),
       assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })),
     approvals.map((c) => panelLine(`${c.title || 'Approval'} · ${approvedBy(c)}`, 'text-body-medium text-on-surface-variant')),
     !mine.length && !approvals.length && panelLine('Nothing on its list yet.', 'text-body-medium text-on-surface-variant'),

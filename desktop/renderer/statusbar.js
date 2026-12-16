@@ -23,11 +23,15 @@
     M3.menu({ label: 'Repositories and their branches', items: repos.map((r) => ({ label: repoBranch(r), icon: 'fork_right', onClick: pick(r) })) }).open(document.querySelector('#sb-branches'));
   }
 
-  const PULLS = [];
+  const PULLS = [], PULLS_SEEN = { urls: null };
   async function readPulls() {
     const r = await root.sloth.call('pull_requests', {}).catch(() => null);
     if (r?.ok) PULLS.splice(0, PULLS.length, ...r.pull_requests);
+    const fresh = PULLS_SEEN.urls && PULLS.some((p) => !PULLS_SEEN.urls.has(p.url));
+    if (r?.ok) PULLS_SEEN.urls = new Set(PULLS.map((p) => p.url));
     paintBar();
+    const item = fresh && document.querySelector('#sb-pulls');
+    if (item) M3.motion.pop(item);
   }
   function pullMenu() {
     M3.menu({ label: 'Pull requests', items: PULLS.map((p) => ({ label: M3.pullWords(p), icon: 'merge', onClick: () => openLink(p.url) })) }).open(document.querySelector('#sb-pulls'));

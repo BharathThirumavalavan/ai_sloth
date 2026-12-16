@@ -26,7 +26,7 @@
   <nav id="activity" aria-label="Side bar parts"></nav>
 
   <aside id="side" aria-label="Side bar">
-    <div id="side-head"><span id="side-name"></span><span class="part-tools" data-part="code"><button class="add" id="files-add" aria-label="New File" title="New File in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">note_add</span></button><button class="add" id="files-folder" aria-label="New Folder" title="New Folder in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">create_new_folder</span></button><button class="add" id="files-refresh" aria-label="Refresh" title="Refresh the files"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="files-collapse" aria-label="Collapse Folders" title="Collapse all folders"><span class="icon leading-none text-lg" aria-hidden="true">unfold_less</span></button></span><span class="part-tools" data-part="scm"><button class="add" id="scm-commit" aria-label="Commit" title="Commit"><span class="icon leading-none text-lg" aria-hidden="true">check</span></button><button class="add" id="scm-refresh" aria-label="Refresh" title="Refresh"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="scm-more" aria-label="More Actions…" title="More Actions…" aria-haspopup="menu"><span class="icon leading-none text-lg" aria-hidden="true">more_horiz</span></button></span></div>
+    <div id="side-head"><span id="side-name"></span></div>
     <nav id="side-settings" class="st-menu" data-area="settings" aria-label="Settings sections"></nav>
     <div id="side-scroll">
     <section class="group" data-group="chats">
@@ -41,7 +41,7 @@
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-repos" data-empty="No repository in this task's folder."></div></div>
     </section>
     <section class="group" data-group="changes" data-fills>
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-repo"></span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes" data-empty="No changes."></div></div>
     </section>
     <section class="group" data-group="comments">
@@ -53,12 +53,12 @@
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-editors" data-empty="No open editors."></div></div>
     </section>
     <section class="group" data-group="secrets">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: + adds one."></div></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: Secret below adds one."></div></div>
     </section>
     <section class="group" data-group="taskdocs">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button><button class="add" id="taskdoc-add" aria-label="New doc" title="New doc"></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs" data-empty="None yet: + makes one."></div></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs" data-empty="None yet: Doc below makes one."></div></div>
     </section>
     <section class="group" data-group="notepads">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Guidelines</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New guideline" title="New guideline: rules every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
@@ -73,6 +73,7 @@
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-files" data-empty="This folder is empty."></div></div>
     </section>
     </div>
+    <div id="side-foot"></div>
   </aside>
   <div id="resizer" class="sash" role="separator" aria-orientation="vertical" aria-label="Side bar width" title="Drag to resize; double-click for the usual width"></div>
 
@@ -102,7 +103,7 @@
           <div id="goal-card"></div>
           <div id="pending"></div>
           <div id="chat-empty" class="flex flex-col items-center gap-1 px-4 pt-16 text-center" hidden><span class="icon text-5xl leading-none text-on-surface-variant" aria-hidden="true">forum</span><div class="text-title-medium text-on-surface">No session running</div><div class="text-body-medium text-on-surface-variant">Start one with + in Sessions.</div></div>
-          <div id="working" role="status"><span class="dots"><i></i><i></i><i></i></span><span id="working-text"></span></div>
+          <div id="working" role="status"><span id="working-wave"></span><span id="working-text"></span></div>
         </div>
         </div>
         <button id="new-hint" class="state-layer" type="button" title="Go to the newest message" hidden><span class="icon text-sm leading-none" aria-hidden="true">arrow_downward</span><span class="label">Latest</span></button>
