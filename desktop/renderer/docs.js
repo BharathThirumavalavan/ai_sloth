@@ -117,9 +117,29 @@ function splitTab(gid, key, side, opts) {
   if (next !== S.layout) return setLayout(next);
   return status(S.layout.groups.length >= Layout.MAX_GROUPS ? `${Layout.MAX_GROUPS} groups at most: close one first.` : 'A group\'s only tab stays where it is.');
 }
+const TAB_DATA = 'application/x-sloth-tab';
+async function release(gid, key) {
+  const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
+  if (!tab || tab.kind === 'chat') return false;
+  if (isDirty(key) && !Layout.groupOf(Layout.close(S.layout, gid, key), key) && !await askUnsaved([key], [tabKind(tab).name(tab)])) return false;
+  setLayout(Layout.close(S.layout, gid, key));
+  if (!Layout.groupOf(S.layout, key)) drop(key);
+  return true;
+}
+async function tearOut(gid, key, at) {
+  const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
+  if (tab && await release(gid, key)) api.tabWindow(tab, at);
+}
+async function takeTab(data, gid, at = Infinity) {
+  let p = null;
+  try { p = JSON.parse(data); } catch { return; }
+  if (!Layout.KINDS[p?.tab?.kind] || p.tab.kind === 'chat' || p.win === S.info.id || await api.tabTake(p.win, p.from, p.tab.key) !== true) return;
+  repaint(p.tab.key);
+  setLayout(Layout.move(Layout.open(S.layout, p.tab, { group: gid }), p.tab.key, gid, gid, at));
+}
 const leaveOk = () => {
-  const dirty = [...D.open.keys()].filter(isDirty);
-  return dirty.length ? askUnsaved(dirty, dirty.map((k) => k.split('/').pop())) : Promise.resolve(true);
+  const tabs = [...D.open.keys()].filter(isDirty).map((k) => Layout.groupOf(S.layout, k)?.tabs.find((t) => t.key === k)).filter(Boolean);
+  return tabs.length ? askUnsaved(tabs.map((t) => t.key), tabs.map((t) => tabKind(t).name(t))) : Promise.resolve(true);
 };
 
 function tabMenu(gid, key, e) {
@@ -393,9 +413,10 @@ function wireGroup(g) {
   g.body.addEventListener('drop', (e) => {
     if (!D.drag || D.drag.shell) return;
     e.preventDefault();
-    const { key, from, file } = D.drag, zone = dropZone(g, e);
+    const { key, from, file, foreign } = D.drag, zone = dropZone(g, e);
     endDrag();
-    if (file) {
+    if (foreign) takeTab(e.dataTransfer.getData(TAB_DATA), g.id);
+    else if (file) {
       openDropped(file, g.id);
       if (zone !== 'centre') splitTab(g.id, fileTab(file).key, zone, { moveIt: true });
     } else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !e.ctrlKey, beside: g.id });

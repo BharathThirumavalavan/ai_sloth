@@ -52,7 +52,8 @@ const S = {
 const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
   try { return JSON.parse(localStorage.getItem('sloth-prefs')) || {}; } catch { return {}; }
 })());
-const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch {} };
+const TORN = new URLSearchParams(location.search).get('tab');
+const savePrefs = () => { if (!TORN) try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch {} };
 
 const { h, link, dom } = Files;
 function cssHex(name) {
@@ -76,6 +77,13 @@ function withMeaning(el, attrs) {
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
 const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
+function footnote(from) {
+  const at = `[data-fn-id="${CSS.escape(from.dataset.fn)}"]`;
+  let to = null;
+  for (let el = from.parentElement; el && !to; el = el.parentElement) to = el.querySelector(at);
+  to?.scrollIntoView({ block: 'center' });
+  to?.querySelector('[data-fn]')?.focus({ preventScroll: true });
+}
 const pinIcon = () => M3.icon('keep', { size: 16, cls: 'pin-icon' });
 function showMeaning(e) {
   const word = e.target.closest?.('[data-meaning]');
@@ -625,6 +633,7 @@ function paintSideBar() {
 function setLayout(next) {
   next = Layout.tidy(next);
   S.layout = next;
+  if (TORN && !next.groups.some((g) => g.tabs.length)) return api.win('close');
   prefs.layout = { ...prefs.layout, [S.info.issue]: next };
   savePrefs();
   M3.hideTooltip();
@@ -1164,12 +1173,13 @@ function wire() {
   new MutationObserver(collapseOff).observe($('#grp-files'), { childList: true, subtree: true, attributeFilter: ['aria-expanded'] });
   collapseOff();
   const follow = (e) => {
-    const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
+    const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]'), note = e.target.closest?.('[data-fn]');
     if (linked) { e.preventDefault(); openLink(linked.dataset.href, linked.closest('#chat') ? howOpened(e) : null); }
     else if (term) { const [word, meaning] = S.st.terms[Number(term.dataset.term)]; status([h('b', { text: `${word}: ` }), meaning]); }
+    else if (note) { e.preventDefault(); footnote(note); }
   };
   document.addEventListener('click', follow);
-  document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
+  document.addEventListener('keydown', (e) => e.key === 'Enter' && (e.target.dataset?.href || e.target.dataset?.fn) && follow(e));
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
     if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input, .monaco-editor')) api.copy(sel);
@@ -1178,9 +1188,12 @@ function wire() {
 }
 
 async function start() {
+  api.onAsk({ leave: () => Docs.leaveOk(), give: (gid, key) => release(gid, key) });
   S.info = await api.info();
   buildShell();
-  S.layout = Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
+  document.body.classList.toggle('torn', !!TORN);
+  S.layout = TORN ? Layout.layoutOf({ groups: [{ id: 'g1', tabs: [JSON.parse(TORN)] }] })
+    : Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
   wire();
   applyLayout();
   refreshTasks();

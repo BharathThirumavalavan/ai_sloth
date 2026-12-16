@@ -91,7 +91,7 @@ function askedBar(it) {
 }
 
 function toggleTime(e) {
-  if (String(getSelection()).trim() || e.target.closest('a, button, input, textarea, select, [data-href], .reply-quote, .pin, .answer, .ap-head, .term, .fileref, .ref, [role="button"]')) return;
+  if (String(getSelection()).trim() || e.target.closest('a, button, input, textarea, select, [data-href], [data-fn], .reply-quote, .pin, .answer, .ap-head, .term, .fileref, .ref, [role="button"]')) return;
   e.target.closest('#chat .item.note, #chat .item.you, #chat .item.said')?.classList.toggle('show-time');
 }
 

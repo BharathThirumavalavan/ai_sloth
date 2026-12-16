@@ -247,16 +247,17 @@
       comments: (fn) => { commentsOf = fn; list.querySelectorAll('.ft-row[data-path]').forEach(said); } };
   }
 
-  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote']);
+  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote', 'sup']);
   const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
   function dom(node, each) {
     if (typeof node === 'string') return document.createTextNode(node);
     const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each));
     if (tag === 'a') return link(inner, attrs.href);
+    if (tag === 'fn') return h('span', { class: 'link', role: 'link', tabindex: 0, 'data-fn': attrs.to, 'aria-label': attrs.label || `Footnote ${kids[0]}` }, inner);
     if (tag === 'checkbox') return root.M3.taskMark({ done: attrs.checked });
     if (tag === 'fold') return root.M3.foldSection({ title: inner[0], body: inner.slice(1) });
     if (tag === 'status') return root.M3.statusBadge({ role: attrs.role, label: kids[0], small: true });
-    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'] }, inner);
+    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'], 'data-fn-id': attrs['data-fn-id'] }, inner);
     if (each) each(el, attrs);
     return el;
   }

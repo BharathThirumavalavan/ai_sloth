@@ -62,6 +62,25 @@ test('numbered lines make a numbered list; fenced code keeps its line breaks', (
   assert.deepEqual(markdown('```\na\n  b\n```'), [['pre', {}, 'a\n  b']]);
 });
 
+test('footnotes: each [^label] becomes a numbered superscript link in reading order, and the notes a list at the end that links back', () => {
+  const sup = (label, n) => ['sup', { class: 'fn-ref px-px text-label-small leading-none', 'data-fn-id': `ref-${label}` }, ['fn', { to: `def-${label}` }, n]];
+  const back = (label) => ['fn', { to: `ref-${label}`, label: 'Back to the text' }, '↩'];
+  const tree = markdown('First[^b] then **second**[^a].\n\n[^a]: The **a** note.\n[^b]: See doc:plan-1\nAgain[^b].');
+  assert.deepEqual(tree[0], ['p', {}, 'First', sup('b', '1'), ' then ', ['strong', {}, 'second'], sup('a', '2'), '.']);
+  assert.deepEqual(tree[1], ['p', {}, 'Again', sup('b', '1'), '.'], 'a second reference keeps its number');
+  assert.deepEqual(tree[2], ['ol', { class: 'footnotes m-0 mt-2 border-0 border-t border-solid border-outline-variant pl-5 pt-2 text-body-small text-on-surface-variant' },
+    ['li', { 'data-fn-id': 'def-b' }, 'See ', ['span', { class: 'ref', 'data-ref': 'doc:plan-1' }, 'doc:plan-1'], ' ', back('b')],
+    ['li', { 'data-fn-id': 'def-a' }, 'The ', ['strong', {}, 'a'], ' note.', ' ', back('a')]]);
+  assert.equal(tree.length, 3, 'definition lines are not shown where they were written');
+});
+
+test('footnotes: a reference with no note, a note nobody cites and a note inside code stay as they are or go', () => {
+  assert.deepEqual(markdown('Lone[^x] ref.'), [['p', {}, 'Lone', '[^x]', ' ref.']]);
+  assert.deepEqual(markdown('Plain text.\n[^y]: unused'), [['p', {}, 'Plain text.']], 'a note nobody cites is not listed');
+  assert.deepEqual(markdown('```\n[^z]: code\n```\nUse[^z]'), [['pre', {}, '[^z]: code'], ['p', {}, 'Use', '[^z]']], 'a fenced line is code, not a note');
+  assert.deepEqual(inline('Outside[^1]'), ['Outside', '[^1]'], 'a line read alone has no notes');
+});
+
 test('lines starting with > make one quote, a paragraph per line', () => {
   assert.deepEqual(markdown('> first **one**\n>\n>second\nafter'),
     [['blockquote', {}, ['p', {}, 'first ', ['strong', {}, 'one']], ['p', {}, 'second']], ['p', {}, 'after']]);

@@ -179,19 +179,89 @@ function padShown() {
   return pad.find((e) => e.id === S.padId) || pad.at(-1) || (words.length ? { id: 'words' } : null);
 }
 
-function htmlFrame(text, onPick = null) {
+const pageNav = (path, text) => ({ pages: [{ path, text, hash: '' }], at: 0, read: (to) => api.call('doc_read', { path: to }) });
+function pageAt(dir, rel) {
+  const out = rel.startsWith('/') || !dir ? [] : dir.split('/');
+  for (const part of rel.split('/')) if (part === '..') out.pop(); else if (part && part !== '.') out.push(part);
+  return out.join('/');
+}
+function pageSource(text) {
   const v = cssHex;
-  const frame = h('iframe', { class: 'pad-html', sandbox: onPick ? 'allow-same-origin' : '', title: onPick ? 'The doc as a web page: nothing in it runs; select text to comment' : 'The guideline as HTML: shown only, nothing in it runs' });
-  if (onPick) frame.addEventListener('load', () => frame.contentDocument.addEventListener('mouseup', () => {
-    const sel = frame.contentDocument.getSelection(), words = String(sel).trim();
-    if (!words || !sel.rangeCount) return;
-    const r = sel.getRangeAt(0).getBoundingClientRect(), f = frame.getBoundingClientRect();
-    onPick(words, { left: f.left + r.left, top: f.top + r.top, right: f.left + r.right, bottom: f.top + r.bottom, width: r.width, height: r.height });
-  }));
-  frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>html{color-scheme:dark}body{margin:0;color:${v('body')};font:13px/1.7 ${getComputedStyle(document.body).fontFamily}}`
+  return `<!doctype html><meta charset="utf-8"><style>html{color-scheme:dark}body{margin:0;color:${v('body')};font:13px/1.7 ${getComputedStyle(document.body).fontFamily}}`
     + `h1,h2,h3,h4{font-size:14px}h1,h2,h3,h4,b,strong,th{color:${v('text')}}a{color:${v('accent-text')}}table{border-collapse:collapse}th,td{border:1px solid ${v('edge')};padding:4px 10px;text-align:left}`
     + `::highlight(cm-quote){text-decoration:underline 2px ${v('accent-text')};text-underline-offset:3px}.cm-qmark{display:inline-block;margin-left:2px;padding:0 4px;border-radius:4px;background:${v('band')};color:${v('accent-text')};font-size:11px;line-height:16px;cursor:pointer;user-select:none}.cm-qmark::after{content:attr(data-n)}</style>${text}`;
+}
+function htmlFrame(text) {
+  const frame = h('iframe', { class: 'pad-html', sandbox: '', title: 'The guideline as HTML: shown only, nothing in it runs' });
+  frame.srcdoc = pageSource(text);
   return frame;
+}
+function htmlPage(nav, onPick = null) {
+  const page = () => nav.pages[nav.at];
+  const home = () => page().path === nav.pages[0].path;
+  const frame = h('iframe', { class: 'pad-html', sandbox: 'allow-same-origin', title: onPick ? 'The doc as a web page: nothing in it runs; select text to comment' : 'The doc as a web page: nothing in it runs' });
+  const back = M3.iconButton({ icon: 'arrow_back', label: 'Back (alt+left)', onClick: () => step(-1) });
+  const ahead = M3.iconButton({ icon: 'arrow_forward', label: 'Forward (alt+right)', onClick: () => step(1) });
+  const where = h('span', { class: 'min-w-0 truncate font-mono text-label-medium text-on-surface-variant' });
+  const bar = h('div', { class: 'flex shrink-0 items-center gap-1 pb-1', role: 'toolbar', 'aria-label': 'Page history' }, back, ahead, where);
+  const scroll = () => {
+    const doc = frame.contentDocument, id = page().hash;
+    if (!doc) return;
+    const to = id && (doc.getElementById(id) || doc.getElementsByName(id)[0]);
+    if (to) to.scrollIntoView();
+    else doc.scrollingElement?.scrollTo(0, 0);
+  };
+  const show = (was) => {
+    bar.hidden = nav.pages.length < 2;
+    back.disabled = nav.at === 0;
+    ahead.disabled = nav.at === nav.pages.length - 1;
+    where.textContent = `${page().path}${page().hash ? `#${page().hash}` : ''}`;
+    frame.toggleAttribute('data-away', !home());
+    if (was?.text === page().text) return scroll();
+    frame.srcdoc = pageSource(page().text);
+    return null;
+  };
+  const step = (by) => {
+    const was = page();
+    if (!nav.pages[nav.at + by]) return;
+    nav.at += by;
+    show(was);
+  };
+  const go = (entry) => {
+    const was = page();
+    nav.pages = [...nav.pages.slice(0, nav.at + 1), entry];
+    nav.at += 1;
+    show(was);
+  };
+  async function follow(href) {
+    const [file, hash = ''] = href.split('#');
+    if (/^[a-z][\w+.-]*:/i.test(href)) return api.open(href);
+    if (!file) return go({ ...page(), hash });
+    const path = pageAt(page().path.slice(0, Math.max(0, page().path.lastIndexOf('/'))), file);
+    if (!/\.html?$/i.test(path)) return openLink(path);
+    const r = await nav.read(path);
+    return r?.text != null ? go({ path, text: r.text, hash }) : status(r?.error || `${path} could not be read.`, 'bad');
+  }
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    scroll();
+    doc.addEventListener('click', (e) => {
+      const a = e.target.closest?.('a[href]');
+      if (!a) return;
+      e.preventDefault();
+      follow(a.getAttribute('href'));
+    });
+    doc.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); } });
+    doc.addEventListener('mouseup', (e) => {
+      if (e.button === 3 || e.button === 4) return step(e.button === 3 ? -1 : 1);
+      const sel = doc.getSelection(), words = String(sel).trim();
+      if (!onPick || !home() || !words || !sel.rangeCount) return null;
+      const r = sel.getRangeAt(0).getBoundingClientRect(), f = frame.getBoundingClientRect();
+      return onPick(words, { left: f.left + r.left, top: f.top + r.top, right: f.left + r.right, bottom: f.top + r.bottom, width: r.width, height: r.height });
+    });
+  });
+  show();
+  return h('div', { class: 'pad-html-page flex min-h-0 flex-1 flex-col' }, bar, frame);
 }
 
 function paintPadView() {

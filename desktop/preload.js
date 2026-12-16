@@ -23,7 +23,11 @@ contextBridge.exposeInMainWorld('sloth', {
   copy: (text) => ipcRenderer.invoke('copy', text),
   reveal: (repo, file) => ipcRenderer.invoke('reveal', repo, file),
   checkSyntax: (lang, text) => ipcRenderer.invoke('syntax:check', lang, text),
-  win: (what) => ipcRenderer.send('win', what === 'min' || what === 'max' ? what : 'close'),
+  win: (what) => ipcRenderer.send('win', ['min', 'max', 'top'].includes(what) ? what : 'close'),
+  tabWindow: (tab, at) => ipcRenderer.invoke('tab:window', tab, at),
+  tabTake: (from, gid, key) => ipcRenderer.invoke('tab:take', from, gid, key),
+  onAsk: (answers) => ipcRenderer.on('ask', (_e, id, what, ...args) => Promise.resolve().then(() => answers[what](...args))
+    .then((value) => ipcRenderer.send('answer', id, value), () => ipcRenderer.send('answer', id, what === 'leave'))),
   notify: (title, body, buttons, id) => ipcRenderer.invoke('notify', title, body, buttons, id),
   onNotify: (fn) => ipcRenderer.on('notify:pick', (_e, id, index) => fn(id, index)),
   secrets: () => ipcRenderer.invoke('secrets:list'),

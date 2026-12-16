@@ -152,7 +152,22 @@ class Bridge {
 }
 
 const windows = new Map();
-const byFolder = (folder) => [...windows.values()].find((w) => w.folder === folder);
+const asks = new Map();
+let askCount = 0;
+function ask(ctx, what, ...args) {
+  const wc = ctx.win.isDestroyed() ? null : ctx.win.webContents;
+  if (!wc || wc.isDestroyed() || wc.isCrashed() || wc.isLoading()) return Promise.resolve(what === 'leave');
+  return new Promise((resolve) => {
+    const id = ++askCount;
+    asks.set(id, { resolve, wc, what });
+    wc.send('ask', id, what, ...args);
+  });
+}
+function answer(id, value) {
+  asks.get(id)?.resolve(value);
+  asks.delete(id);
+}
+const byFolder = (folder) => [...windows.values()].find((w) => w.folder === folder && !w.torn);
 const ctxOf = (event) => windows.get(event.sender.id);
 const inside = (dir, p) => path.resolve(p).startsWith(dir + path.sep);
 
@@ -271,6 +286,7 @@ function killTerm(ctx, role) {
 }
 
 function switchTo(ctx, folder) {
+  if (ctx.torn) return !!openGroup(folder);
   const open = byFolder(folder);
   if (open && open !== ctx) { open.win.show(); open.win.focus(); return true; }
   if (open === ctx) return true;
@@ -299,11 +315,18 @@ function openGroup(folder) {
     dialog.showErrorBox('ai_sloth', `No session group at ${folder}.\nStart one with: ai_sloth <folder to work in>`);
     return null;
   }
+  return makeWindow(folder);
+}
+
+function makeWindow(folder, torn = null) {
   const issue = path.basename(folder);
-  const b = savedBounds();
+  const b = savedBounds(), at = torn?.at;
+  const place = Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: Math.round(at.x) - 80, y: Math.round(at.y) - 16 }
+    : windows.size && b.x !== undefined ? { x: b.x + 28 * windows.size, y: b.y + 28 * windows.size } : {};
   const win = new BrowserWindow({
-    ...b, ...(windows.size && b.x !== undefined ? { x: b.x + 28 * windows.size, y: b.y + 28 * windows.size } : {}),
-    minWidth: 640, minHeight: 420, backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
+    ...b, ...place,
+    minWidth: 640, minHeight: 420, ...(torn ? { width: 720, height: 480, minWidth: 360, minHeight: 240 } : {}),
+    backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
     titleBarStyle: 'hidden',
     title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -311,12 +334,15 @@ function openGroup(folder) {
   });
   win.removeMenu();
   const wc = win.webContents;
-  const ctx = { win, folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments'), terms: new Map(), browser: browser.serve(folder) };
+  const ctx = { win, folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments'), terms: new Map(), browser: torn ? null : browser.serve(folder), torn: !!torn };
   windows.set(wc.id, ctx);
   watch(ctx);
-  setShown(folder, true);
+  if (!torn) setShown(folder, true);
   wc.on('will-navigate', (e) => e.preventDefault());
-  wc.on('render-process-gone', (_e, details) => errors.record('render-process-gone', details));
+  wc.on('render-process-gone', (_e, details) => {
+    errors.record('render-process-gone', details);
+    for (const [id, a] of asks) if (a.wc === wc) answer(id, a.what === 'leave');
+  });
   wc.setWindowOpenHandler(({ url }) => { if (WEB.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   wc.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
@@ -325,9 +351,20 @@ function openGroup(folder) {
     else if (input.key === 'F12') wc.toggleDevTools();
   });
   win.once('ready-to-show', () => process.env.AI_SLOTH_HIDDEN || win.show());
-  win.on('close', () => { try { fs.writeFileSync(boundsFile(), JSON.stringify(win.getNormalBounds())); } catch {} });
-  win.on('closed', () => { ctx.bridge.close(); ctx.browser.close(); ctx.watcher?.close(); killTerm(ctx); windows.delete(wc.id); });
-  win.loadURL('sloth://app/index.html');
+  win.on('close', (e) => {
+    if (ctx.leaving) {
+      if (!torn) try { fs.writeFileSync(boundsFile(), JSON.stringify(win.getNormalBounds())); } catch {}
+      return;
+    }
+    e.preventDefault();
+    const all = [ctx, ...(torn ? [] : [...windows.values()].filter((w) => w.torn && w.folder === ctx.folder))];
+    (async () => {
+      for (const w of all) if (!await ask(w, 'leave')) return;
+      for (const w of all.reverse()) if (!w.win.isDestroyed()) { w.leaving = true; w.win.close(); }
+    })();
+  });
+  win.on('closed', () => { ctx.bridge.close(); ctx.browser?.close(); ctx.watcher?.close(); killTerm(ctx); windows.delete(wc.id); });
+  win.loadURL(`sloth://app/index.html${torn ? `?tab=${encodeURIComponent(JSON.stringify(torn.tab))}` : ''}`);
   return win;
 }
 
@@ -443,7 +480,7 @@ function handlers() {
   const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => (windows.has(e.sender.id) ? fn(e, ...args) : { ok: false, status: 'This window is no longer open.' }));
   handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
-    return { folder, issue, home: HOME, app: APP_NAME };
+    return { folder, issue, home: HOME, app: APP_NAME, id: e.sender.id };
   });
   handle('bridge', async (e, cmd, args) => {
     const ctx = ctxOf(e);
@@ -463,6 +500,12 @@ function handlers() {
     return ctx.bridge.call(cmd, args);
   });
   ipcMain.on('renderer:error', (_e, detail) => errors.record('window', detail));
+  handle('tab:window', (e, tab, at) => !!(tab && typeof tab === 'object' && typeof tab.key === 'string' && makeWindow(ctxOf(e).folder, { tab, at })));
+  handle('tab:take', async (e, from, gid, key) => {
+    const src = windows.get(from), ctx = ctxOf(e);
+    return !!src && src !== ctx && src.folder === ctx.folder && !src.win.isDestroyed() && await ask(src, 'give', gid, key) === true;
+  });
+  ipcMain.on('answer', (_e, id, value) => answer(id, value));
   handle('attach:path', async (e, src) => {
     const ctx = ctxOf(e);
     try {
@@ -520,7 +563,7 @@ function handlers() {
   handle('secrets:remove', (e, name, shared) => secrets.remove(ctxOf(e), name, shared));
   handle('sessions:back', async (e) => {
     const ctx = ctxOf(e), held = ctx ? stoppedIn(ctx.folder) : [], back = [], group = ctx && groupOf(ctx.folder);
-    if (!ctx) return { ok: false, back };
+    if (!ctx || ctx.torn) return { ok: false, back };
     for (const role of sessionsIn(ctx.folder).filter((r) => group?.sessions?.[r] && !held.includes(r))) {
       if ((await run(HC, ['get', `${ctx.issue}-${role}`])).ok) continue;
       if ((await cli(ctx, ['resume', ctx.issue, role], null, 60000)).ok) back.push(role);
@@ -550,6 +593,7 @@ function handlers() {
     { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx), ...env }, input, timeout).finally(watchTerminals);
   const restartAll = async () => {
     for (const ctx of windows.values()) {
+      if (ctx.torn) continue;
       for (const role of sessionsIn(ctx.folder)) {
         if ((await run(HC, ['kill', `${ctx.issue}-${role}`])).ok) await cli(ctx, ['resume', ctx.issue, role], null, 60000);
       }
@@ -712,6 +756,7 @@ function handlers() {
     if (what === 'min') w.minimize();
     else if (what === 'max') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
     else if (what === 'close') w.close();
+    else if (what === 'top') w.setAlwaysOnTop(!w.isAlwaysOnTop());
   });
   ipcMain.on('term:size', (e, role, cols, rows) => {
     const t = ctxOf(e)?.terms.get(role);
