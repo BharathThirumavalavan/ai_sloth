@@ -102,26 +102,37 @@ module.exports = (step, T) => {
     assert.equal(fs.existsSync(path.join(MINE, 'review.json')), false);
   });
 
-  step('W64 Settings › Steps: Remove acts at once and offers Undo; Undo brings it all back', async () => {
-    const undo = `[...document.querySelectorAll('#status button')].find((b) => b.textContent.includes('Undo'))`;
+  step('W64 Settings › Steps: your own type has Delete, asked first, and leaves Settings and the start dialog; a shipped type has Remove, no Delete', async () => {
+    const menuValues = () => T.js(`return [...document.querySelectorAll('[role=menu] [data-value]')].map((m) => m.dataset.value)`);
     await openSteps();
+    await T.click(`${V} [data-step="plan"]`);
+    await T.until('the plan editor', `!!document.querySelector('${V} [data-step-editor="plan"] [data-step-more]')`);
+    await T.click(`${V} [data-step-editor="plan"] [data-step-more]`);
+    await T.until('its menu', `!!document.querySelector('[role=menu] [data-value]')`);
+    assert.deepEqual(await menuValues(), ['remove'], 'a shipped type cannot be deleted');
+    T.key('Escape');
+    await T.until('the menu closed', `!document.querySelector('[role=menu]')`);
     await T.click(`${V} [data-step="security-check"]`);
     await T.until('its editor', `!!document.querySelector('${V} [data-step-editor="security-check"] [data-step-more]')`);
     await T.click(`${V} [data-step-editor="security-check"] [data-step-more]`);
-    await pickMenu('remove');
-    await T.until('Removed at once, Undo in the status bar', `document.querySelector('${V} [data-step="security-check"]')?.dataset.tag === 'Removed' && !!${undo}`, 15000);
-    assert.equal(await T.js(`return !!document.querySelector('dialog[open]')`), false, 'no "Are you sure?"');
-    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan'] }, 'the step left the guideline\'s list');
-    await allWhole('#status button', 'the Undo button');
-    await T.shot('w64-removed-undo');
-    await T.js(`${undo}.click(); return 1`);
-    await T.until('Undo: Yours again', `document.querySelector('${V} [data-step="security-check"]')?.dataset.tag === 'Yours'`, 15000);
-    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan', 'security-check'] }, 'and back in the guideline\'s list');
+    await T.until('its menu', `!!document.querySelector('[role=menu] [data-value]')`);
+    assert.deepEqual(await menuValues(), ['delete'], 'your own type: Delete only');
+    await allWhole('[role=menu] [role^=menuitem]', 'the Delete row');
+    await T.shot('w64-user-type-delete');
+    await pickMenu('delete');
+    await T.until('a dialog asks first', `document.querySelector('dialog[open]')?.textContent.includes('Delete Security check?')`);
+    await T.shot('w64-user-type-delete-ask');
+    await confirm('Delete');
+    await T.until('gone from the list', `!document.querySelector('${V} [data-step="security-check"]') && document.querySelectorAll('${V} [data-step]').length >= 9`, 15000);
+    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan'] }, 'the type left the guideline\'s list');
+    assert.ok(execFileSync('python3', [path.join(SCRIPTS, 'steps.py'), 'prompt', 'security-check'], { encoding: 'utf8', env: process.env }).includes('## Your step: Security check\n\nLook for secrets in the diff.'),
+      'a running session of the type still gets its prompt');
     await T.js(`go('chat'); setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); return 1`);
     await T.click('#chat-new');
     await T.until('the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
     await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
-    await T.until('its Type menu offers it again as a session type', `!!document.querySelector('[role=menu] [data-value="security-check"]')`, 10000);
+    await T.until('its Type menu', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
+    assert.equal(await T.js(`return !!document.querySelector('[role=menu] [data-value="security-check"]')`), false, 'the start dialog no longer offers it');
     await T.key('Escape');
     await T.js(`[...document.querySelectorAll('[data-scm-dialog="chat-new"] button')].find((b) => b.textContent === 'Cancel').click(); return 1`);
     await T.until('Cancel starts nothing', `!document.querySelector('[data-scm-dialog="chat-new"]')`);

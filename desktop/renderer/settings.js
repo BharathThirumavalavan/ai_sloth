@@ -174,6 +174,8 @@ const Settings = (() => {
   const askReset = (r) => stepAction(r, () => api.call('step_reset', { step: r.step.id }), { icon: 'restart_alt', headline: `Reset ${r.step.name} to the shipped step?`,
     body: 'Your changes to this step go, and ai_sloth\'s own version is used from its next session.', choices: [{ label: 'Cancel', value: false, variant: 'text' }, { label: 'Reset', value: true, variant: 'filled' }] });
   const putBack = (r) => stepAction(r, () => { const { removed, ...s } = r.step; return api.call('step_save', { step: s }); });
+  const askDelete = (r) => stepAction(r, () => api.call('step_remove', { step: r.step.id }), { icon: 'delete', headline: `Delete ${r.step.name}?`,
+    body: 'Sessions already using it keep it.', choices: [{ label: 'Cancel', value: false, variant: 'text' }, { label: 'Delete', value: true, variant: 'error' }] });
 
   function stepEditor() {
     const st = SS.step, s = st.draft, r = st.row, cat = SS.cat, app = s.kind === 'app', me = st.id || NEW_ID;
@@ -200,7 +202,8 @@ const Settings = (() => {
       onAdd: (g) => redo(() => { st.map[stem(g)] = [...st.map[stem(g)], me]; })(), onRemove: (g) => redo(() => { st.map[stem(g)] = st.map[stem(g)].filter((x) => x !== me); })() });
     const models = [...new Set([s.model, ...cat.steps.map((x) => x.step.model)].filter(Boolean))];
     const more = r && withId(M3.iconButton({ icon: 'more_vert', label: 'More actions', onClick: () => M3.menu({ label: `Actions on ${r.step.name}`, items: [
-      r.removed ? { label: 'Put back', icon: 'undo', value: 'put-back', onClick: () => putBack(r) } : { label: 'Remove', icon: 'delete', value: 'remove', onClick: () => removeStep(r) },
+      r.removed ? { label: 'Put back', icon: 'undo', value: 'put-back', onClick: () => putBack(r) }
+        : r.made_by === 'user' && !r.edited ? { label: 'Delete', icon: 'delete', value: 'delete', onClick: () => askDelete(r) } : { label: 'Remove', icon: 'delete', value: 'remove', onClick: () => removeStep(r) },
       r.edited && { label: 'Reset to shipped', icon: 'restart_alt', value: 'reset', onClick: () => askReset(r) }].filter(Boolean) }).open(more) }), null, { 'data-step-more': '' });
     return h('div', { class: 'st-edit flex flex-col gap-4', 'data-step-editor': st.id || 'new', onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveStep(); } },
       h('div', { class: 'flex gap-3' }, withId(text('name', 'Name', s.name, (v) => { s.name = v; }, { maxlength: 40 }), null, { class: 'min-w-0 flex-1' }),

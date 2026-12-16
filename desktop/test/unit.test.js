@@ -53,6 +53,8 @@ test('a status word after its icon, or alone in a table cell, becomes a status; 
   assert.deepEqual(markdown('| Test | Result |\n|---|---|\n| Engine | blocked |\n| Docs | not done |')[0][2][3].slice(2).map((row) => row[3].slice(2)),
     [[['status', { role: 'fail' }, 'blocked']], ['not done']]);
   assert.deepEqual(markdown('| Suite | ✅ Passed |\n|---|---|\n| Engine | ✅ passed |')[0][2][2][2][3], ['th', {}, '✅ Passed'], 'a header names its column, it is no status');
+  assert.deepEqual(markdown('✅ Passed\n❌ Failed: the crew list drops a name'), [['p', {}, ['status', { role: 'success' }, 'Passed']],
+    ['p', {}, ['status', { role: 'fail' }, 'Failed'], ': the crew list drops a name']], 'alone on a line, or leading one');
 });
 
 test('numbered lines make a numbered list; fenced code keeps its line breaks', () => {

@@ -373,5 +373,17 @@ ok("W28 add_error keeps one line and its pointer, by the calling session; a past
    and "pointer is" in call("chat1", "add_error", source="test", summary="x", pointer="see /tmp/out.log")[1]
    and db.with_task(G, lambda c: ids.read(c, "error", "err-1"))["by"].startswith("session:"))
 
+(W / "shots").mkdir()
+(W / "shots" / "after.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+(T / "secret.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+(W / "shots" / "away.png").symlink_to(T / "secret.png")
+shown = call("chat1", "send_message", text=NOTE, images=["shots/after.png"])
+files = inbox()[-1].get("files") or []
+ok("W29 send_message with images: a picture in the task's folder is copied beside the message and listed as an image",
+   shown[0] and [(f["name"], f["kind"], Path(f["path"]).read_bytes()[:4]) for f in files] == [("after.png", "image", b"\x89PNG")])
+sent = len(inbox())
+ok("W29b a picture outside the task's folder (an absolute path, .., or a link out) is refused before anything is sent; a text file too",
+   [call("chat1", "send_message", text=NOTE, images=[p])[0] for p in (str(T / "secret.png"), "../secret.png", "shots/away.png", "src/a.ts")] == [False] * 4
+   and "outside" not in call("chat1", "send_message", text=NOTE, images=["src/a.ts"])[1] and len(inbox()) == sent)
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

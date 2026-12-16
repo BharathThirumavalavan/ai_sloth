@@ -37,6 +37,8 @@ send_message's text is markdown, and the window renders it. Besides plain senten
 |---|---|---|
 | Table | a markdown table | several things share the same details, or the user compares values |
 | Checklist | `- [x] done`, `- [ ] not done` | showing what is done and what is not |
+| Status badge | `✅ Passed` or `❌ Failed`, in a sentence, leading a line or alone in a table cell | a check's result: the window draws a green or red badge |
+| Screenshot | send_message's `images`: up to 4 png, jpg, webp or gif files inside the task's folder | the user should see a screen: each shows as a thumbnail that opens full size in a tab |
 | Fold | a line `+++ <title>`, the detail, then a line `+++` | detail only some readers want (raw output, a full list); it shows closed, under its title |
 | Diagram | send_diagram, or a ` ```mermaid ` block | several parts call each other, or a flow branches or loops |
 | Chart | send_message's `chart`: the picture JSON your prompt describes for `--with` | the shape of numbers is the point: a trend, a big gap |
