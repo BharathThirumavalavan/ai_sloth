@@ -37,8 +37,8 @@ module.exports = (step, T) => {
       open: async () => { await T.openTab('skills'); await rowClick('[data-group^="skills:"] [role=option], #side-scroll .skill-row'); } },
     { area: 'settings', key: '--sec-settings', row: ['#side-settings [aria-selected="true"]', 'backgroundColor'],
       open: async () => { await T.js(`await Settings.open('tasks')`); await T.until('the Tasks page', `!!document.querySelector('#side-settings [aria-selected="true"]')`); } },
-    { area: 'task', key: '--color-task', row: ['.egroup.focus [data-kind][aria-pressed="true"]', 'backgroundColor'],
-      open: async () => { await T.js(`Tabs.open({ kind: 'start', key: 'start' })`); await rowClick('.egroup.focus [data-kind="bug"]'); } },
+    { area: 'task', key: '--color-task', row: null,
+      open: async () => { await T.js(`openIssues()`); await T.until('the Progress per task page', `!!document.querySelector('.egroup.focus [data-task-area]')`); } },
   ];
 
   step('W59 every area wears its own colour on its action items: its picked tab, a filled button on its page and its picked row; Chat keeps the teal', async () => {
@@ -48,7 +48,7 @@ module.exports = (step, T) => {
       const tab = document.querySelector('#doc-head [aria-selected="true"]'), page = document.querySelector('.egroup.focus .group-body');
       const b = M3.button({ label: 'Probe' }); b.classList.add('e2e-scratch'); page.append(b); const filled = getComputedStyle(b).backgroundColor; b.remove();
       return { tabArea: tab.dataset.area, tab: hue(getComputedStyle(tab).backgroundColor), filled: ${drawnRgb}(filled), want: ${drawnRgb}(${keyOf(key)}), key: hue(${keyOf(key)}),
-        row: ${paintOf(row[0], row[1])} && hue(${paintOf(row[0], row[1])}) }`);
+        row: ${row ? `${paintOf(row[0], row[1])} && hue(${paintOf(row[0], row[1])})` : 'null'} }`);
     for (const spec of AREAS) {
       await spec.open();
       await T.sleep(500);
@@ -57,6 +57,14 @@ module.exports = (step, T) => {
       assert.equal(got.tabArea, spec.area, `the picked tab belongs to ${spec.area}`);
       assert.ok(got.tab.chroma > 0.03 && near(got.tab.hue, got.key.hue), `the picked ${spec.area} tab is filled in its colour (hue ${got.tab.hue.toFixed(0)} against ${got.key.hue.toFixed(0)})`);
       assert.equal(got.filled, got.want, `a filled button on a ${spec.area} page is ${spec.key}`);
+      if (spec.area === 'settings') {
+        await T.js(`Panel.show('problems')`);
+        await T.until('the panel shows Problems', `!!document.querySelector('#panel-tabs [aria-selected="true"]')?.getClientRects().length`);
+        const panel = await T.js(`const hue = ${HUE}; return hue(getComputedStyle(document.querySelector('#panel-tabs [aria-selected="true"]')).backgroundColor)`);
+        assert.ok(panel.chroma > 0.03 && near(panel.hue, got.key.hue), `the panel's picked tab wears the open area's colour (${JSON.stringify(panel)} against hue ${got.key.hue.toFixed(0)})`);
+        await T.js(`setLayout({ ...S.layout, panelOpen: false })`);
+      }
+      if (!spec.row) continue;
       assert.ok(got.row && got.row.chroma > 0.03 && near(got.row.hue, got.key.hue), `the picked row of ${spec.area} is in its colour (${JSON.stringify(got.row)} against hue ${got.key.hue.toFixed(0)})`);
     }
     await T.click('#doc-head [data-key="chat"]');

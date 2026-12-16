@@ -104,7 +104,7 @@ const RAIL = [
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
-  { id: 'notes', icon: 'description', label: 'Notes: the task\'s notes, docs and secrets' },
+  { id: 'notes', icon: 'description', label: 'Context: the task\'s notes, docs and secrets' },
   { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the guidelines every task follows' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
@@ -181,7 +181,8 @@ function paintRail(tab, shown) {
   for (const b of rail.querySelectorAll('[data-id]')) Object.assign(b, { hidden: !shown.includes(b.dataset.id) }).dataset.sec = b.dataset.id;
   const sec = S.layout.activity === 'settings' ? 'settings' : S.layout.sideOpen ? tab : null;
   rail.setActive(sec === 'settings' ? null : sec);
-  if (sec) document.body.dataset.sec = sec; else delete document.body.dataset.sec;
+  if (sec) document.body.dataset.sec = $('#panel').dataset.area = sec;
+  else { delete document.body.dataset.sec; delete $('#panel').dataset.area; }
 }
 function railBadge(part, badge) {
   const slot = $(`#activity [data-badge="${part}"]`), appears = !!badge && !slot.childElementCount;

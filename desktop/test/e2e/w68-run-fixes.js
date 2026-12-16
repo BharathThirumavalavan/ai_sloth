@@ -27,9 +27,9 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return noteRead('decisions', { what: 'W', reason: 'R', by: 'user', at: '${at}' })[0].textContent.endsWith('user · ' + MD.hm('${at}'))`), true, 'a decision too');
   });
 
-  step('w68 the Notes rail button and its side bar title use the same word', async () => {
+  step('w68 the Context rail button and its side bar title use the same word', async () => {
     await T.openTab('notes');
-    assert.deepEqual(await T.js(`return [document.querySelector('#activity [data-id="notes"]').getAttribute('aria-label').split(':')[0], document.querySelector('#side-name').textContent]`), ['Notes', 'Notes']);
+    assert.deepEqual(await T.js(`return [document.querySelector('#activity [data-id="notes"]').getAttribute('aria-label').split(':')[0], document.querySelector('#side-name').textContent]`), ['Context', 'Context']);
   });
 
   step('w68 the origin line is one quiet grey line: its links are plain text in the line\'s type, no chip background or icon', async () => {

@@ -1,7 +1,7 @@
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
-  const MENU_ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
+  const MENU_ROW = (v) => `[role=menu][aria-label="More actions"]:not([inert]) [data-value="${v}"]`;
   const ACT = (id) => `.egroup.focus .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
   const TAB = '#doc-head .doc-tab.on';
   const PAGE = '.egroup.focus .view-skill';
