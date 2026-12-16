@@ -175,13 +175,13 @@ module.exports = (step, T) => {
     fs.rmSync(loose);
   });
 
-  step('w28 Undo Last Commit puts the commit back in Staged Changes and its message in the input; the split arrow offers Commit, Commit & Push and Commit & Sync', async () => {
+  step('w28 Undo Last Commit puts the commit back in Staged Changes and its message in the input; the split arrow offers Commit, Commit & Push, Commit & Sync and Open pull request', async () => {
     await menu('Commit', 'Undo Last Commit');
     await statusSays('work: undid the last commit.');
     await T.until('the message back, the file staged', `document.querySelector('#scm-message').value === 'w28 staged only' && !!document.querySelector('${file('app/w28.txt', 'staged')}')`, 10000);
     await T.click('#scm-commit-more');
     await T.until('the split menu', `!!document.querySelector('${MENU('Commit actions')}')`);
-    assert.deepEqual(await labelsIn('Commit actions'), ['Commit', 'Commit & Push', 'Commit & Sync']);
+    assert.deepEqual(await labelsIn('Commit actions'), ['Commit', 'Commit & Push', 'Commit & Sync', 'Open pull request']);
     await T.until('the menu in place', `!document.querySelector('${MENU('Commit actions')}').getAnimations().length`);
     assert.deepEqual(await T.js(`const m = document.querySelector('${MENU('Commit actions')}').getBoundingClientRect(), b = document.querySelector('#scm-commit-more'), r = b.getBoundingClientRect(), side = document.querySelector('#side').getBoundingClientRect();
       return [b.dataset.state, Math.round(m.right - r.right), Math.round(m.top - r.bottom), m.left >= side.left && m.right <= side.right]`), ['pressed', 0, 4, true]);

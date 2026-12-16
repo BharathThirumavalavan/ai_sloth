@@ -445,7 +445,7 @@ test('every bridge action is one main lets through, or one main calls itself and
   const keys = (file) => [...source(file).match(/^COMMANDS = \{([\s\S]*?)\}\n/m)[1].matchAll(/"(\w+)":/g)].map((m) => m[1]);
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
   const mainOwn = new Set([...source('../main.js').matchAll(/bridge\.call\('(\w+)'/g)].map((m) => m[1]).filter((n) => !allowed().has(n)));
-  for (const n of ['publish_card', 'publish_run']) assert.ok(actions.includes(n), `${n} is a bridge action`);
+  assert.ok(actions.includes('publish_run'), 'publish_run is a bridge action');
   assert.deepEqual([...mainOwn].sort(), ['tasks', 'terminal_record']);
   assert.deepEqual(actions.filter((n) => !mainOwn.has(n) && !allowed().has(n)), []);
 });

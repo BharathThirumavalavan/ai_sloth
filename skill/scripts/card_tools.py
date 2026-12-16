@@ -37,7 +37,7 @@ TOOLS = [
     {"name": "lint_cant_fix",
      "description": "Ask the user on a card about one lint finding you cannot fix, or whose fix goes against "
                     "the plan or changes something important. They pick: an ignore line for that rule on that line "
-                    "(you add it), a fix they write, or leave it for the Publish card. "
+                    "(you add it), a fix they write, or leave it as it is. "
                     "Never add an ignore line without this card.",
      "inputSchema": {"type": "object", "required": ["finding", "why"], "properties": {
          "finding": {**TEXT, "description": "The finding's id from lint_run, as lf-3"}, "why": TEXT}}},
@@ -181,7 +181,7 @@ def lint_cant_fix(g: Path, role: str, a: dict) -> tuple:
     where = f"{f['path']}:{f['line']}" if f["line"] else f["path"] or f["repository"]
     context = {"about": f"Lint {f['rule']} at {where}: {f['message']}", "why": why,
                "changes": [f"An ignore line for {f['rule']} on that line only", "You write how to fix it; the session fixes it that way",
-                           "The finding waits for the Publish card"]}
+                           "The finding stays as it is"]}
     return card(g, role, "lint", "Can't fix a lint finding", body, LINT_OPTIONS, context=context)
 
 
@@ -202,7 +202,7 @@ def answer_lint(g: Path, b: dict, n: int, typed: str) -> tuple:
         return True, f"The user chose an ignore line: add one for {b['rule']} on {where} only, then run lint_run again."
     if n == 2:
         return True, f"The user asks you to fix {b['rule']} at {where} another way: {typed.strip()}"
-    return True, f"The user leaves {b['rule']} at {where} for the Publish card; go on with the next finding."
+    return True, f"The user leaves {b['rule']} at {where} as it is; go on with the next finding."
 
 
 HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "request_throwaway": request_throwaway, "lint_cant_fix": lint_cant_fix}

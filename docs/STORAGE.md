@@ -53,7 +53,7 @@ or `deny` (an old `ask-each-time` reads as `ask`). `session_command` is `claude`
 sloth-<id>/
   group.json                  task identity, sessions, folders, preset, optional links
   <task-id>.json              task record: issue, overrides
-  published.json              when Publish last ran, and the pull requests it opened
+  published.json              when a pull request was last opened from Source control, and the ones opened
   ai_sloth.db                 task database (SQLite): steps, decisions, words, progress, activity, entities
   plan.md                     current plan and its version
   plans/<version>.md          saved plan versions
@@ -183,9 +183,9 @@ handled by `skill/scripts/terms.py`. The task word list the window shows is the 
 
 ### Pull requests
 
-The status bar and the Tasks board card list the task's pull requests: the ones Publish opened (`published.json`), plus
+The status bar and the Tasks board card list the task's pull requests: the ones opened from Source control (`published.json`), plus
 the ones GitHub's API lists for each repository's branch, with the saved `GITHUB_TOKEN`; those are kept in
-`pull-requests-found.json`. The window asks once when the task opens, after a publish and on the Source Control refresh
+`pull-requests-found.json`. The window asks once when the task opens, after Open pull request and on the Source Control refresh
 button. Without a saved token, or offline, no new ones are found and no error shows.
 
 ## Secrets and attachments
@@ -218,5 +218,5 @@ directly on the repository (`desktop/scm.py`); it keeps no copy.
 - Docs and comments: [`task_docs.py`](../skill/scripts/task_docs.py), [`comments.py`](../skill/scripts/comments.py)
 - Window requests: [`bridge.py`](../desktop/bridge.py)
 - Approval records and the guard: [`cards.py`](../skill/scripts/cards.py)
-- Publish and pull-request records: [`publish.py`](../skill/scripts/publish.py)
+- Pull requests and their records: [`publish.py`](../skill/scripts/publish.py)
 - Secrets and the file boundary: [`secret_store.js`](../desktop/secret_store.js), [`filetree.py`](../desktop/filetree.py)

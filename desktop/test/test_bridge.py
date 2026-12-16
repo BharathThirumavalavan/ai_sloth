@@ -1377,9 +1377,9 @@ check("a path makes a doc in its folders; the list says its folder and every fol
        fgone["ok"], (FD / "docs/report/20261209/howitworks.md").exists(), bridge.taskdocs_list("g", FD)["folders"]),
       ("report/20261209", ["report", "report/20261209"], "# How\n", True, True, True, False, ["report", "report/20261209"]))
 h = bridge.TD.add(ND, "step1", "Handoff one", "x", kind="handoff")[0]
-check("a step's handoff cannot be removed: the next step and Publish read it",
+check("a step's handoff cannot be removed: the next step reads it",
       (bridge.taskdoc_remove("g", ND, h["slug"])["error"], (ND / "docs" / f"{h['slug']}.md").exists()),
-      ("Handoff one is a step's handoff; the next step and Publish read it, so it stays.", True))
+      ("Handoff one is a step's handoff; the next step reads it, so it stays.", True))
 (ND / "docs" / "handoffs").mkdir()
 (ND / "docs" / "handoffs" / "chat1.md").write_text("## Decisions\n")
 plan = bridge.taskdoc_add("g", ND, "The plan", "# Plan\n", "plan")["doc"]
@@ -1395,7 +1395,6 @@ bridge.PB.secret = lambda g, name: None
 PL = D / "sloth-pla-7"
 PL.mkdir()
 (PL / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
-check("publish_card: a task folder with no repositories is an empty card", bridge.call("g", PL, "publish_card", {}), {"not_done": [], "needs_yes": False, "open_comments": [], "repos": []})
 check("publish_run: nothing ticked does nothing", (lambda r: (r["status"], HTTP))(bridge.call("g", PL, "publish_run", {"choices": {}})), ("Nothing was ticked.", []))
 
 QA = D / "sloth-qa"

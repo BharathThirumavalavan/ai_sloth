@@ -103,11 +103,12 @@ push, pull, branches, stash, tags and worktrees. These run only on the user's cl
 commands.
 
 Sessions cannot commit, push or open a pull request by hand: their permissions deny those commands and the guard
-refuses them without an approved card. Publish, in the Sessions header, makes one card per repository with commit,
-push and pull request rows, and runs only what the user ticks (`skill/scripts/publish.py`).
+refuses them without an approved card. The user commits and pushes in Source control; Open pull request in a
+repository's Commit menu pushes and opens its pull request, held while review comments on the code are open
+(`skill/scripts/publish.py`).
 
 The status bar lists the task's pull requests after the branch: "#<n>" for one, or a count that opens a menu. It holds
-the ones Publish opened plus the ones GitHub's API lists for the task's branches. The Tasks board card shows the same list.
+the ones opened from Source control plus the ones GitHub's API lists for the task's branches. The Tasks board card shows the same list.
 A click opens one in the browser.
 
 ## Chat pictures

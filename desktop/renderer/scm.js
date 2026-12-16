@@ -231,6 +231,12 @@ async function pullFrom(repo) {
   const branch = remote && await pickRef(repo.repo, `Pull from a branch of ${remote}`, (b) => b.remote && b.name.startsWith(`${remote}/`), false);
   if (branch) gitDo(repo.repo, 'scm_pull', { remote, branch: branch.slice(remote.length + 1) }, 'Pull');
 }
+async function openPullRequest(repo) {
+  status('Open pull request…');
+  say(await api.call('publish_run', { choices: { repos: [{ repo: repo.repo, push: true, pull_request: true, title: SC.message[repo.repo] || '' }] } }));
+  Statusbar.readPulls();
+  scmRefresh();
+}
 async function publishBranch(repo) {
   const remote = await pickRemote(repo.repo, `Publish ${repo.branch} to`);
   if (remote) gitDo(repo.repo, 'scm_push', { remote }, 'Publish');
@@ -537,10 +543,12 @@ function actionButton(repo) {
   if (idle && repo.upstream && repo.ahead + repo.behind) return withId(M3.button({ label: `Sync Changes ${counts(repo)}`, icon: 'sync', onClick: () => sync(repo) }), 'scm-commit-button', wide);
   const label = repo.state ? 'Continue' : 'Commit';
   if (repo.state || repo.detached) return h('div', { class: 'flex' }, withId(M3.button({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button', wide));
+  const held = reviewsOpen();
   const split = M3.splitButton({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
-    { label: 'Commit', icon: 'check', onClick: () => commitShown(repo) },
-    { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
-    { label: 'Commit & Sync', icon: 'sync', onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
+    { label: 'Commit', icon: 'check', disabled: idle, onClick: () => commitShown(repo) },
+    { label: 'Commit & Push', icon: 'upload', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
+    { label: 'Commit & Sync', icon: 'sync', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
+    { label: held ? `Resolve ${plural(held, 'review comment')}` : 'Open pull request', icon: 'merge', disabled: held > 0, onClick: () => openPullRequest(repo) },
   ] });
   withId(split.firstChild, 'scm-commit-button', { class: 'flex-1 justify-center' });
   withId(split.lastChild, 'scm-commit-more');
@@ -579,7 +587,7 @@ function paintScm() {
   foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
   const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
-  keyed(commitArea, [shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0]], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
+  keyed(commitArea, [shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0, reviewsOpen()]], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
   keyed(listArea, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd, CM.key], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);

@@ -1333,10 +1333,6 @@ def terminal_record(issue: str, g: Path, name: str, event: str, cwd: str | None 
     return {"ok": True}
 
 
-def publish_card(issue, g):
-    return PB.card(g)
-
-
 def publish_run(issue, g, choices):
     with SENDING:
         return PB.run(g, choices if isinstance(choices, dict) else {})
@@ -1347,7 +1343,7 @@ def pull_requests(issue, g):
 
 
 COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
-            "publish_card": publish_card, "publish_run": publish_run, "pull_requests": pull_requests,
+            "publish_run": publish_run, "pull_requests": pull_requests,
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,

@@ -198,47 +198,6 @@ function caseList(cases, show) {
   return list;
 }
 
-async function openPublish() {
-  const pub = await api.call('publish_card', {});
-  if (!Array.isArray(pub?.repos)) return say({ ok: false, status: pub?.error || 'Could not read the task\'s repositories.' });
-  const held = pub.open_comments?.length || 0;
-  const yes = pub.needs_yes && dialogField('publish-yes', { variant: 'outlined', placeholder: 'Type "yes" to publish anyway', onInput: () => ready() });
-  const typedYes = () => !yes || yes.input.value.trim().toLowerCase() === 'yes';
-  const ticks = pub.repos.map(() => ({ commit: false, push: false, pull_request: false })), boxes = [];
-  let go = null;
-  const ready = () => { go.disabled = held > 0 || !(ticks.some((t) => t.commit || t.push || t.pull_request) && typedYes()); };
-  const box = (i, k, blocked) => {
-    const el = M3.checkbox({ label: `${capital(k.replace('_', ' '))}: ${pub.repos[i].name}`, disabled: !!blocked, onChange: (on) => {
-      ticks[i][k] = on;
-      const other = boxes[i][k === 'pull_request' ? 'push' : k === 'push' && !on ? 'pull_request' : null];
-      if (other && !other.disabled && (other.getAttribute('aria-checked') === 'true') !== on) other.click();
-      ready();
-    } });
-    (boxes[i] ||= {})[k] = el;
-    return h('td', { class: 'px-2 text-center' }, blocked ? M3.tooltip(el, blocked) : el);
-  };
-  const hold = held > 0 && h('div', { class: 'flex items-center gap-2 text-body-medium text-on-surface', 'data-publish-held': '' },
-    M3.statusBadge({ role: 'warn', label: 'On hold', icon: null, small: true }),
-    h('span', { class: 'flex-1', text: `${plural(held, 'review comment')} on the code ${held === 1 ? 'is' : 'are'} still open. Resolve them to publish.` }),
-    M3.button({ label: 'Show them', variant: 'text', size: 28, onClick: (e) => { e.currentTarget.closest('dialog').closeDialog(); openFindings(); } }));
-  const titled = pub.repos[0]?.message || '';
-  const message = pub.repos.length > 0 && dialogField('publish-message', { label: 'Commit message', value: titled, rows: 2 });
-  const prTitle = pub.repos.length > 0 && dialogField('publish-title', { label: 'Pull request title', value: titled });
-  const body = pub.repos.length ? 'Tick what to do for each repository. Only what you tick runs.' : 'This task has no repositories to publish.';
-  const parts = [hold, pub.repos.length > 0 && h('table', { class: 'w-full border-collapse text-body-medium text-on-surface' },
-      h('thead', {}, h('tr', { class: 'text-left text-label-medium text-on-surface-variant' }, ['Repository', 'Commit', 'Push', 'Pull request'].map((w, i) => h('th', { class: i ? 'px-2 text-center font-medium' : 'font-medium', text: w })))),
-      h('tbody', {}, pub.repos.map((p, i) => h('tr', {},
-        h('td', {}, h('span', { class: 'text-label-large-emphasized', text: p.name })),
-        box(i, 'commit', !p.changed && 'Nothing to commit'), box(i, 'push', p.push_blocked?.[0]), box(i, 'pull_request', p.push_blocked?.[0]))))),
-    pub.not_done?.length > 0 && h('div', { class: 'mt-2 flex flex-col gap-1 border-0 border-t border-solid border-outline-variant pt-2' },
-      pub.not_done.map((l) => h('div', { class: 'flex items-center gap-2' }, M3.statusBadge({ role: 'warn', label: 'Not done', icon: null, small: true }), h('span', { text: l })))), message, prTitle, yes];
-  if (!await askYes({ icon: 'cloud_upload', headline: 'Publish', body, hook: 'publish', yes: 'Publish', ready: false,
-    content: [(b) => { go = b; return h('div', { class: 'flex flex-col gap-3' }, parts.filter(Boolean)); }] })) return null;
-  const done = await api.call('publish_run', { choices: { yes: yes ? yes.input.value : '', repos: pub.repos.map((p, i) => ({ repo: p.repo, message: message.input.value, title: prTitle.input.value, body: p.body, ...ticks[i] })) } });
-  Statusbar.readPulls();
-  return say(done);
-}
-
 function lintDock(c) {
   const b = c.body || {}, other = 1;
   let picked = null;

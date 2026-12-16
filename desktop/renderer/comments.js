@@ -52,6 +52,7 @@ async function refreshComments() {
 const CM_KINDS = { info: ['Information', 'info'], review: ['Review', 'comment'] };
 const shownComments = () => CM.list.filter((c) => CM_SHOWN.includes(c.status)).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 const commentsOn = (file) => CM.list.filter((c) => CM_SHOWN.includes(c.status) && c.file === file).length;
+const reviewsOpen = () => CM.list.filter((c) => c.kind === 'review' && CM_SHOWN.includes(c.status) && !c.file.startsWith('doc:')).length;
 function paintScmComments() {
   const rows = shownComments(), dim = 'shrink-0 text-label-small text-on-surface-variant';
   foldSum('comments', rows.length ? plural(rows.length, 'comment') : '', true, rows.length);

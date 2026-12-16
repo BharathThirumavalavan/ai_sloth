@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-HELP = """Publish, done by the app with no session: one card with a row per repository of the task, then only what the user ticked.
-  publish.py card <task-folder>                 the card as JSON: what is not done, and per repository commit, push, pull request
-  publish.py run <task-folder> <choices.json>   the ticked actions; {"yes": "yes", "repos": [{"repo", "commit", "message",
-                                                "push", "pull_request", "title", "body"}]}; "yes" is needed when something is not done
-The task folder is the one with group.json. Commit and push run git; a pull request goes through GitHub's REST API with
-the secret GITHUB_TOKEN the user saved in ai_sloth (never printed). The base branch is never pushed to."""
+HELP = """Pull requests, opened by the app from Source control with no session, and the task's record of them.
+  publish.py card <task-folder>                 as JSON: the open review comments on the code, and per repository its branch and base
+  publish.py run <task-folder> <choices.json>   {"repos": [{"repo", "push", "pull_request", "title", "body"}]}; held while
+                                                review comments on the code are open
+The task folder is the one with group.json. Push runs git; a pull request goes through GitHub's REST API with the secret
+GITHUB_TOKEN the user saved in ai_sloth (never printed). The base branch is never pushed to."""
 import json
 import re
 import sys
@@ -16,13 +16,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import comments as CM
 import group_read as R
-import steps as S
 from notepad_mcp import secret_values
 
 GITHUB = "https://api.github.com"
-NONE = {"", "none", "none."}
 ATTRIBUTION = re.compile(r"^.*(co-authored-by:.*(claude|anthropic)|generated with \[?claude|🤖).*$\n?", re.I | re.M)
-KEYLIKE = re.compile(r"(^|/)(\.env(\.(?!example$)[^/]*)?|credentials/.*|[^/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa|dsa))$")
 LOGIN_IN_LINK = re.compile(r"(\w+://)[^/@\s]+@")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(\.git)?/?$")
 PULL_LINK = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)")
@@ -53,13 +50,6 @@ def repos_of(g):
     return R.repositories(R.session_dir(j) if j else g)
 
 
-def not_done(g):
-    out = []
-    for f in sorted((Path(g) / "docs" / "handoffs").glob("*.md")):
-        out += [f"{f.stem}: {x}" for x in S.sections(f.read_text(errors="replace")).get("Not verified", []) if x.strip().lower() not in NONE]
-    return out
-
-
 def git(repo, *args, timeout=120):
     code, out, err = R.git_run(repo, *args, timeout=timeout)
     return code == 0, (out if code == 0 else err or out).strip()
@@ -77,17 +67,11 @@ def remote_of(repo):
     return f"{m[1]}/{m[2]}" if m else None
 
 
-def row(repo, title):
+def row(repo):
     branch, base = git(repo, "branch", "--show-current")[1], base_of(repo)
-    changed = [l for l in git(repo, "status", "--porcelain")[1].splitlines() if l.strip()]
-    up = git(repo, "rev-parse", "--abbrev-ref", "@{upstream}")
-    ahead = git(repo, "rev-list", "--count", "@{upstream}..HEAD" if up[0] else f"origin/{base}..HEAD")
     why = (["No branch is checked out."] if not branch else
-           [f"{branch} is the base branch; publish from the task's own branch."] if branch in (base, "main", "master") else [])
-    return {"repo": str(repo), "name": Path(repo).name, "branch": branch, "base": base, "remote": remote_of(repo),
-            "changed": len(changed), "unpushed": int(ahead[1]) if ahead[0] and ahead[1].isdigit() else None,
-            "push_blocked": why, "message": title, "title": title, "body": "",
-            "commit": False, "push": False, "pull_request": False}
+           [f"{branch} is the base branch; open the pull request from the task's own branch."] if branch in (base, "main", "master") else [])
+    return {"repo": str(repo), "name": Path(repo).name, "branch": branch, "base": base, "remote": remote_of(repo), "push_blocked": why}
 
 
 def open_comments(g):
@@ -96,30 +80,11 @@ def open_comments(g):
 
 
 def card(g):
-    g = Path(g)
-    nd = not_done(g)
-    title = R.load(g / "group.json", {}).get("task_title") or ""
-    return {"not_done": nd, "needs_yes": bool(nd), "open_comments": open_comments(g), "repos": [row(r, title) for r in repos_of(g)]}
+    return {"open_comments": open_comments(g), "repos": [row(r) for r in repos_of(g)]}
 
 
 def clean(text):
     return ATTRIBUTION.sub("", str(text or "")).strip()
-
-
-def commit(repo, message):
-    if not message:
-        return False, "not committed: write a message first."
-    ok, said = git(repo, "add", "-A")
-    if not ok:
-        return False, f"not committed: {said}"
-    keys = [p for p in git(repo, "diff", "--cached", "--name-only")[1].splitlines() if KEYLIKE.search(p)]
-    if keys:
-        git(repo, "reset", "-q", "--", *keys)
-        return False, f"not committed: {', '.join(keys)} looks like a key or a secret. Remove it or add it to .gitignore, then try again."
-    if not git(repo, "diff", "--cached", "--quiet")[0]:
-        ok, said = git(repo, "commit", "-q", "-m", message)
-        return ok, "committed." if ok else f"not committed: {said}"
-    return True, "nothing to commit."
 
 
 def push(repo, r):
@@ -147,7 +112,7 @@ def pull_request(g, r, title, body):
     h, why = github_headers(g)
     if not h:
         return False, f"no pull request: {why}"
-    code, out = request("POST", f"{GITHUB}/repos/{r['remote']}/pulls", h, {"title": title or r["branch"], "body": body, "head": r["branch"], "base": r["base"]})
+    code, out = request("POST", f"{GITHUB}/repos/{r['remote']}/pulls", h, {"title": title or clean(git(r["repo"], "log", "-1", "--format=%s")[1]) or r["branch"], "body": body, "head": r["branch"], "base": r["base"]})
     if code == 201:
         return True, f"pull request opened: {out.get('html_url')}"
     if code == 422 and "already exists" in json.dumps(out):
@@ -203,9 +168,7 @@ def run(g, choices):
     g, c = Path(g), card(g)
     if c["open_comments"]:
         return {"ok": False, "need": "comments", "open_comments": c["open_comments"],
-                "status": f"Review comments on the code are still open ({len(c['open_comments'])}); resolve them before publishing."}
-    if c["needs_yes"] and str(choices.get("yes", "")).strip().lower() != "yes":
-        return {"ok": False, "need": "yes", "not_done": c["not_done"], "status": "Something is not done; type yes to publish anyway."}
+                "status": f"Review comments on the code are still open ({len(c['open_comments'])}); resolve them before opening a pull request."}
     rows = {r["repo"]: r for r in c["repos"]}
     out = []
     for ch in choices.get("repos") or []:
@@ -214,8 +177,7 @@ def run(g, choices):
             out.append({"repo": str(ch.get("repo")), "ok": False, "said": ["not one of this task's repositories."]})
             continue
         said, ok = [], True
-        for want, act in (("commit", lambda: commit(r["repo"], clean(ch.get("message")))), ("push", lambda: push(r["repo"], r)),
-                          ("pull_request", lambda: pull_request(g, r, clean(ch.get("title")) or clean(ch.get("message")), clean(ch.get("body"))))):
+        for want, act in (("push", lambda: push(r["repo"], r)), ("pull_request", lambda: pull_request(g, r, clean(ch.get("title")), clean(ch.get("body"))))):
             if ch.get(want) and ok:
                 ok, line = act()
                 said.append(line)

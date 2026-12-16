@@ -1,41 +1,77 @@
 module.exports = (step, T) => {
   const { assert } = T;
-  const PUBLISH = `document.querySelector('[data-scm-dialog="publish"]')`;
   const onScreen = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`;
 
-  step('W72 Publish beside the + in Sessions: an open review comment on the code holds it back and shows the comments; without one, ticking Commit turns Publish on', async () => {
-    const { fx, fs, path } = T, file = path.join(fx.g, 'comments.jsonl'), had = fs.existsSync(file), was = had ? fs.readFileSync(file, 'utf8') : '';
+  step('W72 Open pull request in Source control\'s Commit menu: an open review comment on the code holds it, the reason in its label; without one it pushes, opens the pull request, and the task moves to Done; Sessions has no Publish button', async () => {
+    const { fx, fs, path } = T, { execFileSync } = require('node:child_process');
+    const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
+    const comments = path.join(fx.g, 'comments.jsonl'), had = fs.existsSync(comments), was = had ? fs.readFileSync(comments, 'utf8') : '';
+    const gj = path.join(fx.g, 'group.json'), group = fs.readFileSync(gj, 'utf8'), published = path.join(fx.g, 'published.json');
+    const bare = path.join(fx.root, 'w72-remote.git'), before = git('branch', '--show-current'), origin = git('remote').split('\n').includes('origin') ? git('remote', 'get-url', 'origin') : null;
+    const URL = 'https://github.com/acme/app/pull/21', MENU = '[role=menu][aria-label="Commit actions"]';
+    const item = (label) => `[...document.querySelectorAll('${MENU} [role=menuitem]')].find((m) => m.querySelector('span.flex-1')?.textContent === ${JSON.stringify(label)})`;
+    const openMenu = async () => {
+      if (await T.js(`return !!document.querySelector('${MENU}')`)) T.key('Escape');
+      await T.until('no Commit menu open', `!document.querySelector('${MENU}')`);
+      await T.click('#scm-commit-more');
+      await T.until('the Commit menu, settled', `!!document.querySelector('${MENU}') && !document.querySelector('${MENU}').getAnimations().length`);
+    };
     const open = { id: 'k901', at: '2026-12-16T09:00:00Z', by: 'user', file: 'app/reminders.js', line: 2, end_line: 2, kind: 'review', status: 'open', blocking: false, text: 'x', body: 'Use the current technician' };
     try {
-      fs.writeFileSync(file, `${was}${JSON.stringify(open)}\n`);
-      await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
-      await T.until('Publish beside the + in Sessions, on screen', `${onScreen('#chat-publish')} && ${onScreen('#chat-new')}`, 8000);
-      await T.click('#chat-publish');
-      await T.until('the Publish dialog, on hold', `${PUBLISH}?.querySelector('[data-publish-held]')?.textContent.includes('1 review comment on the code is still open')`, 10000);
-      assert.deepEqual(await T.js(`const d = ${PUBLISH}; return [d.querySelector('[data-yes]').disabled, ${onScreen('[data-scm-dialog="publish"] button')}]`),
-        [true, true], 'Publish stays off while the comment is open; every button is on screen');
-      await T.shot('w72-publish-held');
-      await T.js(`[...${PUBLISH}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show them').click()`);
-      await T.until('the dialog closes and the review comments open', `!${PUBLISH} && Tabs.active()?.key === 'comments'`, 10000);
+      execFileSync('git', ['init', '-q', '--bare', bare]);
+      git('remote', ...(origin ? ['set-url'] : ['add']), 'origin', 'https://github.com/acme/app.git');
+      git('remote', 'set-url', '--push', 'origin', bare);
+      git('checkout', '-q', '-b', 'w72-export');
+      git('push', '-q', '-u', 'origin', 'w72-export');
+      git('commit', '-q', '--allow-empty', '-m', 'W72 export button');
+      fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(group), front: 'ai_sloth' }));
+      fs.writeFileSync(comments, `${was}${JSON.stringify(open)}\n`);
+      await T.js(`setLayout({ ...S.layout, activity: 'scm', sideOpen: true }); return Promise.all([Scm.refresh(), refreshComments()]).then(() => 1)`);
+      await T.until('Source control on the task branch', `!!document.querySelector('#grp-repos .scm-branch-name')?.textContent.startsWith('w72-export')`, 10000);
+      await openMenu();
+      await T.until('Open pull request held, the reason in its label', `${item('Resolve 1 review comment')}?.disabled === true && !${item('Open pull request')}`, 10000);
+      await T.shot('no-publish-held');
 
-      fs.writeFileSync(file, was);
-      await T.click('#chat-publish');
-      await T.until('the Publish dialog with the task\'s repository', `!!${PUBLISH}?.querySelector('[role=checkbox][aria-label="Commit: work"]')`, 10000);
-      assert.equal(await T.js(`return !!${PUBLISH}.querySelector('[data-publish-held]')`), false, 'nothing holds it back');
-      await T.js(`${PUBLISH}.querySelector('[role=checkbox][aria-label="Commit: work"]').click()`);
-      const yes = await T.js(`return !!${PUBLISH}.querySelector('#publish-yes')`);
-      if (yes) await T.js(`const i = ${PUBLISH}.querySelector('#publish-yes'); i.value = 'yes'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
-      await T.until('Publish turns on once Commit is ticked', `!${PUBLISH}.querySelector('[data-yes]').disabled`, 5000);
-      assert.equal(await T.js(`return ${PUBLISH}.querySelector('[role=checkbox][aria-label="Push: work"]').disabled`), true, 'the base branch cannot be pushed');
-      await T.shot('w72-publish-ready');
-      await T.js(`[...${PUBLISH}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel').click()`);
-      await T.until('the dialog closed, nothing run', `!${PUBLISH}`);
+      fs.writeFileSync(comments, was);
+      await T.js('return refreshComments().then(() => 1)');
+      await openMenu();
+      await T.until('Open pull request on once the comment is gone', `${item('Open pull request')}?.disabled === false`, 10000);
+      assert.ok(await T.js(`return ${onScreen(`${MENU} [role=menuitem]`)}`), 'every row of the Commit menu is on screen');
+      await T.shot('no-publish-menu');
+      assert.deepEqual(await T.js(`return window.sloth.saveSecret('GITHUB_TOKEN', 'tok-w72-NOT-A-REAL-ONE', false)`), { ok: true }, 'a GitHub token saved');
+      fs.writeFileSync(process.env.FAKE_GITHUB_PULLS, JSON.stringify({ html_url: URL }));
+      fs.rmSync(process.env.FAKE_GITHUB_LOG, { force: true });
+      await T.js(`${item('Open pull request')}.click(); return 1`);
+      const opened = () => fs.existsSync(published) && JSON.parse(fs.readFileSync(published, 'utf8')).pull_requests?.includes(URL);
+      for (let i = 0; i < 200 && !opened(); i++) await T.sleep(50);
+      assert.ok(opened(), 'the pull request\'s link recorded in published.json');
+      assert.equal(execFileSync('git', ['-C', bare, 'rev-parse', 'w72-export'], { encoding: 'utf8' }).trim(), git('rev-parse', 'HEAD'), 'the unpushed commit reached the remote first');
+      const asked = fs.readFileSync(process.env.FAKE_GITHUB_LOG, 'utf8');
+      assert.ok(asked.includes('POST https://api.github.com/repos/acme/app/pulls'), 'GitHub asked to open the pull request');
+
+      await T.js('Board.toggle(true); return 1');
+      await T.until('the task in Done with its pull request', `[...document.querySelectorAll('#board [data-board-task] [data-pull-request="21"]')].some((c) => c.closest('section[aria-label="Done"]'))`, 10000);
+      await T.js('Board.toggle(false); return 1');
+
+      await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
+      await T.until('the Sessions header on screen', `${onScreen('#chat-board')} && ${onScreen('#chat-new')}`, 8000);
+      assert.deepEqual(await T.js(`return [...document.querySelector('#chat-new').parentElement.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim())`),
+        ['Sessions', 'Sessions board: what each session is working on', 'Start a session'], 'the Sessions header holds the fold, the board and +; no Publish');
+      await T.shot('no-publish-sessions-header');
     } finally {
-      if (had) fs.writeFileSync(file, was); else fs.rmSync(file, { force: true });
+      if (had) fs.writeFileSync(comments, was); else fs.rmSync(comments, { force: true });
+      fs.writeFileSync(gj, group);
+      for (const f of [published, path.join(fx.g, 'pull-requests-found.json'), process.env.FAKE_GITHUB_PULLS, process.env.FAKE_GITHUB_LOG, bare]) fs.rmSync(f, { recursive: true, force: true });
+      await T.js(`return window.sloth.removeSecret('GITHUB_TOKEN', false)`);
+      git('checkout', '-q', before);
+      git('branch', '-q', '-D', 'w72-export');
+      if (origin) { git('remote', 'set-url', 'origin', origin); git('config', '--unset-all', 'remote.origin.pushurl'); } else git('remote', 'remove', 'origin');
+      if (await T.js('return Board.isOpen()')) await T.js('Board.toggle(false); return 1');
+      await T.js('return Promise.all([Scm.refresh(), Statusbar.readPulls(), refreshComments()]).then(() => 1)');
     }
   });
 
-  step('W72b the pull request Publish opened is a link chip on the task\'s card in Tasks, not in the Sessions board header; a click opens it in the browser, not the task', async () => {
+  step('W72b a pull request opened from Source control is a link chip on the task\'s card in Tasks, not in the Sessions board header; a click opens it in the browser, not the task', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), file = path.join(fx.g, 'published.json');
     const { shell } = require('electron'), real = shell.openExternal, opened = [], url = 'https://github.com/acme/app/pull/9';
     const CHIP = '[data-pull-request="9"]';
