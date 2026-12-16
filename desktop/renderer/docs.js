@@ -12,7 +12,7 @@ const diffRel = (t) => (t.repo === S.st?.cwd ? t.path : inFolder(`${t.repo}/${t.
 const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: all.slice(0, i + 1).join('/') }));
 
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => (S.chatWith ? roleName(S.chatWith) : 'Chat'), title: () => (S.chatWith ? `The chat with ${roleName(S.chatWith)} (ctrl+alt+i)` : 'Chat (ctrl+alt+i)'), icon: () => shellIcon('chat'), paint: () => {} },
+  chat: { view: 'chat', page: '#page-chat', picture: () => M3.icon((S.team?.chats || []).find((c) => c.name === S.chatWith)?.icon || 'forum', { size: 16 }), name: () => (S.chatWith ? roleName(S.chatWith) : 'Chat'), title: () => (S.chatWith ? `The chat with ${roleName(S.chatWith)} (ctrl+alt+i)` : 'Chat (ctrl+alt+i)'), icon: () => shellIcon('chat'), paint: () => {} },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },

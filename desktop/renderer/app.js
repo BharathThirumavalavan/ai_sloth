@@ -682,7 +682,7 @@ function chatRow(c) {
   const on = S.chatWith === c.name, [done, total] = c.checks || [0, 0];
   return h('div', { role: 'listitem', 'data-chat': c.name, tabindex: '0', 'aria-current': on ? 'true' : null,
     class: `state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium px-3 text-left font-sans${on ? ' bg-secondary-container' : ''}` },
-  M3.icon('chat_bubble', { size: 18, cls: on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
+  M3.icon(c.icon, { size: 18, cls: on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
   h('span', { class: `min-w-0 flex-1 truncate text-label-large ${on ? 'text-on-secondary-container' : 'text-on-surface'}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
   total > 0 ? h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', title: `${done} of ${plural(total, 'goal check')} done`, 'data-checks': '', text: `${done}/${total}` }) : null,
   c.state === 'working' ? h('span', { role: 'status', 'aria-label': 'Working', title: 'Working', class: 'inline-block size-1.5 shrink-0 rounded-full bg-primary' }) : null,
@@ -714,25 +714,36 @@ function pickChat(name) {
   if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); }
   showChat();
 }
-const CODE_SAYS = { true: 'It changes code only after you approve the plan card.', false: 'It reads the code and never changes it.' };
-async function newChat(type, after, parked = null) {
-  const family = STEP_MODELS.map(([id]) => id).find((id) => String(type.model || '').includes(id));
-  const pick = { model: family || 'sonnet', effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code, after: after || '' };
+const typeDefaults = (type) => ({ model: STEP_MODELS.map(([id]) => id).find((id) => String(type.model || '').includes(id)) || 'sonnet',
+  effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code });
+async function newChat(after, parked = null) {
+  const types = await sessionTypes();
+  if (!types.length) return status('The session types could not be read.', 'bad');
+  let type = null, go = null;
+  const pick = { type: '', model: '', effort: '', code: false, after: after || '' };
   const handoffs = ((await api.call('taskdocs_list', {}))?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
     .sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at)));
   const same = handoffs.find((d) => after && (after === d.path || after.endsWith(`/${d.path}`)));
   if (same) pick.after = same.path;
   const starts = [['', 'Nothing: start clean'], ...(after && !same ? [[after, after.split('/').pop()]] : []), ...handoffs.map((d) => [d.path, `${d.title} · ${hm(d.updated_at || d.at)}`])];
-  const field = (key, label, options) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], onChange: (v) => { pick[key] = v; } });
-  const name = dialogField('chat-new-name', { label: 'Name', placeholder: type.name, maxlength: '40' });
-  const nameSays = h('p', { class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: `Left empty, the session is called ${type.name}. A name already in use gets a number: ${type.name} 2.` });
+  const field = (key, label, options, then) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], onChange: (v) => { pick[key] = v; then?.(); } });
+  const name = dialogField('chat-new-name', { label: 'Name', maxlength: '40' });
   const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
-  const says = h('span', { class: 'text-body-small text-on-surface-variant', text: CODE_SAYS[pick.code] });
-  const code = h('div', { class: 'flex items-center gap-3' },
-    withId(M3.switchControl({ selected: pick.code, label: 'May change code', onChange: (on) => { pick.code = on; says.textContent = CODE_SAYS[on]; } }), 'chat-new-code'),
-    h('div', { class: 'flex min-w-0 flex-col' }, h('span', { class: 'text-body-large text-on-surface', text: 'May change code' }), says));
-  if (!await askYes({ icon: 'add_comment', headline: `New ${type.name} session`, hook: 'chat-new', yes: 'Start session', body: `${type.goal} You talk to it directly.`,
-    content: [() => h('div', { class: 'flex flex-col gap-3' }, goal, name, nameSays, field('model', 'Model', STEP_MODELS), field('effort', 'Effort', STEP_EFFORTS), code, starts.length > 1 && field('after', 'Start from', starts))] })) return null;
+  const model = field('model', 'Model', STEP_MODELS), effort = field('effort', 'Effort', STEP_EFFORTS);
+  const codeSwitch = withId(M3.switchControl({ selected: pick.code, label: 'May change code', onChange: (on) => { pick.code = on; } }), 'chat-new-code');
+  const kind = field('type', 'Type', types.map((t) => [t.id, t.name, t.icon]), () => {
+    type = types.find((t) => t.id === pick.type);
+    Object.assign(pick, typeDefaults(type));
+    model.value = pick.model;
+    effort.value = pick.effort;
+    if (codeSwitch.getAttribute('aria-checked') !== String(pick.code)) codeSwitch.click();
+    name.input.placeholder = type.name;
+    go.disabled = false;
+    go.setLabel('Start session');
+  });
+  const code = h('div', { class: 'flex items-center gap-3' }, codeSwitch, h('span', { class: 'text-body-large text-on-surface', text: 'May change code' }));
+  if (!await askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false,
+    content: [(b) => { go = b; return h('div', { class: 'flex flex-col gap-3' }, kind, goal, name, model, effort, code, starts.length > 1 && field('after', 'Start from', starts)); }] })) return null;
   status(`Starting a ${type.name} session…`);
   const label = name.input.value.trim();
   const goalText = goal ? goal.input.value.trim() : '';
@@ -747,10 +758,10 @@ async function newChat(type, after, parked = null) {
   return pickChat(r.name);
 }
 async function sendHandoff(anchor, it) {
-  const types = await sessionTypes(), running = (S.team?.chats || []).filter((c) => c.name !== it.from && !c.ending);
+  const running = (S.team?.chats || []).filter((c) => c.name !== it.from && !c.ending);
   const give = async (c) => { const r = await api.call('handoff_give', { name: c.name, file: it.file }); say(r); if (r.ok) pickChat(c.name); };
   return M3.menu({ label: 'Send the handoff to', items: [
-    ...types.map((step) => ({ label: `New ${step.name} session`, value: `type:${step.id}`, onClick: () => newChat(step, it.file) })),
+    { label: 'New session…', value: 'new', onClick: () => newChat(it.file) },
     ...(running.length ? ['divider'] : []),
     ...running.map((c) => ({ label: `${c.label}, running`, value: `chat:${c.name}`, onClick: () => give(c) }))] }).open(anchor);
 }
@@ -1096,7 +1107,7 @@ function wire() {
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
   $('#secret-add').addEventListener('click', () => openSecretForm());
-  $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: (e) => typeMenu(e.currentTarget, 'Start a session', (step) => newChat(step)) }), 'chat-new', { 'aria-haspopup': 'menu' }));
+  $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: () => newChat() }), 'chat-new'));
   $('#chat-board').replaceWith(withId(M3.iconButton({ icon: 'dashboard', label: 'Sessions board: what each session is working on', onClick: () => openSessions() }), 'chat-board'));
   $('#chat-publish').replaceWith(withId(M3.iconButton({ icon: 'cloud_upload', label: 'Publish: commit, push, pull request', onClick: () => openPublish() }), 'chat-publish', { 'aria-haspopup': 'dialog' }));
   $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'), row = e.target.closest('[data-chat]'); if (end) endChat(end.dataset.end); else if (row && !e.target.closest('input')) pickChat(row.dataset.chat); });

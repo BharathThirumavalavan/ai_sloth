@@ -1,6 +1,7 @@
 {
   "id": "write-up",
   "name": "Write-up",
+  "icon": "article",
   "kind": "builder",
   "goal": "A write-up the user can read in one look and act on, in their words.",
   "pushes_back_when": [

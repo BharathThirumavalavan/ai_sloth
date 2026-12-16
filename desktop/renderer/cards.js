@@ -273,7 +273,7 @@ function parkedDock(items) {
   const row = (item) => withId(askLine(item.text, h('span', { class: 'text-body-small text-on-surface-variant', text: `Parked by ${item.by} · ${item.at}` }),
     h('div', { class: 'flex flex-wrap items-center gap-2' },
       M3.button({ label: 'Drop', variant: 'text', size: 28, onClick: () => decideParked(item, 'drop') }),
-      M3.button({ label: 'Start a session', variant: 'tonal', size: 28, onClick: (e) => typeMenu(e.currentTarget, 'Start a session', (step) => newChat(step, '', item)) }),
+      M3.button({ label: 'Start a session', variant: 'tonal', size: 28, onClick: () => newChat('', item) }),
       M3.button({ label: 'New task', variant: 'tonal', size: 28, onClick: () => openTaskForm(item) }))), null, { 'data-parked': item.n });
   return dock({ kind: 'Parked', title: 'Parked: what happens to each?', meta: items.length > 4 ? `1 to 4 of ${items.length}` : plural(items.length, 'item'),
     body: shown.map(row), actions: [] });

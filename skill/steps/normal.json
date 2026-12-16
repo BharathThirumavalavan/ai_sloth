@@ -1,6 +1,7 @@
 {
   "id": "normal",
   "name": "Normal",
+  "icon": "chat",
   "kind": "builder",
   "goal": "Whatever the user asks, with no fixed job: the goal you agree at the start is the only plan.",
   "pushes_back_when": [

@@ -1,6 +1,7 @@
 {
   "id": "review",
   "name": "Review",
+  "icon": "rate_review",
   "kind": "builder",
   "goal": "Nothing hard to maintain or unsafe ships, and the user has read the change.",
   "pushes_back_when": [

@@ -1,6 +1,7 @@
 {
   "id": "plan",
   "name": "Plan",
+  "icon": "checklist",
   "kind": "builder",
   "goal": "The simplest design that fits the code already there and makes every agreed case work.",
   "pushes_back_when": [

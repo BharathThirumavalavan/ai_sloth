@@ -1,6 +1,7 @@
 {
   "id": "implement",
   "name": "Build",
+  "icon": "build",
   "kind": "builder",
   "goal": "Scalable, readable code that is easy to maintain, and does exactly what the plan says.",
   "pushes_back_when": [

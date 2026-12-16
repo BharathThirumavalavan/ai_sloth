@@ -91,6 +91,8 @@ module.exports = (step, T) => {
       const plan = await text('chat1'), build = await text('chat2');
       for (const w of ['Plan', 'Working', 'opus · medium', 'the reminder names the right technician', '1 of 2 checks done', 'the reminder test passes', 'Reading how the reminder picks the technician', 'Terminal']) assert.ok(plan.includes(w), `the Plan card says ${w}`);
       for (const w of ['Build', 'Idle', 'No goal yet', 'Handoff ready', 'Terminal']) assert.ok(build.includes(w), `the Build card says ${w}`);
+      const cardIcon = (n) => `${card(n)}.querySelector('.text-title-medium-emphasized').previousElementSibling.textContent`;
+      assert.deepEqual(await T.js(`return [${cardIcon('chat1')}, ${cardIcon('chat2')}]`), ['checklist', 'build'], 'each card shows its type\'s icon before its name');
       assert.ok(await T.js(`return ${onScreen('[data-session]')} && ${onScreen('#sessions-refresh')} && ${onScreen('[data-session-terminal]')}`), 'the cards, their Terminal buttons and Refresh are on screen');
       await T.shot('w73-sessions-board');
       await T.click('[data-session-terminal="chat1"]');

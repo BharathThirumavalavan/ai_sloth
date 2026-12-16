@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import disk
@@ -27,7 +28,7 @@ ID = re.compile(r"[a-z]+(?:-[a-z]+)*")
 TYPES = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float), "boolean": bool, "null": type(None)}
 HANDOFF_SHAPE = {"type": "object", "required": ["file_sections"], "properties": {
     "file_sections": {"type": "array", "items": {"type": "object", "required": ["heading"], "properties": {"heading": {"type": "string"}}}}}}
-OWN = ("id", "name", "kind", "model", "effort", "instruction", "custom_instruction", "removed", "made_by", "based_on", "may_change_code")
+OWN = ("id", "name", "kind", "model", "effort", "instruction", "custom_instruction", "removed", "made_by", "based_on", "may_change_code", "icon")
 
 
 def validate(schema, data, at=""):
@@ -107,6 +108,12 @@ def offered():
     return {i: s for i, s in load()[0].items() if not s.get("removed")}
 
 
+def icons():
+    shipped = files(ROOT / "steps")[0]
+    found = {i: s.get("icon") or shipped.get(i, {}).get("icon") for i, s in load()[0].items()}
+    return defaultdict(lambda: "chat_bubble", {i: x for i, x in found.items() if x})
+
+
 def version(step):
     return hashlib.sha256(json.dumps(step, sort_keys=True).encode()).hexdigest()[:12]
 
@@ -164,7 +171,8 @@ def reset(sid):
 
 def catalog():
     shipped, (own, bad) = files(ROOT / "steps")[0], mine()
-    rows = [{"step": s, "made_by": "user" if i in own else "app", "edited": i in shipped and i in own, "removed": bool(s.get("removed")),
+    shown = icons()
+    rows = [{"step": s, "icon": shown[i], "made_by": "user" if i in own else "app", "edited": i in shipped and i in own, "removed": bool(s.get("removed")),
              "newer": i in shipped and i in own and s.get("based_on") != version(shipped[i])} for i, s in (shipped | own).items()]
     return {"steps": rows, "problems": bad, "skills": sorted(skill_names()), "app_tools": sorted(app_tool_names())}
 

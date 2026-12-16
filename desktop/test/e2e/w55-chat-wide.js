@@ -415,7 +415,9 @@ module.exports = (step, T) => {
       await T.until('unticked, it ends at once: gone from Sessions, no session open, the empty state', `!document.querySelector('#grp-chats [data-chat="chat1"]') && S.chatWith === null && !document.querySelector('#chat-empty').hidden`, 15000);
       assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents.chat1, undefined, 'removed from the task for good');
       await T.click('#chat-new');
-      await T.until('+ offers the types, Normal first', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
+      await T.until('+ opens the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
+      await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
+      await T.until('its Type menu offers the types, Normal first', `document.querySelector('[role=menu] [role=menuitem]')?.dataset.value === 'normal'`, 10000);
       await T.click('[role=menu] [data-value="normal"]');
       const NEW = `document.querySelector('[data-scm-dialog="chat-new"]')`;
       await T.until('Normal asks the model and the effort', `!!${NEW}?.querySelector('#chat-new-model') && !!${NEW}.querySelector('#chat-new-effort')`);
@@ -443,9 +445,11 @@ module.exports = (step, T) => {
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the task reads as an ai_sloth one', 'S.st?.sloth === true', 8000);
       await T.click('#chat-new');
-      await T.until('+ offers the types', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
+      await T.until('the new session dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
+      await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
+      await T.until('its Type menu', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
       await T.click('[role=menu] [data-value="normal"]');
-      await T.until('the new session dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-model')`);
+      await T.until('Normal picked, Start session on', `document.querySelector('[data-scm-dialog="chat-new"] [data-yes]')?.disabled === false`);
       await T.js(`document.querySelector('[data-scm-dialog="chat-new"] [data-yes]').click()`);
       await T.until('the new chat picked', `/^chat\\d+$/.test(S.chatWith) && !!document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"]')`, 20000);
       name = await T.js('return S.chatWith');

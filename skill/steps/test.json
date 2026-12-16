@@ -1,6 +1,7 @@
 {
   "id": "test",
   "name": "Test",
+  "icon": "science",
   "kind": "tester",
   "goal": "Prove each case works the way a user would use it, with evidence the user can see.",
   "pushes_back_when": [

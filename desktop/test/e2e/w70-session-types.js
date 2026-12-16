@@ -20,7 +20,16 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W70 the one + in Sessions starts a session of a type: Plan opens with the Plan type\'s model and code switch, gets its own chat row named Plan', async () => {
+  const pickType = async (id) => {
+    await T.click(`[data-scm-dialog="chat-new"] #chat-new-type`);
+    await T.until(`the Type menu with ${id}`, `!!document.querySelector('[role=menu] [data-value="${id}"]')`, 10000);
+    await T.click(`[role=menu] [data-value="${id}"]`);
+    await T.until('the Type menu closed', `!document.querySelector('[role=menu]')`);
+  };
+  const readDialog = `const d = ${DIALOG}, read = (id) => d.querySelector('#chat-new-' + id).textContent.replace('expand_more', '').trim(), go = d.querySelector('[data-yes]');
+    return [read('type'), read('model'), read('effort'), d.querySelector('#chat-new-code').getAttribute('aria-checked'), d.querySelector('#chat-new-name').placeholder, go.textContent.trim(), go.disabled]`;
+
+  step('W70 the one + in Sessions opens the start dialog with no type picked; picking a type fills its model, effort, code switch and name; Plan gets its own chat row named Plan', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
     const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
     fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(was), front: 'ai_sloth' }));
@@ -31,21 +40,27 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return document.querySelectorAll('#step-add, [data-group="steps"] [aria-label^="Start a session"]').length`), 0, 'Steps has no + of its own: one way to start a session');
       await T.until('the Sessions + on screen', onScreen('#chat-new'));
       await T.click('#chat-new');
-      await T.until('the menu of types', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
-      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`),
-        ['Normal', 'Brainstorm', 'Research', 'Root cause', 'Plan', 'Build', 'Test', 'Review', 'Write-up'], 'Normal first, then the types in the user\'s words, in order; Publish is not a session');
-      assert.ok(await T.js(`return ${onScreen('[role=menu] [role=menuitem]')}`), 'every row of the menu is on screen');
+      await T.until('the start dialog, no menu of types', `!!${DIALOG} && !document.querySelector('[role=menu]')`, 10000);
+      assert.deepEqual(await T.js(`const d = ${DIALOG}; return [d.querySelector('h2, [class*=headline]')?.textContent.trim() || d.textContent.slice(0, 40), d.querySelector('button[id^="chat-new"], input') === d.querySelector('#chat-new-type'), ['Left empty', 'You talk to it directly', 'It reads the code', 'It changes code only'].some((w) => d.textContent.includes(w)), !!d.querySelector('#chat-new-after'), ${onScreen('[data-scm-dialog="chat-new"] button, [data-scm-dialog="chat-new"] input')}]`),
+        ['New session', true, false, false, true], 'headline New session, Type is the first field, no helper sentences, no Start from with no handoff yet; every field and button on screen');
+      assert.deepEqual(await T.js(readDialog), ['Type', 'Model', 'Effort', 'false', '', 'Pick a type', true], 'nothing picked: the main button is off and says what is missing');
+      await T.shot('w70-start-dialog');
+      await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
+      await T.until('the Type menu', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.firstChild.textContent + ' ' + m.querySelector('.flex-1').textContent)`),
+        ['chat Normal', 'lightbulb Brainstorm', 'travel_explore Research', 'troubleshoot Root cause', 'checklist Plan', 'build Build', 'science Test', 'rate_review Review', 'article Write-up'],
+        'Normal first, then the types in the user\'s words, in order, each with its icon; Publish is not a session');
+      assert.ok(await T.js(`return ${onScreen('[role=menu] [role^=menuitem]')}`), 'every row of the menu is on screen');
       await T.shot('w70-type-menu');
-      await T.click('[role=menu] [data-value="plan"]');
-      await T.until('the dialog for a Plan session', `${DIALOG}?.textContent.includes('New Plan session')`);
-      assert.deepEqual(await T.js(`const d = ${DIALOG}, n = d.querySelector('#chat-new-name'), first = d.querySelector('input, [role=combobox], [role=switch], button[id^="chat-new"]'); return [n.value, n.placeholder, n.maxLength, first === n, d.textContent.includes('Left empty, the session is called Plan.')]`),
-        ['', 'Plan', 40, true, true], 'Name comes first, empty, with the type\'s name as its placeholder and helper text saying so');
-      const read = (id) => `d.querySelector('#chat-new-${id}').textContent.replace('expand_more', '').trim()`;
-      assert.deepEqual(await T.js(`const d = ${DIALOG}; return [${read('model')}, d.querySelector('#chat-new-code').getAttribute('aria-checked'), d.textContent.includes('It reads the code and never changes it.'), !!d.querySelector('#chat-new-after'), ${onScreen('[data-scm-dialog="chat-new"] button')}]`),
-        ['ModelOpus', 'false', true, false, true], 'the Plan type\'s own model, May change code off as Plan never changes code, no Start from with no handoff yet; every control on screen');
-      await T.click('#chat-new-code');
-      assert.ok(await T.js(`return ${DIALOG}.textContent.includes('It changes code only after you approve the plan card.')`), 'switched on, it says when the session may change code');
-      await T.click('#chat-new-code');
+      await T.click('[role=menu] [data-value="normal"]');
+      await T.until('the Type menu closed', `!document.querySelector('[role=menu]')`);
+      assert.deepEqual(await T.js(readDialog), ['chatTypeNormal', 'ModelSonnet', 'EffortMedium', 'false', 'Normal', 'Start session', false], 'Normal fills its own model, effort and code switch; the button reads Start session');
+      await pickType('implement');
+      assert.deepEqual(await T.js(readDialog), ['buildTypeBuild', 'ModelOpus', 'EffortMedium', 'true', 'Build', 'Start session', false], 'Build switches to its icon and model and turns May change code on');
+      assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="chat-new"] button, [data-scm-dialog="chat-new"] input')}`), 'every field and button on screen');
+      await T.shot('w70-build-picked');
+      await pickType('plan');
+      assert.deepEqual(await T.js(readDialog), ['checklistTypePlan', 'ModelOpus', 'EffortMedium', 'false', 'Plan', 'Start session', false], 'Plan never changes code: the switch goes back off');
       await T.shot('w70-plan-dialog');
       await T.js(`${DIALOG}.querySelector('[data-yes]').click()`);
       await T.until('the Plan chat picked', `/^chat\\d+$/.test(S.chatWith) && document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"] .truncate')?.textContent === 'Plan'`, 20000);
@@ -79,6 +94,9 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the Plan chat row', `!!document.querySelector('#grp-chats [data-chat="chat1"]')`, 8000);
       await T.js(`pickChat('chat1'); return 1`);
+      assert.deepEqual(await T.js(`return [...['chat1', 'chat2'].map((n) => document.querySelector('#grp-chats [data-chat="' + n + '"]').firstChild.textContent), document.querySelector('#doc-head [data-key="chat"]')?.textContent.includes('checklist'), ${onScreen('#grp-chats [data-chat]')}]`),
+        ['checklist', 'build', true, true], 'each row in Sessions shows its type\'s icon, and the chat tab the open session\'s; the rows are on screen');
+      await T.shot('w71-sidebar-types');
       const CARD = '.item.handoff';
       await T.until('the handoff card in the Plan chat', `document.querySelector('${CARD}')?.textContent.includes('Handoff from Plan')`, 10000);
       assert.ok(await T.js(`return ${onScreen(`${CARD} [data-handoff-open]`)} && ${onScreen(`${CARD} [data-handoff-send]`)}`), 'Open and Send to are on screen');
@@ -86,12 +104,13 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.click(`${CARD} [data-handoff-send]`);
       await T.until('the Send to menu', `!!document.querySelector('[role=menu] [data-value="chat:chat2"]')`, 10000);
       assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`),
-        ['New Normal session', 'New Brainstorm session', 'New Research session', 'New Root cause session', 'New Plan session', 'New Build session', 'New Test session', 'New Review session', 'New Write-up session', 'Build, running'],
-        'a new session of any type, or the session that is already running; never back to the Plan session itself');
+        ['New session…', 'Build, running'],
+        'a new session, or the session that is already running; never back to the Plan session itself');
       assert.ok(await T.js(`return ${onScreen('[role=menu] [role=menuitem]')}`), 'every row of the menu is on screen');
       await T.shot('w71-send-menu');
-      await T.click('[role=menu] [data-value="type:implement"]');
-      await T.until('the dialog for a Build session from the handoff', `${DIALOG}?.textContent.includes('New Build session') && /^Start fromHandoff from Plan · \\d\\d:\\d\\d$/.test(${DIALOG}.querySelector('#chat-new-after').textContent.replace('expand_more', '').trim())`);
+      await T.click('[role=menu] [data-value="new"]');
+      await T.until('the start dialog from the handoff', `/^Start fromHandoff from Plan · \\d\\d:\\d\\d$/.test(${DIALOG}?.querySelector('#chat-new-after').textContent.replace('expand_more', '').trim())`);
+      await pickType('implement');
       assert.equal(await T.js(`return ${DIALOG}.querySelector('#chat-new-code').getAttribute('aria-checked')`), 'true', 'a Build session may change code unless switched off');
       assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="chat-new"] button')}`), 'the dialog buttons are on screen');
       await T.shot('w71-build-from-handoff');
@@ -116,9 +135,7 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.until('the doc offers to start a session from it',`${onScreen('.page-actions [data-action="taskdoc-start-session"]')} && !!document.querySelector('.page-actions [data-action="taskdoc-start-session"]')`, 10000);
       await T.shot('w71-handoff-doc');
       await T.click('.page-actions [data-action="taskdoc-start-session"]');
-      await T.until('the menu of types for this doc', `!!document.querySelector('[role=menu] [data-value="review"]')`, 10000);
-      await T.click('[role=menu] [data-value="review"]');
-      await T.until('a Review session that starts from this doc', `${DIALOG}?.textContent.includes('New Review session') && ${DIALOG}.querySelector('#chat-new-after')?.textContent.includes('Handoff from Plan · ')`);
+      await T.until('the start dialog from this doc, no menu of types', `!document.querySelector('[role=menu]') && !!${DIALOG}?.querySelector('#chat-new-after')?.textContent.includes('Handoff from Plan · ')`, 10000);
       await T.js(`[...${DIALOG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel').click()`);
       await T.until('the dialog closed', `!${DIALOG}`);
     } finally {
@@ -165,9 +182,8 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.js(`showChat(); pickChat('chat1'); return 1`);
       await T.until('cancelled, the item still waits', `!!${row(7)}`, 10000);
       await T.js(`${button(7, 'Start a session')}.click(); return 1`);
-      await T.until('the menu of types', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
-      await T.click('[role=menu] [data-value="plan"]');
       await T.until('the start dialog with the item as the goal', `${DIALOG}?.querySelector('#chat-new-goal')?.value === 'the email footer is wrong'`, 10000);
+      await pickType('plan');
       assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="chat-new"] button')}`), 'the dialog buttons are on screen');
       await T.shot('w71b-goal-dialog');
       await T.js(`${DIALOG}.querySelector('[data-yes]').click()`);

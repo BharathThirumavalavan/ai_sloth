@@ -13,11 +13,7 @@ const SESSION_TYPES = ['normal', 'brainstorm', 'research', 'identify', 'plan', '
 
 async function sessionTypes() {
   const rows = (await bridgeGot('steps_catalog'))?.steps || [], kept = rows.filter((x) => !x.removed && x.step.kind !== 'app');
-  return [...SESSION_TYPES.map((id) => kept.find((x) => x.step.id === id)).filter(Boolean), ...kept.filter((x) => x.made_by === 'user' && !SESSION_TYPES.includes(x.step.id))].map((x) => x.step);
-}
-
-async function typeMenu(anchor, label, start) {
-  return M3.menu({ label, items: (await sessionTypes()).map((step) => ({ label: step.name, value: step.id, onClick: () => start(step) })) }).open(anchor);
+  return [...SESSION_TYPES.map((id) => kept.find((x) => x.step.id === id)).filter(Boolean), ...kept.filter((x) => x.made_by === 'user' && !SESSION_TYPES.includes(x.step.id))].map((x) => ({ ...x.step, icon: x.icon }));
 }
 
 const SESSION_STATES = { working: ['success', 'Working'], waiting: ['warn', 'Waiting for you'], idle: ['neutral', 'Idle'], stopped: ['neutral', 'Stopped'], ended: ['neutral', 'Ended'] };
@@ -43,7 +39,7 @@ function sessionCard(s) {
   const line = (icon, text, cls = 'text-on-surface-variant') => h('div', { class: `flex items-start gap-1.5 text-body-small ${cls}` }, M3.icon(icon, { size: 16, cls: 'shrink-0' }), h('span', { class: 'min-w-0 line-clamp-2', text }));
   const ended = s.state === 'ended';
   const card = M3.card({ variant: 'outlined', onClick: ended ? undefined : () => { pickChat(s.name); showChat(); }, children: [
-    h('div', { class: 'flex items-center gap-2' }, h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized text-on-surface', text: s.label }),
+    h('div', { class: 'flex items-center gap-2' }, M3.icon(s.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }), h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized text-on-surface', text: s.label }),
       M3.statusBadge({ role, label: word, icon: null, small: true })),
     h('span', { class: 'text-body-small text-on-surface-variant', text: s.model || '' }),
     h('div', { class: 'text-body-medium text-on-surface', text: s.goal ? s.goal.by_end : 'No goal yet: it asks for one first.' }),
