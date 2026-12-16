@@ -43,15 +43,17 @@ def start(*args):
     return r, (T / "hc.log").read_text(), json.loads((G / "group.json").read_text())["agents"]
 
 
+NAMES = {t: json.loads((HERE.parent / "steps" / f"{t}.json").read_text())["names"] for t in ("plan", "implement", "normal")}
 r, ran, agents = start("opus", "high", "plan")
 prompt = (G / "prompts" / "chat1.md").read_text() if r.returncode == 0 else ""
-ok("T1 a Plan session starts as its own chat, named for its type", r.returncode == 0 and r.stdout.strip() == "chat1"
-   and {k: agents["chat1"].get(k) for k in ("label", "step", "helper")} == {"label": "Plan", "step": "plan", "helper": True})
+label = agents.get("chat1", {}).get("label")
+ok("T1 a Plan session starts as its own chat, named with one of the Plan type's names", r.returncode == 0 and r.stdout.strip() == "chat1"
+   and label in NAMES["plan"] and {k: agents["chat1"].get(k) for k in ("step", "helper")} == {"step": "plan", "helper": True})
 ok("T2 it runs with the Plan step's prompt and tools, and the guard knows it changes no code",
    "## Your step: Plan" in prompt and "--tools Read,Grep,Glob,Bash,Agent,Skill" in ran and "group.sh view" in ran)
 ok("T3 it is told the user talks to it directly, and that it changes no code",
    "talks to you directly" in prompt and "You never change the project's code" in prompt and "When your step ends" not in prompt)
-ok("T4 its first message says which session it is", "You are chat1, the Plan session" in ran)
+ok("T4 its first message says which session it is", f"You are chat1, the {label} session" in ran)
 r, ran, agents = start("opus", "medium", "implement")
 prompt = (G / "prompts" / "chat2.md").read_text() if r.returncode == 0 else ""
 ok("T5 a Build session may change code after its card, and sends its plan with its own name",
@@ -63,6 +65,9 @@ ok("T6 an unknown type is refused and starts nothing", r.returncode != 0 and "no
 def gs(*args):
     return subprocess.run([str(HERE / "group.sh"), args[0], G.name, *args[1:]], capture_output=True, text=True)
 
+
+ok("T6b a name the user typed wins over the picked one", gs("helper", "label", "chat1", "Plan").returncode == 0 and gs("helper", "label", "chat2", "Build").returncode == 0
+   and [json.loads((G / "group.json").read_text())["agents"][n]["label"] for n in ("chat1", "chat2")] == ["Plan", "Build"])
 
 plan_prompt, (r, ran, agents) = (G / "prompts" / "chat1.md").read_text(), start("sonnet", "low", "test")
 ok("G1 a typed session waits for the goal from the Goal card, never asks it, proposes it when started from a file, and parks what is off it",
@@ -184,7 +189,7 @@ ok("C3 a switch that is not on or off starts nothing", r.returncode != 0 and "on
 r, ran, agents = start("sonnet", "medium", "normal")
 name = r.stdout.strip()
 ok("C4 a Normal session has no fixed job, reads with every tool and changes no code unless switched on",
-   r.returncode == 0 and agents[name].get("label") == "Normal" and "group.sh view" in ran and "WebSearch" in ran and "Edit" not in ran.split("--tools ")[-1].split()[0])
+   r.returncode == 0 and agents[name].get("label") in NAMES["normal"] and "group.sh view" in ran and "WebSearch" in ran and "Edit" not in ran.split("--tools ")[-1].split()[0])
 said = {}
 for kind in ("normal", "plan", "implement", "review", "test", "identify"):
     for switch in ("on", "off"):
@@ -197,9 +202,17 @@ for kind in ("normal", "plan", "implement", "review", "test", "identify"):
 ok("C5 for every type, May change code alone decides what the first prompt says and what the guard allows",
    [k for k, good in said.items() if not good] == [])
 
+builds = []
+while len(builds) < 12 and not (builds and builds[-1].startswith("Build #2")):
+    r, _, agents = start("opus", "medium", "implement")
+    builds.append(agents[r.stdout.strip()]["label"])
 labels = [a["label"] for a in agents.values() if a.get("helper")]
-ok("N1 every session of the task has its own name: the second Build is Build 2, the next Build 3",
-   len(labels) == len(set(labels)) and {"Build", "Build 2", "Build 3", "Normal", "Normal 2"} <= set(labels))
+ok("N1 every session of the task has its own name: Build names come from its list until all are used, then Build #1, Build #2",
+   len(labels) == len(set(labels)) and set(NAMES["implement"]) <= set(labels) and builds[-2:] == ["Build #1", "Build #2"])
+named = gs("helper", "name", "brainstorm")
+ok("N1b the name an unnamed session would get is asked of the same place; an unknown type is refused",
+   named.returncode == 0 and named.stdout.strip() in json.loads((HERE.parent / "steps" / "brainstorm.json").read_text())["names"]
+   and gs("helper", "name", "nope").returncode != 0)
 r, _, agents = start("opus", "medium", "plan")
 mine = r.stdout.strip()
 r = gs("helper", "label", mine, "Build")

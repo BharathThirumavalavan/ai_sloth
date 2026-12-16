@@ -2,6 +2,7 @@
   "id": "implement",
   "name": "Build",
   "icon": "build",
+  "names": ["Busy Beaver", "Toolbox", "Bricklayer", "Code Smith", "Tinker", "Forge", "Nuts and Bolts", "Fix-It", "Builder Bee", "Gearhead"],
   "kind": "builder",
   "goal": "Scalable, readable code that is easy to maintain, and does exactly what the plan says.",
   "pushes_back_when": [

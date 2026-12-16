@@ -165,7 +165,7 @@ function toggleTerminal() {
   const tabs = shellTabs(), id = tabs.includes(S.layout.panelTab) ? S.layout.panelTab : tabs.at(-1);
   return id ? Panel.show(id) : openShell();
 }
-const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true,
+const termFrame = (name) => h('iframe', { title: `The terminal of ${roleName(name)}`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true,
   onload: () => { if (S.terms.has(name) || termsKept().includes(name)) attachTerm(name); } });
 const termsKept = () => [...new Set([...shellsIn(S.layout), ...shellTabs().map(shellName),
   ...[...document.querySelectorAll('#page-session iframe[data-term]')].map((f) => f.dataset.term).filter(isSession)])];

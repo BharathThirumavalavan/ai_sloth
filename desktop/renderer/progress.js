@@ -236,7 +236,7 @@ function openedCard(o) {
     h('div', { class: 'flex items-center gap-2' }, M3.icon(decision ? 'gavel' : OPENED_GLYPH[row.kind] || 'history', { size: 20, cls: 'text-task' }),
       h('h3', { class: 'm-0 min-w-0 flex-1 text-title-medium-emphasized text-on-surface' }, inline(decision ? row.what : card?.title || row.what).map((n) => dom(n))),
       M3.statusBadge({ role: M3.outcomeRole(said), label: said, icon: null, small: true })),
-    h('span', { class: 'text-body-small text-on-surface-variant', text: [row.by || row.session, hm(row.at)].filter(Boolean).join(' · ') }),
+    h('span', { class: 'text-body-small text-on-surface-variant', text: [byName(row.by || row.session), hm(row.at)].filter(Boolean).join(' · ') }),
     decision && [label('Why'), md(row.reason), row.advice && [label('Your choice over the advice'), md(row.advice)]],
     card?.text && h('div', { class: 'md text-body-medium' }, md(card.text)),
     body && h('div', { class: 'md text-body-medium' }, body))] });

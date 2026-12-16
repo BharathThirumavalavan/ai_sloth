@@ -102,7 +102,6 @@ function addZone(ed, info, after, content) {
   info.zones.push({ id, ro, widget, fit: { dispose: () => subs.forEach((s) => s.dispose()) } });
 }
 
-const who = (by) => (by === 'user' ? 'You' : capital(String(by).replace(/^(agent|reviewer):/, '').replaceAll('-', ' ')));
 
 const CM_SENDS = ['resolve_with_comment', 'send'];
 
@@ -117,13 +116,13 @@ async function act(id, action, extra = {}) {
   return true;
 }
 
-const CM_STATES = { open: ['open', 'neutral'], replied: ['replied · draft', 'info'], sent: ['sent to chat · waiting', 'warn'], resolved: ['resolved', 'success'], closed: ['closed', 'neutral'] };
+const CM_STATES = { open: ['open', 'neutral'], replied: ['replied · draft', 'info'], sent: ['sent to {to} · waiting', 'warn'], resolved: ['resolved', 'success'], closed: ['closed', 'neutral'] };
 const findingState = (c) => (c.status === 'replied' ? 'replied' : c.status === 'resolved' && c.delivered_to && !c.delivered ? 'sent'
   : ['resolved', 'resolved_by_ai'].includes(c.status) ? 'resolved' : ['closed', 'cancelled'].includes(c.status) ? 'closed' : 'open');
-const stateChip = (c) => { const [label, role] = CM_STATES[findingState(c)]; return M3.statusBadge({ role, label, icon: null, small: true }); };
+const stateChip = (c) => { const [label, role] = CM_STATES[findingState(c)]; return M3.statusBadge({ role, label: label.replace('{to}', roleName(c.delivered_to)), icon: null, small: true }); };
 const mdOf = (text) => h('div', { class: 'md min-w-0 text-body-medium text-on-surface' }, MD.markdown(text).map((n) => Files.dom(n)));
 const repliesOf = (c) => (c.replies || []).map((r) => h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface' },
-  h('span', { class: 'text-on-surface-variant', text: `${who(r.by)}: ` }), h('span', { text: r.body })));
+  h('span', { class: 'text-on-surface-variant', text: `${byName(r.by)}: ` }), h('span', { text: r.body })));
 const ownEditable = (c) => c.by === 'user' && 'delivered' in c;
 
 function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Comment', head = null, onSave, onCancel, onInput }) {
@@ -168,10 +167,10 @@ async function deleteOwn(c) {
 }
 
 function commentCard(c) {
-  const author = who(c.by), own = ownEditable(c);
+  const author = byName(c.by), own = ownEditable(c);
   const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
     : commentView({ author, at: c.at, origin: c.origin, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
-      extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${capital(c.assignee)}` })] });
+      extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${roleName(c.assignee)}` })] });
   if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c), originLine(c.origin) || '');
   return h('div', { class: 'cm-card my-1 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
 }
@@ -253,7 +252,7 @@ function findingRow(c) {
   return h('div', { class: 'flex flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 outline-primary focus:outline-2', 'data-finding': c.id, tabindex: -1 },
     h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}`, onClick: openChip }), h('span', { class: 'ml-auto' }, stateChip(c))),
     mdOf(c.body),
-    c.origin ? originLine(c.origin, ` · ${capital(c.severity || 'minor')}`) : h('div', { class: 'text-body-small text-on-surface-variant', text: `${who(c.by)} · ${capital(c.severity || 'minor')}` }),
+    c.origin ? originLine(c.origin, ` · ${capital(c.severity || 'minor')}`) : h('div', { class: 'text-body-small text-on-surface-variant', text: `${byName(c.by)} · ${capital(c.severity || 'minor')}` }),
     ...repliesOf(c),
     !writing && c.status === 'replied' && c.resolve_note && h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface', text: c.resolve_note }),
     editor || (CM_SHOWN.includes(c.status) && h('div', { class: 'mt-1 flex flex-wrap gap-1.5' },

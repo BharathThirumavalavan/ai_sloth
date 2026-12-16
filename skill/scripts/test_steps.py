@@ -143,5 +143,19 @@ ok("icons: each shipped session type has its own", {s["id"]: s.get("icon") for s
    "identify": "troubleshoot", "plan": "checklist", "implement": "build", "test": "science", "review": "rate_review", "write-up": "article"})
 ok("icons: the icon stays out of the session's prompt", "checklist" not in steps.prompt({"id": "plan", "name": "Plan", "icon": "checklist", "instruction": "x"}))
 
+put("steps/plan.json", {**json.loads((T / "steps" / "plan.json").read_text()), "names": ["Blueprint", "Compass"]})
+ok("names: a new session gets a name from its type's list that the task has not used", steps.session_name("plan", {"Blueprint"}) == "Compass")
+ok("names: with every name used, the type's name and the first free number", steps.session_name("plan", {"Blueprint", "Compass", "Plan #1"}) == "Plan #2")
+ok("names: a type of the user's own without names starts at #1", steps.session_name("triage", set()) == "Triage #1")
+put("config/steps/plan.json", {"id": "plan", "instruction": "Mine.", "may_change_code": False})
+ok("names: an edited copy without names keeps the shipped names", steps.session_name("plan", set()) in {"Blueprint", "Compass"})
+(MINE / "plan.json").unlink()
+ok("names: the names stay out of the session's prompt", "Megamind" not in steps.prompt({"id": "plan", "name": "Plan", "names": ["Megamind"], "instruction": "x"}))
+real_schema = json.loads((REAL / "schema" / "step.schema.json").read_text())
+ok("names: each shipped type has at least 10 different names, none a type's own name; Brainstorm has Megamind",
+   all(len(set(s["names"])) == len(s["names"]) >= 10 and not {x["name"] for x in real} & set(s["names"]) for s in real)
+   and "Megamind" in next(s for s in real if s["id"] == "brainstorm")["names"])
+ok("names: a names field that is not a list of words is refused", steps.validate(real_schema, {**real[0], "names": [3]}) == ["names[0] should be string"])
+
 print(f"test_steps: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)
