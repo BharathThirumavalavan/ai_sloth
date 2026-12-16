@@ -152,18 +152,24 @@
     return animate(el, { transform: [start, 'translate(0px, 0px) scale(1, 1)'], opacity: [0.3, 1] }, 'standard-spatial-default', { opacity: 'effects-default' })
       .then(() => { Object.assign(el.style, { transform: '', transformOrigin: '', opacity: '' }); });
   }
+  function growFrom(from, el) {
+    const a = from?.getBoundingClientRect(), b = el?.getBoundingClientRect();
+    if (!a?.width || !b?.width || !moving()) return Promise.resolve();
+    const start = `inset(${a.top - b.top}px ${b.right - a.right}px ${b.bottom - a.bottom}px ${a.left - b.left}px round 28px)`;
+    return animate(el, { clipPath: [start, 'inset(0px 0px 0px 0px round 0px)'] }, 'standard-spatial-default').then(() => requestAnimationFrame(() => { el.style.clipPath = ''; }));
+  }
   const keyIn = (el) => (moving() ? animate(el, { transform: ['scale(0.2) rotate(-40deg)', 'scale(1) rotate(0deg)'] }, 'spatial-fast') : Promise.resolve());
   function foldAway(el) {
     if (!moving()) { el.remove(); return Promise.resolve(); }
     el.style.transformOrigin = 'left center';
     return animate(el, { transform: ['scaleX(1)', 'scaleX(0)'], opacity: [1, 0] }, 'standard-spatial-default', { opacity: 'effects-slow' }).then(() => el.remove());
   }
-  function burst(el) {
+  function burst(el, tone = 'bg-current') {
     if (!moving() || !el?.isConnected) return;
     const w = el.offsetWidth / 2 + 8, ht = el.offsetHeight / 2 + 8;
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * 2 * Math.PI, dot = h('span', { 'aria-hidden': 'true', class: 'pointer-events-none absolute left-1/2 top-1/2 size-1 rounded-full bg-current' });
+      const a = (i / 6) * 2 * Math.PI, dot = h('span', { 'aria-hidden': 'true', class: `pointer-events-none absolute left-1/2 top-1/2 size-1 rounded-full ${tone}` });
       el.append(dot);
       animate(dot, { transform: ['translate(-50%, -50%) scale(1)', `translate(${Math.cos(a) * w - 2}px, ${Math.sin(a) * ht - 2}px) scale(0.4)`], opacity: [1, 0] }, 'standard-spatial-default', { opacity: 'effects-slow' })
         .then(() => dot.remove(), () => dot.remove());
@@ -183,7 +189,7 @@
     return run.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
       { duration: 500, easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-spatial-default').trim() || 'ease-out', pseudoElement: '::view-transition-new(root)' }).finished, () => {});
   }
-  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight, into, keyIn, foldAway, burst, turn, reveal };
+  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight, into, growFrom, keyIn, foldAway, burst, turn, reveal };
 
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;

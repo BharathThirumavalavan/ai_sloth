@@ -131,7 +131,8 @@
 
   const fullScreenLook = (on) => ({ icon: on ? 'fullscreen_exit' : 'fullscreen', label: on ? 'Leave full screen (Esc)' : 'Full screen' });
   function fullScreenButton({ target, size = 28, variant } = {}) {
-    const el = iconButton({ ...fullScreenLook(document.fullscreenElement === target), size, variant, onClick: () => (document.fullscreenElement === target ? document.exitFullscreen() : target.requestFullscreen()) });
+    const grow = () => target.requestFullscreen().then(() => new Promise(requestAnimationFrame)).then(() => root.M3.motion.growFrom(el, target));
+    const el = iconButton({ ...fullScreenLook(document.fullscreenElement === target), size, variant, onClick: () => (document.fullscreenElement === target ? document.exitFullscreen() : grow()) });
     el.dataset.fullScreen = '';
     el.paintFullScreen = () => el.set(fullScreenLook(document.fullscreenElement === target));
     return el;

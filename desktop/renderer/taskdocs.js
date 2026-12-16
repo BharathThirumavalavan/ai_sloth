@@ -21,7 +21,7 @@ async function refreshTaskDocs() {
   const was = new Map(TD.docs.map((x) => [x.slug, JSON.stringify(x)]));
   TD.docs = d.docs;
   TD.folders = d.folders || [];
-  for (const [slug, s] of TD.open) if (s.draft == null && was.get(slug) !== JSON.stringify(tdDoc(slug))) s.text = null;
+  for (const [slug, s] of TD.open) if (s.draft == null && !s.saving && was.get(slug) !== JSON.stringify(tdDoc(slug))) s.text = null;
   const fresh = TD.seen ? d.docs.filter((x) => ['report', 'plan'].includes(x.kind) && !['user', 'app'].includes(x.by) && !TD.seen.has(x.slug)) : [];
   TD.seen = new Set(d.docs.map((x) => x.slug));
   for (const x of fresh) openBeside({ kind: 'taskdoc', key: `taskdoc:${x.slug}`, slug: x.slug });
@@ -288,10 +288,13 @@ async function saveDoc(slug) {
   const r = await api.call('taskdoc_save', { slug, text: s.draft });
   if (!r?.ok) { s.said = `Not saved: ${r?.error || 'it could not be written.'}`; Tabs.repaint(`taskdoc:${slug}`); return; }
   endWriting(s);
-  Object.assign(s, { text: s.draft, draft: null, said: '', edit: false });
+  Object.assign(s, { text: s.draft, draft: null, said: '', edit: false, saving: true });
   Tabs.repaint(`taskdoc:${slug}`);
+  status('Saved.', 'ok');
   TD.key = '';
-  refreshTaskDocs();
+  try { await refreshTaskDocs(); } finally { s.saving = false; }
+  const pencil = $('.egroup.focus [data-act="taskdoc-edit"]');
+  if (pencil) M3.motion.keyIn(pencil).then(() => M3.motion.burst(pencil, 'bg-primary'));
 }
 
 async function renameDoc(slug, title) {

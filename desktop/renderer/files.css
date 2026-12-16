@@ -55,6 +55,9 @@
   user-select: none; }
 .fv-md { padding: 14px 24px; display: flex; flex-direction: column; gap: 6px; color: var(--body); }
 .fv-md > * { flex-shrink: 0; }
+.fv-md:not(.pad-text)::after, .monaco-editor .end-mark { height: 8px; background: var(--color-outline-variant);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Cpath d='M0 4Q5 -2 10 4T20 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 20px 8px repeat-x; }
+.fv-md:not(.pad-text)::after { content: ''; flex-shrink: 0; margin: 32px 16px 8px; }
 .fv-md h4 { margin-top: 8px; }
 .fv-md[data-kind="goal"] h4:not([data-level]) { margin-top: 0; font-size: inherit; font-weight: 700; color: var(--text); }
 
@@ -69,8 +72,7 @@
 .monaco-editor .sr-mark { background: var(--color-warn-container); color: var(--color-on-warn-container); font-weight: 700; border-radius: 2px; }
 .monaco-editor .cm-mark { display: grid !important; place-items: center; }
 .monaco-editor .monaco-editor-overlaymessage { display: none !important; }
-.monaco-editor .end-mark { height: 8px; margin: 40px 16px 0; background: var(--color-outline-variant);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Cpath d='M0 4Q5 -2 10 4T20 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 20px 8px repeat-x; }
+.monaco-editor .end-mark { margin: 40px 16px 0; }
 .monaco-editor .cm-mark { cursor: pointer; font-size: 14px; }
 .monaco-editor .cm-mark::before { content: 'chat_bubble'; }
 

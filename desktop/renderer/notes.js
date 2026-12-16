@@ -208,14 +208,18 @@ async function saveWord(w) {
 }
 
 async function addWord() {
-  const a = DICT.adding;
+  const a = DICT.adding, box = $('#word-box')?.getBoundingClientRect();
   const r = await api.call('word_do', { word: a.word, action: 'add', meaning: a.text }).catch(wordCallFailed);
   if (!r?.ok) { a.said = r?.error || r?.status || 'Not added.'; showWords({}); return; }
   status(r.status, 'ok');
   DICT.adding = null;
   NOTES.key = '';
   await refreshNotes();
-  openWord(a.word.trim().toLowerCase());
+  const w = a.word.trim().toLowerCase();
+  openWord(w);
+  M3.motion.into(box, $(`[data-notes-scroll] [data-id="${CSS.escape(w)}"]`));
+  const letter = $(`[data-word-jump] [data-jump="${CSS.escape(letterOf(w))}"]`);
+  if (letter) M3.motion.pop(letter);
 }
 
 async function deleteWord(w) {
