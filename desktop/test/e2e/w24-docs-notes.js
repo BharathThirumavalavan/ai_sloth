@@ -1,3 +1,5 @@
+const { execFileSync } = require('node:child_process');
+
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const DOCS = path.join(fx.g, 'docs');
@@ -167,6 +169,9 @@ module.exports = (step, T) => {
 
   step('w24 a word is edited like a doc: Edit, the unsaved dot, Esc discards, Ctrl+S saves', async () => {
     fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['stale', 'an old saved copy', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
+    const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-words'],
+      { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
+    assert.equal(nextPrompt(), '', 'a session\'s first prompt hears of no change: its start-up prompt had the list');
     await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'stale'); return 1`);
     const EDIT = '[data-act="noteitem-edit"]', KEY = 'noteitem:words:stale';
     await T.until('the Edit button', `!!document.querySelector('${EDIT}')`, 10000);
@@ -181,6 +186,8 @@ module.exports = (step, T) => {
     await T.js(`const i = document.getElementById('note-text'); i.value = 'a copy that no longer matches'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })); return 1`);
     await T.until('saved and shown', `!document.getElementById('note-text') && document.querySelector('[data-note="${KEY}"]')?.textContent.includes('a copy that no longer matches')`, 10000);
     assert.deepEqual(fx.taskDb("SELECT meaning FROM words WHERE word = 'stale'"), [{ meaning: 'a copy that no longer matches' }]);
+    assert.equal(JSON.parse(nextPrompt()).hookSpecificOutput.additionalContext, 'Word: stale now means a copy that no longer matches.', 'the running session hears of it at its next prompt');
+    assert.equal(nextPrompt(), '', 'once');
     assert.equal(await T.js(`return isDirty('${KEY}')`), false);
     await T.shot('w24-word-saved');
   });

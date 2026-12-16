@@ -266,19 +266,30 @@ def submit_user_review(g: Path, verdict: str | None, to: str = "coordinator") ->
     return [r["id"] for r in replied], None
 
 
-def take_delivered(g: Path, role: str) -> str:
+def take_waiting(g: Path, role: str) -> list:
     if not store(g).exists():
-        return ""
+        return []
     with locked(g):
         waiting = [r for r in records(g) if waiting_for_chat(r, role)]
         for r in waiting:
             write(g, {**r, "delivered_at": now()})
-    if not waiting:
-        return ""
+    return waiting
+
+
+def take_delivered(g: Path, role: str) -> str:
+    waiting = take_waiting(g, role)
+    return handed_over(g, role, waiting) if waiting else ""
+
+
+def chat_text(waiting: list) -> str:
+    return json.dumps({"kind": "comments", "comments": [comment_card(r) for r in waiting]}, ensure_ascii=False)
+
+
+def handed_over(g: Path, role: str, waiting: list) -> str:
     entry = {"at": now(), "from": "ai_sloth", "to": role, "kind": "comments", "comments": [comment_card(r) for r in waiting]}
     with disk.locked(Path(g) / ".inbox.lock"), open(Path(g) / "inbox.jsonl", "a") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    return json.dumps({"kind": "comments", "comments": entry["comments"]}, ensure_ascii=False)
+    return chat_text(waiting)
 
 
 def from_lint(g, findings, repo):

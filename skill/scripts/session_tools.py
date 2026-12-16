@@ -102,6 +102,15 @@ def learnings_block(g: Path) -> str:
                       "`list` with module learning shows more.", "", *lines, ""]) if lines else ""
 
 
+def words_block(g: Path) -> str:
+    lines = [f"- {w['word']}: {w['meaning']}" for w in db.list_words(g)] if (g / "ai_sloth.db").exists() else []
+    return "\n".join(["", "## Words", "", "The task's word list: use each word with the meaning given here. "
+                      "A meaning the user changes later reaches you as a line \"Word: <word> now means <meaning>.\"", "", *lines, ""]) if lines else ""
+
+
+BLOCKS = {"learnings": learnings_block, "words": words_block}
+
+
 RECORDS = {"learning": lambda g: [{**r, "in_use": r["stopped_at"] is None} for r in db.learnings_for(repository_urls(g), g.name, True)],
            "decision": db.list_decisions, "word": db.list_words}
 
@@ -125,6 +134,6 @@ def call(g: Path, role: str, name: str, a: dict) -> tuple:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] != ["learnings"] or len(sys.argv) != 3:
-        sys.exit("session_tools.py learnings <task folder>")
-    print(learnings_block(Path(sys.argv[2])), end="")
+    if len(sys.argv) != 3 or sys.argv[1] not in BLOCKS:
+        sys.exit("session_tools.py learnings|words <task folder>")
+    print(BLOCKS[sys.argv[1]](Path(sys.argv[2])), end="")

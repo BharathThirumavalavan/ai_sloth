@@ -17,6 +17,7 @@ HELP = """Agent activity in ai_sloth tasks: the progress board and the reminders
 Usage: activity.py hook <group> <issue> <session> (the hook's input on stdin)"""
 
 SEEN = "messages-seen.json"  # how far each transcript was read for chat turns, in bytes
+WORDS_SEEN = "words-seen.json"
 STATES = ("working", "idle", "done", "closed")
 
 
@@ -138,7 +139,7 @@ TAG, PREFIX = re.compile(r"</?hc\b[^>]*>"), re.compile(r"^(?:\[(?:group|from the
 
 def handed(g, role, prompt):
     line = PREFIX.sub("", next((x.strip() for x in TAG.sub("", str(prompt or "")).splitlines() if x.strip()), ""))
-    if line and not line.startswith(("<", f"You are {role}, the ", "You were restarted.")):
+    if line and not line.startswith(("<", "{", f"You are {role}, the ", "You were restarted.")):
         update(g, role, role, line[:200])
 
 
@@ -184,12 +185,28 @@ def record_messages(g: Path, role: str, transcript) -> None:
     disk.save(g / SEEN, json.dumps({**seen, str(f): seen.get(str(f), 0) + len(done)}))
 
 
+def word_news(g: Path, role: str) -> str:
+    if not (g / "ai_sloth.db").exists():
+        return ""
+    import db
+    with locked(g):
+        seen = R.load(g / WORDS_SEEN, {})
+        top = db.with_task(g, lambda c: c.execute("SELECT coalesce(max(rowid), 0) FROM changes").fetchone()[0])
+        changed = db.with_task(g, lambda c: [r["address"][5:] for r in db.rows(
+            c, "SELECT address FROM changes WHERE rowid > ? AND rowid <= ? AND by = 'user' AND address LIKE 'word:%' ORDER BY rowid",
+            (seen[role], top))]) if role in seen else []
+        if seen.get(role) != top:
+            R.save_json(g / WORDS_SEEN, {**seen, role: top})
+    meanings = {w["word"]: w["meaning"] for w in db.list_words(g)} if changed else {}
+    return "\n".join(f"Word: {w} now means {meanings[w]}." for w in dict.fromkeys(changed) if w in meanings)
+
+
 def hook(g, role, event):
     if event.get("hook_event_name") in ("UserPromptSubmit", "Stop"):
         record_messages(g, role, event.get("transcript_path"))
     if event.get("hook_event_name") == "UserPromptSubmit":
         handed(g, role, event.get("prompt"))
-        waiting = comments.take_delivered(g, role)
+        waiting = "\n".join(x for x in (comments.take_delivered(g, role), word_news(g, role)) if x)
         if waiting:
             return json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": waiting}})
     due = after_tool(g, role, event) if event.get("hook_event_name") == "PostToolUse" else ""

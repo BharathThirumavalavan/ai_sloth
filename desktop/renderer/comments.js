@@ -268,7 +268,7 @@ async function submitFindings(verdict) {
   const r = await api.call('review_submit', { verdict, to });
   if (!r?.ok) return status(r?.error || 'The review was not sent.', 'bad');
   const sent = r.sent?.length || 0;
-  status(`Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, 'ok');
+  status(r.told || `Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, r.told ? 'bad' : 'ok');
   CM.key = '';
   return refreshComments();
 }

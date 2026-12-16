@@ -115,4 +115,22 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelectorAll('.lint-rules .error, .lint-rules [data-comment]').length`), 0, 'no errors in the Lint section');
     await T.shot('w21-rules-lint');
   });
+
+  step('w21 Submit review sends the answered findings to the session at once, so an idle one starts on them', async () => {
+    await T.openSession();
+    await T.js(`openFindings()`);
+    await T.until('the Submit review buttons', `[...(CM.host?.querySelectorAll('button') || [])].some((b) => b.textContent === 'Request changes')`, 10000);
+    const before = fx.calls().length;
+    await T.js(`[...CM.host.querySelectorAll('button')].find((b) => b.textContent === 'Request changes').click()`);
+    const sends = () => fx.calls().slice(before).filter((c) => c[0] === 'send');
+    await wait('the message to the session', () => sends().length > 0);
+    assert.equal(sends().length, 1, 'one message to the session');
+    const [, to, text] = sends()[0];
+    assert.equal(to, `${fx.issue}-${T.SESSION}`);
+    assert.ok(text.startsWith('[from the user, review] '), text);
+    assert.deepEqual(JSON.parse(text.slice('[from the user, review] '.length)).comments.find((c) => c.id === 'k2'),
+      { id: 'k2', file: 'review/target.js', line: 9, end_line: null, level: 'minor', body: 'Use const, not var.', answer: 'Fixed in the next commit',
+        status: 'resolved', review: 'request_changes', chat_change: null, said: null }, 'the answered finding, as the chat text the session always got');
+    await wait('k2 delivered, not waiting for the next prompt', () => !!now('k2').delivered_at && now('k2').status === 'resolved');
+  });
 };
