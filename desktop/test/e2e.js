@@ -18,9 +18,7 @@ Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_
   PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
   CLAUDE_GROUP_CHECK_CMD: path.join(fx.root, 'model-stub'), MODEL_STUB_LOG: path.join(fx.root, 'model-stub.log') });
 fs.writeFileSync(process.env.CLAUDE_GROUP_CHECK_CMD, '#!/bin/sh\ncat > /dev/null\necho "$3" >> "$MODEL_STUB_LOG"\necho \'{"verdict": "match", "items": []}\'\n', { mode: 0o755 });
-fs.mkdirSync(path.join(fx.root, 'bin'));
-fs.writeFileSync(path.join(fx.root, 'bin', 'gh'), '#!/bin/sh\necho "$@" >> "$FAKE_GH_LOG"\n[ -f "$FAKE_GH_PRS" ] && cat "$FAKE_GH_PRS" || exit 1\n', { mode: 0o755 });
-Object.assign(process.env, { PATH: `${path.join(fx.root, 'bin')}${path.delimiter}${process.env.PATH}`, FAKE_GH_PRS: path.join(fx.root, 'gh-prs.json'), FAKE_GH_LOG: path.join(fx.root, 'gh.log') });
+Object.assign(process.env, { FAKE_GITHUB_PULLS: path.join(fx.root, 'github-pulls.json'), FAKE_GITHUB_LOG: path.join(fx.root, 'github.log') });
 const keyringHolds =() => { try { return JSON.parse(fs.readFileSync(process.env.FAKE_KEYRING_FILE, 'utf8')); } catch { return {}; } };
 fs.mkdirSync(path.join(fx.root, 'skills', 'ponytail', 'skills', 'ponytail'), { recursive: true });
 fs.writeFileSync(path.join(fx.root, 'skills', 'ponytail', 'skills', 'ponytail', 'SKILL.md'), '---\nname: ponytail\n---\n');

@@ -81,12 +81,13 @@ def git(repo, *args):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def gh(repo, *args, body=None):
-    try:
-        r = subprocess.run(["gh", *args], cwd=str(repo), input=body, capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return r.stdout.strip() if r.returncode == 0 else None
+def github(g, repo, method, path, body=None):
+    import publish
+    h, why = publish.github_headers(g)
+    remote = publish.remote_of(repo)
+    if not (h and remote):
+        return None, {"message": why or "the remote origin is not a GitHub repository."}
+    return publish.request(method, f"{publish.GITHUB}/repos/{remote}/pulls{path}", h, body)
 
 
 def problems(spec):
@@ -206,8 +207,9 @@ def facts(spec, g):
             return ["A pull request goes from one branch into another: \"exact.head\" and \"exact.base\" are the same."]
         return [] if git(e["repo"], "ls-remote", "--exit-code", "--heads", "origin", e["head"]) is not None else [f"The branch {e['head']} is not on origin: push it first (its own card), then write this card."]
     if kind == "pull-request-edit":
-        state = gh(e["repo"], "pr", "view", str(e["number"]), "--json", "state", "-q", ".state")
-        return [] if state == "OPEN" else [f"Pull request {e['number']} is not open in this repository ({(state or 'not found').lower()})."]
+        code, out = github(g, e["repo"], "GET", f"/{e['number']}")
+        state = ("merged" if out.get("merged_at") else str(out.get("state"))) if code == 200 else out.get("message") or f"GitHub said {code}"
+        return [] if state == "open" else [f"Pull request {e['number']} is not open in this repository ({state})."]
     return []
 
 
@@ -331,15 +333,12 @@ def do(g, cid):
             return False, f"git push failed: {(r.stderr or r.stdout).strip()[:300]}"
         done = f"pushed {e['commit'][:10]} to {e['remote']}/{e['branch']}"
     elif kind in ("pull-request", "pull-request-edit"):
-        args = (["pr", "create", f"--base={e['base']}", f"--head={e['head']}"] + (["--draft"] if e.get("draft") else []) if kind == "pull-request"
-                else ["pr", "edit", str(e["number"])]) + [f"--title={e['title']}", "--body-file=-"]
-        try:
-            r = subprocess.run(["gh", *args], cwd=e["repo"], input=e["body"], capture_output=True, text=True, timeout=120)
-        except (OSError, subprocess.TimeoutExpired) as x:
-            return False, f"gh pr {args[1]} could not run: {x}"
-        if r.returncode != 0:
-            return False, f"gh pr {args[1]} failed: {(r.stderr or r.stdout).strip()[:300]}"
-        url = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        text = {"title": e["title"], "body": e["body"]}
+        code, out = (github(g, e["repo"], "POST", "", {**text, "base": e["base"], "head": e["head"], "draft": bool(e.get("draft"))}) if kind == "pull-request"
+                     else github(g, e["repo"], "PATCH", f"/{e['number']}", text))
+        if code not in (200, 201):
+            return False, f"The pull request was not {'opened' if kind == 'pull-request' else 'changed'}: {out.get('message') or f'GitHub said {code}'}"[:300]
+        url = str(out.get("html_url") or "")
         done = (f"opened the pull request {e['head']} → {e['base']}" if kind == "pull-request" else f"changed the title and description of pull request {e['number']}") + (f": {url}" if url else "")
     elif kind == "implement":
         done = f"plan version {e['plan_version']} is agreed: the code is open for it; a change it does not cover is a new plan version"
