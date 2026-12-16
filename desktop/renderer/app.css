@@ -92,6 +92,8 @@ section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > .add, .s
 section.group:not(.first) { padding-top: 12px; }
 section.group:not(.solo) > .side-title > .add { position: absolute; right: 8px; }
 section.group:not(.solo) > .side-title:has(> [data-refresh]) > .add:not([data-refresh]) { right: calc(8px + var(--side-act) + 4px); }
+section.group:not(.solo) > .side-title:has(> [data-refresh]) > .add[data-filter] { right: calc(8px + 2 * (var(--side-act) + 4px)); }
+.side-title > .add[data-filter][data-variant="tonal"] { visibility: visible; }
 .load-failed { display: none !important; }
 .spinning > .icon { display: none; }
 section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> .add:not(:empty)) .fold-count { visibility: hidden; }

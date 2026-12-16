@@ -34,20 +34,25 @@ function paintTaskDocs() {
   const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null;
   const newest = TD.docs.toSorted((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at))).filter(tdPicked);
   placeDocSections();
-  const first = TD_KINDS.find((kind) => kind === 'doc' || TD.docs.some((d) => tdKind(d) === kind));
-  for (const kind of TD_KINDS) paintDocKind(kind, newest.filter((d) => tdKind(d) === kind), shown, kind === first);
+  $('#taskdoc-add').parentElement.querySelector('[data-filter]')?.remove();
+  if (TD.docs.length) $('#taskdoc-add').before(docFilter());
+  for (const kind of TD_KINDS) paintDocKind(kind, newest.filter((d) => tdKind(d) === kind), shown);
 }
 
 const TD_BY = [['user', 'You'], ['session', 'Agents'], ['app', 'ai_sloth']];
 const tdMadeBy = (d) => String(d.origin?.by || (d.by === 'user' ? 'user:' : String(d.by).startsWith('agent:') ? 'session:' : 'app:')).split(':')[0];
 const tdPicked = (d) => (!TD.by || tdMadeBy(d) === TD.by) && (!TD.in || d.origin?.made_in === TD.in);
-function docFilters() {
-  const places = [...new Set([...(S.team?.chats || []).map((c) => `chat:${c.name}`), ...TD.docs.map((d) => d.origin?.made_in).filter(Boolean)])];
+function docFilter() {
+  const places = () => [...new Set([...(S.team?.chats || []).map((c) => `chat:${c.name}`), ...TD.docs.map((d) => d.origin?.made_in).filter(Boolean)])];
   const pick = (key, value) => () => { TD[key] = TD[key] === value ? null : value; paintTaskDocs(); };
-  const chip = (key, label, rows) => withId(M3.filterChip({ label, selected: !!TD[key], menu: () => rows.map(([value, words]) => ({ label: words, value, selected: TD[key] === value, onClick: pick(key, value) })) }), null, { 'data-filter': key });
-  return h('div', { class: 'flex flex-wrap gap-1.5 px-3 pb-1.5 pt-0.5', role: 'group', 'aria-label': 'Filter the docs' },
-    chip('by', TD.by ? `Made by ${TD_BY.find(([v]) => v === TD.by)[1]}` : 'Made by', TD_BY),
-    chip('in', TD.in ? `Made in ${placeWords(TD.in)}` : 'Made in', places.map((p) => [p, placeWords(p)])));
+  const choice = (key, label, rows) => {
+    const on = rows.find(([value]) => value === TD[key]);
+    return { label: on ? `${label}: ${on[1]}` : label, value: key, items: rows.map(([value, words]) => ({ label: words, value, selected: TD[key] === value, onClick: pick(key, value) })) };
+  };
+  const items = () => [choice('by', 'Made by', TD_BY), choice('in', 'Made in', places().map((p) => [p, placeWords(p)]))];
+  const button = withId(M3.iconButton({ icon: 'filter_list', label: 'Filter the docs', variant: TD.by || TD.in ? 'tonal' : 'standard',
+    onClick: (e) => { e.stopPropagation(); M3.menu({ label: 'Filter the docs', items: items() }).open(button); } }), null, { class: 'add', 'data-filter': '', 'aria-haspopup': 'menu' });
+  return button;
 }
 
 function placeDocSections() {
@@ -72,7 +77,7 @@ function docSection(kind) {
   return g;
 }
 
-function paintDocKind(kind, docs, shown, filters) {
+function paintDocKind(kind, docs, shown) {
   const name = tdGroup(kind), naming = TD.naming === kind, inner = $(`#side-scroll .group[data-group="${name}"] .fold-inner`);
   if (!inner) return;
   const hidesShown = docs.slice(3).some((d) => d.slug === shown);
@@ -80,7 +85,7 @@ function paintDocKind(kind, docs, shown, filters) {
   const more = cut < docs.length ? [{ id: `more:${kind}`, label: `${docs.length - cut} more`, icon: 'expand_more' }] : [];
   const dirs = kind === 'doc' ? docDirs(docs) : [];
   foldSum(name, docs.length ? plural(docs.length, kind) : '', true, docs.length);
-  keyed(inner, [docs, naming, shown, cut, dirs, [...TD.dirs], filters && [TD.by, TD.in, TD.docs.length, (S.team?.chats || []).map((c) => [c.name, c.label])]], () => [filters && TD.docs.length ? docFilters() : null, naming ? docNaming(kind) : null,
+  keyed(inner, [docs, naming, shown, cut, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
     dirs.length ? M3.list({ label: 'Docs', tree: true, selected: shown, onSelect: (id) => pickDoc(kind, id), onToggle: toggleDir, items: docTree(docs, dirs) })
       : docs.length ? M3.list({ label: `${capital(kind)}s`, selected: shown, onSelect: (id) => pickDoc(kind, id), items: [...docs.slice(0, cut).map(docItem), ...more] })
         : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : 'None yet: + makes one.' })]);

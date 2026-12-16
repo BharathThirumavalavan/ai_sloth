@@ -135,16 +135,20 @@ module.exports = (step, T) => {
     execFileSync('python3', ['-c', 'import sys, task_docs; task_docs.add(sys.argv[1], "agent:builder", "Agent folder doc", "# A\\n", "", "doc", "agents/Agent folder doc")', fx.g],
       { cwd: T.path.join(__dirname, '../../../skill/scripts') });
     await T.js(`TD.dirs.add('agents'); TD.key = ''; await refreshTaskDocs(); return 1`);
-    await T.click('#side-scroll [data-filter="by"]');
-    await T.until('the Made by menu', `!!document.querySelector('[role=menu] [data-value="session"]')`);
-    await T.js(`document.querySelector('[role=menu] [data-value="session"]').click(); return 1`);
+    const madeByAgents = async () => {
+      await T.until('the last menu gone', `!document.querySelector('[role=menu]')`);
+      await T.click('#side-scroll [data-filter]');
+      await T.until('the filter menu', `!!document.querySelector('[role=menu] [data-value="by"]')`);
+      await T.click('[role=menu] [data-value="by"]');
+      await T.until('the Made by choices', `!!document.querySelector('[role=menu] [data-value="session"]')`);
+      await T.js(`document.querySelector('[role=menu] [data-value="session"]').click(); return 1`);
+    };
+    await madeByAgents();
     await T.until('only the agents folder', `!document.querySelector('#grp-taskdocs [data-id="dir:report"]')`);
     const ids = await rows();
     assert.ok(ids.includes('dir:agents') && ids.includes('agent-folder-doc') && !ids.includes('howitworks') && !ids.includes('dir:notes'), ids.join());
     await T.shot('w69-filtered');
-    await T.click('#side-scroll [data-filter="by"]');
-    await T.until('the Made by menu', `!!document.querySelector('[role=menu] [data-value="session"]')`);
-    await T.js(`document.querySelector('[role=menu] [data-value="session"]').click(); return 1`);
+    await madeByAgents();
     await T.until('every folder again', `!!document.querySelector('#grp-taskdocs [data-id="dir:report"]')`);
   });
 };
