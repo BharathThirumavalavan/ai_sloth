@@ -50,7 +50,7 @@ ok("B2 a task with no typed session running is in the chat column with no step",
    (by["chat1"]["stage"], by["chat1"]["step_name"], by["gone1"]["stage"]) == ("chat", None, "chat"))
 ok("B3 a task's column is its running typed session's step, with the step's name", (plan1["stage"], plan1["step_name"]) == ("plan", "Plan"))
 ok("B4 with two typed sessions running, the newest one decides", by["impl1"]["stage"] == "build")
-ok("B5 Publish having run means done, whatever step a session is at", by["pub1"]["stage"] == "done")
+ok("B5 a pull request opened from Source control means done, whatever step a session is at", by["pub1"]["stage"] == "done")
 ok("B6 an archived task is listed, marked, and counted", by["impl1"]["archived"] and not plan1["archived"] and got["archived_count"] == 1)
 ok("B7 each task says how much waits for the user, and carries its title and folder",
    plan1["waiting_for_you"] == 0 and plan1["title"] == "Title plan1" and plan1["folder"].endswith("sloth-plan1"))
@@ -85,13 +85,15 @@ ok("W4 an item with no asker names no session, never a coordinator", bd.role_of(
 
 g = task("pubrun")
 ONE_REPO = [{"repo": "/r", "name": "r", "branch": "b"}]
-publish.card = lambda g: {"needs_yes": False, "not_done": [], "open_comments": [], "repos": ONE_REPO}
-publish.commit = lambda repo, message: (False, "nothing to commit.")
-publish.run(g, {"repos": [{"repo": "/r", "commit": True, "message": "m"}]})
-ok("B9 a Publish run that failed records nothing", not (g / "published.json").exists())
-publish.commit = lambda repo, message: (True, "committed.")
-publish.run(g, {"repos": [{"repo": "/r", "commit": True, "message": "m"}]})
-ok("B10 a Publish run that did its ticked actions records when it ran",
+publish.card = lambda g: {"open_comments": [], "repos": ONE_REPO}
+publish.push = lambda repo, r: (False, "not pushed: rejected.")
+publish.run(g, {"repos": [{"repo": "/r", "push": True, "pull_request": True}]})
+ok("B9 an Open pull request that failed records nothing", not (g / "published.json").exists())
+publish.push = lambda repo, r: (True, "pushed b.")
+publish.pull_request = lambda g, r, title, body: (True, "pull request opened: https://github.com/acme/app/pull/5")
+publish.run(g, {"repos": [{"repo": "/r", "push": True, "pull_request": True}]})
+ok("B10 an Open pull request that went through records when it ran and its link",
+   json.loads((g / "published.json").read_text())["pull_requests"] == ["https://github.com/acme/app/pull/5"] and
    "at" in json.loads((g / "published.json").read_text()))
 
 print(f"test_board: {len(passed)} passed, {len(failed)} failed")

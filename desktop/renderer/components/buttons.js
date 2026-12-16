@@ -74,7 +74,7 @@
 
   function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [] } = {}) {
     const lead = pressMorph(button({ label, icon: name, disabled, onClick }), ['14px', '8px', '8px', '14px']);
-    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled,
+    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled: disabled && items.every((it) => it.disabled),
       onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
     arrow.setAttribute('aria-haspopup', 'menu');
     return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);

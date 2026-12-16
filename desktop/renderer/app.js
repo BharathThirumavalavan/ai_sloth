@@ -1114,7 +1114,6 @@ function wire() {
   $('#secret-add').addEventListener('click', () => openSecretForm());
   $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: () => newChat() }), 'chat-new'));
   $('#chat-board').replaceWith(withId(M3.iconButton({ icon: 'dashboard', label: 'Sessions board: what each session is working on', onClick: () => openSessions() }), 'chat-board'));
-  $('#chat-publish').replaceWith(withId(M3.iconButton({ icon: 'cloud_upload', label: 'Publish: commit, push, pull request', onClick: () => openPublish() }), 'chat-publish', { 'aria-haspopup': 'dialog' }));
   $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'), row = e.target.closest('[data-chat]'); if (end) endChat(end.dataset.end); else if (row && !e.target.closest('input')) pickChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('dblclick', (e) => { const row = e.target.closest('[data-chat]'); if (row && e.target.closest('.truncate')) renameChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('keydown', (e) => {

@@ -17,7 +17,7 @@ if os.environ.get("FAKE_GITHUB_PULLS"):
         except OSError:
             raise urllib.error.URLError("offline")
         r = io.BytesIO(body)
-        r.status = 200
+        r.status = 201 if isinstance(req, urllib.request.Request) and req.get_method() == "POST" else 200
         return r
 
     urllib.request.urlopen = urlopen

@@ -104,8 +104,8 @@ raised({"finding": ids[2], "why": "No file to fix."})
 ok("C6b an ignore line for a finding with no line is refused; the card stays open",
    not answer("a4", 1)[0] and card_of("a4")["answer"] is None)
 good, said = answer("a4", 3)
-ok("C6c Leave it is kept for the Publish card; a finding with no file is named by its repository",
-   good and "Publish card" in said and db.list_activity(G)[-1]["what"] == "Lint no-explicit-any at app")
+ok("C6c Leave it leaves the finding as it is; a finding with no file is named by its repository",
+   good and "as it is" in said and db.list_activity(G)[-1]["what"] == "Lint no-explicit-any at app")
 ok("C7 the tool is offered in Implement and listed in the tools spec",
    "lint_cant_fix" in json.loads((Path(card_tools.__file__).resolve().parents[1] / "steps" / "implement.json").read_text())["app_tools"]
    and any(t["name"] == "lint_cant_fix" for t in notepad_mcp.TOOLS))
