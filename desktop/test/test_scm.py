@@ -75,8 +75,8 @@ for path in (".npmrc", "server.pem", "prod.tfvars", "node_modules/dep.js"):
 (KEYS / "outside").symlink_to(D)
 check("Source Control lists everything git status lists: key-like names, node_modules, a link leading outside",
       groups(KG)["files"], ["U .npmrc", "U node_modules/dep.js", "U outside", "U prod.tfvars", "U server.pem"])
-check("Commit All takes them all", (keys("scm_commit", message="all")["ok"], ggit(KEYS, "status", "--porcelain")),
-      (True, ""))
+check("Commit All stops at server.pem, then takes them all after the user's yes",
+      (keys("scm_commit", message="all")["paths"], keys("scm_commit", message="all", force=True)["ok"], ggit(KEYS, "status", "--porcelain")), (["server.pem"], True, ""))
 hidden = bridge.diff("g", KG, str(KEYS), ".npmrc", "A", stage="changes")
 check("a key-like file's diff shows no content", hidden["error"].startswith("Content hidden: .npmrc"), True)
 

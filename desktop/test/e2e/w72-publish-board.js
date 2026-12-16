@@ -171,4 +171,33 @@ module.exports = (step, T) => {
       await T.js('return readTeam()');
     }
   });
+
+  step('W75 Commit stops at a file that looks like it holds a key: the dialog names it; Cancel commits nothing, Commit commits it', async () => {
+    const { fx, fs, path } = T, { execFileSync } = require('node:child_process');
+    const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
+    const D = `document.querySelector('[data-scm-dialog="commit-key"]')`, head = git('rev-parse', 'HEAD');
+    const press = (label) => T.js(`[...${D}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click(); return 1`);
+    try {
+      fs.writeFileSync(path.join(fx.repo, 'w75.pem'), 'not a real key\n');
+      git('add', 'w75.pem');
+      await T.js(`setLayout({ ...S.layout, activity: 'scm', sideOpen: true }); return Scm.refresh().then(() => 1)`);
+      await T.until('the key-like file staged', `JSON.stringify(SC.repos || []).includes('w75.pem')`, 10000);
+      await T.js(`setMessage(shownRepo(), 'w75 key'); document.querySelector('#scm-commit').click(); return 1`);
+      await T.until('the dialog names the file', `${D}?.textContent.includes('This file looks like it holds a key: w75.pem')`, 10000);
+      assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="commit-key"] button')}`), 'Cancel and Commit sit on screen');
+      await T.shot('w75-commit-key');
+      await press('Cancel');
+      await T.until('Cancel closes it', `!${D}`);
+      assert.equal(git('rev-parse', 'HEAD'), head, 'nothing committed');
+      await T.js(`document.querySelector('#scm-commit').click(); return 1`);
+      await T.until('asked again', `!!${D}`, 10000);
+      await press('Commit');
+      for (let i = 0; i < 100 && git('rev-parse', 'HEAD') === head; i++) await T.sleep(100);
+      assert.deepEqual([git('log', '-1', '--format=%s'), git('show', '--name-only', '--format=', 'HEAD')], ['w75 key', 'w75.pem']);
+    } finally {
+      if (git('rev-parse', 'HEAD') !== head) git('reset', '-q', head);
+      fs.rmSync(path.join(fx.repo, 'w75.pem'), { force: true });
+      await T.js('return Scm.refresh().then(() => 1)');
+    }
+  });
 };

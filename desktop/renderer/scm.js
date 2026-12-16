@@ -186,7 +186,9 @@ function setMessage(repo, text) {
   if (input) input.value = text;
 }
 async function commitShown(repo, args = {}) {
-  const r = await gitDo(repo.repo, 'scm_commit', { message: SC.message[repo.repo] || '', ...args }, 'Commit');
+  const all = { message: SC.message[repo.repo] || '', ...args };
+  let r = await gitDo(repo.repo, 'scm_commit', all, 'Commit');
+  if (r.need === 'force' && await askYes({ hook: 'commit-key', headline: 'Commit a key?', body: `${r.status}. Commit it anyway?`, yes: 'Commit' })) r = await gitDo(repo.repo, 'scm_commit', { ...all, force: true }, 'Commit');
   if (r.ok) setMessage(repo, '');
   return r;
 }
