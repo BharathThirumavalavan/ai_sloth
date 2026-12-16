@@ -1170,7 +1170,19 @@ def review_submit(issue, g, verdict=None, to=None):
     if not chat_to(g, to):
         return {"ok": False, "error": NO_CHAT}
     sent, why = RC.submit_user_review(g, verdict, chat_to(g, to))
-    return {"ok": False, "error": why} if why else {"ok": True, "sent": sent}
+    if why:
+        return {"ok": False, "error": why}
+    rows = RC.take_waiting(g, to)
+    if not rows:
+        return {"ok": True, "sent": sent}
+    with SENDING:
+        code, out, err = CL.group_sh(issue, g, ["helper", "ask", to, f"[from the user, review] {RC.chat_text(rows)}"])
+    if code:
+        for r in rows:
+            RC.queue_for_chat(g, r, to)
+        return {"ok": True, "sent": sent, "told": f"{chat_label(g, to)} gets the review at its next message: {CL.last_line(err, out)}"}
+    RC.handed_over(g, to, rows)
+    return {"ok": True, "sent": sent}
 
 
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?")

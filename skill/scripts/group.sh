@@ -234,6 +234,7 @@ ENVIRONMENT
   fi
   "$PY" "$SKILL/scripts/steps.py" prompt "$st" >>"$out" || die "session type $st cannot be used (said above); $role was not started"
   "$PY" "$SKILL/scripts/session_tools.py" learnings "$G" >>"$out" || die "the learnings for $role could not be read (said above); $role was not started"
+  "$PY" "$SKILL/scripts/session_tools.py" words "$G" >>"$out" || die "the word list for $role could not be read (said above); $role was not started"
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"
   printf '\n' >>"$out"; cat "$SKILL/roles/writing.md" >>"$out"
   if sloth; then

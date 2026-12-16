@@ -150,10 +150,33 @@ ok("D4 reminder: set before the agent starts, it is tied when the session starts
 H = T / "handed"
 H.mkdir()
 for role, prompt in (("chat2", "[from the user, message 3] Add the retry to the reminder job"),
-                     ("chat3", "You are chat3, the Test session of task t1."), ("chat3", "<task-notification>done</task-notification>")):
+                     ("chat3", "You are chat3, the Test session of task t1."), ("chat3", "<task-notification>done</task-notification>"),
+                     ("chat3", '[from the user, review] {"kind": "comments", "comments": []}')):
     A.hook(H, role, {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
-ok("F1 a message typed to a session becomes its row, without its tags; the start-up prompt and a notice get none",
+ok("F1 a message typed to a session becomes its row, without its tags; the start-up prompt, a notice and a submitted review get none",
    [(r["agent"], r["working_on"], r["from_message"]) for r in R.jsonl(H / "progress.jsonl")] == [("chat2", "Add the retry to the reminder job", None)])
+
+import db  # noqa: E402
+
+W = T / "words"
+W.mkdir()
+db.with_task(W, lambda c: c.executemany("INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, 'agent:chat1', 'new', '2026-12-16T00:00:00Z')",
+                                        [("slot", "a free hour"), ("crew", "the people on a job")]) and c.commit())
+
+
+def news(role):
+    out = A.hook(W, role, {"hook_event_name": "UserPromptSubmit", "prompt": "go on"})
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+
+first = news("chat1")
+for word, meaning in (("slot", "a booked hour"), ("slot", "an hour on the calendar"), ("crew", "the technicians sent")):
+    db.change_word(W, word, meaning)
+    db.add_change(W, "user", f"word:{word}", "update")
+db.add_change(W, "agent:chat1", "word:crew", "update")
+ok("W1 a meaning the user changes reaches each running session once, at its next prompt, as its newest meaning; a session's first prompt gets none",
+   (first, news("chat1"), news("chat1"), news("chat2"))
+   == ("", "Word: slot now means an hour on the calendar.\nWord: crew now means the technicians sent.", "", ""))
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

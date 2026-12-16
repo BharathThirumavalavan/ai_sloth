@@ -118,11 +118,16 @@ ok("reply saves the user's answer as a draft, status replied, and sends nothing"
    and replied["comment"]["resolve_note"] == "split it in two" and "delivered_to" not in replied["comment"] and turn("chat1") == [])
 ok("submit review needs Comment, Request changes or Approve: none is chosen for the user", not bridge.review_submit("t-1", G, to="chat1")["ok"]
    and not bridge.review_submit("t-1", G, "lgtm", to="chat1")["ok"] and turn("chat1") == [])
+asked = []
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: asked.append(args) or (0, "ok\n", "")
 done = bridge.review_submit("t-1", G, "request_changes", to="chat1")
 ok("submit review resolves every replied finding at once", done == {"ok": True, "sent": [k4["id"], k5["id"]]}
    and {r["id"]: r["status"] for r in comments.records(G)}[k4["id"]] == "resolved")
-ok("and the chat gets them all in one message at its next turn, each with its answer", [shown(c) for c in turn("chat1")]
-   == [(k4["id"], "minor", "Too long.", "split it in two", "resolved", "request_changes"), (k5["id"], "major", "Unused.", "remove it", "resolved", "request_changes")])
+said = json.loads(asked[-1][3].removeprefix("[from the user, review] "))["comments"] if asked else []
+ok("and the chat session gets them all in one message at once, each with its answer; nothing waits for its next turn",
+   asked[-1][:3] == ["helper", "ask", "chat1"] and [shown(c) for c in said]
+   == [(k4["id"], "minor", "Too long.", "split it in two", "resolved", "request_changes"), (k5["id"], "major", "Unused.", "remove it", "resolved", "request_changes")]
+   and json.loads((G / "inbox.jsonl").read_text().splitlines()[-1])["comments"] == said and turn("chat1") == [])
 ok("the verdict is saved as a decision", db.list_decisions(G)[-1]["what"] == "Review: Request changes")
 ok("a second submit sends nothing new", bridge.review_submit("t-1", G, "approve", to="chat1")["sent"] == [] and turn("chat1") == [])
 ok("case 1: close is saved, and nothing is sent", bridge.comment_do("t-1", G, k1["id"], "close")["comment"]["status"] == "closed"
@@ -282,6 +287,15 @@ loose = comments.add(G, "user", "doc:retry-design", 2, "Who reads this?", kind="
 given = bridge.comment_do("t-1", G, loose["id"], "assign", assignee="chat1")
 ok("S3 a comment can be assigned to a session, which is told to fix it", given["ok"] and sent == [("chat1", f"fix review comment {loose['id']} on doc:retry-design:2: Who reads this?")])
 (G / "group.json").write_text(kept)
+
+import session_tools  # noqa: E402
+
+db.with_task(G, lambda c: c.executemany("INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, 'agent:chat1', 'new', '2026-12-16T00:00:00Z')",
+                                        [("slot", "a free hour"), ("crew", "the people on a job")]) and c.commit())
+cli = subprocess.run([sys.executable, str(HERE / "session_tools.py"), "words", str(G)], capture_output=True, text=True)
+ok("a session's prompt carries the task's whole word list, each word with its meaning; a task with no list adds nothing",
+   cli.stdout.splitlines()[-2:] == ["- crew: the people on a job", "- slot: a free hour"] and cli.stdout.startswith("\n## Words\n")
+   and session_tools.words_block(T) == "")
 
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

@@ -1393,6 +1393,30 @@ sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("a message in a helper chat goes to group.sh helper ask, numbered as the user's next message, kept for that chat",
       (said, ASKED[-1], sent[-1]["text"], sent[-1]["to"]),
       ({"ok": True, "status": "Sent."}, ["helper", "ask", "chat1", f"[from the user, message {len(sent)}] Why does it flake?"], "Why does it flake?", "chat1"))
+
+
+def replied_finding(cid: str) -> str:
+    return json.dumps({"id": cid, "at": "2026-12-06T09:40:00Z", "by": "reviewer:thermos", "file": "src/a.ts", "line": 3, "end_line": None, "side": "new",
+                       "commit": None, "kind": "review", "rule": None, "severity": "major", "blocking": False, "body": "Await it.",
+                       "status": "replied", "resolve_note": "Yes, await it", "assignee": None, "replies": []}) + "\n"
+
+
+(QA / "comments.jsonl").write_text(replied_finding("k1"))
+review = bridge.review_submit("sloth-qa", QA, "request_changes", "chat1")
+check("Submit review goes to the session at once through group.sh helper ask, as the comments' chat text; nothing waits for its next prompt",
+      (review, ASKED[-1][:3], ASKED[-1][3], bool(bridge.RC.records(QA)[0]["delivered_at"]), bridge.R.jsonl(QA / "inbox.jsonl")[-1]["comments"][0]["id"],
+       bridge.RC.take_delivered(QA, "chat1")),
+      ({"ok": True, "sent": ["k1"]}, ["helper", "ask", "chat1"],
+       '[from the user, review] {"kind": "comments", "comments": [{"id": "k1", "file": "src/a.ts", "line": 3, "end_line": null, "level": "major", '
+       '"body": "Await it.", "answer": "Yes, await it", "status": "resolved", "review": "request_changes", "chat_change": null, "said": null}]}', True, "k1", ""))
+with open(QA / "comments.jsonl", "a") as fh:
+    fh.write(replied_finding("k2"))
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: (1, "", "chat1 is not running")
+review = bridge.review_submit("sloth-qa", QA, "approve", "chat1")
+check("a review the session cannot be sent now waits for its next prompt, and the user is told so",
+      (review, json.loads(bridge.RC.take_delivered(QA, "chat1"))["comments"][0]["id"]),
+      ({"ok": True, "sent": ["k2"], "told": "Why it flakes gets the review at its next message: chat1 is not running"}, "k2"))
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "chat2\n" if args[1] == "new" else "ok\n", "")
 check("a typed session's model reads from what it runs on, else from what it was started with",
       (bridge.model_of("x", {"agents": {"chat1": {"model": "opus", "effort": "medium"}}}, "chat1"),
        bridge.model_of("x", {"models": {"chat1": {"model": "haiku", "effort": "low"}}, "agents": {"chat1": {"model": "opus", "effort": "medium"}}}, "chat1")),
