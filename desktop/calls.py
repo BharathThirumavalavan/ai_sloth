@@ -120,7 +120,6 @@ def hand_over(g, card):
             raise
         pipe.unlink(missing_ok=True)
         return False
-    # Nothing is written: closing wakes every reader, and only the asker's wait_answer reads the card's answer.
     os.close(fd)
     return True
 

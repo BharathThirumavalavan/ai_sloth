@@ -292,8 +292,10 @@ def use_secret(group, issue, role, g, a):
         return False, "use_secret needs names (saved secret names, from list_secrets) and command (one shell command line using them as $NAME)."
     names, known = sorted(set(names)), cards.secret_names(g)
     if set(names) - known:
-        return False, (f"No saved secret named {', '.join(sorted(set(names) - known))}. list_secrets gives the names; "
-                       "ask the user in a note to add it (the window's Secrets, or ai_sloth secret add NAME).")
+        import db
+        db.need_secrets(g, sorted(set(names) - known))
+        return False, (f"No saved secret named {', '.join(sorted(set(names) - known))}. The window's Secrets now lists it as missing. "
+                       "list_secrets gives the saved names; ask the user in a note to add it there (or ai_sloth secret add NAME).")
     cwd = (json.loads((g / "group.json").read_text()).get("cwd") or {})
     cwd = cwd.get(role) or cwd.get("coordinator")
     why = cards.shell_refusal(command, "", cwd, g, loaded=True)
@@ -450,7 +452,6 @@ def wait_answer(g, cid):
             fh.read()
     finally:
         pipe.unlink(missing_ok=True)
-    # The pipe only wakes the asker; the answer comes from the card, so another reader of the pipe learns nothing.
     said = (json.loads((g / ASKS / f"{cid}.json").read_text()).get("answer") or {}).get("said")
     return f"The user answered card {cid}: {said}" if said else f"Card {cid} was closed with no answer."
 
@@ -571,9 +572,26 @@ def comment(group, issue, *args):
     return pad(group, issue, *args, verb="comment")
 
 
+def add_error(g: Path, role: str, a: dict) -> tuple:
+    import comments
+    import ids
+    try:
+        e = comments.indexed(g, lambda c: ids.error(c, f"agent:{role}", a.get("source"), a.get("summary"), a.get("file") or None,
+                                                    a.get("line"), a.get("pointer") or None))
+    except ValueError as why:
+        return False, f"Not kept: {why}"
+    return True, f"Kept as error:{e['handle']}."
+
+
+def list_secrets(g: Path) -> tuple:
+    import cards
+    found = sorted(cards.secret_names(g))
+    return True, (f"Saved secrets you can use with use_secret: {', '.join(found)}" if found else
+                  "No secrets are saved for this task. Ask the user in a note to add one (the window's Secrets, or ai_sloth secret add NAME).")
+
+
 def call(group, issue, role, name, a):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import ids
     import step_files
     g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue
     step_id = (step_files.step_of(g, role) or {}).get("step_id")
@@ -587,13 +605,7 @@ def call(group, issue, role, name, a):
     if name == "mark_resolved_by_ai":
         return comment(group, issue, "status", str(a.get("id", "")), f"agent:{role}", "resolved_by_ai", str(a.get("body", "")))
     if name == "add_error":
-        import comments
-        try:
-            e = comments.indexed(g, lambda c: ids.error(c, f"agent:{role}", a.get("source"), a.get("summary"), a.get("file") or None,
-                                                        a.get("line"), a.get("pointer") or None))
-        except ValueError as why:
-            return False, f"Not kept: {why}"
-        return True, f"Kept as error:{e['handle']}."
+        return add_error(g, role, a)
     if name in CARD_TOOLS:
         return CARD_TOOLS[name](g, role, a)
     if name in progress_items.NAMES:
@@ -604,10 +616,7 @@ def call(group, issue, role, name, a):
         import activity
         return activity.tool(g, role, name, a)
     if name == "list_secrets":
-        import cards
-        found = sorted(cards.secret_names(g))
-        return True, (f"Saved secrets you can use with use_secret: {', '.join(found)}" if found else
-                      "No secrets are saved for this task. Ask the user in a note to add one (the window's Secrets, or ai_sloth secret add NAME).")
+        return list_secrets(g)
     if name == "lint_run":
         import lint_run
         return lint_run.run(g, role, str(a.get("repository") or ""))

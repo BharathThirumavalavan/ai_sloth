@@ -571,8 +571,10 @@ def helper_rename(issue: str, g: Path, name: str, label: str = "") -> dict:
     label = label.strip() if isinstance(label, str) else ""
     if len(label) > 40 or "\n" in label or "\r" in label:
         return {"ok": False, "status": "Not renamed: a chat's name is 1 to 40 characters on one line."}
+    was = chat_label(g, name)
     code, out, err = CL.group_sh(issue, g, ["helper", "label", name, label])
     if not code:
+        PK.relabel(g, was, chat_label(g, name))
         RC.indexed(g, lambda c: ids.chat_renamed(c, name, chat_label(g, name)))
     return {"ok": not code, "status": CL.last_line(err, out) if code else "Renamed."}
 
@@ -938,7 +940,6 @@ def files_exist(issue, g, paths):
         except (ValueError, OSError):
             out[p] = False
         if folder and not out[p] and not p.startswith(("/", "..")):
-            # agents write a bare name or a tail of the path: link it when one file in the folder ends that way
             every = every if every is not None else FT.paths(folder)
             hits = [f for f in every if f == p or f.endswith("/" + p)]
             if len(hits) == 1:
@@ -1264,7 +1265,6 @@ def taskdoc_remove(issue: str, g: Path, slug: str) -> dict:
 def terminal_record(issue: str, g: Path, name: str, event: str, cwd: str | None = None) -> dict:
     if not isinstance(name, str) or not ids.TERMINAL.fullmatch(name) or event not in ("opened", "closed", "exited") or not isinstance(cwd, (str, type(None))):
         return {"ok": False, "error": "A terminal is recorded as opened (with its folder), closed or exited, by its name."}
-    # exited: its shell ended by itself, so ai_sloth, not you, closed it
     RC.indexed(g, lambda c: ids.terminal_opened(c, name, cwd, "user") if event == "opened" else ids.terminal_closed(c, name, "app" if event == "exited" else "user"))
     return {"ok": True}
 

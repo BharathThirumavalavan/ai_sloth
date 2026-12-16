@@ -96,7 +96,6 @@ BAD_PATH = (f"A path is folders and a name split by /, each letters, digits, spa
 
 
 def split_path(path: str) -> tuple | None:
-    """report/2026/how.doc -> ("report/2026", "how", "md"); None for a path the rules refuse."""
     *dirs, last = str(path or "").strip().split("/")
     name, _, ext = last.partition(".")
     if len(dirs) > DEPTH or not all(PART.fullmatch(p) for p in [*dirs, name]):
@@ -105,7 +104,6 @@ def split_path(path: str) -> tuple | None:
 
 
 def place(g: Path, path: str) -> tuple:
-    """The docs-relative file a typed path makes, or why not."""
     at = split_path(path)
     if at is None:
         return None, BAD_PATH
@@ -203,7 +201,6 @@ def problems(title, text, blank=False):
 
 
 def add(g, by, title, text, summary="", kind="doc", path=""):
-    """path, when given, is folder/name[.ext] under docs/; without it the file is named for the slug."""
     kind = kind or "doc"
     bad = problems(title, text, blank=by == "user") + ([] if kind in KINDS else [f"A document's kind is one of {', '.join(KINDS)}."])
     if bad:
@@ -217,7 +214,7 @@ def add(g, by, title, text, summary="", kind="doc", path=""):
 
 
 def doc_event(c: db.sqlite3.Connection, slug: str, kind: str, by: str, data: dict | None = None) -> None:
-    ids.adopt_docs(c)  # a row written straight into docs has no entity yet: it gets one, as an old row
+    ids.adopt_docs(c)
     entity = c.execute("SELECT entity FROM docs WHERE slug = ?", (slug,)).fetchone()["entity"]
     ids.event(c, entity, kind, ids.origin(c, by)[0], data)
 

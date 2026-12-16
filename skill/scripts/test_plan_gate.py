@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""A Build session's code opens on the approved Code change approval of the current plan version; a view session never edits code."""
 import json
 import os
 import subprocess

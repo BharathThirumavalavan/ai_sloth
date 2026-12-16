@@ -30,7 +30,7 @@ G.mkdir()
 
 c = db.task_db(G)
 ok("B1 the task database is made at <task>/ai_sloth.db from task-db.sql, at the newest version, in write-ahead mode",
-   (G / "ai_sloth.db").exists() and c.execute("SELECT version FROM schema_version").fetchone()[0] == 5
+   (G / "ai_sloth.db").exists() and c.execute("SELECT version FROM schema_version").fetchone()[0] == 6
    and c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
    and {"docs", "notes", "words", "activity", "entities"} <= {r[0] for r in c.execute("SELECT name FROM sqlite_master")})
 c.close()
@@ -43,7 +43,7 @@ with sqlite3.connect(V1 / "ai_sloth.db") as c:
 ok("B2b a version 1 task database gets the activity table, the ids tables and the progress item's session and answer on open",
    {"activity", "entities"} <= {r[0] for r in db.task_db(V1).execute("SELECT name FROM sqlite_master")}
    and {"session", "answer", "answer_waiting"} <= {r["name"] for r in db.task_db(V1).execute("PRAGMA table_info(progress)")}
-   and db.task_db(V1).execute("SELECT version FROM schema_version").fetchone()[0] == 5)
+   and db.task_db(V1).execute("SELECT version FROM schema_version").fetchone()[0] == 6)
 
 d1 = db.add_decision(G, what="Retry three times", reason="The service drops one call in fifty", by="user")
 d2 = db.add_decision(G, what="No cache", reason="Too soon", advice="Cache the token", by="user")
@@ -70,12 +70,12 @@ ok("B7 a change line is who, what, when", db.add_change(G, "agent:builder", "pro
 
 ok("B8 there is no app database: nothing opens one", not hasattr(db, "app_db") and not (db.SCHEMA / "app-db.sql").exists())
 
-db.UPGRADES["task-db.sql"][6] = "ALTER TABLE words ADD COLUMN example TEXT"
+db.UPGRADES["task-db.sql"][7] = "ALTER TABLE words ADD COLUMN example TEXT"
 c = db.task_db(G)
 ok("B10 an older database is brought up to the newest version; its rows stay",
-   c.execute("SELECT version FROM schema_version").fetchone()[0] == 6 and "example" in [r["name"] for r in c.execute("PRAGMA table_info(words)")]
+   c.execute("SELECT version FROM schema_version").fetchone()[0] == 7 and "example" in [r["name"] for r in c.execute("PRAGMA table_info(words)")]
    and db.list_words(G)[0]["word"] == "slice")
-del db.UPGRADES["task-db.sql"][6]
+del db.UPGRADES["task-db.sql"][7]
 
 V4 = T / "v4"
 V4.mkdir()
@@ -94,7 +94,7 @@ o.close()
 u = db.task_db(V4)
 cols = lambda t: [r["name"] for r in u.execute(f"PRAGMA table_info({t})")]
 ok("B16 a version 4 database drops exactly the unused tables and columns when opened; its other rows stay",
-   u.execute("SELECT version FROM schema_version").fetchone()[0] == 5
+   u.execute("SELECT version FROM schema_version").fetchone()[0] == 6
    and not u.execute("SELECT 1 FROM sqlite_master WHERE name IN ('task', 'sessions')").fetchall()
    and cols("steps") == ["id", "step_id", "status", "doing_now"] and "seen" not in cols("progress")
    and [tuple(r) for r in u.execute("SELECT id, step_id, doing_now FROM steps")] == [("chat1", "implement", "writing")]

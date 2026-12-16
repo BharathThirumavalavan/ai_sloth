@@ -120,8 +120,9 @@ the working folder the task started in; the key keeps its old name.
 ### The task database
 
 `ai_sloth.db` follows `skill/schema/task-db.sql` and `skill/schema/entities.sql`, opened through `skill/scripts/db.py`,
-which brings an older file up to schema version 5. Version 5 drops the unused `task` and `sessions` tables, the unused
-`steps` columns and `progress.seen`; it touches no other data. There is no app database. Each record has an address in the form of `skill/schema/address.json`, such as `step:<id>`,
+which brings an older file up to schema version 6. Version 5 drops the unused `task` and `sessions` tables, the unused
+`steps` columns and `progress.seen`; it touches no other data. Version 6 drops the never-written `decisions.step`,
+rebuilding the table with every row kept in order. There is no app database. Each record has an address in the form of `skill/schema/address.json`, such as `step:<id>`,
 `decision:<id>` or `word:<id>`.
 
 | Table | Holds |

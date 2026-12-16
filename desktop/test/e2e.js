@@ -2171,6 +2171,7 @@ app.whenReady().then(async () => {
   if (keepGoing) console.log(failures.length ? `\n${done} of ${steps.length} steps passed; failed:\n${failures.map((x) => `  ${x.part}: ${x.name}`).join('\n')}` : `\nall ${steps.length} steps passed`);
   else console.log(failed ? `\nstopped at the first failure: ${done} of ${steps.length} steps passed` : `\nall ${steps.length} steps passed`);
   try { execFileSync('gpgconf', ['--homedir', fx.gnupg, '--kill', 'gpg-agent']); } catch {}
+  await require('../changes').unsubscribeAll();
   if (!process.env.KEEP) fs.rmSync(fx.root, { recursive: true, force: true });
   app.exit(failed ? 1 : 0);
 });

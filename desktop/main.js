@@ -13,8 +13,7 @@ if (process.argv.includes('--pty-host')) {
   app.disableHardwareAcceleration();
   return void require('./ptyhost').serve();
 }
-const ParcelWatcher = require('@parcel/watcher');
-const { gather, GROUP_IGNORE } = require('./changes');
+const { gather, GROUP_IGNORE, subscribe, unsubscribe, unsubscribeAll } = require('./changes');
 const perf = require('./perf');
 const errors = require('./errors');
 const browser = require('./browser');
@@ -189,7 +188,7 @@ const tellWindows = (channel, ...args) => { for (const w of windows.values()) if
 function watchTasksList() {
   const dir = path.dirname(shownFile());
   const changed = gather(dir, (paths) => paths.includes('tasks.json') && tellWindows('tasks:changed'));
-  ParcelWatcher.subscribe(dir, changed, { ignore: ['**/*/**'] }).catch((e) => errors.record('watch tasks list', e));
+  subscribe(dir, changed, { ignore: ['**/*/**'] }).catch((e) => errors.record('watch tasks list', e));
 }
 
 let terminalWatch = null;
@@ -209,8 +208,8 @@ function watch(ctx) {
   try { group = JSON.parse(fs.readFileSync(path.join(ctx.folder, 'group.json'), 'utf8')) || {}; } catch {}
   const codeFolder = group.cwd?.coordinator || ctx.folder;
   const groupChanged = gather(ctx.folder, (paths) => !closed && !wc.isDestroyed() && wc.send('changed', paths));
-  ParcelWatcher.subscribe(ctx.folder, groupChanged, { ignore: GROUP_IGNORE })
-    .then((sub) => closed ? sub.unsubscribe() : (groupSubscription = sub)).catch(() => {});
+  subscribe(ctx.folder, groupChanged, { ignore: GROUP_IGNORE })
+    .then((sub) => closed ? unsubscribe(sub) : (groupSubscription = sub)).catch(() => {});
   const filesChanged = () => {
     clearTimeout(fileTimer);
     fileTimer = setTimeout(() => {
@@ -225,8 +224,8 @@ function watch(ctx) {
     execFile('git', ['-C', repo, 'rev-parse', '--git-dir', '--git-common-dir'], (err, out) => {
       if (err || closed) return;
       for (const dir of new Set(String(out).trim().split('\n').map((d) => path.resolve(repo, d)))) {
-        ParcelWatcher.subscribe(dir, gitChanged, { ignore: ['objects', 'logs', 'worktrees', 'modules', 'lfs', 'hooks'] })
-          .then((sub) => closed ? sub.unsubscribe() : gitSubs.push(sub)).catch(() => {});
+        subscribe(dir, gitChanged, { ignore: ['objects', 'logs', 'worktrees', 'modules', 'lfs', 'hooks'] })
+          .then((sub) => closed ? unsubscribe(sub) : gitSubs.push(sub)).catch(() => {});
       }
     });
   }
@@ -238,20 +237,20 @@ function watch(ctx) {
     const real = await fs.promises.realpath(dir).catch(() => null);
     if (!real || closed || files.has(real)) return;
     files.set(real, null);
-    const sub = await ParcelWatcher.subscribe(real, (err, events) => {
+    const sub = await subscribe(real, (err, events) => {
       if (err || closed) return;
       for (const event of events) {
         const file = root && path.relative(root, event.path).split(path.sep).join('/');
         if (file && !file.startsWith('..')) fileEvents.add(file);
         // the watcher does not follow folders made after it started: watch each new one too
-        if (event.type === 'delete' && files.get(event.path)) { files.get(event.path).unsubscribe().catch(() => {}); files.delete(event.path); }
+        if (event.type === 'delete' && files.get(event.path)) { unsubscribe(files.get(event.path)); files.delete(event.path); }
         if (event.type === 'create' && !busyFolder.test(event.path)) {
           fs.promises.stat(event.path).then((st) => st.isDirectory() && watchTree(event.path, root)).catch(() => {});
         }
       }
       filesChanged();
     }, { ignore: TREE_IGNORE }).catch(() => null);
-    if (sub && closed) sub.unsubscribe().catch(() => {});
+    if (sub && closed) unsubscribe(sub);
     else if (sub) files.set(real, sub);
   };
   fs.promises.realpath(codeFolder).then((root) => watchTree(root, root)).catch(() => {});
@@ -261,8 +260,7 @@ function watch(ctx) {
       closed = true;
       groupChanged.stop();
       clearTimeout(fileTimer);
-      groupSubscription?.unsubscribe().catch(() => {});
-      for (const sub of [...files.values(), ...gitSubs]) sub?.unsubscribe().catch(() => {});
+      for (const sub of [groupSubscription, ...files.values(), ...gitSubs]) unsubscribe(sub);
       files.clear();
     },
   };
@@ -753,7 +751,12 @@ if (!app.requestSingleInstanceLock({ group: first })) app.quit();
 else {
   app.on('second-instance', (e, argv, cwd, data) => data?.group && openGroup(data.group));
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => {
+  let watchesEnded = false;
+  app.on('will-quit', (e) => {
+    if (!watchesEnded) {
+      e.preventDefault();
+      return void unsubscribeAll().finally(() => { watchesEnded = true; app.quit(); });
+    }
     const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
     if (real(HC) !== real(path.join(SKILL, 'scripts/hc'))) return;
     try { require('node:child_process').execFileSync(HC, ['shutdown'], { timeout: 5000, stdio: 'ignore' }); } catch {}

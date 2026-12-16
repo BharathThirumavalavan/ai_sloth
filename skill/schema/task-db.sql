@@ -73,7 +73,6 @@ CREATE TABLE evidence (
 -- Decisions: including the user's choice over a session's advice.
 CREATE TABLE decisions (
   id      TEXT PRIMARY KEY,
-  step    TEXT REFERENCES steps(id),
   what    TEXT NOT NULL,
   reason  TEXT NOT NULL,
   advice  TEXT,                                -- the session's advice when the user chose otherwise

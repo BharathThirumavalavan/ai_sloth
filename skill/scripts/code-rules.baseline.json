@@ -84,12 +84,6 @@
     "ruff:PLR0912": 1,
     "ruff:SIM105": 1
   },
-  "desktop/test/compare_shots.py": {
-    "ruff:ANN001": 7,
-    "ruff:ANN201": 3,
-    "ruff:E402": 4,
-    "ruff:E501": 6
-  },
   "desktop/test/fake_hc.py": {
     "ruff:E501": 3,
     "ruff:PTH123": 4
@@ -132,14 +126,6 @@
     "ruff:PLW0603": 2,
     "ruff:PLW1510": 2,
     "ruff:PTH211": 1
-  },
-  "desktop/test/test_compare_shots.py": {
-    "ruff:ANN001": 6,
-    "ruff:ANN201": 2,
-    "ruff:E402": 1,
-    "ruff:E501": 2,
-    "ruff:E741": 3,
-    "ruff:PLW0603": 2
   },
   "desktop/test/test_filetree.py": {
     "ruff:ANN001": 11,
@@ -234,7 +220,6 @@
   "skill/scripts/cards.py": {
     "calls-itself": 2,
     "long-file": 1,
-    "long-function": 1,
     "ruff:ANN001": 147,
     "ruff:ANN201": 68,
     "ruff:ANN202": 1,
@@ -407,7 +392,6 @@
   },
   "skill/scripts/rules.py": {
     "calls-itself": 1,
-    "long-file": 1,
     "ruff:ANN001": 122,
     "ruff:ANN201": 64,
     "ruff:ANN202": 1,
@@ -432,7 +416,6 @@
   },
   "skill/scripts/settings.py": {
     "calls-itself": 1,
-    "long-file": 1,
     "long-function": 2,
     "ruff:ANN001": 54,
     "ruff:ANN201": 47,
@@ -524,8 +507,7 @@
     "ruff:E731": 3,
     "ruff:N812": 2,
     "ruff:PLW0603": 1,
-    "ruff:PLW1510": 2,
-    "sleep-loop": 1
+    "ruff:PLW1510": 2
   },
   "skill/scripts/test_browser_tool.py": {
     "ruff:E501": 3

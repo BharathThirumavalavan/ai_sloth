@@ -14,6 +14,7 @@ os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import activity as A
+import db
 import group_read as R
 
 passed, failed = 0, []
@@ -155,8 +156,6 @@ for role, prompt in (("chat2", "[from the user, message 3] Add the retry to the 
     A.hook(H, role, {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
 ok("F1 a message typed to a session becomes its row, without its tags; the start-up prompt, a notice and a submitted review get none",
    [(r["agent"], r["working_on"], r["from_message"]) for r in R.jsonl(H / "progress.jsonl")] == [("chat2", "Add the retry to the reminder job", None)])
-
-import db  # noqa: E402
 
 W = T / "words"
 W.mkdir()

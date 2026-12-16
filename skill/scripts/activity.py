@@ -17,7 +17,7 @@ import step_files
 HELP = """Agent activity in ai_sloth tasks: the progress board and the reminders of background agents.
 Usage: activity.py hook <group> <issue> <session> (the hook's input on stdin)"""
 
-SEEN = "messages-seen.json"  # how far each transcript was read for chat turns, in bytes
+SEEN = "messages-seen.json"
 WORDS_SEEN = "words-seen.json"
 STATES = ("working", "idle", "done", "closed")
 
@@ -178,7 +178,7 @@ def record_messages(g: Path, role: str, transcript) -> None:
     prompter = "user" if ids.CHAT_ROLE.fullmatch(role) else "app"
 
     def go(c):
-        c.execute("BEGIN IMMEDIATE")  # one writer at a time, so a turn read by two hooks is kept once
+        c.execute("BEGIN IMMEDIATE")
         for uid, who, at in turns:
             ids.message(c, uid, str(f), prompter if who == "user" else f"agent:{role}", at)
     if turns:

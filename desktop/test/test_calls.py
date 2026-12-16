@@ -65,29 +65,21 @@ check("the asker is gone: the answer waits for its next prompt, never typed into
 check("an answered card is not answered twice", bridge.call("sloth-t", G, "ask_answer", {"card": "a1", "option": 1})["ok"], False)
 check("the list shows the answer", bridge.call("sloth-t", G, "ask_cards", {})["cards"][0]["answer"]["option"], 2)
 
-before = {f.name for f in (G / "ask-cards").glob("*.wait")}
-step = subprocess.Popen([sys.executable, str(Path(bridge.CL.NM.__file__)), "group.sh", "sloth-t", "step1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                        text=True, env={**os.environ, "SHARED_SPACE_ROOT": str(G.parent)})
-step.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "cases_card", "arguments": {
-    "cases": [{"title": "empty list", "input": "[]", "expected": "0"}], "about": "The 1 case", "why": "Testing checks it"}}}) + "\n")
-step.stdin.flush()
-for _ in range(100):
-    if {f.name for f in (G / "ask-cards").glob("*.wait")} - before:
-        break
-    time.sleep(0.05)
-time.sleep(0.3)
-cid = max((G / "ask-cards").glob("a*.json"), key=lambda f: int(f.stem[1:])).stem
-stray = []
+os.environ["SHARED_SPACE_ROOT"] = str(G.parent)
+made = bridge.CL.NM.call("group.sh", "sloth-t", "step1", "cases_card", {
+    "cases": [{"title": "empty list", "input": "[]", "expected": "0"}], "about": "The 1 case", "why": "Testing checks it"})[1]
+cid = bridge.CL.NM.WAITING.match(made).group(1)
+stray, answer = [], []
+waiter = threading.Thread(target=lambda: answer.append(bridge.CL.NM.wait_answer(G, cid)), daemon=True)
 reader = threading.Thread(target=lambda: stray.append((G / "ask-cards" / f"{cid}.wait").read_text()), daemon=True)
+waiter.start()
 reader.start()
 time.sleep(0.3)
 got = bridge.call("sloth-t", G, "ask_answer", {"card": cid, "option": 2})
+waiter.join(5)
 reader.join(5)
-reply = json.loads(step.stdout.readline())
-step.stdin.close()
-step.wait(10)
 check("a step's cases_card call waits and returns the answer; another session reading the card's pipe gets nothing",
-      (got["told"], reply["result"]["content"][0]["text"], stray),
+      (got["told"], answer[0] if answer else None, stray),
       ("The step1 was waiting for this answer and has it now.",
        f"The user answered card {cid}: The user asks for changes to the cases: they say what in the chat.", [""]))
 cid = bridge.CL.NM.WAITING.match(bridge.CL.NM.push_back(G, "step1", PUSH)[1]).group(1)
