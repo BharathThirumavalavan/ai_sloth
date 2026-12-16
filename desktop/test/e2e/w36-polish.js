@@ -8,12 +8,14 @@ module.exports = (step, T) => {
   const within = (inner, outer) => T.js(`const a = document.querySelector('${inner}').getBoundingClientRect(), b = document.querySelector('${outer}').getBoundingClientRect();
     return a.left >= b.left - 1 && a.right <= b.right + 1`);
   const ASKS = '● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n';
-  const builderAsks = async (before = '') => {
-    T.screen('builder', before + ASKS);
-    T.states({ builder: 'blocked' });
-    await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) { document.querySelector('#activity [data-id="chat"]').click(); document.querySelector('#grp-chats [data-chat="sloth"]').click(); }`);
-    await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]')`);
-    await T.click('#grp-team .card[data-role="builder"]');
+  const screenFile = () => T.path.join(T.fx.hcDir, `${T.fx.issue}-${T.SESSION}.screen`);
+  let kept = null;
+  const sessionBack = () => { if (kept != null) T.screen(T.SESSION, kept); kept = null; T.states({ [T.SESSION]: 'working' }); };
+  const sessionAsks = async (before = '') => {
+    kept ??= T.fs.readFileSync(screenFile(), 'utf8');
+    T.screen(T.SESSION, before + ASKS);
+    T.states({ [T.SESSION]: 'blocked' });
+    await T.js(`showPeek(${JSON.stringify(T.SESSION)})`);
     await T.until('the permission card', `!document.querySelector('#prompt-card').hidden`, 15000);
   };
 
@@ -37,14 +39,14 @@ module.exports = (step, T) => {
   });
 
   step('W36 the permission card is a neutral card: only its key and its thin edge are amber; on a narrow page it sits under the session\'s screen', async () => {
-    await builderAsks();
+    await sessionAsks();
     const [bg, high] = [await T.js(`return getComputedStyle(document.querySelector('#prompt-card')).backgroundColor`),
       await T.js(`const s = Object.assign(document.createElement('span'), { className: 'bg-surface-container-high' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`)];
     assert.equal(bg, high, 'the card is the neutral surface, not a filled amber');
     assert.ok(await T.js(`return document.querySelector('#prompt-card .icon').classList.contains('text-warn-icon')`), 'the key is the amber hint');
     await T.shot('w36-permission-wide');
     const was = T.win.getContentSize();
-    await T.size(860, 700);
+    await T.size(700, 700);
     assert.deepEqual(await T.js(`const s = document.querySelector('#peek-screen').getBoundingClientRect(), c = document.querySelector('#prompt-card').getBoundingClientRect();
       return { under: c.top >= s.bottom - 1, aligned: Math.abs(c.left - s.left) < 2, roomy: s.height >= 150, s: [s.left, s.top, s.width, s.height], c: [c.left, c.top, c.width, c.height] }`)
       .then(({ under, aligned, roomy, s, c }) => (under && aligned && roomy ? 'stacked' : JSON.stringify({ s, c }))), 'stacked', 'the card is under the screen, as wide as it, and the screen keeps room to read');
@@ -54,7 +56,7 @@ module.exports = (step, T) => {
 
   step('W36 on a light background the session\'s screen reads: every coloured line is at least 4.5:1 on it; the dark background keeps the dark colours', async () => {
     await T.click(CHAT);
-    await builderAsks('\x1b[38;5;215m✻ Writing the summary…\x1b[0m\n\x1b[32m3 files changed\x1b[0m\n● Edit app/names.js\n  ⎿  done\n');
+    await sessionAsks('\x1b[38;5;215m✻ Writing the summary…\x1b[0m\n\x1b[32m3 files changed\x1b[0m\n● Edit app/names.js\n  ⎿  done\n');
     const contrasts = `const lum = (c) => { const [r, g, b] = c.match(/\\d+/g).map(Number).map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
       const bg = lum(${drawnRgb}(getComputedStyle(document.querySelector('#peek-screen')).backgroundColor));
       return [...document.querySelectorAll('#peek-screen .sl, #peek-screen .sl span')].filter((e) => e.textContent.trim()).map((e) => { const f = lum(${drawnRgb}(getComputedStyle(e).color)); return (Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05); })`;
@@ -64,6 +66,7 @@ module.exports = (step, T) => {
     await T.js(`Settings.applyTheme({})`);
     await T.until('the dark colours back: light words on the dark screen, every line still 4.5:1', async () => (await T.js(`return document.documentElement.dataset.scheme ?? null`)) === null
       && await lightness('#peek-screen', 'backgroundColor') < 0.3 && Math.min(...await T.js(contrasts)) >= 4.5, 8000);
+    sessionBack();
   });
 
   step('W36 the window, the dock entry and notifications use the logo, a rounded square transparent at its corners; the build has every size', async () => {
@@ -87,8 +90,9 @@ module.exports = (step, T) => {
     assert.equal(await role('primary-container', '#activity'), tealBox, 'the rail keeps the teal container');
     const colour = (sel) => T.js(`return getComputedStyle(document.querySelector('${sel}')).color`);
     await T.js(`Board.toggle(true)`);
-    await T.until('the Tasks board', `!!document.querySelector('#board-new .icon')`);
-    for (const sel of ['#task-board .icon', '#task-new .icon', '#board-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
+    await T.until('the Tasks board', `!!document.querySelector('#board-new')`);
+    for (const sel of ['#task-board .icon', '#task-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#board-new')).backgroundColor`), task, 'the board\'s New task button is filled with the task colour');
     await T.js(`Board.toggle(false)`);
     await T.until('the board closed', `document.querySelector('#board').hidden`);
     assert.notEqual(await colour('#tasks-open .icon'), task, 'the Task board button in the title bar is grey, like the other title bar icons');
@@ -130,16 +134,15 @@ module.exports = (step, T) => {
     fx.taskDb('INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['tab-colours', 'Tab colours', 'doc', 'docs/tab-colours.md', '', 'agent:builder', '2026-12-01T10:00:00Z']);
     await T.closeAllTabs();
     await T.js(`openFile('app/names.js', null, { preview: false })`);
-    await T.js(`openNotes()`);
+    fx.taskDb('INSERT OR REPLACE INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['tint', 'a tab colour', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
+    await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'tint'); return 1`);
     await T.openTab('notes');
-    await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="tab-colours"]')`, 15000);
+    await T.until('the doc is read', `!!tdDoc('tab-colours')`, 15000);
     await T.js(`openDoc('tab-colours')`);
     await T.js(`Settings.open()`);
     await T.js(`showDiff({ repo: ${JSON.stringify(fx.repo)}, path: 'app/reminders.js', letter: 'M' })`);
-    await T.until('six tabs', `['chat', 'file', 'notes', 'taskdoc', 'settings', 'diff'].every((k) => document.querySelector('#doc-head [data-tab-kind="' + k + '"]'))`, 15000);
-    const WANT = { notes: '--sec-notes', taskdoc: '--sec-notes', settings: '--sec-settings' };
-    assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head [data-tab-kind="chat"]'), f = t.firstElementChild; return [f.matches('svg.sloth-face'), getComputedStyle(f).color === getComputedStyle(t).color]`),
-      [true, true], 'the Sloth tab shows the Sloth face in the tab\'s own text colour, not a teal block');
+    await T.until('six tabs', `['chat', 'file', 'noteitem', 'taskdoc', 'settings', 'diff'].every((k) => document.querySelector('#doc-head [data-tab-kind="' + k + '"]'))`, 15000);
+    const WANT = { chat: '--sec-chat', noteitem: '--sec-notes', taskdoc: '--sec-notes', settings: '--sec-settings' };
     const look = (kind) => T.js(`const t = document.querySelector('#doc-head [data-tab-kind="${kind}"]'), lead = t.firstElementChild, s = document.createElement('span'); s.style.color = 'var(${WANT[kind] || '--sec-chat'})'; t.append(s);
       const want = ${drawnRgb}(getComputedStyle(s).color); s.remove();
       const lum = (c) => c.match(/\\d+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -172,10 +175,11 @@ module.exports = (step, T) => {
     assert.equal(await bg(SAVE), green, 'Save in the profile dialog is user-primary');
     T.key('Escape');
     await T.until('the dialog shut', `!document.querySelector('#profile-edit') && !document.querySelector('#profile')`);
-    await T.js(`toggleTasks(true)`);
-    await T.until('the Tasks dialog', `!document.querySelector('#tasks').hidden && !!document.querySelector('#task-start')`);
-    assert.equal(await bg(`document.querySelector('#task-start')`), blue, 'Start in the Tasks dialog is the task colour');
-    await T.js(`toggleTasks(false)`);
+    await T.js(`openNewTask()`);
+    await T.until('the New task page', `!!document.querySelector('#task-start')`);
+    assert.equal(await bg(`document.querySelector('#task-start')`), blue, 'Start on the New task page is the task colour');
+    await T.click('#new-task-cancel');
+    await T.until('the page closes', `!Layout.groupOf(S.layout, 'newtask')`);
     assert.equal(await bg(`document.querySelector('#chat-box')`) !== green, true);
   });
 
@@ -219,15 +223,13 @@ module.exports = (step, T) => {
     await T.sleep(1500);
     assert.deepEqual(await T.js(`return [${atEnd}, document.querySelector('#new-hint').hidden, S.stick]`), [true, true, true], 'still at the end once it settles');
     try {
-      await T.talkSteps(true);
-      fs.appendFileSync(inbox, `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'question', by: 'test', text: '**Which branch to build on**\n**What I need from you:**\n- Build on main or on the release branch?', answer: { type: 'one', choices: ['main', 'release'] } })}\n`);
+      fs.appendFileSync(inbox, `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: T.SESSION, kind: 'question', by: 'test', text: '**Which branch to build on**\n**What I need from you:**\n- Build on main or on the release branch?', answer: { type: 'one', choices: ['main', 'release'] } })}\n`);
       await T.until('the question with its answer box', `!!document.querySelector('#items > :last-child .answer-form')`, 10000);
       await T.until('the chat follows to the answer box', atEnd, 3000);
       await T.sleep(800);
       assert.deepEqual(await T.js(`return [S.stick, document.querySelector('#new-hint').hidden, ${atEnd}]`), [true, true, true], 'still following the end: no Latest');
     } finally {
       fs.writeFileSync(inbox, was);
-      await T.talkSteps(false);
     }
   });
 };

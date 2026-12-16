@@ -56,8 +56,7 @@ ok("changes must give one line per option", "Add changes:" in notepad_mcp.put_ca
                                                                                   context={"about": "a", "why": "b", "changes": ["only one"]})[1])
 ok("a refused card leaves nothing behind", not list((G / "ask-cards").glob("a*.json")))
 CONTEXT = {"about": " The 2 cases on this card ", "why": "Testing checks only approved cases", "changes": ["They are saved", "Nothing is saved"]}
-step_body = {"action": "remove", "step_id": "review", "after": None, "reason": "r"}
-done, said = notepad_mcp.put_card(G, "builder", "step_change", "Q?", step_body, ["Remove it", "Keep the steps as they are"], context=CONTEXT)
+done, said = notepad_mcp.put_card(G, "builder", "cases", "Q?", {"cases": []}, ["Approve the cases", "Change them"], context=CONTEXT)
 ok("with about, why and one change per option it is put up, trimmed",
    done and {k: card("a1")[k] for k in ("about", "why", "changes")} == {**CONTEXT, "about": "The 2 cases on this card"})
 (G / "ask-cards" / "a1.json").write_text(json.dumps({k: v for k, v in card("a1").items() if k not in ("about", "why", "changes")}))
@@ -89,7 +88,7 @@ PLUGIN = T / "plugin"
 PLUGIN.mkdir()
 (PLUGIN / "sources.json").write_text(json.dumps({"description": "", "sources": {}, "skills": []}))
 skill_install.PLUGIN = PLUGIN
-for part in ("steps", "schema"):
+for part in ("steps", "schema", "app"):
     shutil.copytree(HERE.parent / part, T / "root" / part)
 skill_install.steps.ROOT = T / "root"
 SRC = T / "mine" / "good-skill"
@@ -173,15 +172,18 @@ db.change_learning(everyone, "stopped_at", "2026-12-05T00:00:00Z")
 ok("no block when no kept learning is in use", session_tools.learnings_block(G) == "")
 ok("list refuses an unknown module", not call("list", module="lint")[0])
 
-ok("add_word saves the word waiting", call("add_word", word="Flux", meaning="the data pipe")[0] and db.list_words(G, "new")[0]["word"] == "flux")
-ok("the same word twice is said", call("add_word", word="flux", meaning="x") == (False, "flux is already on the task's word list."))
-ok("a waiting word is not explained in notes", "flux" not in note_words.words("the flux broke", G)["line"])
-db.set_word_status(G, "flux", "kept")
-ok("once the user keeps it, notes explain it", "flux = the data pipe" in note_words.words("the flux broke", G)["line"])
+ok("add_word keeps the word at once, no yes needed", call("add_word", word="Flux", meaning="the data pipe")[0] and db.list_words(G, "kept")[0]["word"] == "flux")
+ok("notes explain it straight away", "flux = the data pipe" in note_words.words("the flux broke", G)["line"])
+ok("several words in one call; one already there gets its new meaning",
+   call("add_word", words=[{"word": "Gate", "meaning": "the check before Review"}, {"word": "flux", "meaning": "the job data pipe"}])[0]
+   and {w["word"]: w["meaning"] for w in db.list_words(G)} == {"flux": "the job data pipe", "gate": "the check before Review"})
+ok("a word with no meaning is refused, and nothing is kept", not call("add_word", words=[{"word": "x", "meaning": "y"}, {"word": "z"}])[0]
+   and "x" not in {w["word"] for w in db.list_words(G)})
 
 ok("add_comment no longer says lint breaks block Review", "lint break" not in next(t for t in notepad_mcp.TOOLS if t["name"] == "add_comment")["description"])
-qa_blocked = notepad_mcp.blocked_tools("t-1", "qa")
-ok("the Q&A agent may add a word but not edit", "add_word" not in qa_blocked and "add_comment" in qa_blocked)
+(G / "group.json").write_text(json.dumps({**json.loads((G / "group.json").read_text()), "agents": {"chat1": {"helper": True, "step": "review"}}}))
+review_blocked = notepad_mcp.blocked_tools("t-1", "chat1")
+ok("a Review session may add a word but not change a document: its type lists its tools", "add_word" not in review_blocked and "update_doc" in review_blocked)
 ok("every card tool is offered", {"push_back", "skill_request", "learning_add", "add_word"} <= {t["name"] for t in notepad_mcp.TOOLS})
 
 r = subprocess.run([sys.executable, str(HERE / "notepad_mcp.py"), "answer", "t-1", "a1", "1"], capture_output=True, text=True)

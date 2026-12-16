@@ -96,8 +96,8 @@ function shareSuggestions() {
   return sendHeld('suggest', list, [`Comments on ${t.where}: ${list.length}`, ...list.map((c, i) => `${i + 1}. "${clip(c.quote, 200)}" — ${c.comment}`)].join('\n'), 'comments', 'comment');
 }
 
-Tabs.action({ id: 'share', kind: '*', place: 'centre', order: 20, icon: 'send', when: () => suggestions().length > 0, text: () => `Share with team · ${suggestions().length}`,
-  title: 'Send every comment on this page to the coordinator, in one message', run: () => shareSuggestions() });
+Tabs.action({ id: 'share', kind: '*', place: 'centre', order: 20, icon: 'send', when: () => suggestions().length > 0, text: () => `Send to a session · ${suggestions().length}`,
+  title: 'Send every comment on this page to a session, in one message', run: () => shareSuggestions() });
 
 function wireSuggest() {
   const mark = (e) => {

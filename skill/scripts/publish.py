@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import comments as CM
 import group_read as R
 import steps as S
 from notepad_mcp import secret_values
@@ -86,11 +87,16 @@ def row(repo, title):
             "commit": False, "push": False, "pull_request": False}
 
 
+def open_comments(g):
+    return [{"id": r["id"], "file": r["file"], "line": r.get("line")} for r in CM.listing(g)
+            if r["kind"] == "review" and r["status"] in ("open", "replied", "resolved_by_ai") and not str(r["file"]).startswith("doc:")]
+
+
 def card(g):
     g = Path(g)
     nd = not_done(g)
     title = R.load(g / "group.json", {}).get("task_title") or ""
-    return {"not_done": nd, "needs_yes": bool(nd), "repos": [row(r, title) for r in repos_of(g)]}
+    return {"not_done": nd, "needs_yes": bool(nd), "open_comments": open_comments(g), "repos": [row(r, title) for r in repos_of(g)]}
 
 
 def clean(text):
@@ -145,6 +151,9 @@ def pull_request(g, r, title, body):
 
 def run(g, choices):
     g, c = Path(g), card(g)
+    if c["open_comments"]:
+        return {"ok": False, "need": "comments", "open_comments": c["open_comments"],
+                "status": f"Review comments on the code are still open ({len(c['open_comments'])}); resolve them before publishing."}
     if c["needs_yes"] and str(choices.get("yes", "")).strip().lower() != "yes":
         return {"ok": False, "need": "yes", "not_done": c["not_done"], "status": "Something is not done; type yes to publish anyway."}
     rows = {r["repo"]: r for r in c["repos"]}

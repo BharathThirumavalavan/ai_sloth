@@ -40,34 +40,37 @@ TOOLS = [
          "text": {**TEXT, "description": "The whole new text, as markdown"}}}},
     {"name": "guidelines",
      "description": "Read the user's Guidelines: rules that hold in every task (code guidelines, planning guidelines and any "
-                    "others the user keeps), A to Z. With no name: their names. With a name: that guideline's full text. Follow them. "
+                    "others the user keeps), A to Z; in a step, only the ones the user gave that step. With no name: their names. "
+                    "With a name: that guideline's full text. Follow them. "
                     "Only the user changes them, in the ai_sloth window.",
      "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The guideline's name, as the list gives it"}}}},
     {"name": "add_doc",
-     "description": "Write a markdown document that belongs to the task (a design, a decision record, a how-to); the user reads it in the "
-                    "ai_sloth window, which draws Mermaid blocks. Point to it in chat as doc:<slug>.",
+     "description": "Write a document that belongs to the task (a design, a decision record, a how-to), as markdown or as an HTML web "
+                    "page; the user reads it in the ai_sloth window, which draws Mermaid blocks in markdown. Point to it in chat as doc:<slug>.",
      "inputSchema": {"type": "object", "required": ["title", "text"], "properties": {
          "title": TEXT, "text": {**TEXT, "description": "The document, as markdown"},
-         "summary": {**TEXT, "description": "One line on what it is for"}}}},
+         "summary": {**TEXT, "description": "One line on what it is for"},
+         "folder": {**TEXT, "description": "A folder under the task's docs, as report/20261209; missing folders are made"},
+         "format": {"type": "string", "enum": ["markdown", "html"], "description": "html: a web page (tables, colours, layout, inline "
+                    "SVG); no script in it runs, so no Mermaid or animation there. Default markdown"}}}},
     {"name": "update_doc",
      "description": "Replace a task document's text (its slug comes from add_doc). The change is recorded with who made it.",
      "inputSchema": {"type": "object", "required": ["slug", "text"], "properties": {
          "slug": TEXT, "text": {**TEXT, "description": "The whole new text, as markdown"}, "summary": TEXT}}},
     {"name": "add_comment",
      "description": "Put a review comment on lines of the task's code, where the user sees it on the diff in the ai_sloth window. "
-                    "One comment per finding. A blocker or major finding blocks the Review stage until the user resolves it. "
-                    "Point to it in chat as comment:<id>.",
+                    "One comment per finding. Point to it in chat as comment:<id>.",
      "inputSchema": {"type": "object", "required": ["file", "line", "body"], "properties": {
          "file": {**TEXT, "description": "The file, inside the task's folder, as app/src/a.ts"},
          "line": {"type": "integer", "description": "The first line the comment is about"},
          "end_line": {"type": "integer", "description": "The last line, when it covers several"},
          "body": {**TEXT, "description": "What is wrong and why, in plain words"},
          "severity": {"type": "string", "enum": ["blocker", "major", "minor", "info"]},
-         "kind": {"type": "string", "enum": ["review", "lint", "info"], "description": "review (default) and lint need a fix and an end state; "
-                  "info is a remark that needs no action: it never blocks and can be deleted"},
+         "kind": {"type": "string", "enum": ["review", "lint", "info"], "description": "review (the default) and lint need a fix and an end state; "
+                  "info is a remark that needs no action and can be deleted"},
          "rule": {**TEXT, "description": "The lint rule, if any"},
          "commit": {**TEXT, "description": "The commit the line numbers refer to; leave out for the files as they are now"},
-         "reviewer": {"type": "string", "enum": ["thermos"], "description": "Set when you write as that review"}}}},
+         "reviewer": {"type": "string", "enum": ["thermos"], "description": "A Review session sets it when it writes as that review"}}}},
     {"name": "reply_to_comment",
      "description": "Answer a review comment: a question, or what you found.",
      "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": {**TEXT, "description": "As k12"}, "body": TEXT}}},
@@ -82,7 +85,7 @@ TOOLS = [
      "description": "Say what you, or a background agent you started, are working on; the user sees it on the progress board. "
                     "A background agent writes as <session>/<short-name>, the name its session gave it.",
      "inputSchema": {"type": "object", "required": ["agent", "working_on"], "properties": {
-         "agent": {**TEXT, "description": "Your session's name (builder), or builder/<short-name> for a background agent"},
+         "agent": {**TEXT, "description": "Your session's name (chat1), or chat1/<short-name> for a background agent"},
          "working_on": {**TEXT, "description": "One line"},
          "progress": {"type": "integer", "minimum": 0, "maximum": 100},
          "from_message": {**TEXT, "description": "The message this work answers, as u12"},
@@ -125,12 +128,6 @@ TOOLS = [
                                  "items": {**TEXT, "description": "1 to 12 words"}},
                      "answer": {"type": "string", "enum": ["one", "many", "text"],
                                 "description": "one or many of the choices, or text the user types (no choices)"}}}}}},
-    {"name": "say",
-     "description": "Coordinator: put words you would type in your terminal where the user sees them, in the chat as a quiet line "
-                    "under 'The coordinator said'. Any markdown. It is not the answer to a message: that is still send_message.",
-     "inputSchema": {"type": "object", "required": ["text"], "properties": {
-         "text": {**TEXT, "description": "Your words, as markdown, 4000 characters at most"},
-         "reply_to": {**TEXT, "description": "The user's message they follow, as u12"}}}},
     {"name": "send_diagram",
      "description": "Post a message with a Mermaid diagram in the chat. Helps when several parts call each other, or a flow branches "
                     "or loops; flowchart, state, class and ER diagrams open as whiteboards.",
@@ -185,14 +182,11 @@ TOOLS = [
          "target": {**TEXT, "description": "The URL for open; a visible label or a selector for click, type and read"},
          "text": {**TEXT, "description": "What to type, for type"}}}},
     {"name": "run_checks",
-     "description": "The Testing stage's check: lint, each changed repository's build script, and its changed test files.",
+     "description": "The test check: lint, each changed repository's build script, and its changed test files.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "show_file",
      "description": "Open a file of the task in the window, at a line.",
      "inputSchema": {"type": "object", "required": ["path"], "properties": {"path": {**TEXT, "description": "As app/src/a.ts"}, "line": {"type": "integer"}}}},
-    {"name": "stage_status",
-     "description": "The task's stage, its sign-off, whether code may be edited, and what still holds it.",
-     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_secrets",
      "description": "The names of the secrets the user saved for this task (tokens, passwords, API keys), never their values. Use one with use_secret.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -216,9 +210,6 @@ TOOLS = [
     {"name": "close_terminal",
      "description": "End a terminal open_terminal opened; its tab leaves the window.",
      "inputSchema": {"type": "object", "required": ["name"], "properties": {"name": TEXT}}},
-    {"name": "sign_stage",
-     "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
-     "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
     {"name": "push_back",
      "description": "When the user's choice works against your step's goal: a card saying what is wrong, why, a better option and what each "
                     "costs. Never a refusal: the user picks, and you carry on with what they pick. Keeping their choice is saved as a decision with your advice.",
@@ -235,22 +226,33 @@ TOOLS = [
          "skill": {**TEXT, "description": "https://github.com/<owner>/<repo>/tree/<branch or commit>/<path>, or a local folder with a SKILL.md"},
          "step_id": TEXT, "reason": {**TEXT, "description": "What the step needs it for"}}}},
     {"name": "add_word",
-     "description": "Add a word and its meaning to the task's word list. Helps when you need a short name the user will see often. "
-                    "It waits for the user's yes; until then notes do not explain it. Never a card.",
-     "inputSchema": {"type": "object", "required": ["word", "meaning"], "properties": {"word": TEXT, "meaning": TEXT}}},
+     "description": "Add words and their meanings to the task's word list: each term a newcomer could not guess (a real name from the product, "
+                    "the code or the field, or a shorthand). Give one (word, meaning) or many (words). It is kept at once; a word already there gets the new meaning. Never a card.",
+     "inputSchema": {"type": "object", "properties": {"word": TEXT, "meaning": TEXT,
+                     "words": {"type": "array", "description": "Several at once", "items": {"type": "object", "required": ["word", "meaning"],
+                                                                                          "properties": {"word": TEXT, "meaning": TEXT}}}}}},
     {"name": "learning_add",
      "description": "Save a learning for this task, with what it came from. No card; the user may later keep it for its repository or everyone.",
      "inputSchema": {"type": "object", "required": ["body"], "properties": {
          "body": {**TEXT, "description": "The learning, one or two plain lines"},
          "from": {**TEXT, "description": "What it was learned from, as an address (lint:f-12)"},
          "repository": {**TEXT, "description": "The repository's folder name, as app; your own folder if left out"}}}},
+    {"name": "add_error",
+     "description": "Keep one line about a test, build, terminal or lint failure, with where its full output is. Point to it in chat as error:<id>. "
+                    "Never paste the output itself.",
+     "inputSchema": {"type": "object", "required": ["source", "summary"], "properties": {
+         "source": {"type": "string", "enum": ["test", "build", "terminal", "lint"]},
+         "summary": {**TEXT, "description": "One line, 200 characters at most"},
+         "file": {**TEXT, "description": "The file it is in, when known"},
+         "line": {"type": "integer", "description": "The line, when known"},
+         "pointer": {**TEXT, "description": "Where the full output is: evidence:e-3, terminal:<id>#L40 or lint:<finding id>"}}}},
 ] + progress_items.TOOLS
 TOOLS += session_tools.TOOLS
 HIDDEN = {"reply_to_comment"}
 OFFERED = [t for t in TOOLS if t["name"] not in HIDDEN]
 ASKS = "ask-cards"
-WINDOW = {"send_message", "say", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks", "lint_repo",
-          "show_file", "stage_status", "sign_stage", "add_comment", "add_doc"}
+WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks", "lint_repo",
+          "show_file", "add_comment", "add_doc"}
 
 
 def pad(group, issue, *args, verb="pad"):
@@ -258,10 +260,10 @@ def pad(group, issue, *args, verb="pad"):
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
 
 
-def guidelines(name):
+def guidelines(name, step=None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import rules
-    pads = rules.notepads()
+    pads = rules.for_step(step)
     if not name:
         return True, "The user's Guidelines, A to Z:\n" + "\n".join(f"- {p['name']}" for p in pads)
     pad = next((p for p in pads if p["name"] == name), None)
@@ -359,8 +361,8 @@ def open_terminal(issue, role, g, a):
     import cards
     import group_read as R
     name, command, j = str(a.get("name") or ""), str(a.get("command") or ""), json.loads((g / "group.json").read_text())
-    if not TERM_NAME.fullmatch(name) or name in (j.get("roles") or ["coordinator", "builder", "tester"]):
-        return False, "A terminal's name is 1 to 32 letters, digits and dashes, and not a session's name (coordinator, builder, tester)."
+    if not TERM_NAME.fullmatch(name) or name in (j.get("agents") or {}):
+        return False, "A terminal's name is 1 to 32 letters, digits and dashes, and not a session's name (as chat1)."
     homes = {Path(p).resolve() for p in (j.get("cwd") or {}).values() if p}
     cwd = Path((j.get("cwd") or {}).get(role) or (j.get("cwd") or {}).get("coordinator") or "/", str(a.get("cwd") or ".")).resolve()
     if not cwd.is_dir() or not homes & {cwd, *cwd.parents}:
@@ -375,6 +377,9 @@ def open_terminal(issue, role, g, a):
         ok, said = hc("run", "--bg", "--no-parent", "--name", full, "--label", f"shell={issue}", "--label", f"by={role}", "--cwd", str(cwd), "bash")
         if not ok:
             return False, f"Not opened: {said}"
+        import comments
+        import ids
+        comments.indexed(g, lambda c: ids.terminal_opened(c, f"run-{name}", str(cwd), f"agent:{role}"))
     if command.strip():
         ok, said = hc("send", full, command)
         if not ok:
@@ -383,11 +388,15 @@ def open_terminal(issue, role, g, a):
                   f"Read its screen with `{R.HC} read --lines 80 {full}`; type into it again with open_terminal.")
 
 
-def close_terminal(issue, a):
+def close_terminal(issue, role, g, a):
     name = str(a.get("name") or "")
     if name not in opened(issue):
         return False, f"No terminal named {name} is open (open_terminal opens one)."
     ok, said = hc("rm", f"{issue}-run-{name}")
+    if ok:
+        import comments
+        import ids
+        comments.indexed(g, lambda c: ids.terminal_closed(c, f"run-{name}", f"agent:{role}"))
     return (True, f"Terminal {name} is ended; its tab leaves the window.") if ok else (False, f"Not closed: {said}")
 
 
@@ -443,10 +452,12 @@ def wait_answer(g, cid):
     pipe = g / ASKS / f"{cid}.wait"
     try:
         with open(pipe) as fh:
-            said = fh.read().strip()
+            fh.read()
     finally:
         pipe.unlink(missing_ok=True)
-    return said or f"Card {cid} was closed with no answer."
+    # The pipe only wakes the asker; the answer comes from the card, so another reader of the pipe learns nothing.
+    said = (json.loads((g / ASKS / f"{cid}.json").read_text()).get("answer") or {}).get("said")
+    return f"The user answered card {cid}: {said}" if said else f"Card {cid} was closed with no answer."
 
 
 def missing(a, keys):
@@ -497,15 +508,18 @@ def learning_add(g, role, a):
 def add_word(g, role, a):
     import db
     import sqlite3
-    if missing(a, ("word", "meaning")):
-        return False, missing(a, ("word", "meaning"))
-    word = str(a["word"]).strip().lower()
-    try:
-        db.add_word(g, word=word, meaning=str(a["meaning"]).strip(), by=f"agent:{role}")
-    except sqlite3.IntegrityError:
-        return False, f"{word} is already on the task's word list."
-    db.add_change(g, f"agent:{role}", f"word:{word}", "create")
-    return True, f"{word} is on the task's word list, waiting for the user's yes; notes do not explain it until then."
+    given = a.get("words") if isinstance(a.get("words"), list) else [a]
+    pairs = [(str(x.get("word") or "").strip().lower(), str(x.get("meaning") or "").strip()) for x in given if isinstance(x, dict)]
+    if not pairs or any(not w or not m for w, m in pairs):
+        return False, "Give each word with its meaning: word and meaning, or words: [{word, meaning}, ...]."
+    for word, meaning in pairs:
+        try:
+            db.add_word(g, word=word, meaning=meaning, by=f"agent:{role}", state="kept")
+            db.add_change(g, f"agent:{role}", f"word:{word}", "create")
+        except sqlite3.IntegrityError:
+            db.change_word(g, word, meaning)
+            db.add_change(g, f"agent:{role}", f"word:{word}", "update")
+    return True, f"On the task's word list: {', '.join(w for w, _ in pairs)}. The user sees each meaning there and in notes that use it."
 
 
 CARD_TOOLS = {"push_back": push_back, "skill_request": skill_request, "learning_add": learning_add, "add_word": add_word}
@@ -563,7 +577,7 @@ def answer_card(g, cid, n, typed=""):
                 return False, said
         else:
             return False, f"Card {cid} is a {card['kind']} card, which is not answered here."
-        card["answer"] = {"option": n, "at": disk.now()}
+        card["answer"] = {"option": n, "at": disk.now(), "said": said}
         f.write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
     db.add_change(g, "user", f"card:{cid}", "update")
     if card["kind"] in ("plan", "cases"):
@@ -580,7 +594,12 @@ def comment(group, issue, *args):
 
 
 def call(group, issue, role, name, a):
-    by = "reviewer:thermos" if role == "tester" and a.get("reviewer") == "thermos" else f"agent:{role}"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import ids
+    import step_files
+    g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue
+    step_id = (step_files.step_of(g, role) or {}).get("step_id")
+    by = "reviewer:thermos" if step_id == "review" and a.get("reviewer") == "thermos" else f"agent:{role}"
     if name == "update_doc":
         return pad(group, issue, "update", f"agent:{role}", str(a.get("slug", "")), str(a.get("text", "")), *([str(a["summary"])] if a.get("summary") else []), verb="doc")
     if name == "reply_to_comment":
@@ -589,8 +608,14 @@ def call(group, issue, role, name, a):
         return comment(group, issue, "delete", str(a.get("id", "")), by)
     if name == "mark_resolved_by_ai":
         return comment(group, issue, "status", str(a.get("id", "")), f"agent:{role}", "resolved_by_ai", str(a.get("body", "")))
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue
+    if name == "add_error":
+        import comments
+        try:
+            e = comments.indexed(g, lambda c: ids.error(c, f"agent:{role}", a.get("source"), a.get("summary"), a.get("file") or None,
+                                                        a.get("line"), a.get("pointer") or None))
+        except ValueError as why:
+            return False, f"Not kept: {why}"
+        return True, f"Kept as error:{e['handle']}."
     if name in CARD_TOOLS:
         return CARD_TOOLS[name](g, role, a)
     if name in progress_items.NAMES:
@@ -616,7 +641,7 @@ def call(group, issue, role, name, a):
     if name == "open_terminal":
         return open_terminal(issue, role, g, a)
     if name == "close_terminal":
-        return close_terminal(issue, a)
+        return close_terminal(issue, role, g, a)
     if name in WINDOW:
         import window
         return window.tool(g, role, by, name, a, lambda *args, verb: pad(group, issue, *args, verb=verb))
@@ -631,24 +656,20 @@ def call(group, issue, role, name, a):
     if name == "edit":
         return pad(group, issue, role, "edit", str(a.get("id", "")), str(a.get("title", "")), str(a.get("text", "")))
     if name == "guidelines":
-        return guidelines(str(a.get("name") or ""))
+        return guidelines(str(a.get("name") or ""), step_id)
     return False, f"There is no notepad tool called {name}."
 
 
-QA_TOOLS = {"read", "list", "handoff_read", "read_comments", "guidelines", "send_message", "add_word"}
-
-
 def blocked_tools(issue: str, role: str) -> set:
-    if role == "qa":
-        return {t["name"] for t in TOOLS} - QA_TOOLS
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import step_files
     import steps
-    step = step_files.step_of(Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue, role)
-    if not step:
+    g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue
+    step_id = (step_files.step_of(g, role) or {}).get("step_id")
+    if not step_id:
         return set()
     spec = {t["name"] for t in json.loads((steps.ROOT / "app" / "tools.json").read_text())["tools"]}
-    return spec - set((steps.load()[0].get(step["step_id"]) or {}).get("app_tools") or [])
+    return spec - set((steps.load()[0].get(step_id) or {}).get("app_tools") or [])
 
 
 def answer(group, issue, role, req):
@@ -661,15 +682,12 @@ def answer(group, issue, role, req):
     if method == "tools/list":
         blocked = blocked_tools(issue, role)
         return {"tools": [t for t in OFFERED if t["name"] not in blocked]}
-    if method == "tools/call" and role == "qa" and p.get("name") not in QA_TOOLS:
-        text = f"The Q&A agent only reads; it cannot use {p.get('name')}."
-        return {"content": [{"type": "text", "text": text}], "isError": True}
     if method == "tools/call" and p.get("name") in blocked_tools(issue, role):
         text = f"This step's file does not list {p.get('name')} among its tools, so this session cannot use it."
         return {"content": [{"type": "text", "text": text}], "isError": True}
     if method == "tools/call":
         ok, text = call(group, issue, role, p.get("name"), p.get("arguments") or {})
-        made = WAITING.match(text) if ok and p.get("name") in CARD_TOOLS else None
+        made = WAITING.match(text) if ok else None
         if made:
             text = wait_answer(Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue, made.group(1))
         return {"content": [{"type": "text", "text": text}], "isError": not ok}

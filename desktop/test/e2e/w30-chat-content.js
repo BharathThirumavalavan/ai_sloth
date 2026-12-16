@@ -23,7 +23,7 @@ module.exports = (step, T) => {
   step('w30 a Markdown table in an agent\'s note shows as a table, its header and each row in their cells', async () => {
     const group = path.join(fx.g, 'group.json');
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
-    ok(tool('coordinator', 'send_message', { text: '**Retry: three cases ran on this machine**\n**What happened:**\n- Every case passed.\n\n| Case | Result | Time |\n|---|---|---|\n| 429 | passed | 2 s |\n| 500 | passed | 1 s |\n| timeout | passed | 9 s |\n**Nothing needed**' }));
+    ok(tool(T.SESSION,'send_message', { text: '**Retry: three cases ran on this machine**\n**What happened:**\n- Every case passed.\n\n| Case | Result | Time |\n|---|---|---|\n| 429 | passed | 2 s |\n| 500 | passed | 1 s |\n| timeout | passed | 9 s |\n**Nothing needed**' }));
     await T.js(`go('chat')`);
     await T.until('the note with its table', `!!${noteWith('Every case passed.')}?.querySelector('table')`, 15000);
     assert.deepEqual(await T.js(`const t = ${noteWith('Every case passed.')}.querySelector('table');
@@ -37,7 +37,7 @@ module.exports = (step, T) => {
 
   step('w30 a long path in a table cell wraps in its column, so every column of the table shows in the chat column', async () => {
     const long = '/home/someone/Development/personal/worktree/projects/a/very/deep/folder/alpha-int/src/components/ReminderEmailTechnicianResolver.tsx';
-    ok(tool('coordinator', 'send_message', { text: `**Retry: where each case ran**\n**What happened:**\n- One file per case.\n\n| Case | File | Input | Expected | Result | Time | Owner | Tries |\n|---|---|---|---|---|---|---|---|\n| 429 | ${long} | one drop | sent | passed | 2 s | tester | 3 |\n**Nothing needed**` }));
+    ok(tool(T.SESSION,'send_message', { text: `**Retry: where each case ran**\n**What happened:**\n- One file per case.\n\n| Case | File | Input | Expected | Result | Time | Owner | Tries |\n|---|---|---|---|---|---|---|---|\n| 429 | ${long} | one drop | sent | passed | 2 s | tester | 3 |\n**Nothing needed**` }));
     const was = T.win.getContentSize();
     try {
       await T.size(1280, 800);
@@ -51,7 +51,7 @@ module.exports = (step, T) => {
   });
 
   step('w30 every Mermaid type the engine accepts draws as a picture in the chat; flowchart, graph, state, class and ER offer Open as whiteboard', async () => {
-    for (const [name, src] of Object.entries({ ...BOARDS, ...PICTURES })) ok(tool('coordinator', 'send_diagram', { mermaid: src, caption: caption(`the ${name} diagram drawn`, line(name)) }));
+    for (const [name, src] of Object.entries({ ...BOARDS, ...PICTURES })) ok(tool(T.SESSION,'send_diagram', { mermaid: src, caption: caption(`the ${name} diagram drawn`, line(name)) }));
     const names = [...Object.keys(BOARDS), ...Object.keys(PICTURES)];
     const fig = (name) => `${noteWith(line(name))}?.querySelector('figure.mermaid')`;
     await T.until('all twelve pictures drawn', `${JSON.stringify(names)}.every((n) => { const f = [...document.querySelectorAll('#items .item.note')].find((x) => x.textContent.includes('The ' + n + ' type drawn in the chat.'))?.querySelector('figure.mermaid'); return f?.querySelector('img')?.naturalWidth > 0; })`, 60000);
@@ -74,14 +74,14 @@ module.exports = (step, T) => {
 
   step('w30 a diagram of a type the engine does not know is refused, and the user never sees it', async () => {
     const before = await T.js(`return document.querySelectorAll('#items .item.note').length`);
-    const r = tool('coordinator', 'send_diagram', { mermaid: 'bogusChart\n  a b', caption: caption('the unknown type refused', 'This one must never show.') });
+    const r = tool(T.SESSION,'send_diagram', { mermaid: 'bogusChart\n  a b', caption: caption('the unknown type refused', 'This one must never show.') });
     assert.ok(r.error && /starts with its type/.test(r.text), r.text);
     await T.sleep(1500);
     assert.deepEqual(await T.js(`return [document.querySelectorAll('#items .item.note').length, !!${noteWith('This one must never show.')}]`), [before, false]);
   });
 
   step('w30 a path:line chip opens the file beside the chat at that line, for a click and a Ctrl+click alike, as one tab', async () => {
-    ok(tool('coordinator', 'send_message', { text: '**Retry: where the wait is set**\n**What happened:**\n- The wait is read at app/names.js:2 now.\n**Nothing needed**' }));
+    ok(tool(T.SESSION,'send_message', { text: '**Retry: where the wait is set**\n**What happened:**\n- The wait is read at app/names.js:2 now.\n**Nothing needed**' }));
     const chip = `${noteWith('The wait is read at')}?.querySelector('button.fileref')`;
     await T.until('the chip', `!!${chip}`, 15000);
     const tabs = () => T.js(`return document.querySelectorAll('#doc-head [data-key="file:app/names.js"]').length`);

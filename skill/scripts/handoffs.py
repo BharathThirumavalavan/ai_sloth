@@ -6,10 +6,9 @@ from pathlib import Path
 
 import cards
 import db
-import disk
 import group_read as R
-import stages
 import steps
+import task_docs
 
 CHANGE = re.compile(r"file:([^\s#)]+)#L(\d+)")
 
@@ -27,29 +26,6 @@ def last_handoff(g: Path) -> str | None:
 def headings() -> tuple:
     h, bad = steps.handoff()
     return (None, " ".join(bad)) if bad else (h, None)
-
-
-def missing_headings(path: str) -> str | None:
-    h, why = headings()
-    if why:
-        return why
-    f = Path(path)
-    if not f.is_file():
-        return f"The handoff file {f} is not there; the step writes it with handoff_write before it ends."
-    gone = steps.missing_headings(h, steps.sections(f.read_text()))
-    return f"{f.name} needs these headings: {', '.join(gone)}." if gone else None
-
-
-def sign(g: Path, what: str, stage: int | None = None) -> tuple:
-    last = (list(step_agents(g).values()) or [{}])[-1]
-    path = last.get("handoff")
-    why = missing_headings(path) if path else None
-    if why:
-        return False, f"{why} The step's handoff comes first; not signed off."
-    ok, said = stages.sign(g, what, stage)
-    if ok and path:
-        R.record_glance(g, last["step"], path)
-    return ok, said
 
 
 def git(repo: str, *args: str) -> str:
@@ -94,15 +70,26 @@ def read(g: Path, role: str) -> tuple:
                             ensure_ascii=False)
 
 
-def write_problems(h: dict, parts: object, glance: object) -> list:
-    heads, fields = [x["heading"] for x in h["file_sections"]], [x["field"] for x in h["glance_fields"]]
+def write_problems(h: dict, parts: object) -> list:
+    heads = [x["heading"] for x in h["file_sections"]]
     if not isinstance(parts, dict) or not all(isinstance(v, str) for v in parts.values()):
         return [f"sections is an object of heading -> markdown text, with these headings: {', '.join(heads)}."]
     bad = [f"sections needs {', '.join(x for x in heads if x not in parts)}; a section with nothing in it says None."] if set(heads) - set(parts) else []
-    bad += [f"{', '.join(x for x in parts if x not in heads)} is not a handoff heading."] if set(parts) - set(heads) else []
-    if not isinstance(glance, dict) or [x for x in fields if not str(glance.get(x) or "").strip()]:
-        bad.append(f"glance needs {', '.join(fields)}, each as text.")
-    return bad
+    return bad + ([f"{', '.join(x for x in parts if x not in heads)} is not a handoff heading."] if set(parts) - set(heads) else [])
+
+
+def session_handoff(g: Path, role: str, mine: dict, text: str) -> tuple:
+    rel = Path(mine["handoff"]).resolve().relative_to((g / "docs").resolve()).with_suffix("").as_posix()
+    known = next((d for d in task_docs.listing(g) if d["indexed"] and d["path"] == f"docs/{rel}.md"), None)
+    by, label = f"agent:{role}", mine.get("label") or role
+    doc, why = (task_docs.update(g, by, known["slug"], text) if known
+                else task_docs.add(g, by, f"Handoff from {label}", text, kind="handoff", path=rel))
+    if why:
+        return False, why
+    db.add_change(g, by, f"step:{role}", "update")
+    R.record(g, "inbox.jsonl", {"at": R.now(), "from": role, "kind": "handoff", "file": mine["handoff"],
+                                "doc": doc["slug"], "label": label})
+    return True, f"Handoff saved as {mine['handoff']}. The user sees it as a card and picks the session it goes to."
 
 
 def write(g: Path, role: str, a: dict) -> tuple:
@@ -112,14 +99,9 @@ def write(g: Path, role: str, a: dict) -> tuple:
     mine = step_agents(g).get(role)
     if not mine or not mine.get("handoff"):
         return False, "Only a step's session writes a handoff; this session runs no step."
-    bad = write_problems(h, a.get("sections"), a.get("glance"))
+    bad = write_problems(h, a.get("sections"))
     if bad:
         return False, " ".join(bad)
-    parts, glance = a["sections"], a["glance"]
+    parts = a["sections"]
     text = "\n\n".join(f"## {x['heading']}\n\n{parts[x['heading']].strip() or 'None'}" for x in h["file_sections"]) + "\n"
-    Path(mine["handoff"]).parent.mkdir(parents=True, exist_ok=True)
-    disk.save(mine["handoff"], text)
-    db.add_change(g, f"agent:{role}", f"step:{role}", "update")
-    seen = "; ".join(f"{x['field']}: {str(glance[x['field']]).strip()}" for x in h["glance_fields"])
-    signed, said = sign(g, seen)
-    return True, f"Handoff saved as {mine['handoff']}. " + (said if signed else f"Not signed off yet: {said}")
+    return session_handoff(Path(g), role, mine, text)

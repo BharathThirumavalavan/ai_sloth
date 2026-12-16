@@ -58,8 +58,7 @@ ok("A6 a path outside the repository stays as written",
 ok("B1 framework_of sees python from pyproject.toml", la.framework_of(REPO) == "python")
 rules.lint_repo = lambda repo: {"findings": [{"path": "src/a.py", "lines": [5, 6], "rule": "R3", "what": "E711: x"}],
                                 "missing": ["ruff is not installed"]}
-rules.repo_commands = lambda repo: [("lint", f"{fake('lintit', 'echo src/a.py:4: W191 tidy this')} --all"),
-                                    ("build", "make")]
+rules.repo_lint_command = lambda repo: f"{fake('lintit', 'echo src/a.py:4: W191 tidy this')} --all"
 (T / "lint" / "python" / "bin").mkdir(parents=True)
 Path(fake("ruff-real", f"echo '{json.dumps(RUFF)}'; exit 1")).replace(T / "lint" / "python" / "bin" / "ruff")
 got = la.run_sets(REPO)
@@ -70,16 +69,16 @@ ok("B2 run_sets runs all three sets and tags each finding with its set",
    and got["missing"] == ["ruff is not installed"])
 ok("B3 built-in switched off leaves only the other two sets",
    {f["set"] for f in la.run_sets(REPO, builtin_on=False)["findings"]} == {"repository", "yours"})
-rules.repo_commands = lambda repo: [("lint", "no-such-linter-xyz .")]
+rules.repo_lint_command = lambda repo: "no-such-linter-xyz ."
 ok("B4 a lint command not on this computer is named in missing, not raised",
    any("no-such-linter-xyz is not on this computer" in m for m in la.run_sets(REPO)["missing"]))
-rules.repo_commands = lambda repo: [("lint", fake("crash", "echo boom >&2; exit 2"))]
+rules.repo_lint_command = lambda repo: fake("crash", "echo boom >&2; exit 2")
 ok("B5 a command that crashes with no findings says how it stopped",
    any("stopped with 2" in m and "boom" in m for m in la.run_sets(REPO)["missing"]))
 ok("B6 react with no generated rules file says so instead of running",
    la.yours(REPO, "react") == ([], ["yours: no react rules are set in Settings › Lint"]))
 
-rules.repo_commands = lambda repo: []
+rules.repo_lint_command = lambda repo: None
 got = la.run_sets(REPO)
 ok("C1 keys_by_set lists only the sets that ran, each key once",
    got["ran"] == ["built_in", "yours"]

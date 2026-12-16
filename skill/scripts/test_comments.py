@@ -54,9 +54,9 @@ ok("K6 a reply is kept on the comment, which stays open", [x["body"] for x in C.
 ok("K7 an agent may not resolve, close or reopen", all(C.set_status(G, "k1", "agent:builder", s, "done")[0] is None for s in ("resolved", "closed", "open")))
 ok("K8 an agent's resolved_by_ai needs a reply saying what changed", C.set_status(G, "k1", "agent:builder", "resolved_by_ai")[0] is None
    and C.set_status(G, "k1", "agent:builder", "resolved_by_ai", "Renamed and tested.")[0]["status"] == "resolved_by_ai")
-ok("K9 resolved_by_ai still holds the stage until the user accepts it", [x["id"] for x in C.open_blocking(G)] == ["k1"])
+ok("K9 resolved_by_ai waits for the user to accept it", C.records(G)[0]["status"] == "resolved_by_ai")
 C.set_status(G, "k1", "user", "resolved")
-ok("K10 the user accepts it: resolved, and nothing blocks", C.records(G)[0]["status"] == "resolved" and C.open_blocking(G) == []
+ok("K10 the user accepts it: resolved, and a session cannot set it back", C.records(G)[0]["status"] == "resolved"
    and C.set_status(G, "k1", "agent:builder", "resolved_by_ai", "again")[0] is None)
 rec, line = C.assign(G, "k2", "builder")
 ok("K11 assigning names the comment and its lines in the message for the coordinator", rec["assignee"] == "builder"
@@ -82,8 +82,8 @@ ok("K18 only the user or its writer deletes an info comment; a review comment is
 ok("K19 a deleted comment leaves the list but its history stays in the store", r["id"] not in [x["id"] for x in C.listing(G)]
    and any(json.loads(l)["status"] == "deleted" and json.loads(l)["replies"][-1]["by"] == "reviewer:thermos" for l in (G / "comments.jsonl").read_text().splitlines()))
 C.set_status(G, "k4", "user", "cancelled")
-ok("K20 the user may cancel a review comment; cancelled is an end state that no longer blocks", C.records(G)[3]["status"] == "cancelled"
-   and "k4" not in [x["id"] for x in C.open_blocking(G)] and C.set_status(G, "k4", "agent:builder", "resolved_by_ai", "x")[0] is None)
+ok("K20 the user may cancel a review comment; cancelled is an end state", C.records(G)[3]["status"] == "cancelled"
+   and C.set_status(G, "k4", "agent:builder", "resolved_by_ai", "x")[0] is None)
 
 ok("K21 a commit that is not a hash is refused before git sees it", "commit hash" in C.add(G, "x", "app/src/a.ts", 1, "x", commit=f"--output={T}/pwn")[1]
    and not list(T.glob("pwn*")))

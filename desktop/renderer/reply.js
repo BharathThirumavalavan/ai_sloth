@@ -26,7 +26,7 @@ REPLY.ask = (text, at = null) => {
   requestAnimationFrame(() => requestAnimationFrame(() => { msg.focus(); msg.scrollIntoView({ block: 'nearest' }); }));
 };
 
-const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body, #pad-body .pad-text, .view-taskdoc .fv-md';
+const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body, #pad-body .pad-text, .view-taskdoc .fv-md, .view-notes [data-note]';
 const READ_ROOTS = '#items, .fv-md, .file-body, #pad-body, [data-task-area], .cm-card, .rv-held';
 const docOf = (el) => el.closest('.fv-md') && [...G.values()].find((g) => g.fileBody?.contains(el))?.doc;
 const pageAddress = (el) => (el.closest('.view-taskdoc') ? Tabs.active()?.slug && `doc:${Tabs.active().slug}` : docOf(el)?.path ? `file:${docOf(el).path}` : null);
@@ -43,25 +43,18 @@ function selectionPill(actions, anchor, box, key) {
     if (REPLY.pillKey === key) Object.assign(REPLY, { closePill: null, pillKey: null });
   } });
 }
-function askInline(anchor, box, address, text) {
-  const quote = (address ? `${address}\n${text}` : text).slice(0, REPLY.QUOTE_MAX);
-  let close = null;
-  const shut = () => { const c = close; close = null; c?.(); };
-  const head = h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' }, h('span', { text: address ? `Ask the Q&A agent about ${address}` : 'Ask the Q&A agent' }),
-    h('div', { class: 'reply-quote border-0 border-l-2 border-solid border-primary px-2 font-mono text-body-small whitespace-pre-wrap line-clamp-4', text }));
-  const panel = h('div', { class: 'ask-inline w-96 rounded-large bg-surface-container p-2 shadow-level-2' }, commentEditor({ head, label: 'Ask', placeholder: 'Your question for the Q&A agent; its answer comes in the chat',
-    onCancel: shut, onSave: async (q) => {
-      shut();
-      const r = await api.call('send', { line: `${quoteBlock(quote)}\n${q}`, files: [], role: 'qa', plan_version: null });
-      if (r.ok) status('Sent: you can see it in the chat.', 'ok', { action: 'Show in chat', onAction: () => go('chat'), ms: 8000 });
-      else status(`Not sent: ${r.error || r.status || 'it was refused.'}`, 'bad');
-      if (r.ok) refreshState(true);
-    } }));
-  close = M3.popover(panel, anchor, { side: 'below', align: 'start', box });
-  requestAnimationFrame(() => panel.querySelector('textarea')?.focus());
+async function askInline(anchor, box, address, text) {
+  const to = await sessionToSend();
+  if (!to) return;
+  if (S.chatWith !== to) pickChat(to);
+  REPLY.ask(address ? `${address}\n${text}` : text);
 }
 function showPill(range, item) {
   const text = String(getSelection()).trim(), at = item.dataset.at || null, box = range.getBoundingClientRect(), target = commentTarget(range), inChat = !!item.closest('#chat');
+  const doc = item.closest('[data-doc]')?.dataset.doc;
+  if (doc && !target) return pagePill(doc, text, item, box);
+  const note = item.closest('[data-note]')?.dataset.note;
+  if (note && !target) return notePill(noteTabOf(note), text, item, box);
   selectionPill([COPY(text),
     inChat && { id: 'search', icon: 'search', label: 'Search', onClick: () => Search.find(text) },
     target && { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => openSuggest(target) },

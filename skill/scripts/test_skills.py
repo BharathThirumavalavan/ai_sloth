@@ -59,12 +59,7 @@ put(PT / "plugin.json", '{"name": "ponytail"}')
 put(PT / "skills/plugin.json", "{}")
 skill(PT / "skills/ponytail", "ponytail", ">\n  Lazy senior dev mode:\n  the smallest change.")
 skill(PT / "skills/ponytail-gain", "ponytail-gain")
-team = {"name": "team", "agents": [{"role": "coordinator", "skills": ["coding-discipline", "pstack:how", "claude-in-chrome"]},
-                                   {"role": "builder", "skills": ["graphify", "ponytail:ponytail"]}],
-        "report_rules": [{"reports": ["*-build.md"], "pattern": "ponytail:ponytail|coding-discipline",
-                          "say": "name ponytail"}]}
-put(T / "cfg/presets/team/preset.json", json.dumps(team))
-put(T / "cfg/config.json", json.dumps({"preset": "team", "presets": {"mine": {"agents": [{"role": "coordinator", "skills": ["coding-discipline"]}, {"role": "builder"}]}}}))
+put(T / "cfg/config.json", "{}")
 home_before = tree(HOME)
 S = T / "cfg/skills"
 
@@ -79,20 +74,14 @@ desc = next(s["description"] for p in ls["plugins"] for s in p["skills"] if s["f
 ok("S1c a folded description is read whole", desc == "Lazy senior dev mode: the smallest change.")
 ok("S1d a skill's own files come along; environment files and credential folders never do",
    (S / "aisloth/skills/coding-discipline/scripts/run.sh").is_file() and not (S / "aisloth/skills/coding-discipline/.env").exists() and not (S / "aisloth/skills/coding-discipline/credentials").exists())
-tp = json.loads((T / "cfg/presets/team/preset.json").read_text())
-ok("S2 the presets name the user's own skills as aisloth:<name>, in sessions and report rules; plugin and bundled names stay",
-   [a["skills"] for a in tp["agents"]] == [["aisloth:coding-discipline", "pstack:how", "claude-in-chrome"], ["graphify", "ponytail:ponytail"]]
-   and tp["report_rules"][0]["pattern"] == "ponytail:ponytail|aisloth:coding-discipline"
-   and json.loads((T / "cfg/config.json").read_text())["presets"]["mine"]["agents"][0]["skills"] == ["aisloth:coding-discipline"])
-ok("S3 list counts the roles that name a skill", {s["full"]: s["roles"] for p in ls["plugins"] for s in p["skills"]}["aisloth:coding-discipline"] == 2)
 
 code, first = run("import", "graphify", "pstack:swarm", "nothere")
 before = tree(S)
 code2, again = run("import", "graphify", "pstack:swarm")
 ok("S4 import copies the listed skills and names the ones ~/.claude lacks", first["copied"] == ["aisloth:graphify", "pstack:swarm"] and first["missing"] == ["nothere"]
    and (S / "aisloth/skills/graphify/SKILL.md").is_file() and (S / "pstack/skills/swarm/SKILL.md").is_file())
-ok("S5 import is idempotent: a second run copies nothing, changes no file and no preset", again["copied"] == [] and again["kept"] == ["aisloth:graphify", "pstack:swarm"]
-   and again["presets_changed"] == [] and tree(S) == before)
+ok("S5 import is idempotent: a second run copies nothing and changes no file", again["copied"] == [] and again["kept"] == ["aisloth:graphify", "pstack:swarm"]
+   and tree(S) == before)
 put(S / "pstack/skills/swarm/SKILL.md", "---\nname: swarm\ndescription: mine now\n---\n")
 run("import", "pstack:swarm")
 kept_edit = "mine now" in (S / "pstack/skills/swarm/SKILL.md").read_text()
@@ -124,41 +113,19 @@ ok("S11 a good save writes the text and keeps the old copy as SKILL.md.prev; rea
    and (S / "aisloth/skills/release-notes/SKILL.md.prev").read_text() == text and run("read", "aisloth:release-notes")[1]["text"].endswith("# Notes\n"))
 ok("S12 a name outside the folder is refused", run("read", "aisloth:../../x")[0] == 1 and run("save", "../x", stdin="x")[0] == 1)
 
-code, k = run("usage", "aisloth:coding-discipline")
-code, p = run("usage", "ponytail:ponytail")
-ok("S13 who uses it: the team members whose presets name it, and the report rules that require it",
-   k == {"skill": "aisloth:coding-discipline", "required_by": [{"preset": "team", "reports": ["*-build.md"], "say": "name ponytail"}],
-   "named_by": [{"preset": "mine", "role": "coordinator"}, {"preset": "team", "role": "coordinator"}]})
-ok("S14 who uses it: the report rules that require it",
-   p == {"skill": "ponytail:ponytail", "named_by": [{"preset": "team", "role": "builder"}], "required_by": [{"preset": "team", "reports": ["*-build.md"], "say": "name ponytail"}]})
-
 code, b = run("builtin")
-ok("S15 Claude Code's bundled skills: on only where a preset names one",
-   {x["name"]: x["on"] for x in b}["claude-in-chrome"] and not {x["name"]: x["on"] for x in b}["dataviz"])
-put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"skills": ["coding-discipline"]}, "builder": {}, "tester": {"skills": ["pstack:thermos", "claude-in-chrome"]}}}))
-every = {s["full"] for p in run("list")[1]["plugins"] for s in p["skills"]} | {x["name"] for x in b}
-on = {r: sorted(every - set(run("overrides", str(T / "g"), r)[1])) for r in ("coordinator", "builder", "tester", "nobody")}
-ok("S15b a session's overrides turn on exactly its member's skills: a tester-only skill is on for the tester and off for the builder and coordinator",
-   "pstack:thermos" in every and on == {"coordinator": ["aisloth:coding-discipline"], "builder": [], "tester": ["claude-in-chrome", "pstack:thermos"], "nobody": []})
-put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"role": "coordinator", "skills": ["coding-discipline"]}, "tester": {"role": "tester", "skills": ["pstack:thermos"]},
-                                         "qa": {"role": "tester", "model": "haiku", "member": True}, "ro": {"role": "readonly", "member": True}}}))
-ok("S15d a member added in the window has the skills of the preset agents its card came from",
-   sorted(every - set(run("overrides", str(T / "g"), "qa")[1])) == ["pstack:thermos"] and sorted(every - set(run("overrides", str(T / "g"), "ro")[1])) == [])
-put(T / "g0/group.json", json.dumps({"sessions": {"builder": "x"}}))
-ok("S15c a task started without a preset has no members: only Claude Code's bundled skills are off", run("overrides", str(T / "g0"), "builder")[1] == {x["name"]: "off" for x in b})
-put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"role": "coordinator", "skills": ["coding-discipline"]}, "step1": {"role": "builder", "step": "review"}}}))
-off = run("overrides", str(T / "g"), "step1")[1]
-ok("S15e a step session keeps only its step file's skills from the app's plugin; every other skill is off",
+ok("S15 Claude Code's bundled skills: on only where a session type names one", not {x["name"]: x["on"] for x in b}["dataviz"])
+put(T / "g/group.json", json.dumps({"agents": {"chat1": {"helper": True, "step": "review"}, "chat2": {"helper": True}}}))
+off = run("overrides", str(T / "g"), "chat1")[1]
+ok("S15e a typed session keeps only its type's skills; every other skill is off",
    "ai-sloth:thermos" not in off and "ai-sloth:handoff" not in off and "ai-sloth:tdd" in off and "aisloth:coding-discipline" in off and "dataviz" in off)
-code, mine = run("mine")
-ok("S15f the chat's own-skills plugin points at ~/.claude/skills, a link and not a copy, named mine",
-   code == 0 and Path(mine.strip(), "skills").resolve() == (HOME / "skills").resolve() and Path(mine.strip(), "skills").is_symlink()
-   and json.loads(Path(mine.strip(), ".claude-plugin/plugin.json").read_text())["name"] == "mine" and run("mine")[1] == mine)
+off2 = run("overrides", str(T / "g"), "chat2")[1]
+ok("S15c a session with no type keeps no skill", "aisloth:coding-discipline" in off2 and "dataviz" in off2 and "ai-sloth:handoff" in off2)
 
 code, rm = run("remove", "aisloth:coding-discipline")
-ok("S16 remove takes a skill out of what sessions load, keeps it in .prev and says which presets still name it",
+ok("S16 remove takes a skill out of what sessions load and keeps it in .prev",
    not (S / "aisloth/skills/coding-discipline").exists() and (S / ".prev/aisloth/coding-discipline/SKILL.md").is_file()
-   and rm["still_named_by"] == [{"preset": "mine", "role": "coordinator"}, {"preset": "team", "role": "coordinator"}])
+   and rm == {"removed": "aisloth:coding-discipline"})
 r = subprocess.run([sys.executable, str(HERE / "skills.py"), "dirs"], capture_output=True, text=True)
 ok("S17 dirs names each plugin folder once, and never .prev", r.stdout.split() == [str(S / "aisloth"), str(S / "ponytail"), str(S / "pstack")])
 ok("S18 ~/.claude is never changed", tree(HOME) == home_before)

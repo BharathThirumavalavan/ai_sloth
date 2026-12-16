@@ -7,7 +7,7 @@ module.exports = (step, T) => {
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const { commentCard: CARD, pressOnComment: press } = T;
   const cards = () => T.js(`return [...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).map((c) => c.dataset.comment).sort()`);
-  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button')].map(${T.buttonWords})`);
+  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button:not([data-origin] *)')].map(${T.buttonWords})`);
   const target = path.join(fx.repo, 'review/target.js');
 
   step('w21 comments written by a reviewer, lint, an agent show under their lines with a mark, and each kind has its own buttons', async () => {

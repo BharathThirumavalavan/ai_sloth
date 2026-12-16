@@ -7,10 +7,9 @@ The user answers it in the ai_sloth window; the action then runs only for exactl
   cards.py new <group> <spec.json> [--replaces c<n>] [--by <session>]
                                                        validate, check against the real state, save; prints {id, version, hash}
   cards.py list <group>                                every card with where it stands (JSON)
-  cards.py do <group> c<n>                             run an approved card's action once (commit, push, plan agreed, an
-                                                       approach's starting point, a kept deviation, a rule waiver)
+  cards.py do <group> c<n>                             run an approved card's action once (commit, push, plan agreed, a rule waiver)
   cards.py gate <group> <issue> <group.sh path> [kind]  PreToolUse hook: the tool call on stdin is refused unless a card allows it;
-                                                       kind readonly (a member added read-only) also writes nowhere but the group folder
+                                                       kind build changes code once the plan is approved, kind view never does
   cards.py permissions <group>                         every permission card with where it stands (JSON)
   cards.py permission <group> <role>                   PermissionRequest hook: the session's own permission prompt becomes a
                                                        card in the window; prints allow or deny on the user's click, nothing
@@ -20,7 +19,7 @@ Files in the group folder (never edited by a session; the hook refuses writes to
   cards/<id>.v<version>.json   the card as issued; a change is a new version
   card-answers.jsonl           the user's answers, written by the window on their click
   card-used.jsonl              approvals already acted on: each approval runs once
-  approach/                    each approved approach's starting point and the deviation checks (deviation.py)
+  approach/extra.json          the rule waivers the user approved (rules.py reads them)
   permissions/<id>.json        a session's permission prompt, as the hook saw it
   permission-answers.jsonl     the user's Allow or Deny, written by the window; the hook's own "timeout" rows too
 The hook refuses the same for plan-approvals.jsonl, the settings file, the task's own record and ai_sloth's own files.
@@ -44,7 +43,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import settings as SET
-from plan import plan_parts, read_plan
+import disk
+from plan import read_plan
 from disk import now
 
 EXACT = {
@@ -53,21 +53,16 @@ EXACT = {
     "push": (("repo", "remote", "commit", "branch"), ()),
     "pull-request": (("repo", "base", "head", "title", "body"), ("draft",)),
     "pull-request-edit": (("repo", "number", "title", "body"), ()),
-    "approach": (("plan_version", "point", "rows", "steps", "files", "commands", "systems", "constants", "data_changed", "data_deleted",
-                  "undo", "check", "effort", "blast_radius", "untouched"), ("test_data",)),
-    "deviation": (("check", "items"), ("approach",)),
     "waiver": (("rule", "repo", "path", "text", "why"), ()),
     "lint-rule": (("words", "scope", "enforce"), ()),
-    "stage": (("from", "to", "why"), ("not_needed",)),
     "secret-use": (("secrets", "programs", "command"), ()),
 }
-APPROACH_LISTS = {"commands": ("cmd", "where", "effect", "count"), "systems": ("name", "shared_with", "access"), "constants": ("name", "old", "new")}
-NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage", "secret-use")
+NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use")
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
 NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit")
-PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json", "comments.jsonl", ".comments.lock")
+PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "comments.jsonl", ".comments.lock")
 
 
 def card_hash(exact):
@@ -119,7 +114,7 @@ def problems(spec):
     if not isinstance(exact, dict):
         return p + ['"exact" is missing: what will be done, word for word.']
     need, may = EXACT[kind]
-    p += [f'"exact" for a {kind} card needs "{k}".' for k in need if exact.get(k) in (None, "") or (exact.get(k) == [] and kind != "approach")]
+    p += [f'"exact" for a {kind} card needs "{k}".' for k in need if exact.get(k) in (None, "", [])]
     p += [f'Unknown key "exact.{k}" for a {kind} card.' for k in exact if k not in need + may]
     if kind == "commit" and not (isinstance(exact.get("files"), list) and all(isinstance(f, dict) and set(f) == {"path", "add", "del"} for f in exact.get("files") or [])):
         p.append('"exact.files" is a list of {"path", "add", "del"}: every file in the commit with its added and removed lines.')
@@ -142,68 +137,13 @@ def problems(spec):
         if bad:
             p.append(f'"exact" for a lint rule: {bad}. Example: {{"words": "<the user\'s own words>", "scope": "react", "enforce": {{"javascript": '
                      f'{{"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps"}}}}}}.')
-    if kind == "stage" and not (whole(exact.get("from")) and whole(exact.get("to")) and isinstance(exact.get("why"), str) and exact["why"].strip()
-                                and isinstance(exact.get("not_needed", []), list) and all(whole(n) for n in exact.get("not_needed", []))):
-        p.append('"exact" for a stage card: "from" (the stage the task is at now), "to" (the stage number), "why" (the reason, in words), '
-                 'and "not_needed" (stage numbers it passes over, if any).')
     if kind == "secret-use" and not all(isinstance(exact.get(k), list) and all(isinstance(x, str) and x for x in exact[k]) for k in ("secrets", "programs")):
         p.append('"exact.secrets" and "exact.programs" are lists of names.')
-    return p + (approach_problems(exact) if kind == "approach" else [])
+    return p
 
 
 def whole(v, low=1):
     return isinstance(v, int) and not isinstance(v, bool) and v >= low
-
-
-def file_steps(f):
-    s = f.get("step")
-    return s if isinstance(s, list) else [s]
-
-
-def approach_problems(e):
-    p, listed = [], lambda k: e.get(k) if isinstance(e.get(k), list) else []
-    none = lambda v: v in ("none", ["none"])
-    filled = lambda d, keys: isinstance(d, dict) and all(d.get(k) not in (None, "", []) for k in keys)
-    if not whole(e.get("plan_version")) or not whole(e.get("point")):
-        p.append('"exact.plan_version" and "exact.point" are whole numbers: the agreed plan version and the point.')
-    if not listed("rows") or not all(whole(r) for r in e["rows"]):
-        p.append('"exact.rows" lists the plan rows this approach covers, as numbers.')
-    steps = listed("steps")
-    numbers = [s.get("step") for s in steps if isinstance(s, dict)]
-    if not steps or not all(filled(s, ("what", "how")) and whole(s.get("step")) for s in steps) or len(set(numbers)) != len(steps):
-        p.append('"exact.steps" is a list of {"step": its number, "what", "how"} in build order, at least one, each number once.')
-    files = listed("files")
-    if not files or not all(filled(f, ("repo", "path", "why")) and f.get("change") in ("edit", "new", "delete") for f in files):
-        p.append('"exact.files" is a list of {"repo", "path", "change": "edit", "new" or "delete", "why", "step"}: every file the build touches.')
-    elif not all(file_steps(f) and all(s in numbers for s in file_steps(f)) for f in files):
-        p.append('Each of "exact.files" names its "step": the number of the step that changes it (a list when several do). The user can approve or '
-                 'reject each step, and a file opens only when every step that names it is approved.')
-    elif any(Path(str(f["path"])).is_absolute() or ".." in Path(str(f["path"])).parts for f in files):
-        p.append('"exact.files": a "path" is inside its "repo", written from there (api/a.ts), with no "..".')
-    for k, keys in APPROACH_LISTS.items():
-        v = e.get(k)
-        if not none(v) and not (isinstance(v, list) and v and all(filled(x, keys) for x in v)):
-            p.append(f'"exact.{k}" is a list of {{{", ".join(keys)}}}, or the word "none".')
-    for c in listed("commands"):
-        if isinstance(c, dict) and (c.get("effect") not in ("write", "delete", "migrate", "start") or not whole(c.get("count"))):
-            p.append(f'"exact.commands": "{c.get("cmd")}" needs "effect" (write, delete, migrate or start) and "count" (how many times it runs, a whole number).')
-    for k in ("data_changed", "data_deleted"):
-        v = e.get(k)
-        if v in (None, [], ""):
-            p.append(f'"exact.{k}" is empty: write "none" when nothing changes, so the user sees it was thought of.')
-        elif not none(v) and not (isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)):
-            p.append(f'"exact.{k}" is a list of plain lines with counts ("30 runs go from running to failed"), or "none".')
-    if e.get("test_data", "keep") not in ("keep", "delete"):
-        p.append('"exact.test_data" is "keep" (the default) or "delete".')
-    elif e.get("test_data") == "delete" and not any("test" in x.lower() for x in listed("data_deleted") if isinstance(x, str)):
-        p.append('"exact.test_data" is "delete": say in "data_deleted", on its own line, which test data is deleted and how much.')
-    if e.get("undo") in (None, "", []):
-        p.append('"exact.undo" says how each file group and each command is undone, or "cannot be undone".')
-    checks = listed("check")
-    if len(checks) < max(1, len(steps)) or not all(filled(c, ("case", "input", "expected")) for c in checks):
-        p.append('"exact.check" says how the code will be confirmed: at least one {"case", "input", "expected"} per step.')
-    p += [f'"exact.{k}" is missing: one plain line.' for k in ("effort", "blast_radius", "untouched") if not str(e.get(k) or "").strip()]
-    return p
 
 
 def plan_version(g):
@@ -237,13 +177,9 @@ def folders(g):
 
 def facts(spec, g):
     kind, e = spec["kind"], spec["exact"]
-    if kind in ("implement", "approach"):
+    if kind == "implement":
         current = plan_version(g)
-        bad = [] if e["plan_version"] == current else [f"The plan is at version {current}; this card names version {e['plan_version']}."]
-        return bad + (approach_facts(e, g) if kind == "approach" else [])
-    if kind == "stage":
-        import stages
-        return stages.problems(stages.load(g), e["from"], e["to"], e["why"], list(e.get("not_needed") or []), g)
+        return [] if e["plan_version"] == current else [f"The plan is at version {current}; this card names version {e['plan_version']}."]
     if kind == "waiver":
         import rules
         known = [r["id"] for r in rules.load()[0] if r["target"] == "code"] + [r["id"] for r in rules.lint_rules()[0]]
@@ -275,23 +211,6 @@ def facts(spec, g):
     return []
 
 
-def approach_facts(e, g):
-    plan = read_plan(g / "plan.md")
-    n = len(plan_parts(plan["body"])[1]) if plan else 0
-    bad = [f"Plan row {r} does not exist: the plan has {n} rows." for r in e["rows"] if not 1 <= r <= n]
-    for f in e["files"]:
-        repo = repo_path(g, f["repo"])
-        if repo not in folders(g):
-            bad.append(f"{f['repo']} is not this task's folder or a repository in it.")
-            continue
-        tracked = git(repo, "ls-files", "--error-unmatch", "--", f["path"]) is not None
-        if f["change"] in ("edit", "delete") and not (tracked or Path(repo, f["path"]).exists()):
-            bad.append(f"{f['path']} is not in {f['repo']}: an edit or a delete names a file that is there (a file to make is change \"new\").")
-        if f["change"] == "new" and tracked:
-            bad.append(f"{f['path']} is already in {f['repo']}: change it with \"edit\".")
-    return bad
-
-
 def plan_spec(g):
     head, _, body = (g / "plan.md").read_text().partition("\n---\n")
     version = next(int(l.split(": ", 1)[1]) for l in head.splitlines() if l.startswith("version: "))
@@ -305,7 +224,7 @@ def plan_spec(g):
     area = lambda i, r: {"change": r[0], **({"why": r[1]} if len(r) > 1 and r[1] else {}),
                          **({"also": r[2]} if len(r) > 2 and r[2] and r[2].strip(". ").lower() not in ("none", "nothing", "no") else {}),
                          **({"files": [touches[i]]} if i in touches else {})}
-    return {"type": "approval", "kind": "implement", "title": f"Start work on plan version {version}: {many}",
+    return {"type": "approval", "kind": "implement", "title": f"Code change approval: {many} (plan version {version})",
             "why": cap(line("What I understood"), 25) or "Nothing is built before you approve the plan",
             "scope": "side work" if line("Main issue or side work").lower().startswith("side") else "main issue",
             "what_will_happen": [f"The {many} in the table below {'are' if len(changes) != 1 else 'is'} made, on this machine only",
@@ -344,39 +263,17 @@ def listing(g):
                      else "replaced" if card is not vs[-1] else "waiting")
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "newest": card is vs[-1],
                         "confirm": card.get("kind") in NEEDS_CONFIRM,
-                        "auto": bool(ok and a.get("by") == "always"),
-                        **({"step_states": step_states(card, a if ok else None, state)} if card.get("kind") == "approach" and not card["invalid"] else {})})
+                        "auto": bool(ok and a.get("by") == "always")})
     return out
 
 
-def step_states(card, answer, state):
-    picks = answer.get("steps") if answer and isinstance(answer.get("steps"), dict) else {}
-    out = {}
-    for s in card["exact"]["steps"]:
-        if state not in ("approved", "used"):
-            out[s["step"]] = "rejected" if state == "rejected" else "waiting"
-        else:
-            out[s["step"]] = {"approve": "approved", "reject": "rejected"}.get(picks.get(str(s["step"]), "approve"), "waiting")
-    return out
+def plan_approved(g):
+    current = plan_version(g)
+    return any(c.get("kind") == "implement" and c["state"] == "used" and c["exact"].get("plan_version") == current for c in listing(g))
 
 
-def approaches(g):
-    current, out = plan_version(g), {}
-    for c in listing(g):
-        if c.get("kind") == "approach" and c["state"] == "used" and c["exact"].get("plan_version") == current:
-            out[c["id"]] = c
-    return list(out.values())
-
-
-def allowed(g):
-    out = {}
-    for c in approaches(g):
-        for f in c["exact"]["files"]:
-            if all(c["step_states"].get(s) == "approved" for s in file_steps(f)):
-                out[(repo_path(g, f["repo"]), f["path"])] = f["change"]
-    extra = load(g / "approach" / "extra.json", [])
-    out.update({(i["repo"], i["path"]): None for i in extra if isinstance(i, dict) and i.get("kind") != "rule" and i.get("repo") and i.get("path")})
-    return out
+PLAN_CLOSED = ("No code changes before the user approves the Code change approval for the current plan: write the plan with "
+               "group.sh plan, wait for their Approve, then run group.sh do.")
 
 
 def mark_used(g, card):
@@ -408,18 +305,13 @@ def new(g, spec, replaces=None, by=None):
 
 
 def do(g, cid):
-    import deviation
     card = next((c for c in listing(g) if c["id"] == cid and c["newest"]), None)
     if card is None:
         return False, f"There is no card {cid}."
     if card["state"] != "approved":
-        rejected = (f"The user rejected deviation card {cid}: the builder changes nothing else until it is put back. Send the builder `FIX Point <n> — put back what deviation card {cid} "
-                    "lists`; while the card stands rejected it may change only those files. When its turn ends the check runs again: a clean "
-                    "check ends the pause, and anything left goes to the user as a new deviation card." if card.get("kind") == "deviation"
-                    else f"The user rejected card {cid}.")
         return False, {"waiting": f"Card {cid} still waits for the user's answer.", "used": f"Card {cid} was already acted on: each approval runs once.",
                        "change": f"The user asked for a change to card {cid}: write the new version (--replaces {cid}).",
-                       "rejected": rejected, "invalid": f"Card {cid} is not a valid card."}[card["state"]]
+                       "rejected": f"The user rejected card {cid}.", "invalid": f"Card {cid} is not a valid card."}[card["state"]]
     bad = facts(card, g)
     if bad:
         return False, " ".join(bad) + " Nothing was done; the approval stands only for what the card shows."
@@ -450,36 +342,18 @@ def do(g, cid):
         url = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
         done = (f"opened the pull request {e['head']} → {e['base']}" if kind == "pull-request" else f"changed the title and description of pull request {e['number']}") + (f": {url}" if url else "")
     elif kind == "implement":
-        done = (f"plan version {e['plan_version']} is agreed: the builder writes each point's approach card next (PLAN Point <n>), and no code "
-                "changes before the user approves that card")
-    elif kind == "approach":
-        if not (g / "approach" / f"{cid}.base.json").exists():
-            try:
-                deviation.baseline(g, cid)
-            except (OSError, RuntimeError, subprocess.SubprocessError) as x:
-                return False, f"The starting point of the code could not be saved ({x}); nothing was done."
-        shut = [str(n) for n, s in card["step_states"].items() if s != "approved"]
-        done = (f"building may start on point {e['point']}: only what approach card {cid} version {card['version']} names"
-                + (f". Step {', '.join(shut)} is not approved, so the files only it names stay closed until a new version of the card is "
-                   f"approved (--replaces {cid})" if shut else ""))
-    elif kind == "deviation":
-        deviation.keep(g, cid)
-        done = f"the user kept what deviation card {cid} lists: it counts as approved now, and the pause is over"
+        done = f"plan version {e['plan_version']} is agreed: the code is open for it; a change it does not cover is a new plan version"
     elif kind == "waiver":
         extra = g / "approach" / "extra.json"
-        deviation.save(extra, load(extra, []) + [{"kind": "rule", "rule": e["rule"], "repo": repo_path(g, e["repo"]), "path": e["path"],
-                                                  "text": e["text"], "why": e["why"], "card": cid}])
+        extra.parent.mkdir(exist_ok=True)
+        disk.save(extra, json.dumps(load(extra, []) + [{"kind": "rule", "rule": e["rule"], "repo": repo_path(g, e["repo"]), "path": e["path"],
+                                                        "text": e["text"], "why": e["why"], "card": cid}], indent=1, ensure_ascii=False) + "\n")
         done = f"the user waived rule {e['rule']} for exactly these lines of {e['path']}: the same text passes the guard and the checks from now on"
     elif kind == "lint-rule":
         import rules
         rid = rules.add_lint_rule(e, f"card {cid} version {card['version']}, {now()}")
         where = "every repository" if e["scope"] == "global" else f"every repository that uses {e['scope']}"
         done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: edits in {where} are checked against it from now on"
-    elif kind == "stage":
-        import stages
-        moved, done = stages.move(g, e["from"], e["to"], e["why"], cid, e.get("not_needed") or [])
-        if not moved:
-            return False, done + " Nothing was done."
     else:
         return True, f"Card {cid} is approved; the guard lets exactly its action through once."
     mark_used(g, card)
@@ -489,7 +363,6 @@ def do(g, cid):
 
 
 PERMISSION_WAIT = 45
-PERMISSION_STATES = ("waiting", "allowed", "denied", "timeout")
 
 
 def permission_what(tool, ti):
@@ -988,11 +861,10 @@ def kept(path, g):
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
     name = Path(str(path)).name
     if ANSWERS.search(str(path)) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED} \
-            or (p.parent == g.resolve() and p.name.startswith(".stage.")) or inside(g / "docs") \
-            or (any(c in str(path) for c in "$`") and (name in PROTECTED or name.startswith(".stage.") or name == "docs")):
+            or inside(g / "docs") or (any(c in str(path) for c in "$`") and (name in PROTECTED or name == "docs")):
         return ANSWERS_WHY
     if inside(g / "approach"):
-        return "The approach folder holds the code's approved starting point and the deviation checks; only the engine writes it."
+        return "The approach folder holds the rule waivers the user approved; only the engine writes it."
     if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.notepads_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
         return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
                 "Tell the user in a note: they change settings in the window.")
@@ -1008,10 +880,9 @@ def kept_refusal(cmd, name, rest, cwd, g):
     run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
     if run and kept(run, g) == ENGINE_WHY:
         if name == "group.sh":
-            return ENGINE_WHY if rest[:1] == ["member"] else (
-                "Picking the flow, starting a step and going Back to Implement or Back to Plan are the user's clicks in the window, "
-                "so the user sees why the task moves. Tell the user in the chat which you recommend and why; they decide."
-            ) if rest[:1] in (["flow"], ["back"], ["step-start"], ["end-step"], ["archive"]) else (
+            return (
+                "Archiving the task is the user's click in the window. Tell the user in the chat why you recommend it; they decide."
+            ) if rest[:1] == ["archive"] else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
                 "A session changes review comments only with its tools (add_comment, reply_to_comment, delete_comment, "
@@ -1038,7 +909,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
     for word in cmd["w"]:
         for part in {word, word.split("=", 1)[-1], *re.findall(r"~?/[\w./-]+", word)}:
             found = stands_for(part, cwd)
-            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "stages.py", "task_docs.py")):
+            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "task_docs.py")):
                 return ANSWERS_WHY if ANSWERS.search(part) else ENGINE_WHY
             for p in found or []:
                 if kept(p, g):
@@ -1048,9 +919,6 @@ def kept_refusal(cmd, name, rest, cwd, g):
     return None
 
 
-READONLY_WHY = ("You are a read-only member of this team: you read, search and run read-only commands and tests, and you write only in the "
-                "task's group folder (notes, reports, the notepad). Changing code or any other file is the builder's work: say what should "
-                "change in your reply to the coordinator.")
 WRITERS = {"cp", "mv", "rm", "rmdir", "touch", "tee", "truncate", "patch", "dd", "install", "ln", "mkdir", "chmod", "chown", "unlink", "shred"}
 
 
@@ -1072,21 +940,8 @@ def inside(p, folder):
     return folder in (p, *p.parents)
 
 
-def readonly_refusal(cmd, name, rest, cwd, g):
-    if name == "git" and git_sub(rest)[0] in GIT_LOCAL | GIT_REWRITES | {"checkout", "switch", "reset", "pull"}:
-        return READONLY_WHY
-    return write_refusal(cmd, name, rest, cwd, lambda p: None if inside(p, g) else READONLY_WHY, READONLY_WHY)
-
-
-BUILDER_ONLY = ("Only the builder changes the project's code, and only the files of an approved approach card. Say in your reply to the "
-                "coordinator what should change; the builder does it.")
-PAUSED_WHY = "The user said no to a change the approved approach does not name; until it is put back, nothing else changes."
-
-
-def builds(g, kind):
-    return kind == "builder" or (kind == "coordinator" and load(g / "group.json", {}).get("card") == "solo")
-
-
+VIEW_ONLY = ("This session's type does not change the project's code. Put the change in your plan or handoff; a Build session "
+             "makes it after the user approves its Code change approval card.")
 OUTSIDE_WHY = "A session changes nothing outside the task's own folders, the group folder and the temp folder."
 
 
@@ -1106,35 +961,9 @@ def code_refusal(g, p, kind):
         return outside_why(g)
     if not w or not inside(p, w) or inside(p, g):
         return None
-    if kind == "tester" and inside(p, Path((load(g / "group.json", {}).get("cwd") or {}).get("tester") or w, "references")):
-        return None
-    if not builds(g, kind):
-        return BUILDER_ONLY
-    import stages
-    at_stage = stages.edit_refusal(g)
-    if at_stage:
-        return at_stage
-    paused = load(g / "approach" / "paused.json")
-    card = next((c for c in listing(g) if c["id"] == paused.get("card") and c["newest"]), None) if paused else None
-    if card and card["state"] == "rejected":
-        flagged = {Path(i["repo"], i["path"]).resolve() for i in card["exact"]["items"] if i.get("repo") and i.get("path")}
-        return None if p in flagged else (f"{PAUSED_WHY} The user rejected deviation card {card['id']}: put back only what it lists "
-                                            f"({', '.join(sorted(str(f.relative_to(w)) for f in flagged if inside(f, w))) or 'no file'}).")
-    open_files = {Path(r, f).resolve() for r, f in allowed(g)}
-    if p in open_files or any(p in f.parents for f in open_files):
-        return None
-    rel, cards_now = p.relative_to(w), approaches(g)
-    if not cards_now:
-        return ("There is no approved approach card for the current plan version yet: no code changes before the user approves the point's "
-                "approach (the builder writes points/<n>-approach.json, the coordinator issues it with group.sh card, the user approves it, "
-                "the coordinator runs group.sh do).")
-    closed = [(c["id"], s) for c in cards_now for f in c["exact"]["files"] if Path(repo_path(g, f["repo"]), f["path"]).resolve() == p
-              for s in file_steps(f) if c["step_states"].get(s) != "approved"]
-    if closed:
-        return (f"{rel} belongs to step {closed[0][1]} of approach card {closed[0][0]}, which the user has not approved: it stays closed until "
-                f"they approve a new version of the card. Message the coordinator `QUESTION Point <n> — step {closed[0][1]}: <what you would change>`.")
-    return (f"{rel} is on no approved approach card. Message the coordinator `QUESTION Point <n> — need {rel} because <why>`; it goes to the "
-            "user as a new version of the approach card. Keep working on what the card names.")
+    if kind != "build":
+        return VIEW_ONLY
+    return None if plan_approved(g) else PLAN_CLOSED
 
 
 def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
@@ -1151,8 +980,7 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
             continue
         why = secret_refusal(cmd, name, rest, cwd, g, loaded) \
             or env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g) \
-            or (readonly_refusal(cmd, name, rest, cwd, g) if kind == "readonly"
-                else write_refusal(cmd, name, rest, cwd, lambda p: code_refusal(g, p, kind)) if kind else None)
+            or (write_refusal(cmd, name, rest, cwd, lambda p: code_refusal(g, p, kind)) if kind else None)
         if not why and kind and name in ("npm", "pnpm", "yarn") and {"-g", "--global"} & set(rest):
             why = outside_why(g)
         if why:
@@ -1214,8 +1042,6 @@ def refuse(g, issue, group_sh, tool, ti, cwd, kind=None):
         return shell_refusal(str(ti.get("command") or ""), how, str(Path(cwd, str(ti.get("cwd") or "."))), g, kind)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         p = Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")).resolve()
-        if kind == "readonly" and g.resolve() not in (p, *p.parents):
-            return READONLY_WHY
         why = kept(Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")), g) or (code_refusal(g, p, kind) if kind else None)
         if why:
             return why

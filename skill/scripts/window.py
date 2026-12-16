@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-HELP = """The ai_sloth window as a session's tools: answer, draw, ask, review, report, lint, check, point and stage.
+HELP = """The ai_sloth window as a session's tools: answer, draw, ask, review, report, lint, check and point.
 Usage: window.py mermaid [--blocks] < diagrams (split at %%next lines) | window.py guide <task> <role> <folder>"""
 import json
 import re
@@ -10,14 +10,13 @@ from pathlib import Path
 
 import cards
 import comments
+import disk
 import group_read as R
 import rules
-import stages
 
 DIAGRAMS = ("flowchart", "graph", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "sequenceDiagram", "gantt", "pie",
             "journey", "mindmap", "timeline")
 MERMAID_MAX = 8000
-SAID_MAX = 4000
 RUNNERS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm"}
 GUIDE = Path(__file__).resolve().parents[1] / "roles" / "activity.md"
 
@@ -63,24 +62,12 @@ def note(g, run, role, text, reply_to, *more, ask: object = None):
     if why:
         return False, why
     kind, asking = ask_args(ask)
-    with stages.locked(g, ".inbox.lock"):
+    with disk.locked(g / ".inbox.lock"):
         ok, out = run(role, kind, str(text), *re_args, *asking, *more, verb="note")
         if not ok:
             return False, out
         hints = out.partition("\n")[2].strip()
         return True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}" + (f"\n{hints}" if hints else "")
-
-
-def say(g, role, text, reply_to):
-    text = str(text or "").strip()
-    if role != "coordinator" or not text or len(text) > SAID_MAX:
-        return False, f"say is the coordinator's, with text of 1 to {SAID_MAX} characters."
-    re_args, why = reply_args(g, reply_to)
-    if why:
-        return False, why
-    with stages.locked(g, ".inbox.lock"):
-        R.record(g, "inbox.jsonl", {"at": R.now(), "from": role, "kind": "said", "text": text, **({"re": int(reply_to[1:])} if re_args else {})})
-        return True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}"
 
 
 def send_message(g, run, role, a):
@@ -135,16 +122,17 @@ def submit_review(g, by, summary, found):
             bad.append(f"{c.get('file') if isinstance(c, dict) else c}: {why}")
     if not ids:
         return False, "No comment could be placed: " + " ".join(bad)
-    with stages.locked(g, ".reviews.lock"):
+    with disk.locked(g / ".reviews.lock"):
         n = len(R.jsonl(g / "reviews.jsonl")) + 1
         R.record(g, "reviews.jsonl", {"at": R.now(), "id": f"r{n}", "by": by, "summary": str(summary).strip(), "comments": ids})
+        comments.reviewed(g, f"r{n}", by, ids)
     return True, json.dumps({"review": f"r{n}", "comments": ids, "not_placed": bad})
 
 
-def write_report(g, run, role, title, markdown, kind, summary=""):
+def write_report(g, run, role, title, markdown, kind, summary="", folder="", fmt=""):
     f = draft(g, "report", str(markdown))
     try:
-        return run(f"agent:{role}", str(kind), str(title), str(f), *([str(summary)] if summary else []), verb="report")
+        return run(f"agent:{role}", str(kind), str(title), str(f), str(summary or ""), *([str(folder or ""), "html"] if fmt == "html" else [str(folder)] if folder else []), verb="report")
     finally:
         f.unlink()
 
@@ -230,21 +218,9 @@ def show_file(g, role, path, line=None):
     return True, f"Asked the window to open {path}" + (f":{line}" if line else "")
 
 
-def stage_status(g):
-    s = stages.load(g)
-    if not s or s is stages.BROKEN:
-        return False, "This task has no stages, or its stage.json cannot be read."
-    return True, json.dumps({"line": stages.line(s), "stage": s["stage"], "name": stages.name(s),
-                             "signed_by_agent": (s.get("signed") or {}).get("agent"), "code_edits": stages.may_change_code(s),
-                             "open_blocking_comments": [c["id"] for c in comments.open_blocking(g)],
-                             "reasons_to_pick_up": [r["why"] for r in s.get("reopened") or [] if not r.get("done")]})
-
-
 def tool(g, role, by, name, a, run):
     if name == "send_message":
         return send_message(g, run, role, a)
-    if name == "say":
-        return say(g, role, a.get("text"), a.get("reply_to"))
     if name == "send_diagram":
         return send_diagram(g, run, role, a.get("mermaid", ""), a.get("caption", ""), a.get("reply_to"))
     if name == "ask_approval":
@@ -256,7 +232,7 @@ def tool(g, role, by, name, a, run):
     if name == "write_report":
         return write_report(g, run, role, a.get("title", ""), a.get("markdown", ""), a.get("kind") or "report")
     if name == "add_doc":
-        return write_report(g, run, role, a.get("title", ""), a.get("text", ""), "doc", a.get("summary") or "")
+        return write_report(g, run, role, a.get("title", ""), a.get("text", ""), "doc", a.get("summary") or "", a.get("folder") or "", a.get("format") or "")
     if name == "read_comments":
         return read_comments(g, a.get("target"), a.get("status"), True if a.get("blocking") else None)
     if name == "run_lint":
@@ -267,11 +243,6 @@ def tool(g, role, by, name, a, run):
         return lint_repo(g, a.get("repo"))
     if name == "show_file":
         return show_file(g, role, a.get("path", ""), a.get("line"))
-    if name == "stage_status":
-        return stage_status(g)
-    if name == "sign_stage":
-        import handoffs
-        return handoffs.sign(g, a.get("what", ""), a.get("stage"))
     return False, f"There is no window tool called {name}."
 
 

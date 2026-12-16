@@ -4,7 +4,7 @@ const { ipcMain } = require('electron');
 const PAGES = { ok: true, pages: [
   { name: 'index', title: 'Help', text: '# Help\n\nWhat each part of ai_sloth does.' },
   { name: 'lint', title: 'Lint', text: '# Lint\n\nThe checks run on each repository.\n\n## Your rules\n\nA rules file of your own.\n\n' + 'Filler line.\n\n'.repeat(40) + '## Pick a level\n\nError stops a step; warning only shows.' },
-  { name: 'chat', title: 'Chat', text: '# Chat\n\nTalk to the coordinator here.' }] };
+  { name: 'chat', title: 'Chat', text: '# Chat\n\nTalk to a session here.' }] };
 const SIDE = '[data-help-side]', BODY = '[data-help-body]';
 
 function fakeBridge(T) {

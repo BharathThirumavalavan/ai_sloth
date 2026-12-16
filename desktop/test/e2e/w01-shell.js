@@ -20,13 +20,13 @@ module.exports = (step, T) => {
     await T.until(`${p} is the tab shown`, `Tabs.active()?.key === 'file:${p}'`);
   };
   const fresh = async () => {
-    await T.closeStart();
+    await T.openSession();
     await T.js(`window.confirm = () => true; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
     while (await T.js(`const x = document.querySelector('${FILE_TAB} [data-part=close]'); if (x) x.click(); return !!x`)) await T.sleep(30);
     await T.js(`go('chat')`);
     await T.openTab('code');
     await T.js(`dispatchEvent(new Event('focus'))`);
-    await groupsAre('the chat alone', ['Sloth*']);
+    await groupsAre('the chat alone', ['Build*']);
     if (await T.js(`return document.querySelector('${row('app')}')?.getAttribute('aria-expanded') === 'true'`)) {
       await T.click(row('app'));
       await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
@@ -79,16 +79,12 @@ module.exports = (step, T) => {
     await T.click('#command-center');
     await T.until('the task list under the command center, the keys on the task this window is on', `!document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#grp-tasks .task-row.current')`);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.querySelector('.task-id').textContent), [...document.querySelectorAll('#task-quick > button')].map((r) => r.lastChild.textContent)]`),
-      [['e2e'], ['New task', 'Task board', 'Manage tasks']]);
+      [['e2e'], ['New task', 'Task board']]);
     const quick = await box('#task-quick');
     assert.ok(quick.top >= cc.bottom - 4 && Math.abs((quick.left + quick.right) / 2 - (cc.left + cc.right) / 2) <= 1, 'the list hangs under the command center');
     await T.shot('w01-command-center');
     T.key('Escape');
     await T.until('Esc closes the list', `document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'false'`);
-    await T.click('#command-center');
-    await T.js(`document.querySelector('#task-manage').click()`);
-    await T.until('Manage tasks opens the Tasks box, the list gone', `!document.querySelector('#tasks').hidden && document.querySelector('#task-quick').hidden`);
-    await T.click('#tasks-close');
     await T.click('#command-center');
     await T.js(`document.querySelector('#task-board').click()`);
     await T.until('Task board opens the board, the list gone', `Board.isOpen() && document.querySelector('#task-quick').hidden`);
@@ -97,10 +93,10 @@ module.exports = (step, T) => {
     T.key('F1');
     await T.until('the Help tab, from F1', `Tabs.active()?.kind === 'help'`);
     await T.js(`closeTab('help')`);
-    assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected'), t.querySelector('svg')?.dataset.look]`),
-      ['chat', true, 'Close Sloth (ctrl+w)', '1', 'true', 'focused']);
+    assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected')]`),
+      ['chat', true, 'Close Build (ctrl+w)', '1', 'true']);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity nav [data-id]')].filter((b) => !b.hidden).slice(0, 2).map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-      [['chat', 'Sloths', 'forum'], ['code', 'Code', 'folder_open']], 'Sloths is the first sidebar tab, above Explorer');
+      [['chat', 'Chats', 'forum'], ['code', 'Code', 'folder_open']], 'Chats is the first sidebar tab, above Explorer');
     T.key('w', ['control']);
     await groupsAre('ctrl+w closes the chat', ['']);
     assert.deepEqual(await T.js(`const g = document.querySelector('.egroup'), v = g.querySelector('.view-none');
@@ -110,36 +106,36 @@ module.exports = (step, T) => {
     await shots('w01-no-tabs');
     await T.click('#activity [data-id="chat"]');
     await groupsAre('the Chats sidebar tab only shows its menu: no chat opens by itself', ['']);
-    await T.click('#grp-chats [data-chat="sloth"]');
-    await groupsAre('Sloth in the Chats menu opens the chat again', ['Sloth*']);
+    await T.click('#grp-chats [data-chat="chat1"]');
+    await groupsAre('Build in the Chats menu opens the chat again', ['Build*']);
     assert.deepEqual(await T.js(`return [S.layout.activity, S.layout.sideOpen, document.querySelector('#view-chat').getClientRects().length > 0, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
-      ['chat', true, true, ['chats', 'steps']], 'and its sidebar menu shows the chats, then the steps; a task with step sessions has no Team group');
+      ['chat', true, true, ['chats']], 'and its sidebar menu shows the chats only');
     await T.shot('w01-chat-part');
     await T.click('#doc-head [data-key="chat"] [data-part=close]');
     await groupsAre('its × closes it', ['']);
-    await T.click('#grp-chats [data-chat="sloth"]');
-    await groupsAre('Sloth in the Chats menu, already shown: the chat is back', ['Sloth*']);
+    await T.click('#grp-chats [data-chat="chat1"]');
+    await groupsAre('Build in the Chats menu, already shown: the chat is back', ['Build*']);
     assert.equal(await T.js(`return S.layout.sideOpen`), true, 'and the menu stays');
     await T.click('#activity [data-id="chat"]');
     await T.until('with the chat in front, Chat folds the side bar as any sidebar tab does', `document.querySelector('#app').classList.contains('side-hidden')`);
     await T.openTab('code');
-    await groupsAre('another sidebar tab switches the menu and leaves the chat open', ['Sloth*']);
+    await groupsAre('another sidebar tab switches the menu and leaves the chat open', ['Build*']);
     assert.deepEqual(await T.js(`const c = document.querySelector('#composer'), p = document.querySelector('#page-chat');
       return [p.contains(c), c.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom, !!document.querySelector('.progress-line')]`),
     [true, true, false], 'the message box is at the bottom of the chat tab; no progress line runs over its top');
     await open('app/names.js', false);
-    await groupsAre('a single click opens a temporary tab', ['Sloth names.js*~']);
+    await groupsAre('a single click opens a temporary tab', ['Build names.js*~']);
     assert.equal((await css(`${FILE_TAB} [data-part=label]`, 'fontStyle'))[0], 'italic');
     await T.click('#activity [data-id="chat"]');
-    await T.click('#grp-chats [data-chat="sloth"]');
-    await groupsAre('behind another tab, Sloth in the Chats menu brings the chat to the front', ['Sloth* names.js~']);
+    await T.click('#grp-chats [data-chat="chat1"]');
+    await groupsAre('behind another tab, Build in the Chats menu brings the chat to the front', ['Build* names.js~']);
     await T.openTab('code');
     await open('app/reminders.js', false);
-    await groupsAre('the next click replaced it in its place', ['Sloth reminders.js*~']);
+    await groupsAre('the next click replaced it in its place', ['Build reminders.js*~']);
     await T.js(`document.querySelector('${FILE_TAB}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-    await groupsAre('a double click on the tab keeps it', ['Sloth reminders.js*']);
+    await groupsAre('a double click on the tab keeps it', ['Build reminders.js*']);
     await open('app/names.js');
-    await groupsAre('a double click opens a kept tab beside the kept one', ['Sloth reminders.js names.js*']);
+    await groupsAre('a double click opens a kept tab beside the kept one', ['Build reminders.js names.js*']);
     await T.until('the breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
     assert.deepEqual([(await box('.egroup .crumbs')).height, Math.round((await box('.egroup .crumbs')).top - (await box('.egroup')).top), (await css('.egroup .crumbs', 'fontSize'))[0]], [22, 1, '13px']);
     await T.click(row('app'));
@@ -147,16 +143,13 @@ module.exports = (step, T) => {
     await T.click('.egroup .crumbs [data-reveal="app"]');
     await T.until('the folder shown in Files: open and with the keys', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'true' && document.activeElement.dataset.path === 'app'`);
     T.key('Tab', ['control']);
-    await groupsAre('ctrl+tab: the tab shown before', ['Sloth reminders.js* names.js']);
+    await groupsAre('ctrl+tab: the tab shown before', ['Build reminders.js* names.js']);
     await T.click(CHAT);
-    await groupsAre('the chat again, by its tab', ['Sloth* reminders.js names.js']);
+    await groupsAre('the chat again, by its tab', ['Build* reminders.js names.js']);
     assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id).filter((x) => x !== 'sb-problems'); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
-      [['sb-folder', 'step-chip', 'sb-branch'], false]);
+      [['sb-folder', 'sb-branch'], false]);
     const sb = await box('#statusbar');
-    const stepNow = await T.js(`return document.querySelector('#grp-steps [aria-current=step] > button').children[1].textContent`);
-    assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), await T.text('#step-chip')], [24, 0, 0, 0, stepNow]);
-    assert.equal(await T.js(`return !!document.querySelector('#mode-chip')`), false, 'no mode chip: the folder and the step instead');
-    await T.until('closed', `document.querySelector('#mode').hidden`);
+    assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`)))], [24, 0, 0, 0]);
     T.key('j', ['control']);
     await T.until('the panel', `!document.querySelector('#panel').hidden && document.querySelector('#panel-toggle').getAttribute('aria-pressed') === 'true'`);
     const [panel, grp] = [await box('#panel'), await box('#groups')];
@@ -177,10 +170,10 @@ module.exports = (step, T) => {
     await T.until('settings, as a tab', `document.querySelector('.doc-tab.on')?.dataset.key === 'settings' && !!document.querySelector('#view-settings h1') && document.querySelector('#view-settings').getClientRects().length > 0`);
     const [st, side] = [await box('#view-settings'), await box('#side')];
     assert.ok(side.width > 0 && st.left >= side.right && (await T.text('#side-name')) === 'Source Control', 'the side bar is beside the settings page, still on its part');
-    await groupsAre('one more tab', ['Sloth reminders.js names.js Settings*']);
+    await groupsAre('one more tab', ['Build reminders.js names.js Settings*']);
     await shots('w01-settings');
     T.key('w', ['control']);
-    await groupsAre('ctrl+w closes the settings tab and shows the tab shown before it', ['Sloth* reminders.js names.js']);
+    await groupsAre('ctrl+w closes the settings tab and shows the tab shown before it', ['Build* reminders.js names.js']);
     await fresh();
     remove(['GUIDE.md']);
   });
@@ -190,18 +183,18 @@ module.exports = (step, T) => {
     await fresh();
     await open('app/names.js');
     await T.click('#doc-head [data-action="split"]');
-    await groupsAre('Split Right copies the file into a second group', ['Sloth names.js*', 'names.js*']);
+    await groupsAre('Split Right copies the file into a second group', ['Build names.js*', 'names.js*']);
     await open('app/reminders.js');
-    await groupsAre('a file opens in the group that has the keys', ['Sloth names.js*', 'names.js reminders.js*']);
+    await groupsAre('a file opens in the group that has the keys', ['Build names.js*', 'names.js reminders.js*']);
     assert.equal(await T.js(`return ${shownViews}`), 1, 'and shows on its own, full width');
     await T.click('#doc-head .tab-half[data-key="file:app/names.js"]');
-    await groupsAre('the grouped tab brings the split back as it was', ['Sloth names.js*', 'names.js* reminders.js']);
+    await groupsAre('the grouped tab brings the split back as it was', ['Build names.js*', 'names.js* reminders.js']);
     await T.until('both files on screen', `JSON.stringify([...document.querySelectorAll('.egroup')].map((g) => [g.querySelector('.crumbs').textContent, [...g.querySelectorAll('.view-file .monaco-editor')].filter((e) => e.getClientRects().length).length]))
       === ${JSON.stringify(JSON.stringify([['app›names.js', 1], ['app›names.js', 1]]))}`, 15000);
     const [a, b, sash] = [await box('.egroup:nth-of-type(1)'), await box('.gsplit > .egroup:last-child'), await box('#groups .sash')];
     assert.deepEqual([Math.round(b.left - a.right), Math.round(sash.width), Math.abs(a.width - b.width) <= 2, Math.round(a.top - b.top)], [4, 4, true, 0], 'side by side, a 4px sash in the gap, half each');
     await pick('reminders.js', 'Split down', 1);
-    await groupsAre('three groups', ['Sloth names.js*', 'names.js* reminders.js', 'reminders.js*']);
+    await groupsAre('three groups', ['Build names.js*', 'names.js* reminders.js', 'reminders.js*']);
     const [g2, g3] = await T.js(`return [...document.querySelectorAll('.egroup')].slice(1).map((g) => { const r = g.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.bottom)]; })`);
     assert.deepEqual([g3[0] - g2[0], g3[1] - g2[2]], [0, 4], 'the third is under the second, 4px apart');
     T.key('\\', ['control']);
@@ -216,12 +209,12 @@ module.exports = (step, T) => {
     await shots('w03-groups');
     await T.js(`Panel.toggle(false)`);
     await T.js(`closeTab('file:app/reminders.js', Layout.order(S.layout)[2])`);
-    await groupsAre('a group goes with its last tab', ['Sloth names.js*', 'names.js* reminders.js']);
+    await groupsAre('a group goes with its last tab', ['Build names.js*', 'names.js* reminders.js']);
     assert.deepEqual(await drag('#doc-head [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
-    await groupsAre('the chat moved to a new screen on that edge', ['names.js*', 'names.js* reminders.js', 'Sloth*']);
+    await groupsAre('the chat moved to a new screen on that edge', ['names.js*', 'names.js* reminders.js', 'Build*']);
     assert.deepEqual(await T.js(`return [document.querySelector('.drop-overlay'), document.body.classList.contains('tab-dragging'), document.querySelector('#view-chat').getClientRects().length > 0]`), [null, false, true], 'the mark goes with the drop; the chat shows in its new screen');
     assert.deepEqual((await drag('#doc-head .tab-half[data-key="chat"]', '#doc-head .doc-tabs', 0.99, 0.5))[0], 'strip');
-    await groupsAre('dragged out of the grouped tab: the chat joins the first screen, its own screen gone', ['names.js* Sloth', 'names.js* reminders.js']);
+    await groupsAre('dragged out of the grouped tab: the chat joins the first screen, its own screen gone', ['names.js* Build', 'names.js* reminders.js']);
     assert.deepEqual(await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', TEAL]);
     await groupsAre('moved into the first screen', ['names.js Chat reminders.js*', 'names.js*']);
     assert.deepEqual((await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.gsplit > .egroup:last-child .group-body', 0.5, 0.5, true))[0], 'centre');
@@ -229,10 +222,10 @@ module.exports = (step, T) => {
     await T.js(`const s = document.querySelector('#doc-head .doc-tabs'), g = Layout.order(S.layout)[0], t = s.querySelector('[data-key="chat"]'), to = s.querySelector('[data-from="' + g + '"][data-key="file:app/names.js"]'), r = to.getBoundingClientRect(), dt = new DataTransfer();
       const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 4, clientY: r.top + 10 };
       t.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); to.dispatchEvent(new DragEvent('dragover', at)); to.dispatchEvent(new DragEvent('drop', at))`);
-    await groupsAre('reordered in the header', ['Sloth names.js reminders.js*', 'names.js reminders.js*']);
+    await groupsAre('reordered in the header', ['Build names.js reminders.js*', 'names.js reminders.js*']);
     await T.js(`location.reload()`);
     await T.until('the window back with both groups', `typeof S !== 'undefined' && !!S.st && document.querySelectorAll('.egroup').length === 2`, 20000);
-    await groupsAre('as they were left', ['Sloth names.js reminders.js*', 'names.js reminders.js*']);
+    await groupsAre('as they were left', ['Build names.js reminders.js*', 'names.js reminders.js*']);
     await fresh();
   });
 
@@ -241,7 +234,7 @@ module.exports = (step, T) => {
     write(Object.fromEntries(names.map((n) => [n, `${n}\n`])));
     await fresh();
     for (const n of names) await open(n);
-    await groupsAre('four files open', ['Sloth a.txt b.txt c.txt d.txt*']);
+    await groupsAre('four files open', ['Build a.txt b.txt c.txt d.txt*']);
     await menuOn('b.txt');
     assert.deepEqual(await menuSays(), ['Close', 'Close others', 'Close to the right', 'Close saved', 'Close all', '-', 'Copy path', 'Copy relative path', '-', 'Reveal in side bar', '-', 'Keep open', 'Make temporary', 'Pin', '-', 'Split right', 'Split down']);
     assert.deepEqual(await menuOff(), ['Keep open'], 'a kept tab has nothing to keep');
@@ -251,8 +244,8 @@ module.exports = (step, T) => {
     await shots('w04-tab-menu');
     T.key('Escape');
     await T.until('Esc closes the menu', `!document.querySelector('${MENU}')`);
-    await groupsAre('and nothing else', ['Sloth a.txt b.txt c.txt d.txt*']);
-    await menuOn('Sloth');
+    await groupsAre('and nothing else', ['Build a.txt b.txt c.txt d.txt*']);
+    await menuOn('Build');
     assert.deepEqual(await menuOff(), ['Copy path', 'Copy relative path', 'Reveal in side bar', 'Keep open', 'Make temporary', 'Pin'], 'the chat closes as any tab; it has no path and is never pinned or temporary');
     await T.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
     await T.until('a click elsewhere closes the menu', `!document.querySelector('${MENU}')`);
@@ -336,10 +329,10 @@ module.exports = (step, T) => {
     await T.until('the list in place', `!document.querySelector('${LIST}').getAnimations().length`);
     assert.deepEqual(await T.js(`const m = document.querySelector('${LIST}'), b = document.querySelector('${more}');
       return [[...m.querySelectorAll('[role=menuitemradio]')].map((r) => r.querySelector('.flex-1').textContent + (r.getAttribute('aria-checked') === 'true' ? '*' : '')), b.dataset.state, Math.round(m.getBoundingClientRect().right - b.getBoundingClientRect().right)]`),
-      [['Sloth', 'a.txt', 'b.txt*'], 'pressed', 0]);
+      [['Build', 'a.txt', 'b.txt*'], 'pressed', 0]);
     await T.js(`[...document.querySelectorAll('${LIST} [role=menuitemradio]')].find((r) => r.querySelector('.flex-1').textContent === 'a.txt').click()`);
     await T.until('the list closed, the button no longer pressed', `!document.querySelector('${LIST}') && !document.querySelector('${more}')?.hasAttribute('data-state')`);
-    await groupsAre('a.txt shown', ['Sloth a.txt* b.txt']);
+    await groupsAre('a.txt shown', ['Build a.txt* b.txt']);
     await fresh();
     remove(['a.txt', 'b.txt']);
   });
@@ -384,7 +377,7 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
     assert.deepEqual({ window: await size('body'), main: await size('#groups', 'lineHeight'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
-      tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
+      tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#sb-mode') },
     { window: ['13px'], main: ['14px', '20px'], chat: ['14px', '20px'], chat_title: ['14px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['14px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
     assert.match((await css('body', 'fontFamily'))[0], /^Quicksand/, 'the interface is Quicksand');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
@@ -445,13 +438,6 @@ module.exports = (step, T) => {
     await T.click('#tasks-open');
     await T.until('the Tasks button closes it', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
     assert.deepEqual(await where(), before, 'after the Tasks button: the same tab, the same side part');
-    const shown = `[!document.querySelector('#tasks').hidden, !document.querySelector('#board').hidden]`;
-    await T.js(`toggleTasks(true)`);
-    await T.click('#tasks-open');
-    await T.until('the board opened over the Tasks box closes the box', `JSON.stringify(${shown}) === '[false,true]'`);
-    await T.js(`toggleTasks(true)`);
-    await T.until('the Tasks box opened over the board closes the board', `JSON.stringify(${shown}) === '[true,false]'`);
-    await T.js(`toggleTasks(false)`);
     const other = path.join(path.dirname(fx.g), 'sloth-w01long'), cwd = '/home/someone/Development/personal/worktree/projects/a/very/deep/folder/alpha-int';
     fs.mkdirSync(other, { recursive: true });
     fs.writeFileSync(path.join(other, 'group.json'), JSON.stringify({ front: 'ai_sloth', name: 'w01long', cwd: { coordinator: cwd } }));
@@ -473,25 +459,29 @@ module.exports = (step, T) => {
     await T.openTab('chat');
   });
 
-  step('W1 the board\'s New task closes the board and opens the Tasks box at its folder picker', async () => {
+  const newPage = `!!document.querySelector('#new-task-said') && activeTab()?.key === 'newtask'`;
+  const closeNew = async () => { await T.click('#new-task-cancel'); await T.until('the page closes', `!Layout.groupOf(S.layout, 'newtask')`); };
+
+  step('W1 the board\'s New task closes the board and opens the New task page: folder, scope, name and setup, Start on screen', async () => {
     await T.click('#tasks-open');
-    await T.until('the board is open with New task in its header, beside Close', `!document.querySelector('#board').hidden && document.querySelector('#board-new').getAttribute('aria-label') === 'New task'
+    await T.until('the board is open with New task in its header, beside Close', `!document.querySelector('#board').hidden && document.querySelector('#board-new').textContent.includes('New task')
       && document.querySelector('#board-new').nextElementSibling === document.querySelector('#board-close')`);
     await T.click('#board-new');
-    await T.until('the board closed, the Tasks box open with its folder picker', `document.querySelector('#board').hidden && !document.querySelector('#tasks').hidden && document.activeElement === document.querySelector('#task-pick')`);
+    await T.until('the board closed, the New task page open', `document.querySelector('#board').hidden && ${newPage}`);
+    assert.deepEqual(await T.js(`return ['#new-task-folder', '#task-pick', '[data-kind="bug"]', '[data-kind="feature"]', '[data-kind="research"]', '#task-id', '#task-start', '#new-task-cancel']
+      .map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })`),
+      [true, true, true, true, true, true, true, true], 'every part of the page is on screen');
     await T.shot('w01-board-new-task');
-    await T.click('#tasks-close');
-    await T.until('the box closes', `document.querySelector('#tasks').hidden`);
+    await closeNew();
   });
 
-  step('W1 the task switcher\'s New task opens the Tasks box and shuts the switcher', async () => {
+  step('W1 the task switcher\'s New task opens the New task page and shuts the switcher', async () => {
     await T.click('#command-center');
     await T.until('the switcher', `!document.querySelector('#task-quick').hidden`);
     await T.click('#task-new');
-    await T.until('the Tasks box open, the switcher shut', `!document.querySelector('#tasks').hidden && document.querySelector('#task-quick').hidden`);
+    await T.until('the page open, the switcher shut', `${newPage} && document.querySelector('#task-quick').hidden`);
     await T.shot('w01-switcher-new-task');
-    await T.click('#tasks-close');
-    await T.until('the box closes', `document.querySelector('#tasks').hidden`);
+    await closeNew();
   });
 
   step('W1 another task in the side bar that starts waiting for the user says so in the status bar and the notice', async () => {
@@ -502,7 +492,7 @@ module.exports = (step, T) => {
     try {
       await T.js(`return api.tasks.show('sloth-w01wait', true)`);
       await T.until('the task read in the side bar, nothing waiting', `S.tasks.some((t) => t.issue === 'sloth-w01wait' && t.shown && t.waiting === 0)`, 10000);
-      fs.appendFileSync(path.join(other, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'question', by: 'test', text: '**Pick one**\n- Which one?' })}\n`);
+      fs.appendFileSync(path.join(other, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'chat1', kind: 'question', by: 'test', text: '**Pick one**\n- Which one?' })}\n`);
       await T.until('the status bar says it waits, with Open', `document.querySelector('#status').textContent.startsWith('w01wait waits for you') && !!document.querySelector('#status button')`, 10000);
       assert.deepEqual(asked, [['w01wait: waiting for you', 'The other task']], 'one notice');
       await T.shot('w01-task-waits');

@@ -9,10 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from disk import now, save
-from plan import plan_parts, read_plan
 import settings as SET
 import ptyctl
-import stages
 
 HC = os.environ.get("HC") or str(Path(__file__).resolve().parent / "hc")
 HC_OWN = os.path.realpath(Path(__file__).resolve().parent / "hc")
@@ -32,9 +30,6 @@ HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))
 
 KINDS = {"info": ("ℹ️  Result", ""), "question": ("❓ Decision needed", "waiting for you"),
          "approve": ("✋ Waiting for your yes", "waiting for you")}
-ROLES = ("coordinator", "builder", "tester")
-STAGES = ("Pre-plan", "Plan", "Build", "Test", "Review", "Done")
-YES = re.compile(r"^(yes|go)\b", re.I)
 PROMPT = re.compile(r"^\W*❯\s*\d+\.\s+\S|\bDo you (want|trust)\b|\btrust\b.*\?|\b(Esc|Enter) to (cancel|confirm|exit)\b", re.I)
 RULE = re.compile(r"^\s*─{10,}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -84,18 +79,8 @@ def save_json(path, data):
     save(path, json.dumps(data, indent=1) + "\n")
 
 
-def is_approval(line):
-    return bool(YES.match(line.strip())) and len(line.split()) <= 4
-
-
-def roles_of(j):
-    listed = [r for r in j.get("roles") or [] if isinstance(r, str) and re.fullmatch(r"[a-z][a-z0-9]{0,10}", r)]
-    return listed or list(ROLES)
-
-
 def session_dir(j):
-    cwd = j.get("cwd") or {}
-    return cwd.get("builder" if "builder" in roles_of(j) else "coordinator")
+    return (j.get("cwd") or {}).get("coordinator")
 
 
 def files_stamp(g):
@@ -106,9 +91,9 @@ def files_stamp(g):
             out.append([st.st_mtime_ns, st.st_size])
         except OSError:
             out.append(None)
-    for n in ("plan.md", "plan-approvals.jsonl", "decisions.md", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
+    for n in ("plan.md", "plan-approvals.jsonl", "decisions.md", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl",
-              "approach", "doing", "progress.jsonl", "window-events.jsonl", "stage.json", "ai_sloth.db", "ai_sloth.db-wal"):
+              "progress.jsonl", "window-events.jsonl", "ai_sloth.db", "ai_sloth.db-wal"):
         try:
             st = (g / n).stat()
             out.append([st.st_mtime_ns, st.st_size])
@@ -117,143 +102,24 @@ def files_stamp(g):
     return out
 
 
-def approval(g, version):
-    return next((a for a in reversed(jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
-
-
 def record(g, name, row):
     with open(g / name, "a") as fh:
         fh.write(json.dumps(row) + "\n")
 
 
-def user_line(g, line, role=None, asking=False, shown=None, waits="disk", extra="", files=None):
-    if asking:
-        return {"refused": "asking"}
-    if role:
-        return {"to": role, "text": f"[from the user] {line}" + extra, "agreed": None, "rows": []}
-    p = read_plan(g / "plan.md")
-    on_disk = p["version"] if p else None
-    n = len(jsonl(g / "talk-sent.jsonl")) + 1
-    sent = ("talk-sent.jsonl", {"at": now(), "text": line, **({"files": files} if files else {})})
-    waiting = {"shown": shown, "disk": on_disk}.get(waits)
-    if waiting is not None and not approval(g, waiting) and is_approval(line):
-        if shown is None:
-            return {"refused": "plan not shown", "version": on_disk}
-        if shown != on_disk:
-            return {"refused": "plan changed", "version": on_disk}
-        text = f"[from the user, message {n}] yes — approves plan version {on_disk}"
-        if line.lower().strip(" .!") not in ("yes", "go"):
-            text += f' (their words: "{line}")'
-        return {"to": "coordinator", "text": text + extra, "agreed": on_disk,
-                "rows": [("plan-approvals.jsonl", {"version": on_disk, "at": now(), "text": line}), sent]}
-    return {"to": "coordinator", "text": f"[from the user, message {n}] {line}" + extra, "rows": [sent], "agreed": None}
-
-
 def open_questions(notes, sent):
     asks = [n for n in notes if KINDS.get(n.get("kind"), ("", ""))[1]]
-    events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent if not s.get("to")])
+    events = sorted([(n["at"], 0, i + 1, str(n.get("from") or "").removeprefix("agent:")) for i, n in enumerate(asks)]
+                    + [(s["at"], 1, str(s.get("text", "")), str(s.get("to") or "")) for s in sent])
     still = []
-    for _, what, x in events:
+    for _, what, x, session in events:
         if what == 0:
-            still.append(x)
+            still.append((x, session))
             continue
         named = {int(q) for q in re.findall(r"\d+", (re.match(r"\s*(?:q\d+\b(?:\s*(?:,|&|and)\s*)?)+", x, re.I) or [""])[0])}
-        if named:
-            still = [q for q in still if q not in named]
-        elif still and not x.rstrip().endswith("?"):
-            still.pop()
-    return set(still)
-
-
-ROWS_LINE = re.compile(r"^Rows?:[ \t]*([\d, \t\-–]+|[\d \t,]+and[ \t]+\d+)[ \t]*$", re.M | re.I)
-
-
-def row_points(g, n):
-    named, own = {}, set()
-    for f in g.glob("points/*.md"):
-        if not f.stem.isdigit():
-            continue
-        try:
-            m = ROWS_LINE.search(f.read_text(errors="replace")[:4000])
-        except OSError:
-            continue
-        if not m:
-            continue
-        own.add(int(f.stem))
-        for part in re.split(r"[,\s]+(?:and\s+)?", re.sub(r"\s*[-–]\s*", "-", m[1]).strip()):
-            a, _, b = part.partition("-")
-            if a.isdigit():
-                for r in range(max(1, int(a)), min(n, int(b if b.isdigit() else a)) + 1):
-                    named.setdefault(r, int(f.stem))
-    return {i: named.get(i, i if i not in own else None) for i in range(1, n + 1)}
-
-
-STAMPED = re.compile(r"^- (\d{4}-\d\d-\d\dT[\d:]+Z) ")
-
-
-def checked_points(g, since=""):
-    try:
-        lines = (g / "decisions.md").read_text(errors="replace").splitlines()
-    except OSError:
-        return set()
-    return {int(m[1]) for l in lines if (m := re.search(r"\bpoint (\d+) checked\b", l))
-            and not (since and (t := STAMPED.match(l)) and t[1] < since)}
-
-
-def plan_reports(g, kinds):
-    plan = read_plan(g / "plan.md")
-    n = len(plan_parts(plan["body"])[1]) if plan else 0
-    if not n:
-        return False
-    times = []
-    for p in set(row_points(g, n).values()):
-        have = [f.stat().st_mtime for k in kinds if p is not None and (f := g / "reports" / f"point-{p}-{k}.md").exists()]
-        if not have:
-            return None
-        times.append(min(have))
-    return datetime.fromtimestamp(max(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def step_time(g: Path, step_id: str) -> str | bool | None:
-    record = stages.load(g)
-    if not record or record is stages.BROKEN or step_id not in stages.ids(record):
-        return None
-    return stages.reached_at(g, step_id) if stages.ids(record).index(step_id) < record["stage"] else None
-
-
-def sign_time(g, when, agreed_at=None):
-    def first(*patterns, text=None):
-        times = [f.stat().st_mtime for pattern in patterns for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
-        return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
-    if isinstance(when, dict):
-        return first(when["file"], text=when.get("text"))
-    if str(when).startswith("step:"):
-        return step_time(g, when.removeprefix("step:"))
-    if when == "start":
-        return True
-    if when == "plan_agreed":
-        return agreed_at or None
-    if when == "building":
-        return first("approach/c*.base.json") or first("points/[0-9]*.md", text="Approved for local edits")
-    if when in ("built", "tested"):
-        whole = plan_reports(g, ["build"] if when == "built" else ["check", "test"])
-        if whole is not False:
-            return whole
-        return first("reports/point-*-build.md") if when == "built" else first("reports/*-test.md", "reports/*-check.md")
-    prs = [p for p in load(g / "prs.json", []) if isinstance(p, dict)]
-    merged = any(str(p.get("state", "")).lower() == "merged" for p in prs)
-    if when == "done":
-        return first("reports/full-run.md") or merged or None
-    if when == "pull_request_open":
-        return bool(prs) or None
-    if when == "pull_request_merged":
-        return merged or None
-    return None
-
-
-def stage_of(g, agreed, steps=None):
-    reached = [bool(sign_time(g, s["when"], agreed)) for s in steps or SET.STEPS]
-    return max((i for i, r in enumerate(reached) if r), default=0)
+        oldest = next((q for q in still if q[1] == session), None)
+        still = [q for q in still if q[0] not in named] if named else [q for q in still if q is not oldest]
+    return {q for q, _ in still}
 
 
 def decorate(text, terms):
@@ -265,10 +131,6 @@ def decorate(text, terms):
 
 def screen_lines(raw):
     return [l.rstrip() for l in raw.splitlines() if l.strip() and not NOISE.search(l)]
-
-
-def glimpse(lines):
-    return next((l.strip() for l in reversed(lines) if l.lstrip().startswith("●")), lines[-1].strip() if lines else "nothing on screen yet")
 
 
 def at_prompt(raw):
@@ -310,7 +172,7 @@ def live_terminals(issue):
     return out is not None, {name: s.get("state") if isinstance(s, dict) else s for name, s in live.items()}
 
 
-def team_snapshot(issue, roles=ROLES):
+def team_snapshot(issue, roles):
     ok, live = live_terminals(issue)
     running = [r for r in roles if f"{issue}-{r}" in live]
     with ThreadPoolExecutor(max(3, len(running))) as ex:
@@ -325,43 +187,6 @@ def team_snapshot(issue, roles=ROLES):
         state = "waiting" if status == "blocked" or at_prompt(raw) else "working" if status == "working" else "idle"
         team[role] = (state, screen_lines(raw))
     return ok, team
-
-
-PROJECTS = Path(os.environ.get("CLAUDE_GROUP_PROJECTS", "~/.claude/projects")).expanduser()
-HELPER_LINE = re.compile(r"^\s*◯\s*([\w:-]+)\s{2,}(.+?)\s*$")
-
-
-def ago(seconds):
-    s = max(0, int(seconds))
-    return f"{s}s" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h {s % 3600 // 60}m"
-
-
-def session_helpers(cwd, sid, recent=1800):
-    folder = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / str(sid) / "subagents"
-    out, t = [], datetime.now().timestamp()
-    try:
-        metas = list(folder.glob("agent-*.meta.json"))
-    except OSError:
-        return []
-    for m in metas:
-        log = m.with_name(m.name.replace(".meta.json", ".jsonl"))
-        try:
-            last = log.stat().st_mtime
-            if t - last > recent:
-                continue
-            meta = json.loads(m.read_text())
-            with open(log, errors="replace") as fh:
-                first = json.loads(fh.readline() or "{}").get("timestamp", "")
-            start = datetime.strptime(first[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp() if first else last
-        except (OSError, ValueError, AttributeError):
-            continue
-        done = bool(meta.get("finished"))
-        out.append((not done, str(meta.get("description") or meta.get("agentType") or "helper agent"), (last if done else t) - start, start))
-    return [x[:3] for x in sorted(out, key=lambda x: -x[3])]
-
-
-def screen_helpers(lines):
-    return [(True, m[2], None) for l in lines if (m := HELPER_LINE.match(l))]
 
 
 HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b|\bto (navigate|select)\b", re.I)
@@ -431,13 +256,6 @@ def prompt_lines(raw):
     return squeezed([ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
 
 
-def last_task(g, role):
-    rows = [("user", r.get("text"), r.get("at")) for r in jsonl(g / "talk-sent.jsonl")[-1:] if role == "coordinator"]
-    rows += [(role, r.get("working_on"), r.get("at")) for r in jsonl(g / "progress.jsonl") if r.get("agent") == role][-1:]
-    rows = [(w, str(t).strip().splitlines()[0][:200], at) for w, t, at in rows if str(t or "").strip()]
-    return max(rows, key=lambda x: epoch(x[2]) or 0) if rows else None
-
-
 def epoch(at):
     if isinstance(at, datetime):
         return at.timestamp()
@@ -453,55 +271,10 @@ def utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-HANDED = re.compile(r"^(PLAN|REPLAN|BUILD|FIX|TEST) Point (\d+)(?: \(([^)]*)\))?")
-HANDOFF = {"PLAN": "Planning", "REPLAN": "Planning again", "BUILD": "Building", "FIX": "Fixing", "TEST": "Testing"}
-
-
-def work_said(role, asked):
-    if not asked:
-        return "Starting up" if role == "coordinator" else f"The {role} is starting up"
-    if m := HANDED.match(asked[1]):
-        return f"{HANDOFF[m[1]]}: " + (f"{m[3]} ({m[2]})" if m[3] else f"piece of work {m[2]}")
-    return f"{'Answering' if asked[0] == 'user' else 'Working on'}: {asked[1]}"
-
-
-def progress(g, issue, roles, snap=None):
-    snap = team_snapshot(issue, roles)[1] if snap is None else snap
-    plan = read_plan(g / "plan.md")
-    whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in plan_parts(plan["body"])[1]] if plan else []
-    points = row_points(g, len(whats))
-    yes = approval(g, plan["version"]) if plan else None
-    checked = checked_points(g, yes.get("at", "") if yes else "")
-    done = sum(1 for p in points.values() if p in checked)
-    out, t = [], datetime.now().timestamp()
-    for role in roles:
-        state, lines = snap.get(role, ("stopped", []))
-        asked = last_task(g, role)
-        handed = epoch(asked[2]) if asked else None
-        rec = load(g / "doing" / f"{role}.json", None)
-        fresh = (role != "coordinator" and isinstance(rec, dict) and all(type(rec.get(k)) is int for k in ("point", "step", "total"))
-                 and epoch(rec.get("at")) is not None and (handed is None or epoch(rec["at"]) > handed))
-        if fresh:
-            point, doing, step, total, at = rec["point"], str(rec.get("what") or ""), rec["step"], rec["total"], rec["at"]
-        else:
-            m = HANDED.match(asked[1]) if asked else None
-            point, doing, at = int(m[2]) if m else None, work_said(role, asked), utc(handed) if handed else None
-            step, total = (done, len(whats)) if role == "coordinator" and whats else (None, None)
-        rows = [[r, whats[r - 1]] for r, p in points.items() if point is not None and p == point]
-        out.append({"who": role, "kind": "session", "parent": None, "state": state, "doing": doing, "rows": rows,
-                    "step": step, "total": total, "at": at})
-        for running, what, secs in screen_helpers(lines):
-            if running:
-                out.append({"who": "helper", "kind": "helper", "parent": role, "state": "working", "doing": what, "rows": rows,
-                            "step": None, "total": None, "at": None if secs is None else utc(round(t - secs))})
-    return out
-
-
 REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))
 
 
 def replied(notes, sent, updates=()):
-    notes = [n for n in notes if n.get("kind") != "said"]
     answered = {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
     last = max((str(n["at"]) for n in notes if n.get("by") != "script"), default="")
     return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
@@ -512,7 +285,7 @@ def unanswered(notes, sent, now, limit=REPLY_LIMIT, updates=()):
     t = epoch(now)
     out = []
     for i, s in enumerate(sent, 1):
-        if i not in done and not s.get("to"):
+        if i not in done:
             waited = max(0, int(t - (epoch(s.get("at")) or t)))
             out.append({"n": i, "at": s.get("at"), "waited": waited, "late": waited > limit})
     return out
@@ -520,8 +293,7 @@ def unanswered(notes, sent, now, limit=REPLY_LIMIT, updates=()):
 
 def messages(g):
     import cards
-    import stages
-    notes, sent, updates, stage = jsonl(g / "inbox.jsonl"), jsonl(g / "talk-sent.jsonl"), jsonl(g / "progress.jsonl"), stages.load(g)
+    notes, sent, updates = jsonl(g / "inbox.jsonl"), jsonl(g / "talk-sent.jsonl"), jsonl(g / "progress.jsonl")
     titles = {cid: vs[-1].get("title") for cid, vs in cards.versions(g).items()}
     done = replied(notes, sent, updates)
     out = [{"id": f"u{i}", "author": "user", "time": x["at"], "type": "normal", "reply_to": None, "is_replied": i in done,
@@ -531,8 +303,7 @@ def messages(g):
              "text": str(x.get("text") or f"Card {x.get('card')}: {titles.get(x.get('card')) or ''}"), **comment_fields(x)} for k, x in enumerate(notes, 1)]
     out += [{"id": f"p{k}", "author": x.get("agent"), "time": x["at"], "type": "normal", "reply_to": x["from_message"], "is_replied": None,
              "text": str(x.get("working_on", ""))} for k, x in enumerate(updates, 1) if x.get("from_message")]
-    out.sort(key=lambda m: m["time"])
-    return [{"step": stages.stage_at(stage, m["time"]), **m} for m in out]
+    return sorted(out, key=lambda m: m["time"])
 
 
 def chat_comments(note):
@@ -540,32 +311,9 @@ def chat_comments(note):
     return [c for c in listed if isinstance(c, dict)] if isinstance(listed, list) else None
 
 
-GLANCE_KEYS = ("step", "agreed", "not_verified", "next")
-
-
-def chat_glance(note):
-    if note.get("kind") != "glance":
-        return None
-    return {k: note.get(k) if k == "step" else [str(x) for x in note.get(k) or [] if isinstance(x, str)] for k in GLANCE_KEYS}
-
-
 def comment_fields(note):
-    found, seen = chat_comments(note), chat_glance(note)
-    return {"type": "comment", "comments": found} if found is not None else {"type": "glance", **seen} if seen else {}
-
-
-def record_glance(g, step, handoff_file):
-    import steps
-    h, bad = steps.handoff()
-    if bad:
-        return False, " ".join(bad)
-    try:
-        text = Path(handoff_file).read_text()
-    except OSError as e:
-        return False, f"could not read the handoff {handoff_file}: {e}"
-    fields = {f.lower().removesuffix(" yet").replace(" ", "_"): v for f, v in steps.glance(h, text).items()}
-    record(Path(g), "inbox.jsonl", {"at": now(), "from": "ai_sloth", "kind": "glance", "step": step, **fields})
-    return True, f"The quick summary of step {step} is in the chat."
+    found = chat_comments(note)
+    return {"type": "comment", "comments": found} if found is not None else {}
 
 
 def group_links(g):
@@ -582,14 +330,6 @@ def group_links(g):
     arts += [(str(a.get("name") or "artifact"), a["url"], None) for a in record.get("artifacts") or []
              if isinstance(a, dict) and a.get("url") and a["url"] not in {u for _, u, _ in arts}]
     return [("PULL REQUESTS", prs), ("ARTIFACTS", arts)]
-
-
-def hm(at):
-    try:
-        t = datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone()
-    except ValueError:
-        return at
-    return t.strftime("%H:%M") if t.date() == datetime.now().astimezone().date() else t.strftime("%-d %b %H:%M")
 
 
 def note_title(text, task):
@@ -674,31 +414,6 @@ def repositories(folder, deep=False):
         found += [q for p in folders_in(folder) if p not in found and not p.name.startswith(".") and p.name not in NOT_SEARCHED
                   for q in folders_in(p) if (q / ".git").exists()]
     return sorted(found)
-
-
-def file_status(repo):
-    status, nums = git(repo, "status", "--porcelain", "-uall"), git(repo, "diff", "--numstat", "HEAD")
-    if status is None:
-        return None
-    counts = {p: (a, d) for a, d, p in (l.split("\t", 2) for l in (nums or "").splitlines() if l.count("\t") >= 2)}
-    out = []
-    for l in status.splitlines():
-        xy, path = l[:2], l[3:].split(" -> ")[-1].strip('"')
-        letter = "A" if xy in ("??", "A ", "AM") else "D" if "D" in xy else "M"
-        a, d = counts.get(path, ("0", "0"))
-        if xy == "??":
-            try:
-                a = str(len((Path(repo) / path).read_bytes().splitlines()))
-            except OSError:
-                a = "?"
-        out.append((path, letter, a, d))
-    return sorted(out)
-
-
-def changed_files(folder):
-    repos = repositories(folder)
-    found = [(r, file_status(r)) for r in repos]
-    return [(r, f) for r, f in found if f is not None] if repos else None
 
 
 CHANGE_LETTERS = ("M", "A", "D")

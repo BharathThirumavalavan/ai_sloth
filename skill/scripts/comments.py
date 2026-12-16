@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 HELP = """Review comments on the task's code (ai_sloth tasks): reviewers, lint and agents put findings on diff lines,
 and the user resolves, closes or assigns each one. One store, <group>/comments.jsonl: one JSON line per change, the
-latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here.
+latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here. Every write also
+keeps the comment's entity (ids.py: its id is its handle, with who made it and where) and its state in the task database.
 
 A record: {id, at, by, file, line, end_line, side, commit, text, kind, rule, severity, blocking, body, status, assignee,
 replies}. file is relative to the working folder, or doc:<slug> for a page; commit null means the working tree; text is the commented lines
@@ -28,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards
 import disk
+import ids
 from disk import now
 
 KINDS = ("review", "lint", "info")
@@ -52,16 +54,22 @@ def write(g, r):
     with os.fdopen(fd, "a") as fh:
         cut = fh.tell() and not store(g).read_bytes().endswith(b"\n")
         fh.write(("\n" if cut else "") + json.dumps(r, ensure_ascii=False) + "\n")
+    indexed(g, lambda c: ids.comment(c, r))
     return r
+
+
+def indexed(g: Path, fn):
+    import db
+
+    def go(c):
+        with c:
+            return fn(c)
+    return db.with_task(g, go)
 
 
 def listing(g, file=None, status=None, blocking=None):
     return [r for r in records(g) if r["status"] != "deleted" and (file is None or r["file"] == file) and (status is None or r["status"] == status)
             and (blocking is None or r["blocking"] == blocking)]
-
-
-def open_blocking(g):
-    return [r for r in records(g) if r["blocking"] and r["status"] in ("open", "resolved_by_ai")]
 
 
 def lines_of(g, file, commit):
@@ -70,7 +78,7 @@ def lines_of(g, file, commit):
         slug = file[4:]
         if commit is not None or slug not in {e.get("slug") for e in task_docs.index(g)}:
             return None, f"There is no page {file} (a report, plan or document, as doc:<slug>, with no commit)."
-        return (Path(g) / "docs" / f"{slug}.md").read_text(errors="replace").splitlines(), None
+        return task_docs.file_of(g, slug).read_text(errors="replace").splitlines(), None
     w = cards.work(g)
     if not w:
         return None, "This task names no working folder."
@@ -115,6 +123,10 @@ def add(g, by, file, line, body, end_line=None, side="new", commit=None, kind="r
                          "blocking": kind != "info" and (severity in ("blocker", "major") if blocking is None else bool(blocking)),
                          "body": str(body).strip(), "status": "open", "assignee": None, "replies": [],
                          **({"review_round": review_round(g)} if kind != "info" else {})}), None
+
+
+def reviewed(g: Path, rid: str, by: str, handles: list) -> None:
+    indexed(g, lambda c: ids.review(c, rid, by, handles, review_round(g)))
 
 
 def review_round(g: Path) -> int:
@@ -233,21 +245,23 @@ def waiting_for_chat(r: dict, role: str) -> bool:
     return waiting and (r["status"] != "deleted" or r.get("chat_change") == "withdrawn")
 
 
-def queue_for_chat(g: Path, r: dict) -> dict:
-    row, why = change(g, r["id"], lambda x: ({**x, "delivered_to": "coordinator", "delivered_at": None}, None))
+def queue_for_chat(g: Path, r: dict, to: str = "coordinator") -> dict:
+    row, why = change(g, r["id"], lambda x: ({**x, "delivered_to": to, "delivered_at": None}, None))
     if why:
         raise LookupError(why)
     return row
 
 
-def submit_user_review(g: Path, verdict: str | None) -> tuple:
+def submit_user_review(g: Path, verdict: str | None, to: str = "coordinator") -> tuple:
     import db
     if verdict not in VERDICTS:
         return None, "Pick Comment, Request changes or Approve."
     with locked(g):
         replied = [r for r in records(g) if r["status"] == "replied"]
         for r in replied:
-            write(g, {**r, "at": now(), "status": "resolved", "review": verdict, "delivered_to": "coordinator", "delivered_at": None})
+            write(g, {**r, "at": now(), "status": "resolved", "review": verdict, "delivered_to": to, "delivered_at": None})
+    if replied:
+        indexed(g, lambda c: ids.verdict(c, [r["id"] for r in replied], verdict))
     db.add_decision(g, what=f"Review: {VERDICTS[verdict]}", reason=f"{len(replied)} answered findings sent to the chat", by="user")
     return [r["id"] for r in replied], None
 
@@ -261,7 +275,7 @@ def take_delivered(g: Path, role: str) -> str:
             write(g, {**r, "delivered_at": now()})
     if not waiting:
         return ""
-    entry = {"at": now(), "from": "ai_sloth", "kind": "comments", "comments": [comment_card(r) for r in waiting]}
+    entry = {"at": now(), "from": "ai_sloth", "to": role, "kind": "comments", "comments": [comment_card(r) for r in waiting]}
     with disk.locked(Path(g) / ".inbox.lock"), open(Path(g) / "inbox.jsonl", "a") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
     return json.dumps({"kind": "comments", "comments": entry["comments"]}, ensure_ascii=False)

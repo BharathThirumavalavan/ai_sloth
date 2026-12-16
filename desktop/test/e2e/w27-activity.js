@@ -9,7 +9,7 @@ module.exports = (step, T) => {
     const group = path.join(fx.g, 'group.json');
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
     fs.mkdirSync(path.join(fx.g, 'notes'), { recursive: true });
-    ok(tool('coordinator', 'send_message', { text: note('Retry: what you asked first', 'You said yes in msg:u1; msg:u99 is no message.'), reply_to: 'u2' }));
+    ok(tool(T.SESSION,'send_message', { text: note('Retry: what you asked first', 'You said yes in msg:u1; msg:u99 is no message.'), reply_to: 'u2' }));
     await T.js(`go('chat')`);
     await T.until('the msg:u1 chip', `!!${chip('msg:u1')}`, 15000);
     assert.equal(await T.js(`return !!${chip('msg:u99')}`), false, 'msg:u99 is not a chip');
@@ -21,66 +21,50 @@ module.exports = (step, T) => {
   });
 
   step('w27 a progress update that answers a message is a dim status line in the chat, with a msg: link', async () => {
-    ok(tool('builder', 'progress_update', { agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u2' }));
+    ok(tool(T.SESSION, 'progress_update', { agent: `${T.SESSION}/retry-tests`, working_on: 'Writing the 429 test', progress: 40, from_message: 'u2' }));
     await T.until('the status line', `[...document.querySelectorAll('#items .item.status')].some((s) => s.textContent.includes('Writing the 429 test'))`, 15000);
     assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), s.querySelector('button[data-kind="msg"]')?.dataset.tip]`),
       [true, true, 'msg:u2'], 'a status line, not a bubble, linking to u2');
   });
 
-  step('w27 a task without steps: the agents chip lists the builder\'s background agent with its msg: link; Open terminal opens the builder\'s session tab', async () => {
-    await T.js(`window.realStepList = stepList; window.stepList = () => null; Statusbar.paint()`);
-    try {
-      await T.until('the chip knows the background agent', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.children.some((c) => c.agent === 'builder/retry-tests'))`, 15000);
-      await T.js(`document.querySelector('#agents-chip').open()`);
-      await T.until('its line in the popup', `!!document.querySelector('[role="dialog"] [data-background="builder/retry-tests"]')`);
-      assert.equal(await T.js(`return document.querySelector('[data-background="builder/retry-tests"] button[data-kind="msg"]').dataset.tip`), 'msg:u2');
-      await T.shot('w27-agents-chip');
-      await T.js(`document.querySelector('[role="dialog"] [data-agent="Builder"] button[aria-label="Open the builder\\'s terminal"]').click()`);
-      await T.until('the builder\'s session tab', `S.layout.groups.some((g) => g.active === 'session:builder')`, 5000);
-    } finally {
-      await T.js(`window.stepList = window.realStepList; Statusbar.paint(); go('chat')`);
-    }
-  });
-
   step('w27 a line of the user\'s with no reply shows "no reply yet" after 30 s; a progress update tied to it clears it', async () => {
-    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), `${JSON.stringify({ at: fx.at(0), text: 'is the 429 test in?' })}\n`);
+    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), `${JSON.stringify({ at: fx.at(0), text: 'is the 429 test in?', to: T.SESSION })}\n`);
     const id = `u${sent()}`, mark = `document.querySelector('#items [data-msg="${id}"] .no-reply')`;
     await T.until('the mark after 30 s', `/^no reply yet · (\\d+ s|\\d+ min|\\d+ h \\d+ min)$/.test(${mark}?.textContent) && !${mark}.hidden`, 45000);
     await T.js(`${mark}.scrollIntoView({ block: 'center' })`);
     await T.shot('w27-no-reply');
-    ok(tool('builder', 'progress_update', { agent: 'builder/retry-tests', working_on: 'The 429 test passes', progress: 100, from_message: id }));
+    ok(tool(T.SESSION, 'progress_update', { agent: `${T.SESSION}/retry-tests`, working_on: 'The 429 test passes', progress: 100, from_message: id }));
     await T.until('the update takes the mark away', `${mark}.hidden`, 15000);
   });
 
   step('w27 show_file opens the file at its line beside the chat', async () => {
-    ok(tool('builder', 'show_file', { path: 'app/names.js', line: 2 }));
+    ok(tool(T.SESSION, 'show_file', { path: 'app/names.js', line: 2 }));
     await T.until('app/names.js open beside the chat', `S.layout.groups.some((g) => g.active === 'file:app/names.js') && document.querySelector('#view-chat').getClientRects().length > 0`, 15000);
     await T.shot('w27-show-file');
   });
 
   step('w27 send_diagram draws its flowchart in the chat, with Open as whiteboard', async () => {
-    ok(tool('coordinator', 'send_diagram', { mermaid: 'flowchart LR\n  ask[Ask] --> build[Build]', caption: note('Retry: the ask flows into the build', 'The ask goes to the build.') }));
+    ok(tool(T.SESSION,'send_diagram', { mermaid: 'flowchart LR\n  ask[Ask] --> build[Build]', caption: note('Retry: the ask flows into the build', 'The ask goes to the build.') }));
     const fig = `[...document.querySelectorAll('#items .item.note')].find((n) => n.textContent.includes('The ask goes to the build.'))?.querySelector('figure.mermaid')`;
     await T.until('the picture', `${fig}?.querySelector('img')?.naturalWidth > 0`, 20000);
     assert.ok(await T.js(`return [...${fig}.querySelectorAll('button')].some((b) => b.textContent.includes('Open as whiteboard'))`), 'a flowchart opens as a whiteboard');
   });
 
-  step('w27 write_report opens its page as a tab with its diagram; Comments shows its lines and the user\'s comment on one', async () => {
-    const r = tool('tester', 'write_report', { title: 'Retry check', kind: 'report', markdown: '## For the human\nThe retry passes 3 of 3 cases.\n\n```mermaid\nflowchart LR\n  a[Ask] --> b[Pass]\n```\n' });
+  step('w27 write_report opens its page as a tab with its diagram; the user\'s comment on one of its lines shows beside the page', async () => {
+    const r = tool('chat2', 'write_report', { title: 'Retry check', kind: 'report', markdown: '## For the human\nThe retry passes 3 of 3 cases.\n\n```mermaid\nflowchart LR\n  a[Ask] --> b[Pass]\n```\n' });
     ok(r);
     const slug = JSON.parse(r.text).slug;
     await T.until('the report tab', `S.layout.groups.some((g) => g.active === 'taskdoc:${slug}')`, 15000);
     await T.until('its diagram', `document.querySelector('.fv-md figure.mermaid img')?.naturalWidth > 0`, 20000);
-    const added = await T.call('comment_add', { file: `doc:${slug}`, line: 2, body: 'Name the three cases' });
+    const added = await T.call('comment_add', { file: `doc:${slug}`, line: 2, body: 'Name the three cases', to: T.SESSION });
     assert.ok(added.ok, added.error);
-    await T.js(`[...document.querySelectorAll('.page-actions [data-action="taskdoc-comments"]')].find((b) => b.getClientRects().length).click()`);
-    await T.until('the comment under line 2', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.textContent.includes('Name the three cases'))`, 15000);
+    await T.until('the comment beside the page', `[...document.querySelectorAll('[data-doc-comments="${slug}"] [data-line="2"] .cm-card')].some((c) => c.textContent.includes('Name the three cases'))`, 15000);
     await T.shot('w27-report-comments');
   });
 
   step('w27 ask_approval with a lint rule said in chat shows the New rule from chat card with its scope, plugin and options, in the chat and on the Rules page; Reject there answers it', async () => {
     const said = 'react: useEffect shouldn\'t be used without dependencies';
-    ok(tool('coordinator', 'ask_approval', { card: { type: 'approval', kind: 'lint-rule', title: 'Add the user\'s rule: useEffect needs dependencies', why: 'The user asked for it in chat',
+    ok(tool(T.SESSION,'ask_approval', { card: { type: 'approval', kind: 'lint-rule', title: 'Add the user\'s rule: useEffect needs dependencies', why: 'The user asked for it in chat',
       scope: 'main issue', what_will_happen: ['Edits in react repositories that leave out a dependency are refused'], what_else_changes: [], after_approve_you_will_be_asked: [],
       exact: { words: said, scope: 'react', enforce: { javascript: { linter: 'eslint', plugin: 'eslint-plugin-react-hooks', rule: 'react-hooks/exhaustive-deps', options: [{ additionalHooks: 'useMyEffect' }] } } } } }));
     await T.until('the rule card', `document.querySelector('#card')?.textContent.includes('New rule from chat') && !document.querySelector('#card').hidden`, 15000);
@@ -103,7 +87,7 @@ module.exports = (step, T) => {
     const d = await T.call('taskdoc_add', { title: 'Crews', text: '# Crews\n\nAsk the tester about crews.' });
     assert.ok(d.ok, d.error);
     const ref = `doc:${d.doc.slug}#L2`;
-    ok(tool('coordinator', 'send_message', { text: note('Retry: a doc for later', `I kept ${ref} for the crews.`) }));
+    ok(tool(T.SESSION,'send_message', { text: note('Retry: a doc for later', `I kept ${ref} for the crews.`) }));
     await T.until('the doc chip', `!!${chip(ref)}`, 15000);
     await T.sleep(3500);
     await T.js(`${chip(ref)}.click()`);
@@ -112,7 +96,7 @@ module.exports = (step, T) => {
 
   step('w27 chat text is Quicksand; code and link chips are JetBrains Mono', async () => {
     await T.js(`go('chat')`);
-    ok(tool('coordinator', 'send_message', { text: note('Retry: the first wait', 'The retry waits `250 ms` first, as app/names.js:2 says.') }));
+    ok(tool(T.SESSION,'send_message', { text: note('Retry: the first wait', 'The retry waits `250 ms` first, as app/names.js:2 says.') }));
     await T.until('the note', `[...document.querySelectorAll('#items .note-body code')].some((c) => c.textContent === '250 ms')`, 15000);
     const font = (sel) => `getComputedStyle(${sel}).fontFamily.split(',')[0].replace(/['"]/g, '')`;
     assert.deepEqual(await T.js(`const n = [...document.querySelectorAll('#items .item.note')].at(-1);
@@ -125,7 +109,7 @@ module.exports = (step, T) => {
   step('w27 a builder\'s note while another part is shown names the builder in the status bar and the notice; the chat in front of an unfocused window counts it until the window gets the focus', async () => {
     const asked = [];
     T.wc.ipc.handle('notify', (e, title, body) => { asked.push([title, body]); });
-    const builderNote = (title) => fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'builder', kind: 'info', by: 'test', text: note(title, 'Built.') })}\n`);
+    const builderNote = (title) => fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: T.SESSION, kind: 'info', by: 'test', text: note(title, 'Built.') })}\n`);
     try {
       await T.openTab('code');
       const unread = await T.js(`return S.unread || 0`);

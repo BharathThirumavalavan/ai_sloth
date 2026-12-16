@@ -63,8 +63,8 @@ FAKE_GROUP.write_text('#!/bin/sh\necho "$@" > "$SHARED_SPACE_ROOT/restarted"\nec
 FAKE_GROUP.chmod(0o755)
 user_skills.GROUP_SH = FAKE_GROUP
 done, said = notepad_mcp.answer_card(G, "a2", 1)
-ok("U4c Restart starts that step again through group.sh step-start",
-   done and (T / "restarted").read_text().split() == ["step-start", "group", "research"] and said.startswith("started"))
+ok("U4c Restart restarts that session through group.sh restart",
+   done and (T / "restarted").read_text().split() == ["restart", "group", "step2"] and said.startswith("started"))
 user_skills.check(G, "step3", "research")
 ok("U5 a skill that is there is linked at step start with no card",
    len(cards()) == 2 and (G / "prompts/user-skills-step3/skills/deep-research").is_symlink())

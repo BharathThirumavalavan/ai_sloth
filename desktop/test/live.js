@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
     }
 
     await click('#secret-add');
-    await js(`document.querySelector('#secret-name').value = 'LIVE_CHECK_TOKEN'; document.querySelector('#secret-value').value = 'made-up-value-for-the-live-check'`);
+    await js(`for (const [id, v] of [['secret-name', 'LIVE_CHECK_TOKEN'], ['secret-value', 'made-up-value-for-the-live-check']]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }`);
     await click('#secret-save');
     await until('the secret is listed', `document.querySelector('#grp-secrets .secret .grow')?.textContent === 'LIVE_CHECK_TOKEN'`, 15000);
     const saved = fs.readFileSync(path.join(folder, 'credentials', 'LIVE_CHECK_TOKEN.gpg'));

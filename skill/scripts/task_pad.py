@@ -19,7 +19,7 @@ def author(who: str) -> str:
 
 def text_of(g: Path, slug: str) -> str:
     try:
-        return (task_docs.folder(g) / f"{slug}.md").read_text(errors="replace")
+        return task_docs.file_of(g, slug).read_text(errors="replace")
     except OSError:
         return ""
 
@@ -47,7 +47,7 @@ def done(out: tuple) -> dict:
 
 def pinned(g: Path, n: str) -> tuple:
     if not re.fullmatch(r"[0-9]+|last", n):
-        raise Refused("pad: pin takes a note's number (as group.sh inbox lists them) or last")
+        raise Refused("pad: pin takes a note's number (counted in the task's inbox, cards left out) or last")
     notes = [r for r in disk.rows(g / "inbox.jsonl") if r.get("kind") != "card"]
     try:
         row = notes[-1 if n == "last" else int(n) - 1]
@@ -75,9 +75,9 @@ def edit(g: Path, by: str, args: list) -> str:
 
 def change(g, who, args):
     g = Path(g)
-    roles = R.roles_of(R.load(g / "group.json", {}))
-    if who != "you" and who not in roles:
-        raise Refused(f"pad: who writes must be one of this task's sessions: {' '.join(roles)} ")
+    sessions = list(R.load(g / "group.json", {}).get("agents") or {})
+    if who != "you" and who not in sessions:
+        raise Refused(f"pad: who writes must be one of this task's sessions: {' '.join(sessions)} ")
     act, by = (args[0] if args else ""), author(who)
     if act == "edit":
         return edit(g, by, args[1:])

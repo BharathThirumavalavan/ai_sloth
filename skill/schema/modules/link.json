@@ -1,0 +1,13 @@
+{
+  "title": "link",
+  "description": "One relation between two entities (table links). Added only when a screen shows it.",
+  "type": "object",
+  "required": ["from_id", "rel", "to_id", "by", "at"],
+  "properties": {
+    "from_id": { "$ref": "entity.json#/$defs/ref" },
+    "rel": { "type": "string", "description": "answers, replaces, cites, made_from or decided_in" },
+    "to_id": { "$ref": "entity.json#/$defs/ref" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" }
+  }
+}

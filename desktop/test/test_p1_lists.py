@@ -32,11 +32,11 @@ def check(name: str, got: object, want: object) -> None:
 
 G = D / "spaces" / "sloth-t"
 G.mkdir(parents=True)
-(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"]}))
+(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "agents": {"chat1": {"role": "helper", "helper": True, "label": "Build"}}}))
 do = lambda cid, action, text="": bridge.call("sloth-t", G, "comment_do", {"id": cid, "action": action, "text": text})
 listed = lambda: {c["id"]: c for c in bridge.call("sloth-t", G, "comments_list", {})["comments"]}
 
-mine = bridge.comment_add("sloth-t", G, "a.ts", 3, "Why twice?")["comment"]
+mine = bridge.comment_add("sloth-t", G, "a.ts", 3, "Why twice?", to="chat1")["comment"]
 check("the user edits their own comment; the edit is marked",
       (lambda r: (r["ok"], r["comment"]["body"], bool(r["comment"]["edited_at"])))(do(mine["id"], "edit", "  Why is this called twice?  ")),
       (True, "Why is this called twice?", True))
@@ -54,53 +54,46 @@ check("an unknown comment is refused in words", do("k77", "delete"), {"ok": Fals
 
 chat = lambda: (lambda c: (c["delivered"], c.get("delivered_to"), c.get("chat_change"), c["edited"]))(listed()[mine["id"]])
 mark_sent = lambda: RC.write(G, {**RC.records(G)[0], "delivered_at": "2026-12-05T10:00:00Z"})
-check("the list says whether the chat has it and whether it was edited", chat(), (False, "coordinator", None, True))
-RC.write(G, {**RC.records(G)[0], "delivered_to": "coordinator", "delivered_at": None})
+check("the list says whether the chat has it and whether it was edited", chat(), (False, "chat1", None, True))
+RC.write(G, {**RC.records(G)[0], "delivered_to": "chat1", "delivered_at": None})
 do(mine["id"], "delete")
 check("deleting one the chat has not had yet takes it off the way to the chat",
       {k: RC.records(G)[0].get(k) for k in ("status", "delivered_to", "chat_change")}, {"status": "deleted", "delivered_to": None, "chat_change": None})
-check("undo puts it back on its way", (do(mine["id"], "undelete")["ok"], chat()), (True, (False, "coordinator", None, True)))
+check("undo puts it back on its way", (do(mine["id"], "undelete")["ok"], chat()), (True, (False, "chat1", None, True)))
 mark_sent()
-check("a delivered comment is marked delivered", chat(), (True, "coordinator", None, True))
+check("a delivered comment is marked delivered", chat(), (True, "chat1", None, True))
 check("editing a delivered comment reaches the chat as an edit", (do(mine["id"], "edit", "Called twice: why?")["ok"], chat()),
-      (True, (False, "coordinator", "edited", True)))
-check("a second edit before the chat has it stays an edit", (do(mine["id"], "edit", "Why twice?")["ok"], chat()), (True, (False, "coordinator", "edited", True)))
+      (True, (False, "chat1", "edited", True)))
+check("a second edit before the chat has it stays an edit", (do(mine["id"], "edit", "Why twice?")["ok"], chat()), (True, (False, "chat1", "edited", True)))
 mark_sent()
 do(mine["id"], "delete")
 check("deleting a delivered comment sends the chat a withdrawal",
       {k: RC.records(G)[0].get(k) for k in ("status", "delivered_at", "chat_change")}, {"status": "deleted", "delivered_at": None, "chat_change": "withdrawn"})
-check("undo before the withdrawal is sent: as it was, nothing sent", (do(mine["id"], "undelete")["ok"], chat()), (True, (True, "coordinator", "edited", True)))
+check("undo before the withdrawal is sent: as it was, nothing sent", (do(mine["id"], "undelete")["ok"], chat()), (True, (True, "chat1", "edited", True)))
 do(mine["id"], "delete")
 mark_sent()
 check("undo after the withdrawal reached the chat: sent again as restored", (do(mine["id"], "undelete")["ok"], chat()),
-      (True, (False, "coordinator", "restored", True)))
+      (True, (False, "chat1", "restored", True)))
 
 CARD = {"id": "k1", "file": "a.ts", "line": 3, "end_line": 3, "level": "major", "body": "Why twice?", "answer": "Call it once", "status": "resolved", "review": "comment"}
 SAID = "ai_sloth comments " + json.dumps({"comments": [CARD]})
 NOTES = [{"at": "2026-12-05T10:00:00Z", "from": "ai_sloth", "kind": "comments", "text": SAID, "comments": [CARD, "not a comment"]},
-         {"at": "2026-12-05T10:01:00Z", "from": "coordinator", "kind": "said", "text": SAID}]
-items = bridge.chat_items(NOTES, [], [], [], None, lambda text, terms: text)
+         {"at": "2026-12-05T10:01:00Z", "from": "chat1", "kind": "info", "text": SAID}]
+items = bridge.chat_items(NOTES, [], [], None, lambda text, terms: text)
 check("an inbox entry of kind comments becomes a comment item with each comment's fields",
-      items[0], {"type": "comment", "at": "2026-12-05T10:00:00Z", "msg": "n1", "from": "ai_sloth", "comments": [CARD]})
-check("the kind decides, not the words: a said note with the same text stays a said note", items[1]["type"], "said")
+      items[0], {"type": "comment", "at": "2026-12-05T10:00:00Z", "msg": "n1", "from": "ai_sloth", "to": None, "comments": [CARD]})
+check("the kind decides, not the words: a note with the same text stays a note", items[1]["type"], "note")
 (G / "inbox.jsonl").write_text("".join(json.dumps(n) + "\n" for n in NOTES))
 said = bridge.R.messages(G)
 check("the message list gives the same comment item", (said[0]["type"], said[0]["comments"], said[1]["type"], "comments" in said[1]),
       ("comment", [CARD], "normal", False))
 
-HANDOFF = D / "implement-handoff.md"
-HANDOFF.write_text("## Agreed\n\n- Export as CSV\n- No paging\n\n## Not verified\n\n- Large files\n\n## Next\n\n- Test the export\n")
-check("a signed-off step's quick summary goes to the chat inbox", (bridge.R.record_glance(G, "implement", HANDOFF)[0], bridge.R.jsonl(G / "inbox.jsonl")[-1]["kind"]),
-      (True, "glance"))
-GLANCE = {"step": "implement", "agreed": ["Export as CSV", "No paging"], "not_verified": ["Large files"], "next": ["Test the export"]}
-last = bridge.R.jsonl(G / "inbox.jsonl")[-1]
-check("the chat shows it as a glance item with the step's lists",
-      bridge.chat_items([last], [], [], [], None, lambda text, terms: text), [{"type": "glance", "at": last["at"], "msg": "n1", "from": "ai_sloth", **GLANCE}])
-check("the message list gives the same glance item", {k: bridge.R.messages(G)[-1][k] for k in ("type", *GLANCE)}, {"type": "glance", **GLANCE})
-check("a missing handoff is said, and nothing is written", (bridge.R.record_glance(G, "test", D / "none.md")[0], len(bridge.R.jsonl(G / "inbox.jsonl"))), (False, 3))
-
 call = lambda cmd, args=None: bridge.call("sloth-t", G, cmd, args or {})
-check("no task database yet: no decisions, and none is made", (call("decisions_list"), (G / "ai_sloth.db").exists()), ({"ok": True, "decisions": []}, False))
+E = D / "spaces" / "sloth-e"
+E.mkdir()
+(E / "group.json").write_text((G / "group.json").read_text())
+check("no task database yet: no decisions, and none is made", (bridge.call("sloth-e", E, "decisions_list", {}), (E / "ai_sloth.db").exists()),
+      ({"ok": True, "decisions": []}, False))
 db.add_decision(G, what="Keep the retry", reason="the API drops calls", by="user")
 check("decisions come back in order with their fields", [(d["id"], d["what"], d["by"]) for d in call("decisions_list")["decisions"]], [("d-1", "Keep the retry", "user")])
 first = db.add_learning(task_id="t1", repository="git@x:a/app.git", body="Run the build first", by="s1", from_address="lint:f-12")
@@ -171,6 +164,22 @@ check("each secret: needed or not, missing, expired from the token, or saved",
 check("only saved names are read, and no value is in the answer", (asked, any(v in json.dumps(got) for v in VALUES.values())),
       ([["API_KEY", "NEW_JWT", "OLD_JWT"]], False))
 check("a token that is not a JWT, or has no exp, has no expiry", [LS.token_expiry(v) for v in ("a.b.c", "abc", jwt({"sub": 1}), jwt({"exp": True}))], [None] * 4)
+
+import board
+typed = lambda *steps: {f"chat{n}": {"helper": True, "step": s} for n, s in steps}
+TASKS = {"chat": {}, "plan": typed((1, "plan")), "implement": typed((1, "plan"), (2, "implement")), "custom-step": typed((1, "custom-step")),
+         "stopped": typed((3, "test")), "published": typed((1, "review"))}
+for name, agents in TASKS.items():
+    t = D / "spaces" / f"sloth-b-{name}"
+    t.mkdir(parents=True)
+    (t / "group.json").write_text(json.dumps({"front": "ai_sloth", "task_title": name, "agents": agents}))
+(D / "spaces" / "sloth-b-published" / "published.json").write_text("{}")
+(D / "states.json").write_text(json.dumps({"chat1": "idle", "chat2": "working"}))
+rows = {t["title"]: t for t in board.board("sloth-t", G)["tasks"]}
+check("the board column is the newest running typed session's step; none running is Chat; a step it does not know goes to Build; Publish having run is Done",
+      [(rows[n]["stage"], rows[n]["step_name"]) for n in TASKS],
+      [("chat", None), ("plan", "Plan"), ("build", "Build"), ("build", "Custom step"), ("chat", None), ("done", "Review")])
+check("each task says when its folder last changed, in milliseconds", rows["plan"]["at"] > 1.7e12, True)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

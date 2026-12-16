@@ -1,31 +1,19 @@
 Settings controls how tasks start and what the window shows.
 
-## Choose the team for new tasks
-
-1. Open **Settings** and choose **Team**.
-2. Choose a **Preset**.
-3. Open a member to change its name, role, model, effort, instructions, or skills.
-4. Press **Add a session** to add a member.
-5. Press **Save**.
-
-A preset is a saved team and step setup. A task already running can have its own session switches.
-
 ## Change what a task may do without asking
 
-1. Choose **Human intervention**.
+1. Open **Settings** and choose **Human intervention**.
 2. Choose **Every task** or **This task only**.
 3. Move the slider or open **For each kind of approval** to set an individual kind.
 4. Press **Save**.
 
 A push to a repository's main branch always asks you.
 
-## Change the steps
+## Change the session types
 
-1. Choose **Steps**.
-2. Choose **Every task** or **This task only**.
-3. Open a step to change when it is reached, its name, or its order.
-4. Use **Add a step**, **Remove step**, or **Reset the steps**.
-5. Press **Save**.
+1. Choose **Steps**. Each step there is a session type you can start from + in Chats.
+2. Open a type to change its goal, tools, model or whether it may change code, or press **Add a step** for your own.
+3. Press **Save**.
 
 ## Change the task list and starting preset
 
@@ -45,5 +33,5 @@ A push to a repository's main branch always asks you.
 ## Change outside connections
 
 1. Choose **Connections**.
-2. Change which services the team can use.
+2. Choose a **Preset**, then change which services it can use. A preset is the set of outside services a task's sessions may use.
 3. Press **Save**.

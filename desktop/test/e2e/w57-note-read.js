@@ -9,16 +9,17 @@ const PLAIN = '**The pasted transcript: not used**\n**What happened:**\n- Nothin
 
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
-  const send = (from, text) => fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'),
-    `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from, kind: 'info', by: 'test', text })}\n`);
-  const STEP = '#items .item.note[data-from="step1"]';
+  const send = (from, text, at) => fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at, from, kind: 'info', by: 'test', text })}\n`);
+  let STEP;
   const PLAIN_NOTE = `[...document.querySelectorAll('#items .item.note')].find((x) => x.textContent.includes('The pasted transcript'))`;
 
-  step('W57 a step session\'s note reads like a reply: a title, its source as a small label (Step 1), labels that look like labels, a padded table inside the chat column', async () => {
-    await T.closeStart();
+  step('W57 a session\'s note reads like a reply: a title, labels that look like labels, a padded table inside the chat column', async () => {
+    await T.openSession();
     await T.openTab('chat');
-    send('coordinator', PLAIN);
-    send('step1', NOTE);
+    const at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    STEP = `#items .item.note[data-at="${at}"]:has(.note-body table)`;
+    send(T.SESSION, PLAIN, at);
+    send(T.SESSION, NOTE, at);
     await T.until('both notes in the chat', `!!document.querySelector('${STEP}') && !!${PLAIN_NOTE}`, 15000);
     await T.js(`document.querySelector('${STEP}').scrollIntoView({ block: 'center' })`);
     await T.sleep(400);
@@ -30,15 +31,14 @@ module.exports = (step, T) => {
     const seen = await T.js(`const n = document.querySelector('${STEP}'), b = n.querySelector('.note-body'), lab = getComputedStyle(b.querySelector('h4')), td = getComputedStyle(b.querySelector('td')), li = getComputedStyle(b.querySelector('li'));
       const probe = document.createElement('span');
       probe.className = 'text-label-large text-on-surface-variant'; b.append(probe); const role = getComputedStyle(probe), want = [role.fontSize, role.color]; probe.remove();
-      return { title: n.querySelector('.head .title').textContent, from: n.querySelector('.note-from')?.textContent ?? null, labels: [...b.querySelectorAll('h4')].map((x) => x.textContent),
+      return { title: n.querySelector('.head .title').textContent, labels: [...b.querySelectorAll('h4')].map((x) => x.textContent),
         label: [lab.fontSize, lab.color], want, header: !!b.querySelector('thead th'),
         pad: [parseFloat(td.paddingTop), parseFloat(td.paddingLeft)], wraps: td.whiteSpace, lineHeight: parseFloat(li.lineHeight) / parseFloat(li.fontSize),
         headline: (() => { const t = getComputedStyle(n.querySelector('.head .title')), p = getComputedStyle(b.querySelector('li')), on = document.createElement('span');
-          on.className = 'text-title-medium text-on-surface'; b.append(on); const o = getComputedStyle(on), want = [o.fontSize, o.color] + ''; on.remove();
+          on.className = 'text-title-large text-on-surface'; b.append(on); const o = getComputedStyle(on), want = [o.fontSize, o.color] + ''; on.remove();
           return [parseFloat(t.fontSize) > parseFloat(p.fontSize), [t.fontSize, t.color] + '' === want, Math.round(n.querySelector('.note-body').getBoundingClientRect().top - n.querySelector('.head').getBoundingClientRect().bottom)]; })() }`);
-    assert.deepEqual(seen.headline, [true, true, 4], 'the title is larger than the body, title-medium in on-surface, 4 px above the body');
-    assert.equal(seen.title, TITLE, 'the title is the headline alone, no "from the step1"');
-    assert.equal(seen.from, 'Step 1', 'the source is a small label in words');
+    assert.deepEqual(seen.headline, [true, true, 4], 'the title is larger than the body, title-large in on-surface, 4 px above the body');
+    assert.equal(seen.title, TITLE, 'the title is the headline alone');
     assert.deepEqual(seen.labels, ['What happened:', 'What I need from you:']);
     assert.deepEqual(seen.label, seen.want, 'section labels are label-large in on-surface-variant');
     assert.ok(seen.header && seen.pad[0] >= 8 && seen.pad[1] >= 12 && seen.wraps !== 'nowrap', `a header row, padded cells that wrap: ${JSON.stringify(seen)}`);
@@ -47,10 +47,6 @@ module.exports = (step, T) => {
       'the long note shows whole: nothing folded away, no Show button');
     const [table, body, chat] = await T.boxes([`${STEP} .note-body table`, `${STEP} .note-body`, '#chat']);
     assert.ok(table && table[0] >= body[0] - 1 && table[2] <= body[2] + 1 && table[2] <= chat[2], `the table sits inside the note and the chat column: ${table} in ${body}, chat ${chat}`);
-    assert.deepEqual(await T.js(`const n = ${PLAIN_NOTE}; return [n.querySelectorAll('.note-body h4').length, n.querySelector('.note-from')]`), [0, null],
-      'a note with nothing to ask has no section label, and the coordinator\'s has no source label');
-    assert.equal(await T.js(`const was = S.team; S.team = { team: { step1: { label: 'Brainstorm', step_name: 'Brainstorm' } } };
-      const out = [roleSource('step1'), roleSource('step12'), roleName('step3'), roleName('builder'), roleSource('builder')]; S.team = was; return out.join('|')`),
-    'Brainstorm · Step 1|Step 12|Step 3|Builder|Builder', 'one helper names a step session in words');
+    assert.equal(await T.js(`return ${PLAIN_NOTE}.querySelectorAll('.note-body h4').length`), 0, 'a note with nothing to ask has no section label');
   });
 };

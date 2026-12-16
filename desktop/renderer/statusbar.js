@@ -1,38 +1,8 @@
 'use strict';
 (function (root) {
-  const WORDS = 6, HELPERS = 2;
-  const STATES = { working: 'working', waiting: 'waiting for your approval', question: 'asks you a question', idle: 'idle', stopped: 'not running' };
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const short = (text) => { const w = String(text || '').trim().split(/\s+/).filter(Boolean); return w.length > WORDS ? `${w.slice(0, WORDS).join(' ')}…` : w.join(' '); };
-  const count = (r) => (r.kind === 'session' && r.who !== 'coordinator' && Number.isInteger(r.step) && r.total ? `${r.step} of ${r.total}` : '');
-  const busy = (state) => state === 'working' || state === 'waiting';
-  const stateOf = (r, asks) => (r.who === 'coordinator' && asks && (r.state === 'idle' || r.state === 'waiting') ? 'question' : r.state);
-
-  function statusItems(progress, asks = false) {
-    const left = [];
-    for (const r of progress.filter((x) => x.kind === 'session')) {
-      const state = stateOf(r, asks), n = count(r);
-      const what = busy(state) ? r.doing : STATES[state];
-      left.push({ id: `agent-${r.who}`, role: r.who, state, doing: what, text: [cap(r.who), short(what)].filter(Boolean).join(' · '), count: n && ` · ${n}`,
-        tip: [cap(r.who), what, n].filter(Boolean).join(' · '),
-        label: [cap(r.who), STATES[state], busy(state) && r.doing, n && `step ${n}`].filter(Boolean).join(', ') });
-      const helpers = progress.filter((x) => x.kind === 'helper' && x.parent === r.who);
-      helpers.slice(0, HELPERS).forEach((x, i) => left.push({ id: `agent-${r.who}-${i}`, role: r.who, helper: true, text: `↳ ${short(x.doing)}`,
-        tip: `A helper of the ${r.who}: ${x.doing}`, label: `A helper of the ${r.who}, ${x.doing}` }));
-      if (helpers.length > HELPERS) {
-        const more = helpers.length - HELPERS;
-        left.push({ id: `agent-${r.who}-more`, role: r.who, helper: true, text: `+${more}`, tip: `${more} more helpers of the ${r.who}`, label: `${more} more helpers of the ${r.who}` });
-      }
-    }
-    const c = progress.find((x) => x.kind === 'session' && x.who === 'coordinator');
-    return { left, plan: c && Number.isInteger(c.step) && c.total ? `Plan ${c.step} of ${c.total} rows done` : null };
-  }
-
-  const agentLines = (progress, asks = false) => statusItems(progress, asks).left.filter((it) => !it.helper).map((it) => ({ role: it.role, state: it.state, doing: it.doing }));
-
   const USAGE = /session\s+(\d+)%.*?weekly\s+(\d+)%/i;
   const limitsOf = (usage) => { const m = USAGE.exec(usage || ''); return m ? { session: Number(m[1]), week: Number(m[2]) } : {}; };
-  const IDS = { mode: 'mode-chip', step: 'step-chip', errors: 'sb-problems' };
+  const IDS = { errors: 'sb-problems' };
   const PINNED = new Map();
 
   function pin(el) {
@@ -53,17 +23,17 @@
     M3.menu({ label: 'Repositories and their branches', items: repos.map((r) => ({ label: repoBranch(r), icon: 'fork_right', onClick: pick(r) })) }).open(document.querySelector('#sb-branches'));
   }
 
-  function paintBar() {
+  function paintBar(force) {
     const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
     const board = of('ARTIFACTS').find(([l]) => l === 'board');
     const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length > BRANCHES ? repos.length : 0;
-    const items = { folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1), step: S.st?.stages?.[S.st.stage],
+    const items = { folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1),
       branch: more ? [] : repos.map(repoBranch), more, board: board && 'Board',
       ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
-    if (bar.dataset.key === key) return;
+    if (bar.dataset.key === key && !force) return;
     bar.dataset.key = key;
-    const actions = { step: () => showSideTab('chat'), branches: () => branchMenu(repos), folder: () => showSideTab('code'),
+    const actions = { branches: () => branchMenu(repos), folder: () => showSideTab('code'),
       board: () => openLink(board[1]), errors: () => Panel.show('problems'),
       ...Object.fromEntries(repos.map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
@@ -72,11 +42,6 @@
     made.append(document.querySelector('#status'), bellEl());
     bar.className = made.className;
     bar.replaceChildren(...made.childNodes);
-  }
-
-  function paint() {
-    paintBar();
-    paintAgentsChip();
   }
 
   const MSG = { list: [], bell: null, panel: null, close: null }, KEEP = 50, POP_MS = 6000;
@@ -175,7 +140,7 @@
     else n.onClick?.();
   }
 
-  const api = { statusItems, paint, paintBar, agentLines, remember, toggleMessages, desktop, pin, unpin };
+  const api = { paintBar, remember, toggleMessages, desktop, pin, unpin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;

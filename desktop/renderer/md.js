@@ -1,9 +1,10 @@
 (function (root) {
-  const LINK = /(?<![\w/.:-])(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|help:[a-z0-9-]+(?:#[a-z0-9-]+)?)(?![\w-])/g;
-  const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress):[\w-]+|help:[\w-]+(?:#[\w-]+)?)$/;
+  const LINK = /(?<![\w/.:-])(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|help:[a-z0-9-]+(?:#[a-z0-9-]+)?|(?:message|error|review|terminal|chat):[\w-]*\w|diff:[\w.-]+\/[\w./-]*[\w-](?:#[0-9a-f]{7,40}(?:\.\.[0-9a-f]{7,40})?)?(?:@(?:L\d+|h\d+))?)(?![\w-])/g;
+  const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress|message|error|review|terminal|chat|session|user|app):[\w-]+|help:[\w-]+(?:#[\w-]+)?|diff:\S+)$/;
   const STATUS_ROLE = { passed: 'success', done: 'success', failed: 'fail', blocked: 'fail', waiting: 'warn', skipped: 'warn' };
   const STATUS = /(?:✅|❌|⏳|⚠️?|✔️?|⛔|➖)\s*([Pp]assed|[Ff]ailed|[Ww]aiting|[Bb]locked|[Dd]one|[Ss]kipped)(?![\w-])/;
   const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source, 'g');
+  const FILE_ONLY = /^(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?$/;
   const statusNode = (word) => ['status', { role: STATUS_ROLE[word.toLowerCase()] }, word];
 
   function inline(text, statuses = true) {
@@ -12,7 +13,10 @@
     for (const m of text.matchAll(INLINE)) {
       if (m.index > pos) out.push(text.slice(pos, m.index));
       if (m[1] !== undefined) out.push(['strong', {}, ...inline(m[1])]);
-      else if (m[2] !== undefined) out.push(['code', {}, m[2]]);
+      else if (m[2] !== undefined) {
+        const file = FILE_ONLY.exec(m[2]);
+        out.push(file ? ['span', { class: 'fileref', 'data-path': file[1], 'data-line': file[2], ...(file[3] && Number(file[3]) >= Number(file[2]) ? { 'data-end': file[3] } : {}) }, m[2]] : ['code', {}, m[2]]);
+      }
       else if (m[3] !== undefined) {
         out.push(m[4].startsWith('term:') ? ['span', { class: 'term', 'data-term': m[4].slice(5) }, m[3]]
           : ADDRESS.test(m[4]) ? ['span', { class: 'ref', 'data-ref': m[4] }, m[3]] : ['a', { href: m[4] }, ...inline(m[3])]);
@@ -55,6 +59,28 @@
       ['tbody', {}, ...grid.map((row) => ['tr', {}, ...row.map((c, i) => ['td', align(i), ...cellNodes(c)])])]]];
   }
 
+  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked)(?::\*\*|\*\*:|:)\s+(.+)$/;
+  const STAGE_MARK = /\s*(✅|⏳)️?\s*/;
+  const UNCHECKED = /^(?:\*\*)?Not checked\b/i;
+
+  function stages(line) {
+    const parts = line.split('→').map((part) => part.trim());
+    const fits = parts.length >= 3 && parts.every((part) => part && part.split(/\s+/).length <= 5);
+    if (!fits || !STAGE_MARK.test(line)) return null;
+    const stage = (part) => {
+      const mark = STAGE_MARK.exec(part)?.[1];
+      return ['span', { class: `stage ${mark === '✅' ? 'done' : mark === '⏳' ? 'now' : 'later'}` }, part.replace(STAGE_MARK, ' ').trim()];
+    };
+    return ['div', { class: 'stages' }, ...parts.flatMap((part, i) => (i ? [['span', { class: 'stage-arrow' }, '→'], stage(part)] : [stage(part)]))];
+  }
+
+  function paragraph(text) {
+    const state = STATE.exec(text);
+    if (state) return ['p', { class: 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
+    if (UNCHECKED.test(text)) return ['p', { class: 'unchecked' }, ...inline(text)];
+    return stages(text) || ['p', {}, ...inline(text)];
+  }
+
   function listItem(text) {
     const task = TASK.exec(text);
     return task ? ['li', { class: 'list-none' }, ['checkbox', { checked: task[1] !== ' ' }], ...inline(text.slice(task[0].length))] : ['li', {}, ...inline(text)];
@@ -94,7 +120,7 @@
         out.push(['blockquote', {}, ...quoted.filter(Boolean).map((said) => ['p', {}, ...inline(said)])]);
       } else {
         const h = /^(#{1,4})\s+(.*)$/.exec(line.trim()) || /^(\*\*)([^*]+)\*\*$/.exec(line.trim());
-        out.push(h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : ['p', {}, ...inline(line.trim())]);
+        out.push(h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : paragraph(line.trim()));
       }
     }
     return blocks;

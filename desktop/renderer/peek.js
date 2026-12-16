@@ -171,37 +171,13 @@ const termsKept = () => [...new Set([...shellsIn(S.layout), ...shellTabs().map(s
   ...[...document.querySelectorAll('#page-session iframe[data-term]')].map((f) => f.dataset.term).filter(isSession)])];
 
 function syncPeekTabs() {
-  const names = Object.keys(S.team?.team || {});
-  for (const g of S.layout?.groups || []) for (const t of g.tabs) if ((isSessionTab(t) || t.kind === 'helpers') && !names.includes(t.role)) closeTab(t.key, g.id);
+  for (const g of S.layout?.groups || []) for (const t of g.tabs) if (isSessionTab(t) && !isSession(t.role)) closeTab(t.key, g.id);
   syncTerms();
-  if (S.st) paintSteps();
-  const helpersKey = JSON.stringify(Object.values(S.team?.team || {}).map((m) => [m.state, m.model, m.helpers]));
-  if (helpersKey === S.helpersKey || !S.layout) return;
-  S.helpersKey = helpersKey;
+  const chatsKey = JSON.stringify((S.team?.chats || []).map((c) => [c.name, c.label, c.state, c.model]));
+  if (chatsKey === S.chatsKey || !S.layout) return;
+  S.chatsKey = chatsKey;
   Tabs.paint();
-  for (const g of S.layout.groups) for (const t of g.tabs) if (t.kind === 'helpers') Tabs.repaint(t.key);
 }
-
-const helpersOf = (role) => S.team?.team?.[role]?.helpers || [];
-function toggleHelpers(role, gid) {
-  const tab = { kind: 'helpers', key: `helpers:${role}`, role }, g = Layout.groupOf(S.layout, tab.key);
-  if (g) return closeTab(tab.key, g.id);
-  return setLayout(Layout.split(Layout.open(S.layout, tab, { group: gid }), gid, tab.key, 'right', { moveIt: true }));
-}
-function paintHelpers(role, host) {
-  const m = S.team?.team?.[role], step = stepList()?.find((s) => s.state === 'now' && stepRole(s.id) === role);
-  const row = (name, model, running, kid) => h('div', { class: `flex h-7 items-center gap-2 ${kid ? 'ml-2 border-0 border-l border-solid border-outline-variant pl-4' : ''}` },
-    !kid && M3.icon('terminal', { size: 16, cls: 'text-primary' }),
-    h('span', { class: `min-w-0 flex-1 truncate text-on-surface ${kid ? 'text-body-medium' : 'text-label-large-emphasized'}`, title: name, text: name }),
-    model && h('span', { class: 'text-label-medium text-on-surface-variant', text: model }),
-    M3.statusBadge({ role: running ? 'info' : kid ? 'success' : 'neutral', label: running ? 'running' : kid ? 'done' : 'idle', icon: null, small: true }));
-  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto bg-surface p-4 font-sans' },
-    row(step?.name || roleSource(role), modelName(m?.model), m?.state === 'working'), helpersOf(role).map((x) => row(x.what, null, x.running, true))));
-}
-Tabs.register('helpers', { view: 'helpers', glyph: 'account_tree', name: () => 'Helpers', title: (t) => `The helper agents the ${t.role} started`,
-  icon: () => M3.icon('account_tree', { size: 16 }), paint: (t, { host }) => paintHelpers(t.role, host) });
-Tabs.action({ id: 'step-helpers', kind: 'session', place: 'float', group: 'helpers', order: 30, icon: 'account_tree', when: (t) => helpersOf(t.role).length > 0,
-  text: (t) => plural(helpersOf(t.role).length, 'helper'), title: 'Show the helpers beside the terminal', run: (t, gid) => toggleHelpers(t.role, gid) });
 
 const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape(name)}"]`);
 function syncTerms() {
@@ -210,7 +186,7 @@ function syncTerms() {
   const session = watchingSession() && isSession(S.role) ? S.role : null, shown = [session, shellShown(), ...shownShells()].filter(Boolean);
   if (session && !frameOf(session)) $('#page-session').insertBefore(termFrame(session), sayBox);
   const want = [...new Set([...shown, ...termsKept()])];
-  for (const [name, t] of S.terms) if (t.over && isSession(name) && S.team.team[name].state !== 'stopped' && Date.now() - t.over > 2000) S.terms.delete(name);
+  for (const [name, t] of S.terms) if (t.over && isSession(name) && sessionRow(name).state !== 'stopped' && Date.now() - t.over > 2000) S.terms.delete(name);
   for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
   for (const name of shown) {
     if (S.termsShown.includes(name) || name === S.termQuiet) continue;
@@ -239,7 +215,6 @@ function paintTerms() {
   const asking = watchingSession() && !!S.peek?.prompt, live = (name) => !!S.terms.get(name)?.live, on = watchingSession() && live(S.role) && !asking, view = $('#view-peek');
   view.classList.toggle('term-live', on);
   view.hidden = on;
-  $('#peek-info').hidden = watchingSession() && !asking && !!S.terms.get(S.role) && !live(S.role) && !S.terms.get(S.role).over;
   for (const room of ['p-4', 'gap-4']) $('#page-session').classList.toggle(room, !on);
   for (const f of document.querySelectorAll('iframe[data-term]')) {
     const session = !!f.closest('#page-session'), mine = !session || f.dataset.term === S.role;
@@ -284,43 +259,26 @@ function screenLines(lines) {
   });
 }
 
-const infoTitle = (text) => h('span', { class: 'text-label-medium text-on-surface-variant', text });
-const infoBlock = (...kids) => h('div', { class: 'info-block flex flex-col gap-1' }, ...kids);
-function infoBlocks(role) {
-  const m = S.team?.team?.[role];
-  const line = (mark, markCls, text, right) => h('div', { class: 'flex items-baseline gap-3' }, h('span', { class: markCls }, M3.icon(mark, { size: 16 })), h('span', { text }),
-    right != null && h('span', { class: 'ml-auto text-label-small text-on-surface-variant', text: right }));
-  return [
-    infoBlock(infoTitle('Last task given'), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
-    infoBlock(infoTitle('Doing now'), h('span', { text: m ? m.glimpse : '…' })),
-    m?.helpers.length > 0 && infoBlock(infoTitle('Helper agents'),
-      m.helpers.map((x) => line(x.running ? M3.runningGlyph(x.what) : 'check_circle',x.running ? 's-working' : 'plus', x.what, x.running ? x.ago || '' : 'done'))),
-  ];
-}
-
 const MODELS = ['opus', 'sonnet', 'haiku'];
 function resumeCard(role, model) {
   const known = MODELS.find((x) => model?.includes(x));
   const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...MODELS.map((x) => [x, capital(x)])] });
   const resume = async () => {
-    status(`Resuming the ${role}…`);
+    status(`Resuming ${roleName(role)}…`);
     say(await api.restartSession(role, pick.value || null));
     refreshTeam();
   };
   return withId(h('div', { class: 'flex h-10 w-full items-center gap-3 font-sans text-body-large text-on-surface' },
-    M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `${roleSource(role)} is stopped` }), pick,
+    M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `${roleName(role)} is stopped` }), pick,
     M3.button({ label: 'Resume', icon: 'play_arrow', onClick: resume })), 'resume-card');
 }
 
 function paintPeek() {
-  const role = S.role, m = S.team?.team?.[role], stopped = m?.state === 'stopped';
+  const role = S.role, m = sessionRow(role), stopped = m?.state === 'stopped';
   sayBox.hidden = true;
   keyed(peekSession, [role, stopped, m?.model], () => (stopped ? resumeCard(role, m.model) : []));
-  keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed || stopped ? [] : [...infoBlocks(role),
-    withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
   $('#peek-label').hidden = !m || stopped;
-  $('#peek-label-left').textContent = [role, m?.model].filter(Boolean).join(' · ');
-  $('#peek-label-right').textContent = m?.session ? `session ${m.session.slice(0, 8)}` : '';
+  $('#peek-label').textContent = [roleName(role), m?.model].filter(Boolean).join(' · ');
   const box = $('#peek-screen'), follow = atBottom(box);
   const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, document.documentElement.dataset.scheme], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'font-sans text-on-surface-variant', text: 'Nothing on its screen yet.' })));
@@ -340,9 +298,9 @@ function paintPrompt() {
   paintTerms();
   if (S.promptId !== (p?.id ?? null)) Object.assign(S, { promptId: p?.id ?? null, promptSince: Date.now() });
   if (p) {
-    const command = !p.menu && (waitingPerms().find((x) => x.role === role)?.what || /^●\s*\w+\((.+)\)$/.exec(S.team?.team?.[role]?.glimpse || '')?.[1]);
+    const command = !p.menu && (waitingPerms().find((x) => x.role === role)?.what);
     keyed(card, [role, p, command], () => [
-      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20, cls: 'text-warn-icon' }), `${role} asks ${p.menu ? 'you to choose' : 'permission'}`),
+      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20, cls: 'text-warn-icon' }), `${roleName(role)} asks ${p.menu ? 'you to choose' : 'permission'}`),
       h('div', { class: 'card-text max-h-48 overflow-y-auto whitespace-pre-wrap text-body-large', text: p.question }),
       command && h('code', { class: 'prompt-command block whitespace-pre-wrap break-words rounded-small bg-surface-container-lowest px-3 py-2 font-mono text-code text-on-surface', text: command }),
       h('div', { class: 'choices flex flex-col gap-2' }, p.options.map(([n, label], i) => {

@@ -8,13 +8,13 @@ module.exports = (step, T) => {
     .catch(async (e) => { throw new Error(`${e.message}; the strip is ${JSON.stringify(await T.js(`return ${strip}`))}`); });
 
   step('W54 one tab header for the whole editor: screens side by side are one grouped tab, "Chat | Settings", in its own colour with no ×; a single tab shows full width, the group brings the split back; dragged out they are normal tabs', async () => {
-    await T.closeStart();
+    await T.openSession();
     await T.closeAllTabs();
     await T.click('#doc-head [data-key="chat"]');
     T.key(',', ['control']);
     await T.until('Settings beside Chat', `S.layout.groups[0].active === 'settings'`);
     await T.js(`splitTab(S.layout.groups[0].id, 'settings', 'right')`);
-    await stripIs('one header, one grouped tab', ['Sloth | Settings* (shown)']);
+    await stripIs('one header, one grouped tab', ['Build | Settings* (shown)']);
     assert.deepEqual(await T.js(`return [${views}, document.querySelectorAll('.egroup .doc-tabs, .egroup .tab-bar').length]`), [2, 0], 'two screens, no tab bar of their own');
 
     assert.deepEqual(await T.js(`const g = document.querySelector('.tab-group'), x = [...g.querySelectorAll('[data-part=close]')].map((c) => c.getClientRects().length);
@@ -33,20 +33,20 @@ module.exports = (step, T) => {
     [true, true], 'a long name: about 15 characters show, then "…"');
 
     await T.js(`openTab({ kind: 'help', key: 'help' })`);
-    await stripIs('a new tab shows on its own', ['Sloth | Settings', 'Help (shown)']);
+    await stripIs('a new tab shows on its own', ['Build | Settings', 'Help (shown)']);
     assert.deepEqual(await T.js(`return [${views}, Math.round(document.querySelector('.egroup.focus').getBoundingClientRect().width) >= Math.round(document.querySelector('#groups').getBoundingClientRect().width) - 2]`), [1, true], 'full width');
     await T.shot('w54-single');
     await T.click('#doc-head .tab-half[data-key="chat"]');
-    await stripIs('the group brings the split back, Chat in front', ['Sloth* | Settings (shown)', 'Help']);
+    await stripIs('the group brings the split back, Chat in front', ['Build* | Settings (shown)', 'Help']);
     assert.equal(await T.js(`return ${views}`), 2, 'both screens again');
 
     await T.js(`const strip = document.querySelector('#doc-head .doc-tabs'), half = strip.querySelector('.tab-half[data-key="settings"]'), dt = new DataTransfer();
       half.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
       const r = strip.getBoundingClientRect(), at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.right - 4, clientY: r.top + r.height / 2 };
       strip.dispatchEvent(new DragEvent('dragover', at)); strip.dispatchEvent(new DragEvent('drop', at));`);
-    await stripIs('dragged out: normal tabs', ['Sloth (shown)', 'Settings', 'Help']);
+    await stripIs('dragged out: normal tabs', ['Build (shown)', 'Settings', 'Help']);
     assert.deepEqual(await T.js(`return [${views}, [...document.querySelectorAll('#doc-head [data-part=close]')].length]`), [1, 3], 'one screen, each tab with its ×');
     await T.js(`for (const k of ['help', 'settings']) document.querySelector('#doc-head [data-key="' + k + '"] [data-part=close]').click()`);
-    await stripIs('as it was', ['Sloth (shown)']);
+    await stripIs('as it was', ['Build (shown)']);
   });
 };

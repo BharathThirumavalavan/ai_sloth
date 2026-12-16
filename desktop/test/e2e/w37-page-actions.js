@@ -24,7 +24,7 @@ module.exports = (step, T) => {
 
   step('W37 the top bar holds only Split Right and the open tabs, on the chat and on a note', async () => {
     await T.click('#doc-head [data-key="chat"]');
-    assert.deepEqual(await topBar(), ['split', 'tabs'], 'the chat');
+    await T.until('the chat\'s top bar: Split Right and the open tabs', async () => JSON.stringify(await topBar()) === '["split","tabs"]', 5000);
     await openNote();
     assert.deepEqual(await topBar(), ['split', 'tabs'], 'a note');
     assert.deepEqual([await floats(), await menu()], [[], ['note-edit:fab']], 'the M3 FAB, Edit, alone');
@@ -36,13 +36,13 @@ module.exports = (step, T) => {
 
   step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from Claude Code, Settings, a session', async () => {
     const pages = [['a file', `openFile('app/names.js')`, 'file:app/names.js'], ['the Rules page', 'openRules()', 'rules'], ['search results', 'openResults()', 'results'],
-      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
+      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: '${T.SESSION}' })`, `session:${T.SESSION}`]];
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);
       assert.deepEqual(await topBar(), ['split', 'tabs'], name);
     }
-    await T.js(`hideSession('builder'); go('chat')`);
+    await T.js(`hideSession('${T.SESSION}'); go('chat')`);
   });
 
   step('W37 guideline: the edit FAB at rest opens it in the editor; there a filled Save and a ⋮ menu with Discard and Delete, both plain; Delete asks in the delete dialog; Cancel, Discard, Save and Ctrl+S', async () => {
@@ -255,7 +255,7 @@ module.exports = (step, T) => {
       await T.until('Submit review shows', `!!document.querySelector('${ACT('review')}')`);
       assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('review')}'), r = b.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
         return [b.lastChild.textContent, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip, Math.abs((r.left + r.right) / 2 - (g.left + g.right) / 2) <= 1]`),
-      ['Submit review · 1', 'send', 'Send every comment to the coordinator, to be fixed', 'Send every comment to the coordinator, to be fixed', true]);
+      ['Submit review · 1', 'send', 'Send every comment to a session, to be fixed', 'Send every comment to a session, to be fixed', true]);
       await T.shot('w37-diff-review');
       await T.click(ACT('review'));
       await T.until('sent: Submit review gone', `!document.querySelector('${ACT('review')}')`, 10000);
@@ -358,14 +358,14 @@ module.exports = (step, T) => {
     await T.js(`go('chat')`);
   });
 
-  step('W37 a task with steps has no agents chip and no bell in the title bar; messages sit in the status bar; the steps list holds the sessions', async () => {
+  step('W37 no agents chip and no bell in the title bar; messages sit in the status bar; the side bar lists the chats', async () => {
     await T.js(`go('chat')`);
-    await T.until('the steps list', `!!document.querySelector('#grp-steps [role=list]')`, 15000);
+    await T.until('the chats list', `!!document.querySelector('#grp-chats [data-chat]')`, 15000);
     assert.deepEqual(await T.js(`return [!!document.querySelector('#title-tools #agents-chip')?.getClientRects().length, !!document.querySelector('#bell'), !!document.querySelector('#statusbar #sb-messages')]`), [false, false, true]);
     await T.shot('w37-no-agents-chip');
   });
 
-  step('W37 skill: the edit FAB at rest; editing, Save and a ⋮ menu with Revert changes and Remove; Remove asks in words; Esc reverts', async () => {
+  step('W37 skill: the edit FAB at rest; editing, Save and a ⋮ menu with Revert changes and Remove; Remove asks in a dialog; Esc reverts', async () => {
     await T.openTab('skills');
     await T.js(`Tabs.open({ kind: 'skill', key: 'skill:ponytail:ponytail', full: 'ponytail:ponytail' })`);
     await T.until('the skill', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${ACT('skill-edit')}').disabled`, 10000);
@@ -377,12 +377,11 @@ module.exports = (step, T) => {
     assert.deepEqual(await menu(), ['skill-save:filled', 'skill-more:standard']);
     assert.deepEqual(await filled(), ['skill-save'], 'Save is the only filled button');
     await pick('skill', 'skill-remove');
-    await T.until('asks', `!!document.querySelector('${ACT('skill-remove-yes')}')`);
-    assert.deepEqual(await T.js(`const q = document.querySelector('${G} [data-edit] [role=group]'); return [q.firstElementChild.textContent, [...q.querySelectorAll('.button-group button')].map((b) => b.dataset.act + ':' + b.querySelector('.icon').textContent), document.querySelectorAll('${G} [data-edit] button').length]`),
-      ['Remove this skill?', ['skill-remove-yes:check', 'skill-remove-no:close'], 2]);
+    await T.until('asks in a dialog', `document.querySelector('dialog[open] h2')?.textContent === 'Remove ponytail:ponytail?'`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('dialog[open] button')].map((b) => b.textContent + ':' + b.dataset.variant)`), ['Cancel:text', 'Yes, remove:error']);
     await T.shot('w37-skill-remove-ask');
-    await T.click(ACT('skill-remove-no'));
-    await T.until('Keep: back to editing', `!!document.querySelector('${ACT('skill-save')}')`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Cancel').click(); return 1`);
+    await T.until('Cancel: back to editing', `!document.querySelector('dialog[open]') && !!document.querySelector('${ACT('skill-save')}')`);
     await T.js(`document.querySelector('${G} .skill-form textarea').focus()`);
     T.key('Escape');
     await T.until('Esc reverts: Edit again', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${G} .skill-form')`);

@@ -1,4 +1,4 @@
-This page explains how to start a task and choose how its work is split.
+This page explains how to start a task and its first session.
 
 ## Choose a folder and start a task
 
@@ -7,22 +7,11 @@ This page explains how to start a task and choose how its work is split.
 3. Fill in the task details shown in the form.
 4. Press **Start**.
 
-A task is one piece of work in the folder you chose.
+A task is one piece of work in the folder you chose. It starts with no session running.
 
-## Choose a kind and size
+## Start the first session
 
-1. In the new task tab, pick **Feature**, **Bug**, or **Research** under “What kind is it?”
-2. Pick **Breeze**, **Journey**, or **Odyssey** under “How big is it?”
-3. Read the steps shown under “Steps this will run”.
-4. Press **Start**.
+1. Open **Chats** with **Ctrl+Alt+I**.
+2. Press **Start a session** (+) and pick a type, such as Plan or Build.
 
-Breeze uses one session for the case, plan, change, test, review, and publish. Journey uses one session for each step. Odyssey adds smaller pieces of work called slices.
-
-## Change the steps or models for this task
-
-1. Press **Advanced: models and steps for this task**.
-2. Choose a model for a step, or press **Remove** beside a step you do not want.
-3. Press **Put back** to restore a removed step.
-4. Press **Start**.
-
-The first step and steps done by the app cannot be removed here.
+The **Steps** help page says more about sessions and their types.

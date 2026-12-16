@@ -23,12 +23,11 @@ TOOLS = [
                     "Header, each file and line in Changes still there. Tell the user any mismatch in the chat before any work starts.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "handoff_write",
-     "description": "Save your step's handoff, one markdown text per heading (a heading with nothing says None), and sign off the step with the "
-                    "glance the user sees on its last approval: Agreed, Not verified yet, Next.",
-     "inputSchema": {"type": "object", "required": ["sections", "glance"], "properties": {
+     "description": "Save your session's handoff, one markdown text per heading (a heading with nothing says None). The user sees it "
+                    "as a card and picks the session it goes to.",
+     "inputSchema": {"type": "object", "required": ["sections"], "properties": {
          "sections": {"type": "object", "description": "Heading -> markdown text, for every heading: Header, Agreed, Your words, State, Decisions, "
-                                                       "Changes, Learnings, Not verified, Words we use, Linked, How to check, Next"},
-         "glance": {"type": "object", "description": "Agreed, Not verified yet, Next -> text"}}}},
+                                                       "Changes, Learnings, Not verified, Words we use, Linked, How to check, Next"}}}},
     {"name": "decision_add",
      "description": "Save a decision made in the chat, with its reason, so the next steps and the handoff carry it.",
      "inputSchema": {"type": "object", "required": ["what", "reason"], "properties": {"what": TEXT, "reason": TEXT}}},

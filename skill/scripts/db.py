@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-import hashlib
 import os
 import re
 import sqlite3
-import sys
 from pathlib import Path
 
 import disk
+import ids
 from disk import now
-from steps import ROOT
 
-USAGE = """db.py start-step <task folder> <step instance> <step id> <position> <session id> <builder|tester> [model] [effort]
-db.py step-session <task folder> <step instance>
-db.py end-step <task folder> <step instance>"""
 SCHEMA = Path(__file__).resolve().parent.parent / "schema"
 DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "ai_sloth"
 APP_DB = Path(os.environ.get("AI_SLOTH_APP_DB") or DATA / "app.db")
@@ -29,7 +24,8 @@ LEARNINGS_V3 = ("CREATE TABLE learnings_v3 (id TEXT PRIMARY KEY, scope TEXT NOT 
                 "SELECT id, scope, COALESCE(task, CASE WHEN instr(from_address, 'task ') > 0 THEN substr(from_address, instr(from_address, 'task ') + 5) "
                 "ELSE 'unknown' END), repository, body, kept_by, from_address, kept_at, stopped_at FROM learnings; "
                 "DROP TABLE learnings; ALTER TABLE learnings_v3 RENAME TO learnings")
-UPGRADES = {"task-db.sql": {2: ACTIVITY_V2}, "app-db.sql": {2: LEARNINGS_V2, 3: LEARNINGS_V3}}
+UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt)},
+            "app-db.sql": {2: LEARNINGS_V2, 3: LEARNINGS_V3}}
 TIME = ("at", "updated_at", "saved_at", "added_at")
 PREFIX = {"decisions": "d-", "evidence": "e-", "progress": "p-", "learnings": "l-", "activity": "a-",
           "lint_runs": "lr-", "lint_findings": "lf-"}
@@ -47,7 +43,19 @@ def open_db(path, schema):
             con.executescript((SCHEMA / schema).read_text())
         have = con.execute("SELECT max(version) FROM schema_version").fetchone()[0] or 0
         for v in sorted(k for k in UPGRADES[schema] if k > have):
-            con.executescript(f"BEGIN; {UPGRADES[schema][v]}; UPDATE schema_version SET version = {int(v)}; COMMIT;")
+            step = UPGRADES[schema][v]
+            if isinstance(step, str):
+                con.executescript(f"BEGIN; {step}; UPDATE schema_version SET version = {int(v)}; COMMIT;")
+                continue
+            sql, fill = step  # a schema change, then Python that fills it from the task's files, in one transaction
+            try:
+                con.executescript(f"BEGIN; {sql}")
+                fill(con, path.parent)
+                con.execute("UPDATE schema_version SET version = ?", (int(v),))
+                con.commit()
+            except BaseException:
+                con.rollback()
+                raise
     return con
 
 
@@ -131,20 +139,6 @@ def add_word(task_dir, **cols):
     return with_task(task_dir, lambda c: insert(c, "words", {**cols, "word": str(cols.get("word", "")).strip().lower()}))
 
 
-def set_word_status(task_dir, word, status):
-    def go(c):
-        with c:
-            return c.execute("UPDATE words SET state = ? WHERE word = ?", (status, str(word).strip().lower())).rowcount == 1
-    return with_task(task_dir, go)
-
-
-def drop_word(task_dir, word):
-    def go(c):
-        with c:
-            return c.execute("DELETE FROM words WHERE word = ?", (str(word).strip().lower(),)).rowcount == 1
-    return with_task(task_dir, go)
-
-
 def change_word(task_dir, word, meaning):
     def go(c):
         with c:
@@ -192,13 +186,18 @@ def list_activity(task_dir: Path) -> list:
     return with_task(task_dir, lambda c: rows(c, "SELECT * FROM activity ORDER BY rowid"))
 
 
-def step_row(task_dir: Path, instance: str) -> dict | None:
-    found = with_task(task_dir, lambda c: rows(c, "SELECT id, step_id FROM steps WHERE id = ?", (instance,)))
-    return found[0] if found else None
+def keep_step(c: sqlite3.Connection, step: dict | None) -> str | None:
+    if not step:
+        return None
+    with c:
+        c.execute("INSERT OR IGNORE INTO steps (id, step_id, step_version, position, status) VALUES (?, ?, 0, 0, 'running')",
+                  (step["id"], step["step_id"]))
+    return step["id"]
 
 
 def add_step_files(task_dir: Path, step: dict, files: list) -> int:
     def go(c: sqlite3.Connection) -> int:
+        keep_step(c, step)
         with c:
             return c.executemany("INSERT OR IGNORE INTO step_files (step, repository, path) VALUES (?, ?, ?)",
                                  [(step["id"], repository, path) for repository, path in files]).rowcount
@@ -212,7 +211,7 @@ def list_step_files(task_dir: Path, step_instance: str) -> list:
 
 def add_lint_run(task_dir: Path, step: dict | None, run: dict, findings: list) -> str:
     def go(c: sqlite3.Connection) -> str:
-        run_id = insert(c, "lint_runs", {**run, "step": step["id"] if step else None})
+        run_id = insert(c, "lint_runs", {**run, "step": keep_step(c, step)})
         for finding in findings:
             insert(c, "lint_findings", {**finding, "run": run_id})
         return run_id
@@ -222,70 +221,3 @@ def add_lint_run(task_dir: Path, step: dict | None, run: dict, findings: list) -
 def progress_kind(task_dir: Path, progress_id: str) -> str:
     found = with_task(task_dir, lambda c: rows(c, "SELECT kind FROM progress WHERE id = ?", (progress_id,)))
     return found[0]["kind"] if found else ""
-
-
-def record_step_version(step_id, file_hash, body_path):
-    def go(c):
-        with c:
-            last = c.execute("SELECT version, hash FROM step_versions WHERE step_id = ? ORDER BY version DESC LIMIT 1", (step_id,)).fetchone()
-            if last and last["hash"] == file_hash:
-                return last["version"]
-            v = (last["version"] if last else 0) + 1
-            c.execute("INSERT INTO step_versions (step_id, version, hash, body, saved_at) VALUES (?, ?, ?, ?, ?)",
-                      (step_id, v, file_hash, Path(body_path).read_text(), now()))
-            return v
-    return with_app(go)
-
-
-def start_step(task_dir: Path, instance: str, step_id: str, position: int, session: str, kind: str,
-               model: str | None = None, effort: str | None = None) -> None:
-    step_file = ROOT / "steps" / f"{step_id}.json"
-    version = record_step_version(step_id, hashlib.sha256(step_file.read_bytes()).hexdigest(), step_file)
-    at = now()
-
-    def go(c: sqlite3.Connection) -> None:
-        with c:
-            c.execute("INSERT INTO steps (id, step_id, step_version, position, status, session_id, model, effort, started_at) "
-                      "VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = 'running', session_id = excluded.session_id, "
-                      "step_version = excluded.step_version, ended_at = NULL",
-                      (instance, step_id, version, position, session, model or None, effort or None, at))
-            c.execute("INSERT INTO sessions (id, step, kind, started_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ended_at = NULL",
-                      (session, instance, kind, at))
-    with_task(task_dir, go)
-
-
-def end_step(task_dir: Path, instance: str) -> None:
-    at = now()
-
-    def go(c: sqlite3.Connection) -> None:
-        with c:
-            c.execute("UPDATE steps SET status = 'done', ended_at = ? WHERE id = ?", (at, instance))
-            c.execute("UPDATE sessions SET ended_at = ? WHERE step = ? AND ended_at IS NULL", (at, instance))
-    with_task(task_dir, go)
-
-
-def step_session(task_dir: Path, instance: str) -> str | None:
-    found = with_task(task_dir, lambda c: rows(c, "SELECT session_id FROM steps WHERE id = ?", (instance,)))
-    return found[0]["session_id"] if found else None
-
-
-def steps(task_dir: Path) -> list[dict]:
-    return with_task(task_dir, lambda c: rows(c, "SELECT id, step_id AS step, status, session_id AS session FROM steps ORDER BY position, started_at"))
-
-
-def main(argv: list[str]) -> int:
-    if len(argv) in (7, 8, 9) and argv[0] == "start-step":
-        start_step(Path(argv[1]), argv[2], argv[3], int(argv[4]), argv[5], argv[6], *argv[7:])
-        return 0
-    if len(argv) == 3 and argv[0] == "step-session":
-        print(step_session(Path(argv[1]), argv[2]) or "")
-        return 0
-    if len(argv) == 3 and argv[0] == "end-step":
-        end_step(Path(argv[1]), argv[2])
-        return 0
-    print(USAGE, file=sys.stderr)
-    return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

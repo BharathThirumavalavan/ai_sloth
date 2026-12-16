@@ -100,11 +100,11 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
 
 
 const RAIL = [
-  { id: 'chat', icon: 'forum', label: 'Chats: the chat with the coordinator, the task\'s steps and its members (ctrl+alt+i)' },
+  { id: 'chat', icon: 'forum', label: 'Chats: the task\'s sessions (ctrl+alt+i)' },
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
-  { id: 'notes', icon: 'description', label: 'Docs: the task\'s docs and secrets' },
+  { id: 'notes', icon: 'description', label: 'Notes: the task\'s notes, docs and secrets' },
   { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the guidelines every task follows' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
@@ -162,9 +162,6 @@ const pageHead = (title, sub) => M3.h('div', { class: '-mx-4' }, M3.header({ tit
 function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
   $('#title-center').append(tasksButton(false));
-  S.agentsSlot = withId(M3.buttonGroup({ label: 'Agents' }), 'agents-slot');
-  S.agentsSlot.hidden = true;
-  $('#title-tools').replaceChildren(S.agentsSlot);
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
     withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }));
   $('#win-ctl').replaceChildren(...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
@@ -193,43 +190,21 @@ function railBadge(part, badge) {
 }
 
 
-function showInTeam(role) {
-  showSidePart('team');
-  $(`#grp-team .card[data-role="${CSS.escape(role)}"]`)?.focus({ focusVisible: true });
-}
-
-function paintAgentsChip() {
-  if (S.st && stepList()) { S.agentsSlot.hidden = true; return; }
-  const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
-  const background = (role) => (S.team?.board || []).filter((r) => r.parent === role && !['done', 'closed'].includes(r.state));
-  const agents = lines.map((l) => ({ role: l.role, name: roleName(l.role), doing: l.doing, children: background(l.role),
-    status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle',
-    tools: [{ icon: 'terminal', label: `Open the ${l.role}'s terminal`, onClick: () => go('peek', { role: l.role }) },
-      { icon: 'left_panel_open', label: `Show the ${l.role} in the side bar`, onClick: () => showInTeam(l.role) }] }));
-  const key = JSON.stringify(agents), slot = S.agentsSlot;
-  if (!agents.length) return;
-  slot.hidden = false;
-  if (slot.dataset.key === key) return;
-  slot.dataset.key = key;
-  const open = $('#agents-chip')?.getAttribute('aria-expanded') === 'true';
-  $('#agents-chip')?.close();
-  const session = (a) => go('peek', { role: a.role });
-  slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: session, onLink: openChip }), 'agents-chip'));
-  if (open) $('#agents-chip').open();
-}
-
 const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
 const Board = (() => {
   const isOpen = () => !$('#board').hidden;
-  let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false;
+  let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, find = '';
+  const COLUMNS = [['chat', 'Chat', 'chat'], ['plan', 'Plan', 'lightbulb'], ['build', 'Build', 'construction'], ['test', 'Test', 'science'], ['review', 'Review', 'rate_review'], ['done', 'Done', 'check_circle']];
   function frame() {
+    const search = withId(M3.textField({ placeholder: 'Search tasks', icon: 'search', value: find, onInput: (v) => { find = v.trim().toLowerCase(); paint(); } }), 'board-search', { class: 'w-64' });
     $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
       M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
-        M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 flex-1 text-title-large text-on-surface', text: 'Tasks' }),
-          M3.h('span', { id: 'board-archived', class: 'flex' }),
+        M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 mr-2 text-title-large text-on-surface', text: 'Tasks' }),
+          search, withId(M3.filterChip({ label: 'Needs you only', selected: mine, size: 'medium', onChange: (on) => { mine = on; paint(); } }), 'board-mine'),
+          M3.h('span', { class: 'flex-1' }), M3.h('span', { id: 'board-archived', class: 'flex' }),
           Panes.tool('tasks'),
           taskIcon(withId(M3.iconButton({ icon: 'timeline', label: 'Progress per task', onClick: () => { toggle(false); openIssues(); } }), 'board-progress')),
-          taskIcon(withId(M3.iconButton({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } }), 'board-new')),
+          withId(M3.button({ label: 'New task', icon: 'add', size: 40, onClick: openNewTask }), 'board-new'),
           withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
         M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
   }
@@ -240,19 +215,21 @@ const Board = (() => {
     read = r;
     paint();
   }
+  const matches = (t) => !find || [t.id, t.title, t.step_name].some((w) => String(w || '').toLowerCase().includes(find));
   function paint() {
-    const shown = read.tasks.filter((t) => archived || !t.archived), current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
+    const shown = read.tasks.filter((t) => (archived || !t.archived) && (!mine || t.waiting_for_you > 0) && matches(t));
+    const current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
     const open = (t) => { toggle(false); if (current.has(t.issue)) openIssue(t.issue); else switchTask(t.issue); };
-    const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue),
-      step: ['chat', 'done'].includes(t.column) ? null : t.step_name, stepOf: t.step_count ? `Step ${t.step_index} of ${t.step_count}` : null,
-      status: t.waiting_for_you > 0 ? { role: 'warn', label: 'Waiting for you' } : t.archived ? { role: 'neutral', label: 'Archived' } : null,
-      onClick: () => open(t) }), `board-${t.issue}`);
-    const column = (key, title) => {
-      const cards = shown.filter((t) => t.column === key).map(card), col = M3.boardColumn({ title, cards });
+    const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue), at: t.at, archived: t.archived,
+      step: ['chat', 'done'].includes(t.stage) ? null : t.step_name,
+      waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });
+    const column = ([key, title, glyph]) => {
+      const cards = shown.filter((t) => t.stage === key).sort((a, b) => (b.waiting_for_you > 0) - (a.waiting_for_you > 0) || b.at - a.at).map(card);
+      const col = M3.boardColumn({ title, icon: glyph, cards });
       if (!cards.length) col.append(M3.h('div', { class: 'empty', text: 'No tasks here.' }));
       return col;
     };
-    $('#board-columns').replaceChildren(column('chat', 'Chat'), ...read.steps.filter((s) => shown.some((t) => t.column === s.id)).map((s) => column(s.id, s.name)), column('done', 'Done'));
+    $('#board-columns').replaceChildren(...COLUMNS.map(column));
     $('#board-archived').replaceChildren(...(read.archived_count ? [M3.button({ label: `${archived ? 'Hide' : 'Show'} archived (${read.archived_count})`, variant: 'text', onClick: flipArchived })] : []));
   }
   function flipArchived() {
@@ -265,7 +242,6 @@ const Board = (() => {
     $('#board').hidden = !show;
     $('#tasks-open').replaceWith(tasksButton(show));
     if (show) {
-      if (!$('#tasks').hidden) toggleTasks(false);
       if (!$('#board-columns')) frame();
       paint();
       $('#board').focus();
@@ -280,7 +256,7 @@ const Board = (() => {
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
-  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));
+  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));
   $('#task-board').addEventListener('click', () => Board.toggle(true));
   $('#command-center').addEventListener('click', () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });

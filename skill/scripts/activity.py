@@ -2,73 +2,30 @@
 import json
 import math
 import re
-import subprocess
 import sys
 import time
 from pathlib import Path
 
+import comments
+import disk
 import group_read as R
+import ids
 import lint_run
-import stages
 import step_files
 
-HELP = """Agent activity in ai_sloth tasks: the reply timer, the progress board and the reminders of background agents.
-Usage: activity.py hook <group> <issue> <role> (the hook's input on stdin) | activity.py ping <group> <issue>"""
+HELP = """Agent activity in ai_sloth tasks: the progress board and the reminders of background agents.
+Usage: activity.py hook <group> <issue> <session> (the hook's input on stdin)"""
 
-DONE = "notes/nudged.jsonl"
-RETRY_S = 10
+SEEN = "messages-seen.json"  # how far each transcript was read for chat turns, in bytes
 STATES = ("working", "idle", "done", "closed")
 
 
 def locked(g):
-    return stages.locked(g, ".activity.lock")
+    return disk.locked(Path(g) / ".activity.lock")
 
 
 def background(role, agent):
     return bool(re.fullmatch(rf"{re.escape(role)}/[\w.-]+", str(agent)))
-
-
-def waiting(g):
-    done = {r.get("n") for r in R.jsonl(g / DONE)}
-    notes, sent, updates = (R.jsonl(g / f) for f in ("inbox.jsonl", "talk-sent.jsonl", "progress.jsonl"))
-    return [u for u in R.unanswered(notes, sent, R.now(), updates=updates)
-            if u["n"] not in done and sent[u["n"] - 1].get("to") != "qa"]
-
-
-def later(g, issue, secs):
-    subprocess.Popen(["sh", "-c", f'sleep {int(secs)}; exec "$0" "$@"', sys.executable, __file__, "ping", str(g), issue],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
-
-def retry(g, issue):
-    stamp = g / "notes" / "ping-retry"
-    if stamp.exists() and time.time() - stamp.stat().st_mtime < RETRY_S:
-        return
-    stamp.parent.mkdir(exist_ok=True)
-    stamp.touch()
-    later(g, issue, RETRY_S)
-
-
-def ping(g, issue):
-    if not any(u["late"] for u in waiting(g)):
-        return
-    if R.at_prompt(R.hc("read", f"{issue}-coordinator") or ""):
-        return retry(g, issue)
-    gs = Path(__file__).resolve().parent / "group.sh"
-    with locked(g):
-        for u in waiting(g):
-            if u["late"] and R.hc_ok("send", f"{issue}-coordinator", (
-                    f"[reply timer] Message msg:u{u['n']} has no reply in the chat after {u['waited']} s. Your terminal is not seen by the "
-                    f"user. Post your answer as a chat note ({gs} note {issue} coordinator ... re:{u['n']}), or a progress_update with "
-                    f"from_message u{u['n']}.")):
-                (g / "notes").mkdir(exist_ok=True)
-                R.record(g, DONE, {"n": u["n"], "at": R.now()})
-
-
-def on_stop(g, issue):
-    left = waiting(g)
-    if left:
-        later(g, issue, max(1, int(R.REPLY_LIMIT) + 1 - max(u["waited"] for u in left)))
 
 
 def reminders(g):
@@ -181,7 +138,7 @@ TAG, PREFIX = re.compile(r"</?hc\b[^>]*>"), re.compile(r"^(?:\[(?:group|from the
 
 def handed(g, role, prompt):
     line = PREFIX.sub("", next((x.strip() for x in TAG.sub("", str(prompt or "")).splitlines() if x.strip()), ""))
-    if line and not line.startswith(("<", "You are the ")):
+    if line and not line.startswith(("<", f"You are {role}, the ", "You were restarted.")):
         update(g, role, role, line[:200])
 
 
@@ -190,16 +147,48 @@ def after_tool(g: Path, role: str, event: dict) -> str:
     return " ".join(x for x in (remind(g, role, event), lint_run.after_slice(g, role, event)) if x)
 
 
-def hook(g, issue, role, event):
-    if event.get("hook_event_name") == "UserPromptSubmit" and role != "coordinator":
+def chat_turns(lines: list) -> list:
+    out = []
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("isSidechain") or d.get("isMeta") or not isinstance(d.get("uuid"), str):
+            continue
+        content = (d.get("message") or {}).get("content")
+        types = {"text"} if isinstance(content, str) else {b.get("type") for b in content if isinstance(b, dict)} if isinstance(content, list) else set()
+        if d.get("type") in ("user", "assistant") and "text" in types and "tool_result" not in types:
+            out.append((d["uuid"], d["type"], d["timestamp"] if isinstance(d.get("timestamp"), str) else None))
+    return out
+
+
+def record_messages(g: Path, role: str, transcript) -> None:
+    f = Path(str(transcript or ""))
+    if not str(transcript or "") or not f.is_file():
+        return
+    seen = R.load(g / SEEN, {})
+    with f.open("rb") as fh:
+        fh.seek(seen.get(str(f), 0))
+        data = fh.read()
+    done = data[:data.rfind(b"\n") + 1]
+    turns = chat_turns(done.decode(errors="replace").splitlines())
+    prompter = "user" if ids.CHAT_ROLE.fullmatch(role) else "app"
+
+    def go(c):
+        c.execute("BEGIN IMMEDIATE")  # one writer at a time, so a turn read by two hooks is kept once
+        for uid, who, at in turns:
+            ids.message(c, uid, str(f), prompter if who == "user" else f"agent:{role}", at)
+    if turns:
+        comments.indexed(g, go)
+    disk.save(g / SEEN, json.dumps({**seen, str(f): seen.get(str(f), 0) + len(done)}))
+
+
+def hook(g, role, event):
+    if event.get("hook_event_name") in ("UserPromptSubmit", "Stop"):
+        record_messages(g, role, event.get("transcript_path"))
+    if event.get("hook_event_name") == "UserPromptSubmit":
         handed(g, role, event.get("prompt"))
-    if role == "coordinator" and (g / "talk-sent.jsonl").exists():
-        if event.get("hook_event_name") == "Stop":
-            on_stop(g, issue)
-        else:
-            ping(g, issue)
-    if event.get("hook_event_name") == "UserPromptSubmit" and role == "coordinator":
-        import comments
         waiting = comments.take_delivered(g, role)
         if waiting:
             return json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": waiting}})
@@ -208,17 +197,14 @@ def hook(g, issue, role, event):
 
 
 def main(argv):
-    if len(argv) == 4 and argv[0] == "hook":
+    if len(argv) == 3 and argv[0] == "hook":
         try:
             event = json.loads(sys.stdin.read() or "{}")
         except ValueError:
             event = {}
-        out = hook(Path(argv[1]), argv[2], argv[3], event if isinstance(event, dict) else {})
+        out = hook(Path(argv[1]), argv[2], event if isinstance(event, dict) else {})
         if out:
             print(out)
-        return 0
-    if len(argv) == 3 and argv[0] == "ping":
-        ping(Path(argv[1]), argv[2])
         return 0
     print(HELP, file=sys.stderr)
     return 2

@@ -31,7 +31,7 @@ stronger settings). In an ai_sloth task only the coordinator starts at first. Th
 ## Steps
 
 A task starts as a plain chat with the coordinator. When the user picks a flow (Feature, Bug, Research) and a size
-(Breeze, Journey, Odyssey), `skill/scripts/stages.py` records the step list that `skill/flows.json` gives.
+(Speedrun, Quest, Boss fight), `skill/scripts/stages.py` records the step list that `skill/flows.json` gives.
 
 Each step is a file in `skill/steps/` (checked by `skill/scripts/steps.py` against `skill/schema/step.schema.json`).
 `group.sh step-start` starts the step in its own session, named `step1`, `step2` and so on, with the step file's

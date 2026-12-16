@@ -50,7 +50,7 @@ the strongest model).
   },
   "artifacts": {"record": true},
   "session_command": "claude",
-  "permissions": {"commit": "ask", "push": "ask-each-time"}
+  "permissions": {"commit": "ask", "push": "deny"}
 }
 ```
 
@@ -61,8 +61,8 @@ such as `plan_agreed` or `pull_request_merged`, or a file pattern in the task fo
 `side_bar` picks the side bar groups and their order, from `steps`, `changes`, `team`, `secrets`, `pad` (shown as
 Guidelines), `files` and `tasks`. A preset that leaves a part out takes it from `medium`.
 
-`permissions` sets each card kind (`implement`, `commit`, `push`, `pull-request`, `pull-request-edit`) to `ask`,
-`ask-each-time` or `deny`. `session_command` is `claude` or `ccs claude`. `desktop/ai_sloth preset` and
+`permissions` sets each card kind (`implement`, `commit`, `push`, `pull-request`, `pull-request-edit`) to `ask`
+or `deny` (an old `ask-each-time` reads as `ask`). `session_command` is `claude` or `ccs claude`. `desktop/ai_sloth preset` and
 `desktop/ai_sloth settings` show the presets and settings; `settings.py` is the source of truth.
 
 ## Task folder layout

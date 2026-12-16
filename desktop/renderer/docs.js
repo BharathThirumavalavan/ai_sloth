@@ -12,8 +12,7 @@ const diffRel = (t) => (t.repo === S.st?.cwd ? t.path : inFolder(`${t.repo}/${t.
 const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: all.slice(0, i + 1).join('/') }));
 
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => (S.chatWith && S.chatWith !== 'sloth' ? roleName(S.chatWith) : 'Sloth'), title: () => `The chat with ${S.chatWith && S.chatWith !== 'sloth' ? roleName(S.chatWith) : 'Sloth'} (ctrl+alt+i)`, icon: () => shellIcon('chat'), paint: () => {},
-    picture: () => { if (S.chatWith && S.chatWith !== 'sloth') return null; const s = slothFace(true, false); s.classList.replace('size-5', 'size-4'); s.classList.remove('text-primary'); return s; } },
+  chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => (S.chatWith ? roleName(S.chatWith) : 'Chat'), title: () => (S.chatWith ? `The chat with ${roleName(S.chatWith)} (ctrl+alt+i)` : 'Chat (ctrl+alt+i)'), icon: () => shellIcon('chat'), paint: () => {} },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
@@ -28,8 +27,8 @@ const TABS = {
 };
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
-const AREAS = { chat: 'chat', file: 'code', doc: 'code', diff: 'scm', results: 'search', notes: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes',
-  rules: 'rules', skill: 'skills', settings: 'settings', issue: 'task', issues: 'task', start: 'task' };
+const AREAS = { chat: 'chat', file: 'code', doc: 'code', diff: 'scm', results: 'search', notes: 'notes', noteitem: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes',
+  rules: 'rules', skill: 'skills', settings: 'settings', issue: 'task', issues: 'task' };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
 const activeTab = (gid = S.layout.focus) => { const g = Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
@@ -44,7 +43,7 @@ let ACTIONS = [
     icon: (t) => (mdMode(t) === 'rendered' ? 'code' : 'visibility'), title: (t) => (mdMode(t) === 'rendered' ? 'Show the source' : 'Show the preview'),
     run: (t) => mdShow(t, mdMode(t) === 'rendered' ? 'raw' : 'rendered') },
   { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', tone: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
-    text: () => `Submit review · ${review().length}`, title: 'Send every comment to the coordinator, to be fixed' },
+    text: () => `Submit review · ${review().length}`, title: 'Send every comment to a session, to be fixed' },
   { id: 'diff-menu', kind: 'diff', place: 'float', group: 'review', order: 30, menu: true, text: 'Review', title: 'Review: the diff view, and discarding the changes',
     run: (t, gid, b) => M3.menu({ label: 'Review', items: diffMenu(t, gid) }).open(b, { side: 'above', align: 'end' }) },
   { id: 'diff-review', kind: 'diff', place: 'float', group: 'review', order: 60, icon: 'rate_review', variant: 'quiet', pressed: () => !!D.reviewing,
@@ -430,7 +429,7 @@ function codeEditor(g, monaco) {
 }
 async function mountCode(g, body, tab, rt) {
   const monaco = await Editor.load();
-  if (!body.isConnected) return;
+  if (!body.isConnected || D.open.get(tab.key) !== rt) return;
   if (!rt.model) {
     rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
     rt.saved = rt.model.getAlternativeVersionId();

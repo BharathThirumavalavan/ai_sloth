@@ -3,7 +3,29 @@
 const GLOBAL = 'global:';
 const globalName = (id) => (String(id || '').startsWith(GLOBAL) ? id.slice(GLOBAL.length) : null);
 const globalTitle = (name) => name.replace(/\.(md|html)$/, '');
-const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false, cards: '', repoCheck: null, checking: false, naming: null };
+const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false, cards: '', repoCheck: null, checking: false, naming: null, steps: [], map: {}, newSteps: [] };
+
+const stepNameOf = (id) => GP.steps.find((s) => s.id === id)?.name || id;
+const usedInWords = (ids) => (ids?.length ? ids.map(stepNameOf).join(', ') : 'Every step');
+function usedInChip(ids, onPick, where) {
+  const toggle = (id) => onPick(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const chip = withId(M3.assistChip({ label: `Used in: ${usedInWords(ids)}`, icon: 'account_tree', onClick: () => M3.menu({ label: 'Used in', items: [
+    { label: 'Every step', value: 'every', selected: !ids.length, onClick: () => onPick([]) }, 'divider',
+    ...GP.steps.map((s) => ({ label: s.name, value: s.id, selected: ids.includes(s.id), disabled: ids.length === 1 && ids[0] === s.id, onClick: () => toggle(s.id) }))] }).open(chip) }), null, { 'data-used-in': where, 'aria-haspopup': 'menu' });
+  return M3.tooltip(chip, 'Which steps get this guideline');
+}
+async function setUsedIn(name, ids) {
+  const r = await api.call('guideline_steps_set', { name, steps: ids });
+  say(r);
+  if (!r.ok) return;
+  await refreshGlobals();
+  paintPadView();
+}
+function paintNewUsed() {
+  $('#pad-new-used').hidden = !GP.making;
+  $('#pad-new-used').replaceChildren(GP.making ? usedInChip(GP.newSteps, pickNewSteps, 'new') : '');
+}
+const pickNewSteps = (ids) => { GP.newSteps = ids; paintNewUsed(); };
 
 function paintPad() {
   paintPadView();
@@ -21,7 +43,9 @@ function paintRulesSide() {
   const lint = GP.rules?.lint?.rules.length || 0;
   const lintRow = { id: 'lint', label: 'Lint rules', icon: 'gavel', title: `${plural(lint, 'lint rule')}: each in your words, its language and the linter rule it maps to`,
     trailing: lint ? M3.countBadge({ count: lint, role: 'neutral', label: plural(lint, 'lint rule') }) : null };
-  const pads = (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` }));
+  const usedIn = (n) => GP.map[n.title] && h('span', { class: 'max-w-32 truncate text-label-small text-on-surface-variant', 'data-used-in-side': n.title, text: usedInWords(GP.map[n.title]) });
+  const pads = (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', trailing: usedIn(n),
+    title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''} · used in ${usedInWords(GP.map[n.title]).toLowerCase()}` }));
   sideList($('#grp-notepads'), { label: 'Guidelines', selected: S.view === 'rules' ? 'lint' : S.view === 'pad' ? S.padId : null,
     onPick: (id) => { if (id === 'lint') return openRules(); GP.shown = null; showPad(id); },
     items: [...pads, lintRow].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
@@ -37,8 +61,10 @@ function followLintCards() {
 }
 
 async function refreshGlobals() {
-  const [list, rules, repo] = await Promise.all([api.call('notepads_list', {}), api.call('rules_show', {}), api.call('lint_repo', {})]);
+  const [list, rules, repo, cat] = await Promise.all([api.call('notepads_list', {}), api.call('rules_show', {}), api.call('lint_repo', {}), api.call('steps_catalog', {})]);
   Panes.said('notepads', list.error);
+  GP.steps = (cat.steps || []).filter((r) => !r.removed && r.step.kind !== 'app').map((r) => r.step);
+  GP.map = cat.guideline_steps || {};
   GP.repoCheck = repo.error ? null : repo;
   GP.list = list.notepads || [];
   GP.folder = list.folder || '';
@@ -157,9 +183,15 @@ function padShown() {
   return pad.find((e) => e.id === S.padId) || pad.at(-1) || (words.length ? { id: 'words' } : null);
 }
 
-function htmlFrame(text) {
+function htmlFrame(text, onPick = null) {
   const v = cssHex;
-  const frame = h('iframe', { class: 'pad-html', sandbox: '', title: 'The guideline as HTML: shown only, nothing in it runs' });
+  const frame = h('iframe', { class: 'pad-html', sandbox: onPick ? 'allow-same-origin' : '', title: onPick ? 'The doc as a web page: nothing in it runs; select text to comment' : 'The guideline as HTML: shown only, nothing in it runs' });
+  if (onPick) frame.addEventListener('load', () => frame.contentDocument.addEventListener('mouseup', () => {
+    const sel = frame.contentDocument.getSelection(), words = String(sel).trim();
+    if (!words || !sel.rangeCount) return;
+    const r = sel.getRangeAt(0).getBoundingClientRect(), f = frame.getBoundingClientRect();
+    onPick(words, { left: f.left + r.left, top: f.top + r.top, right: f.left + r.right, bottom: f.top + r.bottom, width: r.width, height: r.height });
+  }));
   frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>html{color-scheme:dark}body{margin:0;color:${v('body')};font:13px/1.7 ${getComputedStyle(document.body).fontFamily}}`
     + `h1,h2,h3,h4{font-size:14px}h1,h2,h3,h4,b,strong,th{color:${v('text')}}a{color:${v('accent-text')}}table{border-collapse:collapse}th,td{border:1px solid ${v('edge')};padding:4px 10px;text-align:left}</style>${text}`;
   return frame;
@@ -170,11 +202,13 @@ function paintPadView() {
   S.padId = e ? e.id : null;
   if (e?.global && GP.shown?.name !== e.global) readGlobal(e.global);
   const g = e?.global && GP.shown?.name === e.global ? GP.shown : null;
-  const padFresh = keyed($('#pad-body'), [e?.global ? [e.id, g] : e, e?.id === 'words' ? words : null], () => (!e
+  const usedRow = () => h('div', { class: 'flex pb-2' }, usedInChip(GP.map[e.title] || [], (ids) => setUsedIn(e.global, ids), 'page'));
+  const padFresh = keyed($('#pad-body'), [e?.global ? [e.id, g, GP.map[e.title] || null, GP.steps.map((s) => s.name)] : e, e?.id === 'words' ? words : null], () => (!e
     ? h('div', { class: 'empty', text: 'Nothing here yet. Add a note with +, or pin one from the chat.' })
     : e.global ? (!g ? null : g.error ? h('div', { class: 'empty', text: g.error })
-      : g.kind === 'html' ? htmlFrame(g.text)
-        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, (to) => renameGlobal(e.global, to), false), h('div', { class: 'pad-text md fv-md' }, g.text.trim() ? md(g.text) : h('p', { class: 'quiet', text: 'This guideline is empty: the pencil writes it.' }))))
+      : g.kind === 'html' ? [usedRow(), htmlFrame(g.text)]
+        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, (to) => renameGlobal(e.global, to), false), usedRow(),
+          h('div', { class: 'pad-text md fv-md' }, g.text.trim() ? md(g.text) : h('p', { class: 'quiet', text: 'This guideline is empty: the pencil writes it.' }))))
       : e.id === 'words' ? h('div', { class: 'pad-entry open', 'data-entry': 'words' },
         h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
         : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, (to) => renameNote(e, to), false),
@@ -320,6 +354,8 @@ function togglePadNew(show, makeGlobal = false) {
   $('#pad-error').textContent = '';
   S.padFiles = [];
   paintPadFiles();
+  GP.newSteps = [];
+  paintNewUsed();
   if (GP.making) title.focus();
 }
 
@@ -335,7 +371,8 @@ function buildPadBox() {
       withId(M3.dropdown({ variant: 'outlined', label: 'Kind of guideline', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }), 'pad-new-kind')),
     h('div', { id: 'pad-new-text', class: 'box-border min-h-64 flex-1 overflow-hidden' }),
     h('div', { class: 'flex flex-wrap items-center gap-2 border-0 border-t border-solid border-outline-variant pt-3' }, h('div', { id: 'pad-files', class: 'contents' }),
-      M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick),
+      M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick,
+      h('span', { id: 'pad-new-used' })),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
       h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' })));
 }
@@ -351,7 +388,7 @@ async function padTakeFiles(files) {
 
 async function savePad(e) {
   e.preventDefault();
-  const title = $('#pad-new-title').value, text = S.padText.value, made = GP.making;
+  const title = $('#pad-new-title').value, text = S.padText.value, made = GP.making, steps = GP.newSteps;
   const r = made ? await api.call('notepad_new', { name: `${title.trim()}.${$('#pad-new-kind').value}`, text })
     : await api.call('pad_add', { title, text, files: S.padFiles.map(({ path: p, name: n, kind }) => ({ path: p, name: n, kind })) });
   if (!r.ok) { $('#pad-error').textContent = r.error || r.status; return; }
@@ -360,6 +397,7 @@ async function savePad(e) {
   status(r.status, 'ok');
   if (made) {
     GP.shown = null;
+    if (steps.length) say(await api.call('guideline_steps_set', { name: r.name, steps }));
     await refreshGlobals();
     showPad(GLOBAL + r.name);
     return;

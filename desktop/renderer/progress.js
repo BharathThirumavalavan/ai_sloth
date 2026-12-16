@@ -5,97 +5,75 @@ const bridgeGot = async (cmd, args) => {
   return r && !r.error && r.ok !== false ? r : null;
 };
 
-const STEP_STATE = { running: 'now', done: 'done', skipped: 'done' };
-function stepList() {
-  const st = S.st, when = st?.stage_when || [], at = st?.stage_at || [];
-  const listed = S.stepsList?.issue === st?.issue && S.stepsList?.steps.length ? S.stepsList.steps : null;
-  if (listed) return listed.map((r, i) => ({ id: r.id, name: r.name, state: STEP_STATE[r.status] || 'off', model: r.model, at: at[i] || null }));
-  if (!when.length || !when.every((w) => typeof w === 'string' && w.startsWith('step:'))) return null;
-  return when.map((w, i) => ({ id: w.slice(5), name: st.stages[i], state: i < st.stage ? 'done' : i === st.stage ? 'now' : 'off', at: at[i] || null }));
-}
-
-function stepRole(id) {
-  const own = (S.st?.steps || []).findLast((x) => (x.step || x.id) === id)?.session, team = S.team?.team || {};
-  const named = Object.keys(team).find((r) => team[r].step === id);
-  if (named) return named;
-  if (own) return team[own] ? own : null;
-  return [id, id === 'test' ? 'tester' : 'builder', 'coordinator'].find((r) => team[r]) || null;
-}
-const runningHelpers = (role) => (S.team?.team?.[role]?.helpers || []).filter((x) => x.running).length;
 const modelName = (m) => (m ? capital(String(m).replace(/^claude-/, '').split('-')[0]) : '');
+const STEP_MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+const STEP_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => [e, e === 'xhigh' ? 'Extra high' : capital(e)]);
 
-function stepApprovals(steps, i) {
-  const from = steps[i].at, to = steps.slice(i + 1).find((s) => s.at)?.at;
-  return (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && (!from || c.answered_at >= from) && (!to || c.answered_at < to));
-}
-const approvedBy = (c) => `${c.auto ? 'Approved by the window' : 'You'} · ${hm(c.answered_at)}`;
+const SESSION_TYPES = ['normal', 'brainstorm', 'research', 'identify', 'plan', 'implement', 'test', 'review', 'write-up'];
 
-function railRows(steps) {
-  return steps.map((s) => {
-    const role = stepRole(s.id);
-    return { name: s.name, state: s.state, app: s.id === 'publish', onOpen: role && (() => showPeek(role)),
-      status: s.state === 'done' && s.at ? `done · ${hm(s.at)}` : undefined };
-  });
+async function sessionTypes() {
+  const rows = (await bridgeGot('steps_catalog'))?.steps || [], kept = rows.filter((x) => !x.removed && x.step.kind !== 'app');
+  return [...SESSION_TYPES.map((id) => kept.find((x) => x.step.id === id)).filter(Boolean), ...kept.filter((x) => x.made_by === 'user' && !SESSION_TYPES.includes(x.step.id))].map((x) => x.step);
 }
 
-function decisionRows(steps) {
-  const waiting = (S.st?.waiting?.length || 0) > 0;
-  return steps.map((s, i) => [s, i]).filter(([s]) => s.state !== 'off').map(([s, i]) => {
-    if (s.state === 'done') {
-      const ok = stepApprovals(steps, i).at(-1);
-      return { name: s.name, tag: ok ? 'approved' : 'done', meta: ok ? approvedBy(ok) : null };
-    }
-    const n = runningHelpers(stepRole(s.id));
-    return { name: s.name, now: true, tag: waiting ? 'waiting for you' : 'running', tagRole: waiting ? 'warn' : 'info',
-      meta: [n ? plural(n, 'helper') : null, modelName(s.model)].filter(Boolean).join(' · ') || null };
-  });
+async function typeMenu(anchor, label, start) {
+  return M3.menu({ label, items: (await sessionTypes()).map((step) => ({ label: step.name, value: step.id, onClick: () => start(step) })) }).open(anchor);
 }
 
-function readSteps() {
-  const key = JSON.stringify([S.st.issue, S.st.stages, S.st.stage]);
-  if (S.stepsKey === key) return;
-  S.stepsKey = key;
-  const issue = S.st.issue;
-  bridgeGot('steps_list').then((r) => {
-    if (S.st?.issue !== issue) return;
-    S.stepsList = r && { issue, flow: r.flow, size: r.size, steps: r.steps || [] };
-    paintSteps();
-    paintSideBar();
-    offerStart();
-    for (const key of ['progress', `issue:${issue}`]) if (Layout.groupOf(S.layout, key)) Tabs.repaint(key);
-  });
+const SESSION_STATES = { working: ['success', 'Working'], waiting: ['warn', 'Waiting for you'], idle: ['neutral', 'Idle'], stopped: ['neutral', 'Stopped'] };
+const openSessions = () => Tabs.open({ kind: 'sessions', key: 'sessions' });
+const repaintSessions = () => { if (Layout.groupOf(S.layout, 'sessions')) Tabs.repaint('sessions'); };
+
+function sessionCard(s) {
+  const [role, word] = SESSION_STATES[s.state] || ['neutral', capital(String(s.state || 'not known'))];
+  const checks = s.goal?.checks || [], done = checks.filter((c) => c.done).length;
+  const line = (icon, text, cls = 'text-on-surface-variant') => h('div', { class: `flex items-start gap-1.5 text-body-small ${cls}` }, M3.icon(icon, { size: 16, cls: 'shrink-0' }), h('span', { class: 'min-w-0 line-clamp-2', text }));
+  const card = M3.card({ variant: 'outlined', onClick: () => { pickChat(s.name); showChat(); }, children: [
+    h('div', { class: 'flex items-center gap-2' }, h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized text-on-surface', text: s.label }),
+      M3.statusBadge({ role, label: word, icon: null, small: true })),
+    h('span', { class: 'text-body-small text-on-surface-variant', text: s.model || '' }),
+    h('div', { class: 'text-body-medium text-on-surface', text: s.goal ? s.goal.by_end : 'No goal yet: it asks for one first.' }),
+    checks.length > 0 && h('div', { class: 'flex flex-col gap-0.5' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: `${done} of ${plural(checks.length, 'check')} done` }),
+      checks.slice(0, 4).map((c) => line(c.done ? 'check_circle' : 'radio_button_unchecked', c.text, c.done ? 'text-on-surface' : 'text-on-surface-variant'))),
+    s.now && h('div', { class: 'mt-1 flex flex-col gap-0.5' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Last update' }),
+      h('span', { class: 'line-clamp-2 text-body-small text-on-surface', text: s.now })),
+    s.handoff && h('div', { class: 'mt-1 flex' }, M3.statusBadge({ role: 'success', label: 'Handoff ready', icon: null, small: true })),
+    h('div', { class: 'mt-1 flex' }, withId(M3.button({ label: 'Terminal', icon: 'terminal', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openSession(s.name); } }), null, { 'data-session-terminal': s.name }))] });
+  card.classList.add('w-72');
+  card.dataset.session = s.name;
+  return card;
 }
 
-function paintSteps() {
-  const steps = S.st && stepList();
-  if (!steps) return false;
-  const rail = railRows(steps), rows = decisionRows(steps), left = steps.filter((s) => s.state === 'off').length;
-  const now = steps.findIndex((s) => s.state === 'now'), size = S.stepsList?.issue === S.st.issue ? S.stepsList.size : null;
-  keyed($('#grp-steps'), [rail, rail.map((r) => !!r.onOpen), rows, left, size], () => h('div', { class: 'flex flex-col gap-1 font-sans' },
-    size && h('span', { class: 'self-end' }, M3.statusBadge({ role: 'neutral', label: capital(size), icon: null, small: true })),
-    M3.stepRail({ steps: rail }),
-    rows.length > 0 && h('div', { class: 'side-title mt-3' }, h('span', { class: 'fold' }, h('span', { class: 'arrow invisible' }), h('span', { class: 'fold-name', text: 'Decision/Progress' }))),
-    rows.map((r) => M3.decisionRow({ ...r, onOpen: openProgress })),
-    rows.length > 0 && left > 0 && h('span', { class: 'px-2 text-label-medium text-on-surface-variant', text: `${left} more not started` })));
-  foldSum('steps', now >= 0 ? `${now + 1} of ${steps.length} · ${steps[now].name}` : plural(steps.length, 'step'), true);
-  return true;
+async function paintSessions(host) {
+  const list = (await bridgeGot('sessions'))?.sessions || [];
+  host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex flex-col gap-4 p-6 font-sans' },
+    h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: 'Sessions' }),
+      withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => Tabs.repaint('sessions') }), 'sessions-refresh')),
+    list.length ? inGroups(list).map(([id, label, rows]) => h('section', { class: 'flex flex-col gap-2', 'data-board-group': id },
+      h('h3', { class: 'm-0 flex items-center gap-2 text-title-small-emphasized text-on-surface' }, h('span', { text: label }), h('span', { class: 'text-on-surface-variant', text: String(rows.length) })),
+      h('div', { class: 'flex flex-wrap items-start gap-3' }, rows.map(sessionCard))))
+      : h('div', { class: 'empty', text: 'No sessions yet. Start one with + in Sessions.' }))));
 }
+Tabs.register('sessions', { view: 'sessions', glyph: 'dashboard', name: () => 'Sessions', title: () => 'Sessions: what each one is working on',
+  icon: () => M3.icon('dashboard', { size: 16 }), paint: (t, { host }) => paintSessions(host) });
 
 const openProgress = () => Tabs.open({ kind: 'progress', key: 'progress' });
 const ITEM_LOOK = { done: ['check_circle', 'text-success-icon'], doing: [null, 'text-primary'], todo: ['radio_button_unchecked', 'text-outline'],
   changed: ['change_circle', 'text-secondary'], dropped: ['cancel', 'text-outline'], assumed: ['help', 'text-secondary'] };
 const itemIcon = (state, words) => { const [glyph, cls] = ITEM_LOOK[state] || ITEM_LOOK.todo; return M3.icon(glyph || M3.runningGlyph(words), { size: 18, cls }); };
-const stepFileOf = (row) => (S.st?.steps || []).find((x) => x.id === row)?.step || row;
 
-function progressCard(s, i, steps, items, decisions, allowed) {
-  const mine = items.filter((x) => stepFileOf(x.step) === s.id || (!x.step && s.state === 'now')), assumed = mine.filter((x) => x.state === 'assumed').length;
-  const role = stepRole(s.id), ran = allowed.filter((a) => a.step === s.id || (!a.step && s.state === 'now' && (!a.role || a.role === role)));
-  const approvals = stepApprovals(steps, i), said = decisions.filter((d) => stepFileOf(d.step) === s.id), now = s.state === 'now';
+const sessionOf = (by) => String(by || '').replace(/^agent:/, '');
+const approvedBy = (c) => `${c.auto ? 'Approved by the window' : 'You'} · ${hm(c.answered_at)}`;
+
+function progressCard(who, mine, decisions, allowed) {
+  const assumed = mine.filter((x) => x.state === 'assumed').length, now = sessionRow(who)?.state === 'working';
+  const ran = allowed.filter((a) => sessionOf(a.role) === who), said = decisions.filter((d) => sessionOf(d.by) === who);
+  const approvals = (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && sessionOf(c.by) === who);
   const line = (text, cls = 'text-on-surface-variant') => h('p', { class: `m-0 text-body-medium ${cls}`, text });
-  return M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-2' },
+  return M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-2', 'data-progress-session': who },
     h('div', { class: 'flex items-center gap-2' }, M3.icon(now ? M3.runningGlyph() : 'check_circle', { size: 20, cls: now ? 'text-primary' : 'text-success-icon' }),
-      h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: s.name }),
-      M3.statusBadge({ role: now ? 'info' : 'success', label: now ? 'running' : approvals.length ? 'approved' : 'done', icon: null, small: true }),
+      h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: who ? roleName(who) : 'This task' }),
+      M3.statusBadge({ role: now ? 'info' : 'success', label: now ? 'running' : 'done', icon: null, small: true }),
       assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })),
     approvals.map((c) => line(`${c.title || 'Approval'} · ${approvedBy(c)}`)),
     said.map((d) => h('div', { class: 'flex flex-col' }, line([d.by, d.at && hm(d.at), `Decided: ${d.what}`].filter(Boolean).join(' · '), 'text-on-surface'),
@@ -109,8 +87,30 @@ function progressCard(s, i, steps, items, decisions, allowed) {
       h('span', { class: 'min-w-0 truncate font-mono', title: a.command, text: a.command }), [a.scope && (a.scope === 'once' ? 'allowed once' : `allowed for this ${a.scope}`), a.grant].filter(Boolean).join(' · '))))] });
 }
 
+const RECORD_TITLE = { review: (x) => `Review ${x.handle}, round ${x.round}`, error: (x) => x.summary, terminal: (x) => `Terminal ${x.handle}`, chat: (x) => x.title,
+  session: (x) => roleName(x.handle), user: () => 'You', app: () => 'ai_sloth', comment: (x) => x.record?.body || `Comment ${x.handle}`,
+  message: (x) => `Message ${x.handle}` };
+const VERDICT_ROLE = { approve: 'success', request_changes: 'warn', comment: 'neutral' };
+function recordCard({ module, address, ...r }) {
+  const x = r[module], chip = (link, label) => M3.linkChip({ kind: refParts(link)[0], ref: refParts(link)[1], label, onClick: openChip });
+  const badge = module === 'terminal' ? [x.closed_at ? 'closed' : 'open', x.closed_at ? 'neutral' : 'info'] : x.verdict ? [x.verdict.replace('_', ' '), VERDICT_ROLE[x.verdict]] : x.source ? [x.source, 'neutral'] : null;
+  const line = (...parts) => h('div', { class: 'text-body-small text-on-surface-variant' }, ...parts);
+  return M3.card({ variant: 'filled', children: [h('div', { 'data-opened': address, class: 'flex flex-col gap-1' },
+    h('div', { class: 'flex items-center gap-2' }, M3.icon(M3.LINK_ICON[module] || 'history', { size: 20, cls: 'text-task' }),
+      h('h3', { class: 'm-0 min-w-0 flex-1 text-title-medium-emphasized text-on-surface', text: (RECORD_TITLE[module] || (() => address))(x) }),
+      badge && M3.statusBadge({ role: badge[1], label: badge[0], icon: null, small: true })),
+    originLine({ ...x.origin, isPlace: ['terminal', 'chat'].includes(module) }),
+    x.cwd && line(h('span', { class: 'font-mono', text: x.cwd })),
+    x.events?.length > 0 && line(x.events.map((e) => `${e.type} ${MD.hm(e.at)}`).join(' · ')),
+    x.file && line(chip(`path:${x.file}:${x.line || 1}`)),
+    x.pointer && line(chip(x.pointer)),
+    x.findings?.length > 0 && line(x.findings.map((c) => chip(`comment:${c.id}`, `${c.id} · ${c.file.replace(/^doc:/, '')}:${c.line}`))))] });
+}
+
 const OPENED_GLYPH = { plan: 'assignment', question: 'quiz', cases: 'checklist' };
-function openedCard({ module, decision, activity, card }) {
+function openedCard(o) {
+  const { module, decision, activity, card } = o;
+  if (!decision && !activity) return recordCard(o);
   const row = decision || activity, said = decision ? 'decided' : row.answer;
   const label = (text) => h('span', { class: 'mt-2 text-label-large-emphasized text-on-surface', text });
   const value = (v) => (Array.isArray(v) ? h('ul', {}, v.map((x) => h('li', {}, inline(String(x)).map((n) => dom(n))))) : md(typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')));
@@ -127,15 +127,16 @@ function openedCard({ module, decision, activity, card }) {
 
 async function paintProgress(host) {
   const [prog, dec] = await Promise.all([bridgeGot('progress_list'), bridgeGot('decisions_list')]);
-  const steps = (S.st && stepList()) || [], items = prog?.items || [], decisions = dec?.decisions || [];
+  const items = prog?.items || [], decisions = dec?.decisions || [], allowed = prog?.allowed || [];
   const asks = items.filter((x) => x.state === 'assumed');
+  const who = [...new Set([...items.map((x) => x.step), ...decisions.map((d) => d.by), ...allowed.map((a) => a.role)].map(sessionOf))];
   host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex max-w-5xl items-start gap-4 p-6 font-sans' },
     h('div', { class: 'flex min-w-0 flex-1 flex-col gap-3' },
       h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: 'Progress' }),
         withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => Tabs.repaint('progress') }), 'progress-refresh')),
       REFS.opened && openedCard(REFS.opened),
       prog?.doing_now && h('p', { class: 'm-0 flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon('doing', prog.doing_now), prog.doing_now),
-      steps.map((s, i) => [s, i]).filter(([s]) => s.state !== 'off').map(([s, i]) => progressCard(s, i, steps, items, decisions, prog?.allowed || []))),
+      who.map((w) => progressCard(w, items.filter((x) => sessionOf(x.step) === w), decisions, allowed))),
     asks.length > 0 && h('div', { class: 'flex w-80 shrink-0 flex-col gap-3' }, asks.map((x) => M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-1' },
       h('div', { class: 'flex items-center gap-2' }, h('h3', { class: 'm-0 flex-1 text-title-small-emphasized text-on-surface', text: 'Assumed' }),
         M3.statusBadge({ role: 'warn', label: 'waiting for you', icon: null, small: true })),
@@ -143,5 +144,5 @@ async function paintProgress(host) {
       x.note && h('span', { class: 'text-body-small text-on-surface-variant', text: x.note }))] }))))));
 }
 
-Tabs.register('progress', { view: 'progress', glyph: 'timeline', name: () => 'Progress', title: () => 'Progress: steps, approvals, decisions and where the work is',
+Tabs.register('progress', { view: 'progress', glyph: 'timeline', name: () => 'Progress', title: () => 'Progress: each session\'s approvals, decisions and where its work is',
   icon: () => M3.icon('timeline', { size: 16 }), paint: (t, { host }) => paintProgress(host) });

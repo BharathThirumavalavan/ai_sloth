@@ -100,51 +100,15 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelector('#send').disabled`), true);
   });
 
-  step('w26 on a wide window the messages and the message box are one centred column of 800px at most; a session\'s warning is a small line that wraps', async () => {
-    const size = T.win.getContentSize(), side = await T.js(`return S.layout.sideOpen`);
-    const column = `const c = document.querySelector('#chat-box').getBoundingClientRect(), items = document.querySelector('#items').getBoundingClientRect(), box = document.querySelector('#composer').getBoundingClientRect();
-      return [Math.round(items.width), Math.round(items.left - box.left), Math.round(items.right - box.right), Math.round((items.left - c.left) - (c.right - items.right))]`;
-    const notice = 'Transcript saving is off, inherited CLAUDE_CODE_CHILD_SESSION marker · restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future transcripts';
-    await T.size(1600, 1000);
-    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: false }))`);
-    await T.until('the chat wider than the column', `document.querySelector('#chat-box').getBoundingClientRect().width > 900`);
-    assert.deepEqual(await T.js(column), [800, 0, 0, 0], 'at 1600: the messages 800px wide, centred, the message box under them edge to edge');
-    const warn = `S.team.team.coordinator.notice = ${JSON.stringify(notice)}; paintTop();`;
-    assert.deepEqual(await T.js(`${warn}
-      const a = document.querySelector('#alerts .alert-amber'), s = getComputedStyle(a), r = a.getBoundingClientRect(), items = document.querySelector('#items').getBoundingClientRect();
-      return [s.fontSize, s.lineHeight, a.firstChild.textContent.endsWith('future transcripts'), a.scrollWidth <= a.clientWidth, Math.round(r.left - items.left)]`),
-    ['13px', '20px', true, true, 0], 'the warning in the main screen window\'s body-small (a step under its 14px text), whole, inside the column');
-    await T.shot('w26-chat-1600');
-    await T.size(1100, 800);
-    assert.ok(await T.js(`${warn} return document.querySelector('#alerts .alert-amber').getBoundingClientRect().height >= 32`), 'at 1100 the warning wraps to a second line');
-    await T.shot('w26-chat-1100');
-    await T.js(`delete S.team.team.coordinator.notice; paintTop(); setLayout({ ...S.layout, sideOpen: ${side} })`);
-    await T.size(size[0], size[1]);
-  });
-
-  step('W26 a session\'s warning has a × ("Hide this warning"): it hides that warning, the same text stays hidden on the next refresh, and a new text shows again', async () => {
-    const LINE = '#alerts [data-notice="coordinator"]';
-    const warn = (text) => T.js(`S.team.team.coordinator.notice = ${JSON.stringify(text)}; paintTop(); return !!document.querySelector('${LINE}')`);
-    assert.equal(await warn('Transcript saving is off'), true, 'the warning shows');
-    assert.equal(await T.js(`return document.querySelector('${LINE} button').dataset.tip`), 'Hide this warning');
-    await T.click(`${LINE} button`);
-    await T.until('the warning hidden', `!document.querySelector('${LINE}')`);
-    await T.js(`refreshTeam()`);
-    await T.sleep(800);
-    assert.equal(await warn('Transcript saving is off'), false, 'the same text stays hidden after a refresh');
-    assert.equal(await warn('Transcript saving is off again'), true, 'a new text shows again');
-    await T.js(`delete S.team.team.coordinator.notice; paintTop()`);
-  });
-
   step('w26 a note that answers a long message of yours starts with a small reply link, the whole message in its tooltip; a click goes to that message and lights it up', async () => {
     const LOG = `here is the log from the retry run: ${'error at line 12 of the retry code, the request gave up after one try. '.repeat(30)}`;
     const at = (s) => new Date(Date.now() + s * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     const row = (r) => `${JSON.stringify(r)}\n`;
-    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), row({ at: at(1), text: LOG }) + row({ at: at(2), text: 'and the tests?' }));
+    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), row({ at: at(1), text: LOG, to: T.SESSION }) + row({ at: at(2), text: 'and the tests?', to: T.SESSION }));
     const n = fx.rows('talk-sent.jsonl').length - 1, BAR = `#chat .item.note [data-reply-to="u${n}"]`;
     const body = '**The retry log: one cause**\n**What happened:**\n- The retry gives up after one try.\n**Nothing needed**';
-    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), row({ at: at(3), from: 'coordinator', kind: 'info', by: 'test', re: n, asked: LOG, text: body })
-      + row({ at: at(4), from: 'coordinator', kind: 'info', by: 'test', asked: 'an old question', text: body.replace('one cause', 'an old answer') }));
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), row({ at: at(3), from: T.SESSION, kind: 'info', by: 'test', re: n, asked: LOG, text: body })
+      + row({ at: at(4), from: T.SESSION, kind: 'info', by: 'test', asked: 'an old question', text: body.replace('one cause', 'an old answer') }));
     await T.until('the reply link shows', `!!document.querySelector('${BAR}')`, 15000);
     await T.js(`document.querySelector('${BAR}').scrollIntoView({ block: 'start' })`);
     await T.sleep(400);

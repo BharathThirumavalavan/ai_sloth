@@ -31,12 +31,3 @@ A commit is a saved set of source changes. Staging selects which changes go into
 2. Press **New terminal** to open another terminal.
 3. Use **Rename the terminal** to give a terminal a clear name.
 4. Press **Ctrl+F** in the terminal to find text; press **Escape** to close terminal search.
-
-## Open a helper session
-
-1. Open **Chats**.
-2. Press **Add member**.
-3. Enter a name, choose what it may do, choose a model, and describe its job.
-4. Press **Add member**.
-
-A helper session is an extra task conversation that reports to the coordinator.

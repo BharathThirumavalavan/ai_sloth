@@ -55,17 +55,15 @@ git(APP, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "start")
 G = T / "group"
 G.mkdir()
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(WORK)},
-                                          "agents": {"step2": {"role": "builder", "step": "implement"}}}))
+                                          "agents": {"chat1": {"role": "helper", "helper": True}, "step2": {"role": "helper", "helper": True, "step": "implement"}}}))
 APP_FINDINGS = [{"rule": "L1", "path": "a.js", "lines": [1, 1], "text": "var a", "what": "no-var: Unexpected var"}]
 rules.lint_repo = lambda repo: {"findings": list(APP_FINDINGS), "missing": []}
 WRITE_A = {"tool_name": "Write", "tool_input": {"file_path": str(APP / "a.js")}}
 A_ROW = {"repository": "app", "path": "a.js"}
 
-ok("R1 a session that is no step session records nothing", step_files.record(G, "coordinator", WRITE_A) == 0)
+ok("R1 a session with no type records nothing", step_files.record(G, "chat1", WRITE_A) == 0)
 (APP / "a.js").write_text("var a\n")
-ok("R1b a step with no task-database row (step-start writes it) records nothing", step_files.record(G, "step2", WRITE_A) == 0)
-db.start_step(G, "step2", "implement", 2, "s-2", "builder")
-ok("R2 an edit by a step session is saved in step_files with its repository",
+ok("R2 an edit by a typed session is saved in step_files with its repository",
    step_files.record(G, "step2", WRITE_A) == 1 and db.list_step_files(G, "step2") == [A_ROW])
 (APP / "b.js").write_text("x\n")
 step_files.record(G, "step2", {"tool_name": "Bash", "tool_input": {"command": "touch b.js"}})
@@ -104,7 +102,7 @@ ok("S3 a slice named only by its id is found in the task database",
    lint_run.slice_done(G, [{"id": "p-1", "state": "done"}])
    and not lint_run.slice_done(G, [{"id": "p-9", "state": "done"}]))
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(WORK)},
-                                          "agents": {"step3": {"role": "tester", "step": "test"}}}))
+                                          "agents": {"step3": {"role": "helper", "helper": True, "step": "test"}}}))
 ok("S4 outside Implement a done slice runs no lint", progress_call("step3", [{"kind": "slice", "state": "done"}]) == "")
 ok("T1 lint_run is offered to sessions", any(t["name"] == "lint_run" for t in notepad_mcp.TOOLS))
 

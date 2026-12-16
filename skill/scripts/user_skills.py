@@ -98,7 +98,7 @@ def ask_restart(g: Path, body: dict) -> str:
 def answer_restart(g: Path, body: dict, option: int) -> tuple:
     if option != 1:
         return True, f"The {body['step_id']} step goes on without {body['skill']} until it restarts."
-    done = subprocess.run([str(GROUP_SH), "step-start", Path(g).name, body["step_id"]], capture_output=True, text=True,
+    done = subprocess.run([str(GROUP_SH), "restart", Path(g).name, body["session"]], capture_output=True, text=True,
                           env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent)}, check=False)
     said = (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
     return done.returncode == 0, said or f"The {body['step_id']} step could not be restarted."

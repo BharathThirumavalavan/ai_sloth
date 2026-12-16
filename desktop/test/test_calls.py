@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -30,38 +31,7 @@ def check(name, got, want):
 
 G = D / "spaces" / "sloth-t"
 G.mkdir(parents=True)
-(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator", "step1"]}))
-FAKE = D / "group.sh"
-FAKE.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$SHARED_SPACE_ROOT\" \"$@\" > {D}/said\n"
-                "[ \"$1\" = glance ] && { echo 'Agreed: one'; exit 0; }\n"
-                "[ \"$4\" = bad ] && { echo 'error: flow: bad is not a flow' >&2; exit 1; }\necho \"started step1 for step $3 of $2\"\n")
-FAKE.chmod(0o755)
-calls.GROUP = FAKE
-
-
-def said() -> list:
-    return (D / "said").read_text().splitlines()
-
-
-check("a flow pick runs group.sh flow for this task, in this task's folder root",
-      (bridge.call("sloth-t", G, "step_flow", {"flow": "feature", "size": "journey"}), said()),
-      ({"ok": True, "status": "started step1 for step feature of sloth-t"}, [str(G.parent), "flow", "sloth-t", "feature", "journey"]))
-check("group.sh's refusal comes back in its words",
-      bridge.call("sloth-t", G, "step_flow", {"flow": "x", "size": "bad"}),
-      {"ok": False, "status": "Not done: flow: bad is not a flow"})
-(D / "said").unlink()
-check("a name that could be read as an option is refused before anything runs",
-      (bridge.call("sloth-t", G, "step_start", {"step": "--help"})["ok"], (D / "said").exists()), (False, False))
-check("step-start runs with the step's name", (bridge.call("sloth-t", G, "step_start", {"step": "test"})["ok"], said()[1:]),
-      (True, ["step-start", "sloth-t", "test"]))
-check("back goes only to implement or plan", bridge.call("sloth-t", G, "step_back", {"to": "review", "why": "x"})["ok"], False)
-check("back needs a reason", bridge.call("sloth-t", G, "step_back", {"to": "plan", "why": "  "})["ok"], False)
-check("back passes the reason as one argument", (bridge.call("sloth-t", G, "step_back", {"to": "plan", "why": "two failed; see notes"})["ok"], said()[1:]),
-      (True, ["back", "sloth-t", "plan", "two failed; see notes"]))
-check("the glance is the quick summary's text", bridge.call("sloth-t", G, "step_glance", {}), {"ok": True, "text": "Agreed: one\n"})
-check("no build check yet: none", bridge.call("sloth-t", G, "build_check", {}), {"ok": True, "check": None})
-(G / "build-check.json").write_text(json.dumps({"passed": False, "repos": []}))
-check("the last build check is read from build-check.json", bridge.call("sloth-t", G, "build_check", {})["check"], {"passed": False, "repos": []})
+(G / "group.json").write_text(json.dumps({"front": "ai_sloth"}))
 
 PUSH = {"request": "skip tests", "wrong": "no proof", "why": "it may break", "better": "run the tests", "cost_of_request": "a bug", "cost_of_better": "two minutes"}
 check("no ask cards yet: an empty list", bridge.call("sloth-t", G, "ask_cards", {}), {"ok": True, "cards": []})
@@ -74,9 +44,9 @@ for _ in range(100):
         break
     time.sleep(0.05)
 time.sleep(0.3)
-bridge.CL.NM.push_back(G, "coordinator", PUSH)
+bridge.CL.NM.push_back(G, "chat2", PUSH)
 check("the task's ask cards, in the order they were made", [(c["id"], c["by"], c["answer"]) for c in bridge.call("sloth-t", G, "ask_cards", {})["cards"]],
-      [("a1", "agent:step1", None), ("a2", "agent:coordinator", None)])
+      [("a1", "agent:step1", None), ("a2", "agent:chat2", None)])
 check("an option the card does not have is refused", bridge.call("sloth-t", G, "ask_answer", {"card": "a1", "option": 3})["ok"], False)
 check("a card that is not there is refused", bridge.call("sloth-t", G, "ask_answer", {"card": "../a1", "option": 1})["ok"], False)
 got = bridge.call("sloth-t", G, "ask_answer", {"card": "a1", "option": 2})
@@ -90,35 +60,62 @@ check("the session's own push_back call returns the user's answer as its result"
       (7, False, "The user answered card a1: You took the advice: run the tests.", False))
 got = bridge.call("sloth-t", G, "ask_answer", {"card": "a2", "option": 2})
 check("the asker is gone: the answer waits for its next prompt, never typed into a terminal",
-      (got["told"], [r["text"] for r in bridge.CL.disk.rows(G / "comment-inbox" / "coordinator.jsonl")], (G / "ask-cards" / "a2.wait").exists(), (D / "calls.jsonl").exists()),
-      ("The coordinator is no longer waiting; it gets the answer with its next prompt.", ["The user answered card a2: You took the advice: run the tests."], False, False))
+      (got["told"], [r["text"] for r in bridge.CL.disk.rows(G / "comment-inbox" / "chat2.jsonl")], (G / "ask-cards" / "a2.wait").exists(), (D / "calls.jsonl").exists()),
+      ("The chat2 is no longer waiting; it gets the answer with its next prompt.", ["The user answered card a2: You took the advice: run the tests."], False, False))
 check("an answered card is not answered twice", bridge.call("sloth-t", G, "ask_answer", {"card": "a1", "option": 1})["ok"], False)
 check("the list shows the answer", bridge.call("sloth-t", G, "ask_cards", {})["cards"][0]["answer"]["option"], 2)
+
+before = {f.name for f in (G / "ask-cards").glob("*.wait")}
+step = subprocess.Popen([sys.executable, str(Path(bridge.CL.NM.__file__)), "group.sh", "sloth-t", "step1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        text=True, env={**os.environ, "SHARED_SPACE_ROOT": str(G.parent)})
+step.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "cases_card", "arguments": {
+    "cases": [{"title": "empty list", "input": "[]", "expected": "0"}], "about": "The 1 case", "why": "Testing checks it"}}}) + "\n")
+step.stdin.flush()
+for _ in range(100):
+    if {f.name for f in (G / "ask-cards").glob("*.wait")} - before:
+        break
+    time.sleep(0.05)
+time.sleep(0.3)
+cid = max((G / "ask-cards").glob("a*.json"), key=lambda f: int(f.stem[1:])).stem
+stray = []
+reader = threading.Thread(target=lambda: stray.append((G / "ask-cards" / f"{cid}.wait").read_text()), daemon=True)
+reader.start()
+time.sleep(0.3)
+got = bridge.call("sloth-t", G, "ask_answer", {"card": cid, "option": 2})
+reader.join(5)
+reply = json.loads(step.stdout.readline())
+step.stdin.close()
+step.wait(10)
+check("a step's cases_card call waits and returns the answer; another session reading the card's pipe gets nothing",
+      (got["told"], reply["result"]["content"][0]["text"], stray),
+      ("The step1 was waiting for this answer and has it now.",
+       f"The user answered card {cid}: The user asks for changes to the cases: they say what in the chat.", [""]))
+cid = bridge.CL.NM.WAITING.match(bridge.CL.NM.push_back(G, "step1", PUSH)[1]).group(1)
+stray = []
+reader = threading.Thread(target=lambda: stray.append((G / "ask-cards" / f"{cid}.wait").read_text()), daemon=True)
+reader.start()
+time.sleep(0.3)
+bridge.call("sloth-t", G, "ask_answer", {"card": cid, "option": 2})
+reader.join(5)
+check("a session that holds another's card pipe never sees the user's answer", stray, [""])
 
 W = D / "spaces" / "sloth-w"
 W.mkdir()
 (W / "group.json").write_text(json.dumps({"front": "ai_sloth"}))
-check("a task with no word list: no words, and nothing to keep", (bridge.call("sloth-w", W, "words_list", {})["words"],
-      bridge.call("sloth-w", W, "word_do", {"word": "slice", "action": "keep"})["ok"]), ([], False))
-for word in ("slice", "handoff", "baseline"):
-    bridge.CL.NM.add_word(W, "step1", {"word": word, "meaning": f"meaning of {word}"})
-check("a waiting word in the latest message pops up with its meaning, plural too; not inside another word",
-      (bridge.call("sloth-w", W, "words_in", {"text": "Two Slices"})["words"], bridge.call("sloth-w", W, "words_in", {"text": "slicer"})["words"]),
-      ([{"word": "slice", "meaning": "meaning of slice"}], []))
-check("keeping a waiting word", bridge.call("sloth-w", W, "word_do", {"word": "Slice", "action": "keep"}), {"ok": True, "status": "slice is on the task's word list."})
-check("dropping a waiting word", bridge.call("sloth-w", W, "word_do", {"word": "handoff", "action": "drop"})["ok"], True)
-check("a kept word is no longer waiting", bridge.call("sloth-w", W, "word_do", {"word": "slice", "action": "drop"})["ok"], False)
-check("the list after: dropped gone, kept kept, the other still new",
-      [(r["word"], r["state"]) for r in bridge.call("sloth-w", W, "words_list", {})["words"]], [("baseline", "new"), ("slice", "kept")])
-check("who changed which word is logged", [(r["address"], r["action"]) for r in bridge.CL.db.with_task(W, lambda c: bridge.CL.db.rows(c, "SELECT * FROM changes WHERE by = 'user'"))],
-      [("word:slice", "update"), ("word:handoff", "delete")])
-check("a kept word never pops up again; a waiting one still does",
-      bridge.call("sloth-w", W, "words_in", {"text": "Two Slices, and the baseline"})["words"], [{"word": "baseline", "meaning": "meaning of baseline"}])
-check("editing a word's meaning marks it changed, and it no longer pops up",
+check("a task with no word list: no words, and no word to change", (bridge.call("sloth-w", W, "words_list", {})["words"],
+      bridge.call("sloth-w", W, "word_do", {"word": "slice", "action": "change", "meaning": "x"})["ok"]), ([], False))
+bridge.CL.NM.add_word(W, "step1", {"words": [{"word": w, "meaning": f"meaning of {w}"} for w in ("slice", "baseline")]})
+check("words the agent adds are on the list at once, with nothing to accept",
+      [(r["word"], r["state"]) for r in bridge.call("sloth-w", W, "words_list", {})["words"]], [("baseline", "kept"), ("slice", "kept")])
+(W / "inbox.jsonl").write_text(json.dumps({"at": "2026-12-15T10:00:00Z", "from": "chat1", "kind": "info", "text": "Done\nThe slice is built."}) + "\n")
+check("a word on the dictionary gets its meaning in the chat even when the message did not attach it",
+      [w for w in bridge.state("sloth-w", W)["terms"] if w[0].lower() == "slice"], [["slice", "meaning of slice"]])
+check("only a meaning change is an action on a word", bridge.call("sloth-w", W, "word_do", {"word": "slice", "action": "keep"})["ok"], False)
+check("editing a word's meaning marks it changed, and who changed it is logged",
       (bridge.call("sloth-w", W, "word_do", {"word": "baseline", "action": "change", "meaning": "lint and build at task start"})["ok"],
        [(r["word"], r["state"], r["meaning"]) for r in bridge.call("sloth-w", W, "words_list", {})["words"]][0],
-       bridge.call("sloth-w", W, "words_in", {"text": "the baseline"})["words"]),
-      (True, ("baseline", "changed", "lint and build at task start"), []))
+       [(r["address"], r["action"]) for r in bridge.CL.db.with_task(W, lambda c: bridge.CL.db.rows(c, "SELECT * FROM changes WHERE by = 'user'"))]),
+      (True, ("baseline", "changed", "lint and build at task start"), [("word:baseline", "update")]))
 check("a meaning is needed, and the word must be on the list",
       [bridge.call("sloth-w", W, "word_do", {"word": w, "action": "change", "meaning": m})["ok"] for w, m in (("slice", " "), ("nope", "x"))], [False, False])
 
@@ -141,7 +138,8 @@ bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": 
 check("null gives the choice back to the token", outside(), {"github": True})
 
 read = lambda address: bridge.call("sloth-t", G, "address_read", {"address": address})
-NOT_ADDRESS = "Not opened: this address is not decision:<id>, activity:<id> or doc:<slug>."
+NOT_ADDRESS = calls.address_read("t", G, "file:a.py#L1")["status"]
+assert NOT_ADDRESS.startswith("Not opened: this address is not doc:, diff:, decision:, activity:")
 got = read("decision:d-1")
 check("decision:<id> opens the decision with its reason", (got["ok"], got["module"], got["decision"]["what"]), (True, "decision", "run the tests"))
 (G / "inbox.jsonl").write_text(json.dumps({"at": "2026-12-05T10:00:00Z", "from": "step1", "kind": "question", "text": "Which one?"}) + "\n")

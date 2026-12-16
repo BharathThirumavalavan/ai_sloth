@@ -1,0 +1,14 @@
+{
+  "title": "event",
+  "description": "Something that happened to an entity (table events): opened, closed, renamed, edited or deleted. Never changed once written.",
+  "type": "object",
+  "required": ["entity", "type", "v", "by", "at"],
+  "properties": {
+    "entity": { "$ref": "entity.json#/$defs/ref" },
+    "type": { "type": "string" },
+    "v": { "type": "integer", "description": "The event's shape version" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "data": { "type": ["string", "null"], "description": "Small JSON for rare fields, as an old title; never terminal text" }
+  }
+}

@@ -6,13 +6,15 @@ module.exports = (step, T) => {
   const editorOf = `[...G.values()].find((g) => g.codeKey === 'file:${FILE}' && activeTab(g.id)?.key === 'file:${FILE}')?.code`;
 
   step('w22 links in a chat message: a file that exists, a range and the comment, note and doc words are links; a missing file and web addresses are not', async () => {
+    await T.closeAllTabs();
+    await T.openSession();
     fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, FILE), Array.from({ length: 30 }, (_, i) => `const line${i + 1} = ${i + 1};\n`).join(''));
     fs.appendFileSync(path.join(fx.g, 'comments.jsonl'), `${JSON.stringify({ id: 'k30', at: '2026-11-28T03:30:00Z', by: 'reviewer:thermos', file: FILE, line: 7, end_line: null, side: 'new', commit: null, kind: 'review',
       rule: null, severity: 'major', blocking: false, body: 'Name this constant.', status: 'open', assignee: null, replies: [] })}\n`);
     const text = ['**ai_sloth: where the bug is**', '**What happened:**', `- The bug is at ${FILE}:3 and the loop at ${FILE}:10-12.`, '- See comment:k30, note:n4 and doc:design-notes.',
       '- Not files: gone/missing.js:5, https://example.com:8080/a.js:12 and localhost:3000.', '**Nothing needed**'].join('\n');
-    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('the message shows its links', `${NOTE}?.querySelectorAll('.fileref').length === 3`, 20000);
     await T.until('the paths are looked up', `${NOTE}.querySelectorAll('button.fileref').length === 2`, 10000);
@@ -38,9 +40,9 @@ module.exports = (step, T) => {
     await T.click('#doc-head [data-key="chat"] button');
     await T.until('the chat\'s × closed it; the file stays', `!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
     await T.click('#activity [data-id="chat"]');
-    await T.until('the Chats sidebar tab shows the Chats menu', `!!document.querySelector('#grp-chats [data-chat="sloth"]')?.getClientRects().length`);
-    await T.click('#grp-chats [data-chat="sloth"]');
-    await T.until('Sloth in the Chats menu opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
+    await T.until('the Chats sidebar tab shows the Chats menu', `!!document.querySelector('#grp-chats [data-chat="${T.SESSION}"]')?.getClientRects().length`);
+    await T.click(`#grp-chats [data-chat="${T.SESSION}"]`);
+    await T.until('the session in the Chats menu opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
   });
 
   step('w22 a range lights all its lines', async () => {
@@ -53,7 +55,7 @@ module.exports = (step, T) => {
   step('w22 a ctrl+click opens the file as a tab in the background beside the chat: the shown tabs and the keyboard stay where they were', async () => {
     const OTHER = 'review/other.js', MORE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('one more file'))`;
     fs.writeFileSync(path.join(fx.repo, OTHER), 'const other = 1;\n');
-    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('its link', `!!${MORE}?.querySelector('button.fileref')`, 20000);
     const shown = `JSON.stringify([S.layout.focus, S.layout.groups.map((g) => g.active)])`;
@@ -105,6 +107,23 @@ module.exports = (step, T) => {
     await T.until('closed', `!document.querySelector('.ask-inline')`);
     assert.equal(await T.js(`return msg.value`), 'why');
     await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
+    fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });
+  });
+
+  step('w22 the way agents write it: a bare file name, in backticks or not, is a link to the one file deep in the folder with that name', async () => {
+    const DEEP = 'review/deep/tool-context.ts', BARE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('the bare name'))`;
+    fs.mkdirSync(path.join(fx.repo, 'review', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(fx.repo, DEEP), Array.from({ length: 50 }, (_, i) => `// line ${i + 1}\n`).join(''));
+    fs.writeFileSync(path.join(fx.repo, 'review', 'deep', 'seed-master.ts'), 'x\n'.repeat(20));
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info',
+      text: '**ai_sloth: the bare name**\n**What happened:**\n- Found at `tool-context.ts:44` and seed-master.ts:9 in prose.\n**Nothing needed**', report: null, by: 'test' })}\n`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.until('both become links', `${BARE}?.querySelectorAll('button.fileref').length === 2`, 20000);
+    assert.deepEqual(await T.js(`return [...${BARE}.querySelectorAll('button.fileref')].map((e) => [e.dataset.path, e.dataset.line])`),
+      [[DEEP, '44'], ['review/deep/seed-master.ts', '9']], 'each opens the one file that ends with that name');
+    await T.shot('w22-bare-name-link');
+    await T.js(`${BARE}.querySelector('button.fileref').click()`);
+    await T.until('the deep file opens at line 44', `[...G.values()].find((g) => g.codeKey === 'file:${DEEP}')?.code?.getPosition().lineNumber === 44`, 15000);
     fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });
   });
 };

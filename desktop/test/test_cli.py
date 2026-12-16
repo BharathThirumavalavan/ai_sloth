@@ -39,14 +39,14 @@ ENV = {**os.environ, "CLAUDE_GROUP_SKILL": str(SKILL), "SHARED_SPACE_ROOT": str(
 
 def start(*args):
     r = subprocess.run([str(HERE.parent / "ai_sloth"), "start", *args], cwd=HOME_DIR, env=ENV, capture_output=True, text=True)
-    return r.returncode, ((r.stdout if r.returncode == 0 else r.stderr).strip().splitlines() or [""])[0].split(": coordinator")[0]
+    return r.returncode, ((r.stdout if r.returncode == 0 else r.stderr).strip().splitlines() or [""])[0].split(" (preset")[0]
 
 
 check("start <id> <folder>: the second word is the folder, also when the id is the name of a folder here",
       start("frontend", str(OTHER)), (0, f"started frontend in {OTHER}"))
 check("start <folder>: one word that is a folder is the folder", start("frontend"), (0, f"started frontend-2 in {HOME_DIR / 'frontend'}"))
 check("start .: the folder you are in, named after it", start("."), (0, f"started here in {HOME_DIR}"))
-check("start <id>: one word that is no folder is the id", start("pla-7", "--low")[1].split(" in ")[0], "started pla-7")
+check("start <id>: one word that is no folder is the id", start("pla-7")[1].split(" in ")[0], "started pla-7")
 check("start <id> <no such folder>: refused in words, nothing is started", (start("pla-8", "nowhere"), (SPACES / "sloth-pla-8").exists()),
       ((1, "ai_sloth: no such folder: nowhere (the id comes first, then the folder: ai_sloth start [id] [folder])"), False))
 check("start with three words: refused", start("a", ".", "b"), (1, "ai_sloth: give one id and one folder at most (got: a . b)"))

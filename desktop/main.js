@@ -58,7 +58,7 @@ const secrets = require('./secret_store')(PYTHON);
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');
 const WEB = /^https?:\/\//i;
 const LINT_PICKS = { lint_choose_file: 'Your lint rules file', lint_rule_add: 'A lint rule to add (one .js file)' };
-const COMMANDS = new Set(['taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'import_list', 'import_run', 'restart_all', 'help_pages', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'settings_get', 'settings_check', 'settings_card', 'settings_do', 'steps_list', 'step_edit', 'progress_list', 'step_flow', 'step_start', 'step_back', 'step_glance', 'build_check', 'publish_card', 'publish_run', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'words_in', 'decisions_list', 'learnings_list', 'learning_do', 'secrets_status', 'board', 'qa_forward', 'helper_new', 'helper_end', 'helper_rename']);
+const COMMANDS = new Set(['taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'restart_all', 'help_pages', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'settings_get', 'settings_check', 'settings_do', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_card', 'publish_run', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'decisions_list', 'learnings_list', 'learning_do', 'secrets_status', 'board', 'helper_new', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions']);
 const READS = new Set(['state', 'team', 'peek', 'tasks', 'comments_list', 'taskdocs_list']), READ_MS = 30000;
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -71,14 +71,9 @@ if (process.env.AI_SLOTH_USER_DATA) app.setPath('userData', process.env.AI_SLOTH
 app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
 protocol.registerSchemesAsPrivileged([{ scheme: 'sloth', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-const rolesIn = (folder) => {
-  try {
-    const r = JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).roles;
-    if (Array.isArray(r) && r.length && r.every((x) => typeof x === 'string' && /^[a-z][a-z0-9]{0,10}$/.test(x))) return r;
-  } catch {}
-  return ['coordinator', 'builder', 'tester'];
+const sessionsIn = (folder) => {
+  try { return Object.entries(JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).agents || {}).filter(([, a]) => a?.helper === true).map(([n]) => n); } catch { return []; }
 };
-const helperIn = (folder, name) => { try { return JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).agents?.[name]?.helper === true; } catch { return false; } };
 const stoppedIn = (folder) => { try { const r = JSON.parse(fs.readFileSync(path.join(folder, 'stopped.json'), 'utf8')); return Array.isArray(r) ? r : []; } catch { return []; } };
 // The sessions the user stopped on purpose; the rest come back when the task opens.
 const markStopped = (folder, roles, on) => fs.writeFileSync(path.join(folder, 'stopped.json'),
@@ -225,9 +220,8 @@ function watch(ctx) {
     }, 75);
   };
 
-  const sessionDir = group.cwd?.[rolesIn(ctx.folder).includes('builder') ? 'builder' : 'coordinator'];
   const gitChanged = (err, events) => { if (!err && events.length) filesChanged(); };
-  for (const repo of repositories(sessionDir)) {
+  for (const repo of repositories(codeFolder)) {
     execFile('git', ['-C', repo, 'rev-parse', '--git-dir', '--git-common-dir'], (err, out) => {
       if (err || closed) return;
       for (const dir of new Set(String(out).trim().split('\n').map((d) => path.resolve(repo, d)))) {
@@ -261,7 +255,6 @@ function watch(ctx) {
     else if (sub) files.set(real, sub);
   };
   fs.promises.realpath(codeFolder).then((root) => watchTree(root, root)).catch(() => {});
-  if (sessionDir && path.resolve(sessionDir) !== path.resolve(codeFolder) && !inside(codeFolder, sessionDir)) watchTree(sessionDir, null);
 
   ctx.watcher = {
     close: () => {
@@ -469,41 +462,9 @@ function handlers() {
       if (!paths.every((p) => typeof p === 'string' && inside(ctx.attachments, p))) return { ok: false, status: `Not ${cmd === 'send' ? 'sent' : 'saved'}: an attachment is not in this group's folder.` };
       args = { ...args, files: (args.files || []).map(({ path: p, name, kind, frames }) => ({ path: p, name, kind, frames: frames || [] })) };
     }
-    if (cmd === 'card_answer') args = { ...args, vibe: undefined };
     return ctx.bridge.call(cmd, args);
   });
   ipcMain.on('renderer:error', (_e, detail) => errors.record('window', detail));
-  const bootOf = (ctx) => { try { return fs.statSync(path.join(ctx.folder, 'prompts/coordinator.md')).mtimeMs; } catch { return 0; } };
-  const vibeOf = (ctx) => {
-    if (ctx.vibe && (ctx.vibe.folder !== ctx.folder || ctx.vibe.boot !== bootOf(ctx))) ctx.vibe = null;
-    return ctx.vibe;
-  };
-  const LEVEL_KINDS = { moderate: ['implement', 'commit'], vibe: ['implement', 'commit'] };
-  const LEVEL_SAID = { moderate: 'Moderate: work on a plan and commits are approved by the window. Anything sent outside still asks you.',
-    vibe: 'Vibe frenzy: work on a plan and commits are approved by the window. What is sent outside asks once per kind, with Approve always.' };
-  const modeOf = (ctx) => { const v = vibeOf(ctx); return { vibe: !!v, level: v ? v.level : 'hands', agreed_at: v ? v.at : null, always: v ? [...v.always] : [] }; };
-  handle('mode:get', (e) => modeOf(ctxOf(e)));
-  handle('mode:set', (e, level, agreed) => {
-    const ctx = ctxOf(e);
-    if (level === false || level === 'hands') { ctx.vibe = null; return { ok: true, status: 'Hands on: every approval is yours again.', ...modeOf(ctx) }; }
-    if (level === true) level = 'vibe';
-    if (!Object.hasOwn(LEVEL_KINDS, level)) return { ok: false, status: 'Not switched: there is no such position.', ...modeOf(ctx) };
-    if (agreed !== true) return { ok: false, status: 'Not switched: that position starts only after you accept what you take on.', ...modeOf(ctx) };
-    ctx.vibe = { at: new Date().toISOString(), folder: ctx.folder, boot: bootOf(ctx), level, always: new Set(LEVEL_KINDS[level]) };
-    return { ok: true, status: LEVEL_SAID[level], ...modeOf(ctx) };
-  });
-  handle('card:always', async (e, id, version, hash) => {
-    const ctx = ctxOf(e), v = vibeOf(ctx);
-    if (!v || v.level !== 'vibe') return { ok: false, status: 'Not approved always: that is offered only in Vibe frenzy.' };
-    const r = await ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: true } });
-    if (r.ok && r.kind) v.always.add(r.kind);
-    return r;
-  });
-  handle('card:auto', (e, id, version, hash) => {
-    const ctx = ctxOf(e), v = vibeOf(ctx);
-    if (!v || !v.always.size) return { ok: false, status: 'Not approved automatically: vibe mode is off.' };
-    return ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: false } });
-  });
   handle('attach:path', async (e, src) => {
     const ctx = ctxOf(e);
     try {
@@ -557,19 +518,10 @@ function handlers() {
   handle('secrets:list', (e) => secrets.list(ctxOf(e)));
   handle('secrets:save', (e, name, value, shared) => secrets.save(ctxOf(e), name, value, shared));
   handle('secrets:remove', (e, name, shared) => secrets.remove(ctxOf(e), name, shared));
-  handle('session:stop', (e, role) => {
-    const ctx = ctxOf(e);
-    if (!ctx || !rolesIn(ctx.folder).includes(role)) return { ok: false, status: 'Not stopped: this window does not know that session.' };
-    return new Promise((resolve) => execFile(HC, ['kill', `${ctx.issue}-${role}`], { timeout: 20000 }, (err) => {
-      if (!err) markStopped(ctx.folder, [role], true);
-      resolve(err ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
-        : { ok: true, status: `The ${role} is stopped. Its history is kept; restart brings it back.` });
-    }));
-  });
   handle('sessions:back', async (e) => {
     const ctx = ctxOf(e), held = ctx ? stoppedIn(ctx.folder) : [], back = [], group = ctx && groupOf(ctx.folder);
     if (!ctx) return { ok: false, back };
-    for (const role of rolesIn(ctx.folder).filter((r) => (group?.sessions?.[r] || group?.agents?.[r]?.step) && !held.includes(r))) {
+    for (const role of sessionsIn(ctx.folder).filter((r) => group?.sessions?.[r] && !held.includes(r))) {
       if ((await run(HC, ['get', `${ctx.issue}-${role}`])).ok) continue;
       if ((await cli(ctx, ['resume', ctx.issue, role], null, 60000)).ok) back.push(role);
     }
@@ -577,7 +529,7 @@ function handlers() {
   });
   handle('session:restart', async (e, role, model, effort) => {
     const ctx = ctxOf(e);
-    if (!ctx || !(rolesIn(ctx.folder).includes(role) || helperIn(ctx.folder, role)) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))
+    if (!ctx || !sessionsIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))
       || (effort != null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort))) {
       return { ok: false, status: 'Not restarted: this window does not know that session, model or effort.' };
     }
@@ -598,7 +550,7 @@ function handlers() {
     { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx), ...env }, input, timeout).finally(watchTerminals);
   const restartAll = async () => {
     for (const ctx of windows.values()) {
-      for (const role of rolesIn(ctx.folder)) {
+      for (const role of sessionsIn(ctx.folder)) {
         if ((await run(HC, ['kill', `${ctx.issue}-${role}`])).ok) await cli(ctx, ['resume', ctx.issue, role], null, 60000);
       }
     }
@@ -650,7 +602,7 @@ function handlers() {
       const ctx = ctxOf(e), f = taskFolder(ctx, issue);
       if (!f) return { ok: false, status: 'There is no such task.' };
       const r = await cli(ctx, [what, path.basename(f)]);
-      if (r.ok) markStopped(f, rolesIn(f), what === 'stop');
+      if (r.ok) markStopped(f, sessionsIn(f), what === 'stop');
       return r.ok ? { ok: true, status: `${named(f)}: ${done}` } : { ok: false, status: `${named(f)}: not done. ${r.said}` };
     });
   }
@@ -659,26 +611,13 @@ function handlers() {
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, ['stop', path.basename(f)]);
-    for (const role of rolesIn(f)) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
+    for (const role of sessionsIn(f)) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
     for (const t of await shellsOf(path.basename(f)) || []) await run(HC, ['rm', t.name]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
+    await secrets.removeTask({ folder: f });
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
     return { ok: true, status: `Removed ${named(f)}. The folder ${cwd} is as it was.` };
-  });
-  const refusal = (said) => said.replace(/^((error|member|ai_sloth\w*): )+/, '');
-  handle('team:add', async (e, name, base, model, text) => {
-    const ctx = ctxOf(e);
-    if (!/^[a-z][a-z0-9]{0,10}$/.test(String(name))) return { ok: false, status: 'A name is 1 to 11 small letters and digits, starting with a letter.' };
-    if (!['readonly', 'tester', 'builder'].includes(base) || !['opus', 'sonnet', 'haiku'].includes(model) || typeof text !== 'string') return { ok: false, status: 'Not added: this window does not know that card or model.' };
-    const r = await cli(ctx, ['member', ctx.issue, 'add', name, base, model], text);
-    return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
-  });
-  handle('team:remove', async (e, name) => {
-    const ctx = ctxOf(e);
-    if (!rolesIn(ctx.folder).includes(name)) return { ok: false, status: 'This task has no such member.' };
-    const r = await cli(ctx, ['member', ctx.issue, 'remove', name]);
-    return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
   });
   const shellsOf = async (issue) => {
     let list = null;
@@ -689,7 +628,10 @@ function handlers() {
     const ctx = ctxOf(e), all = await shellsOf(ctx.issue);
     watchTerminals();
     if (!all) return null;
-    for (const t of all) if (t.state !== 'live') await run(HC, ['rm', t.name]);
+    for (const t of all.filter((x) => x.state !== 'live')) {
+      await run(HC, ['rm', t.name]);
+      ctx.bridge.call('terminal_record', { name: t.name.slice(ctx.issue.length + 1), event: 'exited' });
+    }
     return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
   });
   handle('shell:new', async (e, folder) => {
@@ -697,6 +639,7 @@ function handlers() {
     if (folder != null && !await taskRepo(ctx, folder)) return { ok: false, status: 'that folder is not one of the task\'s repositories.' };
     const cwd = folder ?? (groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder);
     const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-${name}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
+    if (r.ok) ctx.bridge.call('terminal_record', { name, event: 'opened', cwd });
     return r.ok ? { ok: true, name } : { ok: false, status: r.said };
   });
   handle('shell:close', async (e, name) => {
@@ -704,12 +647,13 @@ function handlers() {
     if (!SHELL.test(String(name))) return { ok: false, status: 'There is no such terminal.' };
     killTerm(ctx, name);
     await run(HC, ['rm', `${ctx.issue}-${name}`]);
+    ctx.bridge.call('terminal_record', { name, event: 'closed' });
     return { ok: true };
   });
   handle('term:open', async (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
     killTerm(ctx, role);
-    if (!rolesIn(ctx.folder).includes(role) && !SHELL.test(String(role))) return { ok: false };
+    if (!sessionsIn(ctx.folder).includes(role) && !SHELL.test(String(role))) return { ok: false };
     const size = Number.isInteger(cols) && Number.isInteger(rows) ? { cols: Math.max(2, cols), rows: Math.max(2, rows) } : { cols: 80, rows: 24 };
     return new Promise((resolve) => {
       const socket = nodeNet.createConnection(ptySocket());
@@ -741,7 +685,10 @@ function handlers() {
           buffer = buffer.slice(end + 1);
           if (!p.ready) { finish(frame.ok === true); if (!frame.ok) { socket.destroy(); return; } continue; }
           if (typeof frame.o === 'string') { p.output += frame.o; if (!p.batch) p.batch = setTimeout(flush, 5); }
-          else if (typeof frame.x === 'number') { clearTimeout(p.batch); flush(); ctx.terms.delete(role); if (!wc.isDestroyed()) wc.send('term:end', role); }
+          else if (typeof frame.x === 'number') {
+            clearTimeout(p.batch); flush(); ctx.terms.delete(role); if (!wc.isDestroyed()) wc.send('term:end', role);
+            if (SHELL.test(role)) ctx.bridge.call('terminal_record', { name: role, event: 'exited' });
+          }
         }
       });
       socket.on('error', () => { finish(false); });

@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+T = Path(tempfile.mkdtemp())
+HERE = Path(__file__).resolve().parent
+(T / "hc").write_text('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$0.log"\nexit 0\n')
+(T / "hc").chmod(0o755)
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), SHARED_SPACE_ROOT=str(T))
+sys.path.insert(0, str(HERE))
+import cards
+
+passed, failed = 0, []
+
+
+def ok(name, cond):
+    global passed
+    if cond:
+        passed += 1
+        print(f"ok   {name}")
+    else:
+        failed.append(name)
+        print(f"FAIL {name}")
+
+
+W, G = T / "w", T / "sloth-st"
+(W / "app").mkdir(parents=True)
+G.mkdir()
+subprocess.run(["git", "-C", str(W / "app"), "init", "-q"], check=True)
+(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "preset": "low", "roles": ["coordinator"], "agents": {"coordinator": {"role": "solo"}},
+                                          "cwd": {"coordinator": str(W), "builder": str(W), "tester": str(W)}, "sessions": {"coordinator": "x"}}))
+CODE = W / "app" / "a.py"
+
+
+def start(*args):
+    (T / "hc.log").write_text("")
+    r = subprocess.run([str(HERE / "group.sh"), "helper", G.name, "new", *args], capture_output=True, text=True)
+    return r, (T / "hc.log").read_text(), json.loads((G / "group.json").read_text())["agents"]
+
+
+r, ran, agents = start("opus", "high", "plan")
+prompt = (G / "prompts" / "chat1.md").read_text() if r.returncode == 0 else ""
+ok("T1 a Plan session starts as its own chat, named for its type", r.returncode == 0 and r.stdout.strip() == "chat1"
+   and {k: agents["chat1"].get(k) for k in ("label", "step", "helper")} == {"label": "Plan", "step": "plan", "helper": True})
+ok("T2 it runs with the Plan step's prompt and tools, and the guard knows it changes no code",
+   "## Your step: Plan" in prompt and "--tools Read,Grep,Glob,Bash,Agent,Skill" in ran and "group.sh view" in ran)
+ok("T3 it is told the user talks to it directly, and that it changes no code",
+   "talks to you directly" in prompt and "You never change the project's code" in prompt and "When your step ends" not in prompt)
+ok("T4 its first message says which session it is", "You are chat1, the Plan session" in ran)
+r, ran, agents = start("opus", "medium", "implement")
+prompt = (G / "prompts" / "chat2.md").read_text() if r.returncode == 0 else ""
+ok("T5 a Build session may change code after its card, and sends its plan with its own name",
+   "group.sh build" in ran and "## Code changes: one card" in prompt and f"group.sh plan {G.name} notes/plan-chat2.md by:chat2" in prompt
+   and "(rule " not in prompt.split("## Your session")[-1])
+r, ran, agents = start("opus", "medium", "nope")
+ok("T6 an unknown type is refused and starts nothing", r.returncode != 0 and "no session type 'nope'" in r.stderr and "chat3" not in agents)
+
+def gs(*args):
+    return subprocess.run([str(HERE / "group.sh"), args[0], G.name, *args[1:]], capture_output=True, text=True)
+
+
+plan_prompt, (r, ran, agents) = (G / "prompts" / "chat1.md").read_text(), start("sonnet", "low", "test")
+ok("G1 a typed session asks the goal before any work, and parks what is off it",
+   "## Your goal first" in plan_prompt and f"group.sh goal {G.name} chat1 notes/goal-chat1.md" in plan_prompt
+   and f"group.sh park {G.name} chat1" in plan_prompt and "Ask the user your three goal questions now" in ran)
+(G / "notes").mkdir(exist_ok=True)
+(G / "notes" / "goal-chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**Not touching:** the email layout\n")
+r = gs("goal", "chat1", "notes/goal-chat1.md")
+ok("G2 a goal without checks is refused, saying what it needs, and nothing is saved",
+   r.returncode != 0 and "**How we'll know:**" in r.stderr and "- [ ] <check>" in r.stderr and not (G / "docs" / "goals" / "chat1.md").exists())
+(G / "notes" / "goal-chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**How we'll know:**\n"
+                                          "- [ ] the reminder test passes\n- [ ] the email shows Dana\n**Not touching:** the email layout\n")
+r = gs("goal", "chat1", "notes/goal-chat1.md")
+saved = G / "docs" / "goals" / "chat1.md"
+ok("G3 a goal in the right shape is saved under docs, where the user sees it", r.returncode == 0 and saved.read_text().startswith("# Goal\n**By the end:**"))
+r = gs("goal", "chat1", "tick", "2")
+ok("G4 ticking a check marks only that check, its words unchanged", r.returncode == 0
+   and [l for l in saved.read_text().splitlines() if l.startswith("- [")] == ["- [ ] the reminder test passes", "- [x] the email shows Dana"])
+ok("G5 a check that is not there cannot be ticked", gs("goal", "chat1", "tick", "3").returncode != 0)
+r1, r2 = gs("park", "chat1", "the retry  sends twice"), gs("park", "chat2", "lint is slow")
+parked = (G / "docs" / "parked.md").read_text()
+ok("G6 parking adds one line for the task, named for the session that parked it, in order",
+   r1.returncode == 0 and r2.returncode == 0 and parked.startswith("# Parked\n") and parked.count("# Parked") == 1
+   and parked.splitlines()[-2:] == [f"- {date.today()} · Plan: the retry sends twice", f"- {date.today()} · Build: lint is slow"])
+ok("G7 an empty line or a session that is not there is refused", gs("park", "chat1", "  ").returncode != 0 and gs("park", "coordinator", "x").returncode != 0)
+import task_docs
+ok("G8 the goal and the parked list are among the task's documents", {"docs/goals/chat1.md", "docs/parked.md"} <= {d["path"] for d in task_docs.listing(G)})
+
+ok("T7 a session whose type changes no code is refused, and told where the change goes", cards.code_refusal(G, CODE, "view") == cards.VIEW_ONLY)
+ok("T8 a Build session's code is closed until its Code change approval is approved", cards.code_refusal(G, CODE, "build") == cards.PLAN_CLOSED)
+(G / "plan.md").write_text("version: 1\n---\n**What I understood:** fix it\n| What changes | Why | Side effect |\n|---|---|---|\n| One fix | asked | none |\n")
+c = cards.new(G, cards.plan_spec(G), by="chat2")
+card = json.loads((G / "cards" / f"{c['id']}.v{c['version']}.json").read_text())
+with open(G / "card-answers.jsonl", "a") as f:
+    f.write(json.dumps({**{k: card[k] for k in ("id", "version", "hash", "kind")}, "choice": "approve", "text": "", "at": "2026-12-15T00:00:00Z", "by": "window"}) + "\n")
+done = cards.do(G, c["id"])
+ok("T9 approving it opens the code for that plan version", card.get("by") == "agent:chat2" and done[0]
+   and "the code is open" in done[1] and cards.code_refusal(G, CODE, "build") is None and cards.code_refusal(G, CODE, "view") == cards.VIEW_ONLY)
+
+import handoffs
+h, _ = handoffs.headings()
+first = h["file_sections"][0]["heading"]
+a = {"sections": {x["heading"]: "None" for x in h["file_sections"]} | {first: "The plan is in notes/plan-chat1.md"}}
+w1, w2 = handoffs.write(G, "chat1", a), handoffs.write(G, "chat1", a)
+docs = [d for d in task_docs.listing(G) if d["path"] == "docs/handoffs/chat1.md"]
+rows = [json.loads(x) for x in (G / "inbox.jsonl").read_text().splitlines() if json.loads(x).get("kind") == "handoff"]
+ok("H1 a session's handoff is a task doc the user can edit, made once and then updated",
+   w1[0] and w2[0] and len(docs) == 1 and docs[0]["indexed"] and docs[0]["kind"] == "handoff" and docs[0]["title"] == "Handoff from Plan")
+ok("H2 each handoff puts a card in the chat that names the session and the doc", [(x["from"], x["label"], x["doc"]) for x in rows] == [("chat1", "Plan", docs[0]["slug"])] * 2)
+HAND = str(G / "docs" / "handoffs" / "chat1.md")
+(T / "hc.log").write_text("")
+r = gs("helper", "handoff", "chat1")
+ok("H3 Hand off asks the session to write its handoff now and keep working",
+   r.returncode == 0 and "Hand off now: write your handoff file with handoff_write" in (T / "hc.log").read_text())
+(T / "hc.log").write_text("")
+r = gs("helper", "give", "chat2", HAND)
+ok("H4 a handoff given to a running session asks it to read the file in full", r.returncode == 0 and f"Read this handoff in full: {HAND}" in (T / "hc.log").read_text())
+ok("H5 giving a file that is not there is refused", gs("helper", "give", "chat2", str(G / "nope.md")).returncode != 0)
+r, ran, agents = start("opus", "medium", "implement", HAND)
+name = r.stdout.strip()
+ok("H6 a new session starts from the handoff and reads it first", r.returncode == 0 and agents[name].get("after") == HAND and f"Read this file in full first; it is what the user brought into this session: {HAND}" in ran)
+count = len(agents)
+r, ran, agents = start("opus", "medium", "implement", str(G / "nope.md"))
+ok("H7 a start file that is not there starts nothing", r.returncode != 0 and "not there" in r.stderr and len(agents) == count)
+
+(T / "hc").write_text('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$0.log"\n[ "$1" != get ]\n')
+r, ran, agents = start("opus", "medium", "implement")
+plan_r, plan_ran, _ = start("opus", "medium", "plan")
+ok("S1 a session starts with no Sloth session running", r.returncode == 0 and plan_r.returncode == 0 and "run --bg" in ran and "run --bg" in plan_ran)
+ok("S2 no session's turn ends with the old deviation check", "deviation.py" not in ran and "deviation.py" not in plan_ran)
+
+r, ran, agents = start("sonnet", "medium", "test", "", "on")
+name = r.stdout.strip()
+prompt = (G / "prompts" / f"{name}.md").read_text() if r.returncode == 0 else ""
+ok("C1 May change code on a Test session: the task keeps it, and its guard, tools and prompt let it change code after the card",
+   r.returncode == 0 and agents[name].get("code") is True and "group.sh build" in ran and "--tools Read,Grep,Glob,Bash,Skill,Edit,Write" in ran
+   and "## Code changes: one card" in prompt)
+r, ran, agents = start("opus", "medium", "implement", "", "off")
+name = r.stdout.strip()
+ok("C2 May change code off on a Build session: it changes no code",
+   r.returncode == 0 and agents[name].get("code") is False and "group.sh view" in ran)
+count = len(agents)
+r, ran, agents = start("opus", "medium", "test", "", "maybe")
+ok("C3 a switch that is not on or off starts nothing", r.returncode != 0 and "on or off" in r.stderr and len(agents) == count)
+r, ran, agents = start("sonnet", "medium", "normal")
+name = r.stdout.strip()
+ok("C4 a Normal session has no fixed job, reads with every tool and changes no code unless switched on",
+   r.returncode == 0 and agents[name].get("label") == "Normal" and "group.sh view" in ran and "WebSearch" in ran and "Edit" not in ran.split("--tools ")[-1].split()[0])
+
+print(f"\n{passed} passed, {len(failed)} failed")
+sys.exit(1 if failed else 0)

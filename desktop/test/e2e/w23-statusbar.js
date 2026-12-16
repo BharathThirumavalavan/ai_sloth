@@ -10,7 +10,7 @@ module.exports = (step, T) => {
   const errorsNow = () => T.js(`return PROBLEMS.list.filter((p) => p.error).length`);
   const said = (n) => (n ? `cancel${n} error${n === 1 ? '' : 's'}` : null);
 
-  step('w23 the folder, the step and the branch show; the board and the limits are left out with nothing behind them', async () => {
+  step('w23 the folder and the branch show; the board and the limits are left out with nothing behind them', async () => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
     await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch')`, 15000);
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
@@ -35,9 +35,7 @@ module.exports = (step, T) => {
     await T.until('the real repository back', `!!document.getElementById('sb-branch') && !document.getElementById('sb-branches')`);
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
     assert.deepEqual([await text('sb-board'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
-    assert.ok((await text('step-chip')).length > 0, 'the step');
-    assert.deepEqual(await items(), ['sb-folder', 'step-chip', 'sb-branch', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, the errors only while there are some');
-    assert.equal(await T.js(`return document.getElementById('sb-folder').nextElementSibling.id`), 'step-chip', 'the step right after the folder, no "/" between them');
+    assert.deepEqual(await items(), ['sb-folder', 'sb-branch', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, no step item, the errors only while there are some');
     await T.shot('w23-statusbar-basic');
   });
 
@@ -52,13 +50,14 @@ module.exports = (step, T) => {
     await wait('the board chip is gone', async () => (await text('sb-board')) === null);
   });
 
-  step('w23 the limits read from the coordinator\'s own status line', async () => {
+  step('w23 the limits read from a running session\'s own status line', async () => {
     const states = path.join(fx.hcDir, 'states.json'), st = JSON.parse(fs.readFileSync(states, 'utf8'));
-    fs.writeFileSync(states, JSON.stringify({ ...st, coordinator: st.coordinator || 'working' }));
-    T.screen('coordinator', '$ working\nsession 42% resets 08:30 │ weekly 18% resets Wed 15:30\n');
+    fs.writeFileSync(states, JSON.stringify({ ...st, [T.SESSION]: st[T.SESSION] || 'working' }));
+    const was = fs.readFileSync(path.join(fx.hcDir, `${fx.issue}-${T.SESSION}.screen`), 'utf8');
+    T.screen(T.SESSION, '$ working\nsession 42% resets 08:30 │ weekly 18% resets Wed 15:30\n');
     await T.js('return refreshTeam()');
     await wait('the limits', async () => (await text('sb-limits')) === 'Session 42% | Week 18%');
-    T.screen('coordinator', '$ working\n');
+    T.screen(T.SESSION, was);
     await T.js('return refreshTeam()');
     await wait('unknown again, never an old number', async () => (await text('sb-limits')) === null);
   });
@@ -76,10 +75,7 @@ module.exports = (step, T) => {
     await wait('back to the editors\' own errors', async () => (await text('sb-problems')) === said(base));
   });
 
-  step('w23 a click on the step opens the steps; on a narrow window the errors are kept and the right end of the left side is cut', async () => {
-    await T.openTab('code');
-    await T.click('#step-chip');
-    await T.until('the Chat part, which has the steps, is shown', `S.layout.activity === 'chat' && S.layout.sideOpen && document.querySelector('#grp-steps').getClientRects().length > 0`, 5000);
+  step('w23 on a narrow window the errors are kept and the right end of the left side is cut', async () => {
     fs.appendFileSync(path.join(fx.g, 'comments.jsonl'), `${JSON.stringify({ id: 'k91', at: '2026-11-28T03:32:00Z', by: 'lint', file: 'app/names.js', line: 2, side: 'new', kind: 'review', severity: 'minor', blocking: true, body: 'x', status: 'open', assignee: null, replies: [] })}\n`);
     await wait('the error is back', async () => (await text('sb-problems')) === said(base + 1));
     await T.size(640, 700);

@@ -9,8 +9,8 @@ function gather(root, send, ms = 75) {
   const callback = (err, events) => {
     if (err || !events?.length) return;
     for (const e of events) paths.add(path.relative(root, e.path).split(path.sep).join('/'));
-    clearTimeout(timer);
-    timer = setTimeout(flush, ms);
+    // never restart the wait: steady writes would hold the signal back for good
+    timer ??= setTimeout(flush, ms);
   };
   callback.stop = () => { clearTimeout(timer); timer = null; paths.clear(); };
   return callback;

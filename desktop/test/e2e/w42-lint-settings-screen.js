@@ -162,6 +162,7 @@ module.exports = (step, T) => {
       await pythonOnlySwitches(T);
       await ignoredLines(T);
     } finally {
+      await T.js(`const g = Layout.groupOf(S.layout, 'settings'); if (g) Tabs.close('settings', g.id); return 1`);
       T.wc.ipc.removeHandler('bridge');
     }
   });
