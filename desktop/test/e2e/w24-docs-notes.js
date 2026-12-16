@@ -192,6 +192,28 @@ module.exports = (step, T) => {
     await T.shot('w24-word-saved');
   });
 
+  step('w24 the + on Dictionary adds a word with its meaning; the list shows it and a running session hears of it once at its next prompt', async () => {
+    const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-add'],
+      { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
+    nextPrompt();
+    const onScreen = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`;
+    try {
+      await T.js(`setLayout({ ...S.layout, activity: 'notes', sideOpen: true }); document.querySelector('.group[data-group="notes:words"]').scrollIntoView(); return 1`);
+      await T.js(`document.querySelector('#word-add').click(); return 1`);
+      await T.until('the Add a word dialog, the Word box focused', `!!document.querySelector('#word-box') && document.activeElement?.id === 'word-name'`, 5000);
+      assert.deepEqual(await T.js(`return [document.querySelector('#word-save').disabled, ${onScreen('#word-box button')}]`), [true, true], 'Add is off until both are typed; every button on screen');
+      await T.js(`for (const [id, v] of [['word-name', 'Van'], ['word-meaning', 'the technician\\'s vehicle']]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return 1`);
+      await T.shot('w24-word-add');
+      await T.click('#word-save');
+      await T.until('the dialog closes and the word is listed', `!document.querySelector('#word-box') && !!document.querySelector('#grp-notes-words [data-id="van"]')`, 10000);
+      assert.deepEqual(fx.taskDb("SELECT meaning, by FROM words WHERE word = 'van'"), [{ meaning: 'the technician\'s vehicle', by: 'user' }]);
+      assert.equal(JSON.parse(nextPrompt()).hookSpecificOutput.additionalContext, 'Word: van means the technician\'s vehicle.', 'the running session hears of the new word');
+      assert.equal(nextPrompt(), '', 'once');
+    } finally {
+      fx.taskDb("DELETE FROM words WHERE word = 'van'");
+    }
+  });
+
   step('w24 words picked on a note get the same Add comment and Ask in chat as a doc; the comment sits beside the note, then is resolved', async () => {
     const KEY = 'noteitem:words:stale', P = `document.querySelector('[data-note="${KEY}"] p')`;
     await T.until('the word page', `!!${P}`, 10000);

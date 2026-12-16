@@ -118,6 +118,14 @@ check("editing a word's meaning marks it changed, and who changed it is logged",
       (True, ("baseline", "changed", "lint and build at task start"), [("word:baseline", "update")]))
 check("a meaning is needed, and the word must be on the list",
       [bridge.call("sloth-w", W, "word_do", {"word": w, "action": "change", "meaning": m})["ok"] for w, m in (("slice", " "), ("nope", "x"))], [False, False])
+check("the user adds a word with its meaning: on the list, signed by the user, and logged as added",
+      (bridge.call("sloth-w", W, "word_do", {"word": " Van ", "action": "add", "meaning": " the technician's vehicle "})["ok"],
+       [(r["word"], r["meaning"], r["by"]) for r in bridge.call("sloth-w", W, "words_list", {})["words"] if r["word"] == "van"],
+       bridge.CL.db.with_task(W, lambda c: bridge.CL.db.rows(c, "SELECT address, action FROM changes WHERE by = 'user' ORDER BY rowid"))[-1]),
+      (True, [("van", "the technician's vehicle", "user")], {"address": "word:van", "action": "create"}))
+check("a word already on the list, an empty one, one on two lines or one with no meaning is not added",
+      [bridge.call("sloth-w", W, "word_do", {"word": w, "action": "add", "meaning": m})["ok"] for w, m in (("van", "x"), (" ", "x"), ("a\nb", "x"), ("crew", " "))],
+      [False, False, False, False])
 
 outside = lambda: {k: v["on"] for k, v in bridge.call("sloth-w", W, "settings_get", {})["outside_services"].items()}
 check("with no token saved, a service is off", outside(), {"github": False})

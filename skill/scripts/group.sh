@@ -234,7 +234,7 @@ ENVIRONMENT
   fi
   "$PY" "$SKILL/scripts/steps.py" prompt "$st" >>"$out" || die "session type $st cannot be used (said above); $role was not started"
   "$PY" "$SKILL/scripts/session_tools.py" learnings "$G" >>"$out" || die "the learnings for $role could not be read (said above); $role was not started"
-  "$PY" "$SKILL/scripts/session_tools.py" words "$G" >>"$out" || die "the word list for $role could not be read (said above); $role was not started"
+  "$PY" "$SKILL/scripts/session_tools.py" words "$G" "$role" >>"$out" || die "the word list for $role could not be read (said above); $role was not started"
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"
   printf '\n' >>"$out"; cat "$SKILL/roles/writing.md" >>"$out"
   if sloth; then
@@ -477,7 +477,9 @@ first_message() {
   printf 'You are %s, the %s session of task %s. Your type and how you work are in your system prompt; follow them.\nGroup folder: %s\nWorking folder: %s\nHelper: %s\nYour handoff file: %s\n\n%s\n' \
     "$1" "$(jq -r --arg n "$1" '.agents[$n].label' "$G/group.json")" "$issue" "$G" "$(cfg "cwd.$1")" "$SKILL/scripts/group.sh" \
     "$(jq -r --arg n "$1" '.agents[$n].handoff' "$G/group.json")" \
-    "$(jq -r --arg n "$1" 'if .agents[$n].after then "Read this file in full first; it is what the user brought into this session: \(.agents[$n].after)\nThen propose the goal from it (see Your goal first)." else "Ask the user your three goal questions now (see Your goal first)." end' "$G/group.json")"
+    "$(jq -r --arg n "$1" 'if .agents[$n].after then "Read this file in full first; it is what the user brought into this session: \(.agents[$n].after)\nThen propose the goal from it (see Your goal first)."
+      elif .agents[$n].goal then "The user started this session for: \(.agents[$n].goal)\nPropose the goal from it (see Your goal first)."
+      else "Ask the user your three goal questions now (see Your goal first)." end' "$G/group.json")"
 }
 
 case "$cmd" in
@@ -830,7 +832,7 @@ case "$cmd" in
     echo "group folder: $G" ;;
 
   helper)
-    use='group.sh helper <issue> new <opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to start from, or ""> [on|off: may change code]] | ask <name> "<line>" | handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]'
+    use='group.sh helper <issue> new <opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to start from, or ""> [on|off|"": may change code [<the goal in one line>]]] | ask <name> "<line>" | handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]'
     sloth || die "helper: sessions are for tasks started with ai_sloth"
     sub="${1:-}" name="${2:-}"
     [ "$sub" = new ] || is_helper "$name" || die "helper: this task has no session named '$name'"
@@ -839,16 +841,17 @@ case "$cmd" in
         case "$name" in opus|sonnet|haiku) ;; *) die "helper: the model is opus, sonnet or haiku (got '$name')" ;; esac
         effort="${3:-medium}"
         case "$effort" in low|medium|high|xhigh|max) ;; *) die "helper: the effort is low, medium, high, xhigh or max (got '$effort')" ;; esac
-        type="${4:-}" after="${5:-}" code="${6:-}"
+        type="${4:-}" after="${5:-}" code="${6:-}" goal="$(tr -s '[:space:]' ' ' <<<"${7:-}" | sed 's/^ //; s/ $//')"
         [ -n "$type" ] || die "helper: give the session's type: $use"
+        [ "${#goal}" -le 300 ] || die "helper: the goal is one line of 300 characters at most"
         label="$("$PY" "$SKILL/scripts/steps.py" field "$type" name)" || die "helper: there is no session type '$type'"
         [ -z "$after" ] || [ -f "$after" ] || die "helper: the file to start from is not there: $after"
         case "$code" in ""|on|off) ;; *) die "helper: may change code is on or off (got '$code')" ;; esac
         n=1; while jq -e --arg n "chat$n" '.agents[$n]' "$G/group.json" >/dev/null || [ -e "$G/docs/handoffs/chat$n.md" ] || [ -e "$G/prompts/chat$n.md" ]; do n=$((n + 1)); done
         h="$G/docs/handoffs/chat$n.md"; mkdir -p "$G/docs/handoffs"
-        jq --arg n "chat$n" --arg m "$name" --arg e "$effort" --arg h "$h" --arg s "$(uuidgen)" --arg t "$type" --arg l "$label" --arg a "$after" --arg c "$code" \
+        jq --arg n "chat$n" --arg m "$name" --arg e "$effort" --arg h "$h" --arg s "$(uuidgen)" --arg t "$type" --arg l "$label" --arg a "$after" --arg c "$code" --arg o "$goal" \
           '.agents[$n] = ({role: "helper", helper: true, model: $m, effort: $e, label: $l, handoff: $h, step: $t}
-             + (if $a == "" then {} else {after: $a} end) + (if $c == "" then {} else {code: ($c == "on")} end))
+             + (if $a == "" then {} else {after: $a} end) + (if $c == "" then {} else {code: ($c == "on")} end) + (if $o == "" then {} else {goal: $o} end))
            | .cwd[$n] = .cwd.coordinator | .sessions[$n] = $s' \
           "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
         "$PY" "$SKILL/scripts/user_skills.py" check "$G" "chat$n" "$type" >/dev/null \

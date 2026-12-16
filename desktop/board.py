@@ -3,6 +3,7 @@ from pathlib import Path
 import calls
 import cards
 import group_read
+import publish
 import steps
 
 
@@ -49,7 +50,7 @@ def card(d: Path, j: dict) -> dict:
     stage = "done" if (d / "published.json").exists() else STAGE_OF.get(sid, "build") if sid else "chat"
     return {"id": j.get("name") or d.name[len("sloth-"):], "issue": d.name, "title": j.get("task_title") or j.get("name") or d.name,
             "folder": str(d), "archived": bool(j.get("archived_at")), "waiting_for_you": waiting(d), "at": changed_at(d) * 1000,
-            "stage": stage, "step_name": step_name(steps.load()[0], sid) if sid else None}
+            "stage": stage, "step_name": step_name(steps.load()[0], sid) if sid else None, "pull_requests": publish.pull_requests(d)}
 
 
 def step_name(files: dict, sid: str) -> str:

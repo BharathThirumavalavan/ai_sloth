@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import activity
 import card_tools
 import cards
 import comments
@@ -134,6 +135,8 @@ def call(g: Path, role: str, name: str, a: dict) -> tuple:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in BLOCKS:
-        sys.exit("session_tools.py learnings|words <task folder>")
+    if sys.argv[1:2] not in (["learnings"], ["words"]) or len(sys.argv) != (4 if sys.argv[1] == "words" else 3):
+        sys.exit("session_tools.py learnings <task folder> | words <task folder> <session>: the session's word changes count from now")
+    if sys.argv[1] == "words":
+        activity.mark_words_seen(Path(sys.argv[2]), sys.argv[3])
     print(BLOCKS[sys.argv[1]](Path(sys.argv[2])), end="")

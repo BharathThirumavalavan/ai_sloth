@@ -9,6 +9,7 @@ import cards
 import db
 import disk
 import ids
+import parked
 import settings as SET
 import notepad_mcp as NM
 import task_docs
@@ -174,11 +175,37 @@ def word_change(g, w, meaning):
     return {"ok": True, "status": f"{w} now means: {meaning}"}
 
 
+ONE_WORD = re.compile(r"[^\n\r]{1,60}")
+
+
+def word_add(g, w, meaning):
+    meaning = meaning.strip() if isinstance(meaning, str) else ""
+    if not ONE_WORD.fullmatch(w) or not meaning or len(meaning) > 500:
+        return {"ok": False, "status": "A word is 1 to 60 characters on one line; its meaning 1 to 500 characters."}
+    if any(x["word"] == w for x in db.list_words(g)):
+        return {"ok": False, "status": f"{w} is on the word list already; open it to change its meaning."}
+    db.add_word(g, word=w, meaning=meaning, by="user", state="kept")
+    db.add_change(g, "user", f"word:{w}", "create")
+    return {"ok": True, "status": f"{w} is on the word list: {meaning}"}
+
+
 def word_do(issue, g, word, action, meaning=None):
     w = str(word).strip().lower()
+    if action == "add":
+        return word_add(g, w, meaning)
     if action == "change":
         return word_change(g, w, meaning)
-    return {"ok": False, "status": "A word's meaning can be changed."}
+    return {"ok": False, "status": "A word can be added, or its meaning changed."}
 
 
-COMMANDS = {"ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do}
+def parked_list(issue, g):
+    return {"ok": True, "items": parked.undecided(g)}
+
+
+def parked_decide(issue, g, n, text, how):
+    ok, said = parked.decide(g, n, text, how)
+    return {"ok": ok, "status": said}
+
+
+COMMANDS = {"ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
+            "parked_list": parked_list, "parked_decide": parked_decide}

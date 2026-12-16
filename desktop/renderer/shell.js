@@ -222,7 +222,7 @@ const Board = (() => {
     const current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
     const open = (t) => { toggle(false); if (current.has(t.issue)) openIssue(t.issue); else switchTask(t.issue); };
     const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue), at: t.at, archived: t.archived,
-      step: ['chat', 'done'].includes(t.stage) ? null : t.step_name,
+      step: ['chat', 'done'].includes(t.stage) ? null : t.step_name, links: pullRequestChips(t.pull_requests),
       waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });
     const column = ([key, title, glyph]) => {
       const cards = shown.filter((t) => t.stage === key).sort((a, b) => (b.waiting_for_you > 0) - (a.waiting_for_you > 0) || b.at - a.at).map(card);

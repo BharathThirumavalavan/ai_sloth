@@ -178,5 +178,16 @@ ok("W1 a meaning the user changes reaches each running session once, at its next
    (first, news("chat1"), news("chat1"), news("chat2"))
    == ("", "Word: slot now means an hour on the calendar.\nWord: crew now means the technicians sent.", "", ""))
 
+A.mark_words_seen(W, "chat3")
+db.change_word(W, "slot", "a paid hour")
+db.add_change(W, "user", "word:slot", "update")
+db.add_word(W, word="van", meaning="the technician's vehicle", by="user", state="kept")
+db.add_change(W, "user", "word:van", "create")
+ok("W2 a change made between a session's start and its first prompt reaches it at that prompt; a word the user added says means",
+   news("chat3") == "Word: slot now means a paid hour.\nWord: van means the technician's vehicle.")
+(T / "nodb").mkdir()
+A.mark_words_seen(T / "nodb", "chat1")
+ok("W3 a session started before the task has a word list counts every later change", R.load(T / "nodb" / A.WORDS_SEEN, {}) == {"chat1": 0})
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

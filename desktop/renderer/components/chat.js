@@ -36,7 +36,7 @@
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
   const QUIET_LINK = 'm-0 inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-sans text-label-small text-on-surface-variant underline-offset-3 outline-offset-1 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current';
-  function linkChip({ kind, ref, label, onClick, quiet = false } = {}) {
+  function linkChip({ kind, ref, label, onClick, quiet = false, site = true } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
     const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '', commit = web && /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1];
     const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
@@ -44,7 +44,7 @@
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
       class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-2 [text-decoration-skip-ink:none] outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
     !quiet && icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: quiet ? null : 'truncate', text: shown }),
-    web && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : link);
+    web && site && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : link);
   }
 
   const outcomeRole = (said) => (/denied|rejected|refused|failed/i.test(said || '') ? 'fail' : /changed/i.test(said || '') ? 'info' : 'success');
