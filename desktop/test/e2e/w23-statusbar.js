@@ -1,16 +1,14 @@
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
-  const GROUP = path.join(fx.g, 'group.json');
   const items = () => T.js(`return [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id)`);
   const text = (id) => T.js(`const e = document.getElementById(${JSON.stringify(id)}); return e && e.getClientRects().length ? e.textContent.trim() : null`);
-  const group = (change) => { const j = JSON.parse(fs.readFileSync(GROUP, 'utf8')); fs.writeFileSync(GROUP, JSON.stringify(change(j))); };
   const wait = async (what, f) => { for (let i = 0; i < 120; i++) { if (await f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   let base = 0;
 
   const errorsNow = () => T.js(`return PROBLEMS.list.filter((p) => p.error).length`);
   const said = (n) => (n ? `cancel${n} error${n === 1 ? '' : 's'}` : null);
 
-  step('w23 the folder and the branch show; the board and the limits are left out with nothing behind them', async () => {
+  step('w23 the folder and the branch show; the pull requests and the limits are left out with nothing behind them', async () => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
     await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch')`, 15000);
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
@@ -34,20 +32,43 @@ module.exports = (step, T) => {
     await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return Scm.refresh()`);
     await T.until('the real repository back', `!!document.getElementById('sb-branch') && !document.getElementById('sb-branches')`);
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
-    assert.deepEqual([await text('sb-board'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
+    assert.deepEqual([await text('sb-pulls'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
     assert.deepEqual(await items(), ['sb-folder', 'sb-branch', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, no step item, the errors only while there are some');
     await T.shot('w23-statusbar-basic');
   });
 
-  step('w23 the board shows; it goes when the data goes', async () => {
-    group((j) => ({ ...j, board: 'https://claude.ai/artifact/board-demo' }));
-    await wait('the board chip', async () => (await text('sb-board')) === 'view_kanbanBoard');
-    assert.equal((await items()).indexOf('sb-board'), (await items()).indexOf('sb-branch') + 1, 'the board right after the branch');
-    await T.js(`window.__opened = []; window.__openLink = openLink; window.openLink = (u) => window.__opened.push(u); document.getElementById('sb-board').click(); window.openLink = window.__openLink;`);
-    assert.deepEqual(await T.js(`return window.__opened`), ['https://claude.ai/artifact/board-demo'], 'the board chip opens its link');
-    await T.shot('w23-statusbar-full');
-    group((j) => { const { board, ...rest } = j; return rest; });
-    await wait('the board chip is gone', async () => (await text('sb-board')) === null);
+  step('w23 pull requests sit right after the branch: the one Publish opened, then also the ones gh finds by the branch; one opens, several list in a menu', async () => {
+    const published = path.join(fx.g, 'published.json'), found = process.env.FAKE_GH_PRS, log = process.env.FAKE_GH_LOG;
+    const P9 = 'https://github.com/acme/app/pull/9', P12 = 'https://github.com/acme/app/pull/12';
+    const ROWS = `[...document.querySelectorAll('[role=menu][aria-label="Pull requests"] [role=menuitem]')]`;
+    const clickOpens = (el) => T.js(`window.__opened = []; window.__openLink = openLink; window.openLink = (u) => window.__opened.push(u); ${el}.click(); window.openLink = window.__openLink; return window.__opened`);
+    if (await T.js(`return !!document.querySelector('[role=menu]')`)) T.key('Escape');
+    await T.until('no menu left open', `!document.querySelector('[role=menu]')`);
+    try {
+      fs.rmSync(log, { force: true });
+      fs.writeFileSync(published, JSON.stringify({ at: '2026-12-16T09:00:00Z', pull_requests: [P9] }));
+      await T.js('return Statusbar.readPulls()');
+      await wait('gh signed out: only the published one, no error', async () => (await text('sb-pulls')) === 'merge#9');
+      assert.equal((await items()).indexOf('sb-pulls'), (await items()).indexOf('sb-branch') + 1, 'right after the branch');
+      assert.deepEqual(await clickOpens(`document.querySelector('#sb-pulls')`), [P9], 'one pull request: a click opens it');
+      await T.shot('w23-pulls-one');
+      fs.writeFileSync(found, JSON.stringify([{ number: 9, title: 'Export button', state: 'MERGED', url: P9 }, { number: 12, title: 'Export follow-up', state: 'OPEN', url: P12 }]));
+      await T.click('#scm-refresh');
+      await wait('the Source Control refresh asks gh again: two', async () => (await text('sb-pulls')) === 'merge2 pull requests');
+      assert.ok(fs.readFileSync(log, 'utf8').includes(`pr list --head master --state all --json number,title,state,url`), 'gh asked by the task branch');
+      await T.click('#sb-pulls');
+      await T.until('a menu of both', `${ROWS}.length === 2`);
+      assert.deepEqual(await T.js(`return ${ROWS}.map((m) => { const r = m.getBoundingClientRect(); return [m.textContent.replace('merge', ''), r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && m.scrollWidth <= m.clientWidth]; })`),
+        [['#9 Export button · Merged', true], ['#12 Export follow-up · Open', true]], 'number, title and state, each whole on screen');
+      await T.shot('w23-pulls-menu');
+      assert.deepEqual(await clickOpens(`${ROWS}.at(-1)`), [P12], 'a row opens its pull request');
+      await T.shot('w23-pulls-several');
+    } finally {
+      fs.rmSync(published, { force: true });
+      fs.rmSync(found, { force: true });
+      await T.js('return Statusbar.readPulls()');
+    }
+    await wait('none left: no item', async () => (await text('sb-pulls')) === null);
   });
 
   step('w23 the limits read from a running session\'s own status line', async () => {

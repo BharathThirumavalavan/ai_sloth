@@ -196,7 +196,7 @@ module.exports = (step, T) => {
     fs.rmSync(MD);
   });
 
-  step('W37 diff: the Review menu (the view, Discard) and the comment toggle float at the bottom right; Submit review shows at the bottom centre only once a comment exists, with its count', async () => {
+  step('W37 diff: the Review menu (the view, Discard) and the comment toggle float at the bottom right; Send comments shows at the bottom centre only once a comment exists, with its count', async () => {
     const file = path.join(fx.repo, 'app/reminders.js'), was = fs.readFileSync(file, 'utf8');
     fs.writeFileSync(file, `${was}// w37\n`);
     try {
@@ -219,7 +219,7 @@ module.exports = (step, T) => {
       await T.until('Discard block asks first', `!!document.querySelector('[data-scm-dialog="discard-change"]')`);
       await T.js(`[...document.querySelectorAll('[data-scm-dialog="discard-change"] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
       await T.until('cancelled: the change stays', `!document.querySelector('[data-scm-dialog="discard-change"]') && D.diff.getLineChanges().length > 0`);
-      assert.equal(await T.js(`return !!document.querySelector('${ACT('review')}')`), false, 'no Submit review without a comment');
+      assert.equal(await T.js(`return !!document.querySelector('${ACT('review')}')`), false, 'no Send comments without a comment');
       const on = await T.js(`return prefs.split`);
       assert.deepEqual(await floats(), [['diff-menu', 'diff-review']], 'one pill: the Review menu, then the comment toggle');
       assert.deepEqual(await look('diff-menu'), ['quiet', 'keyboard_arrow_down', 'Review: the diff view, and discarding the changes']);
@@ -252,13 +252,13 @@ module.exports = (step, T) => {
       await T.until('the box, with the keyboard in it', `!!document.querySelector('.rv-in') && document.activeElement === document.querySelector('.rv-in')`);
       await T.js(`const t = document.querySelector('.rv-in'); t.value = 'w37 note'; t.dispatchEvent(new Event('input'))`);
       T.key('Enter', ['control']);
-      await T.until('Submit review shows', `!!document.querySelector('${ACT('review')}')`);
+      await T.until('Send comments shows', `!!document.querySelector('${ACT('review')}')`);
       assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('review')}'), r = b.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
         return [b.lastChild.textContent, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip, Math.abs((r.left + r.right) / 2 - (g.left + g.right) / 2) <= 1]`),
-      ['Submit review · 1', 'send', 'Send every comment to a session, to be fixed', 'Send every comment to a session, to be fixed', true]);
+      ['Send comments · 1', 'send', 'Send every comment to a session, to be fixed', 'Send every comment to a session, to be fixed', true]);
       await T.shot('w37-diff-review');
       await T.click(ACT('review'));
-      await T.until('sent: Submit review gone', `!document.querySelector('${ACT('review')}')`, 10000);
+      await T.until('sent: Send comments gone', `!document.querySelector('${ACT('review')}')`, 10000);
       await T.click(ACT('diff-review'));
       await T.click(ACT('diff-menu'));
       await T.until('the Review menu', `!!document.querySelector('${REVIEW} [data-value="discard"]')`);
@@ -337,24 +337,28 @@ module.exports = (step, T) => {
   });
 
   step('W37 Settings: Save floats at the bottom right only while a change is not saved; saving hides it again', async () => {
-    const SAVE = ACT('settings-save'), box = '.st-row.static [role=switch]';
+    const SAVE = ACT('settings-save'), box = '[data-session-command]', MENU = '[role=menu][aria-label="Sessions start with"]';
+    const flip = async () => {
+      const to = (await T.js(`return document.querySelector('${box}').value`)) === 'claude' ? 'ccs claude' : 'claude';
+      await T.click(box);
+      await T.until('its menu', `!!document.querySelector('${MENU} [data-value="${to}"]')`);
+      await T.click(`${MENU} [data-value="${to}"]`);
+    };
     await T.js(`Settings.open('tasks')`);
-    await T.until('the Tasks page', `activeTab()?.key === 'settings' && !!document.querySelector('[data-row="bar"]')`, 10000);
-    await T.click('[data-row="bar"]');
-    await T.until('its switches', `!!document.querySelector('${box}')`);
+    await T.until('the Tasks page', `activeTab()?.key === 'settings' && !!document.querySelector('${box}')`, 10000);
     assert.equal(await T.js(`return !!document.querySelector('${SAVE}')`), false, 'no Save with nothing changed');
-    const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
-    await T.click(box);
+    const was = await T.js(`return document.querySelector('${box}').value`);
+    await flip();
     await T.until('a change brings Save', `!!document.querySelector('${SAVE}')`);
     assert.deepEqual(await T.js(`const b = document.querySelector('${SAVE}'); return [b.querySelector('.icon').textContent, b.lastChild.textContent, b.dataset.variant]`), ['save', 'Save', 'filled']);
     await T.shot('w37-settings-save');
     await T.click(SAVE);
     await T.until('saved: Save hides', `!document.querySelector('${SAVE}') && !!document.querySelector('.st-said.ok')`);
-    await T.click(box);
+    await flip();
     await T.until('changed back: Save again', `!!document.querySelector('${SAVE}')`);
     await T.click(SAVE);
     await T.until('saved again', `!document.querySelector('${SAVE}')`);
-    assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
+    assert.equal(await T.js(`return document.querySelector('${box}').value`), was);
     await T.js(`go('chat')`);
   });
 

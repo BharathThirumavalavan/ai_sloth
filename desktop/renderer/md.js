@@ -1,6 +1,6 @@
 (function (root) {
-  const LINK = /(?<![\w/.:-])(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|help:[a-z0-9-]+(?:#[a-z0-9-]+)?|(?:message|error|review|terminal|chat):[\w-]*\w|diff:[\w.-]+\/[\w./-]*[\w-](?:#[0-9a-f]{7,40}(?:\.\.[0-9a-f]{7,40})?)?(?:@(?:L\d+|h\d+))?)(?![\w-])/g;
-  const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress|message|error|review|terminal|chat|session|user|app):[\w-]+|help:[\w-]+(?:#[\w-]+)?|diff:\S+)$/;
+  const LINK = /(?<![\w/.:-])(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|(?:message|error|review|terminal|chat):[\w-]*\w|diff:[\w.-]+\/[\w./-]*[\w-](?:#[0-9a-f]{7,40}(?:\.\.[0-9a-f]{7,40})?)?(?:@(?:L\d+|h\d+))?)(?![\w-])/g;
+  const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress|message|error|review|terminal|chat|session|user|app):[\w-]+|diff:\S+)$/;
   const STATUS_ROLE = { passed: 'success', done: 'success', failed: 'fail', blocked: 'fail', waiting: 'warn', skipped: 'warn' };
   const STATUS = /(?:✅|❌|⏳|⚠️?|✔️?|⛔|➖)\s*([Pp]assed|[Ff]ailed|[Ww]aiting|[Bb]locked|[Dd]one|[Ss]kipped)(?![\w-])/;
   const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source, 'g');

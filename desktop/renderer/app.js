@@ -11,9 +11,6 @@ const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check
   rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
 const SETTLE_MS = 700;
 const KEYS = [
-  ['Enter', 'send · Shift+Enter: new line'],
-  ['Paste, drop or the +', 'attach files'],
-  ['↑ / ↓', 'bring back something you sent'],
   ['ctrl+shift+p', 'Show all commands', 'commands', () => Palette.open('>')],
   ['ctrl+p', 'Go to file', 'quickOpen', () => Palette.open('')],
   ['ctrl+`', 'Toggle the terminal', 'terminal', () => toggleTerminal()],
@@ -38,12 +35,6 @@ const KEYS = [
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
   ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
   ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
-  ['ctrl+l', 'Show links', 'links', () => toggleLinks()],
-  ['f1', 'Open Help at the page for the part in focus (? in an empty message box shows these keys)', 'help', () => openHelp(helpPageInFocus(), null, { fallback: true })],
-  ['click', 'open a file, a change or a session as a tab; Chat, the first sidebar tab, opens the chat again'],
-  ['1, 2, 3', 'pick that answer'],
-  ['PgUp / PgDn', 'scroll'],
-  ['ctrl + / − / 0', 'larger, smaller or normal text'],
 ];
 
 const S = {
@@ -51,7 +42,7 @@ const S = {
   view: 'chat', role: null, diff: null, peek: null,
   rows: [],
   promptId: null, promptSince: 0,
-  announced: null, linksOpen: false, stick: true, statusKind: '',
+  announced: null, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,
   padId: null, padEdit: null, padFiles: [], padText: null, terms: new Map(), termFocus: null, termsShown: [], tasks: [],
   attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0,
@@ -582,9 +573,9 @@ const SIDE_TABS = { chats: 'chat', editors: 'code', files: 'code', search: 'sear
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
 const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, builtin: 3, notes: 0, taskdocs: 1 };
 const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Context', rules: 'Rules', skills: 'Skills' };
-const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];
+const SIDE_ORDER = ['changes', 'secrets', 'pad', 'files', 'tasks'];
 function sideTab() {
-  const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
+  const shown = Layout.ACTIVITIES.filter((t) => t !== 'settings');
   const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
   return [shown.includes(part) ? part : shown[0], shown];
 }
@@ -593,12 +584,12 @@ const CHAT_TAB = { kind: 'chat', key: 'chat' };
 const showChat = () => setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB));
 
 function paintSideBar() {
-  const order = S.st.side_bar || [], [tab, shown] = sideTab();
+  const [tab, shown] = sideTab();
   paintRail(tab, shown);
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
   if (paintSideBar.tab && paintSideBar.tab !== tab) M3.motion.fadeIn($('#side-scroll'));
   paintSideBar.tab = tab;
-  const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
+  const at = (n) => (SIDE_ORDER.includes(n) ? SIDE_ORDER.indexOf(n) * 10 + 5 : -1);
   const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
   document.querySelectorAll('#side .group[data-group]').forEach((g) => {
     const name = g.dataset.group.split(':')[0], at = place(name);
@@ -613,7 +604,6 @@ function paintSideBar() {
   $('#side').classList.toggle('solo', !!solo);
   const [first] = Panes.paint(groups.sort((a, b) => a.style.order - b.style.order), tab);
   document.querySelectorAll('#side .group[data-group]').forEach((g) => g.classList.toggle('first', g === first));
-  $('#side').classList.toggle('empty', !order.length);
 }
 
 function setLayout(next) {
@@ -677,19 +667,6 @@ function sideWidth(w) {
 function paintCards() {
   S.working = (S.team.chats || []).some((c) => c.state === 'working');
   paintChatBadge();
-}
-
-function paintLinks() {
-  const named = (text, url) => (url ? link(text, url) : h('span', { class: 'none', text }));
-  keyed($('#links-panel'), S.team.links, () => [iconBtn('close', { class: 'icon-btn close', onclick: () => toggleLinks(false) }, 'Close the links (Esc)'),
-  ...S.team.links.filter(([, items]) => items.length).flatMap(([name, items]) => [
-    h('div', { class: 'section-label', text: name[0] + name.slice(1).toLowerCase() }),
-    items.map(([l, u, up]) => h('div', { class: 'link-row' },
-      up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? 'up' : 'down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
-  ])]);
-  const any = S.team.links.some(([, items]) => items.length);
-  $('#statusbar').classList.toggle('no-links', !any);
-  if (!any) toggleLinks(false);
 }
 
 function paintNow() {
@@ -816,7 +793,6 @@ function paintTeam() {
   if (S.st) paintSideBar();
   paintCards();
   if (S.st) { paintTicks(); paintCard(); }
-  paintLinks();
   paintTop();
   markCurrent();
   syncPeekTabs();
@@ -988,18 +964,6 @@ function closeEditor() {
 
 const toggleSide = (show) => setLayout({ ...S.layout, sideOpen: show ?? !S.layout.sideOpen });
 
-function toggleLinks(show) {
-  S.linksOpen = show ?? !S.linksOpen;
-  $('#links-panel').hidden = !S.linksOpen;
-}
-
-function toggleHelp(show) {
-  const box = $('#help');
-  box.hidden = !(show ?? box.hidden);
-  keyed($('#help-box'), 'help', () => [h('h2', { text: 'ai_sloth · keys' }), iconBtn('close', { class: 'icon-btn dlg-x' }, 'Close (Esc)'), KEYS.map(([k, d]) => [h('div', { class: 'k', text: k }), h('div', { class: 'd', text: d })])]);
-  (box.hidden ? msg : $('#help-box')).focus();
-}
-
 function showPicture(url) {
   if (!url) return;
   $('#viewer img').src = url;
@@ -1041,7 +1005,7 @@ function page(way) {
   box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
-const overlay = () => ['#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
+const overlay = () => ['#viewer', '#board'].map($).find((m) => !m.hidden);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -1080,14 +1044,12 @@ function onKey(e) {
   if (over && e.key === 'Tab') return keepTabInside(e, over);
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value, bound = commandOf(e);
-  if (bound && (!over || bound[2] === 'help') && bound[3]() !== false) return e.preventDefault();
+  if (bound && !over && bound[3]() !== false) return e.preventDefault();
   if (e.key === 'Escape') {
     if (!$('#task-quick').hidden) toggleTaskQuick(false);
     else if (!$('#pad-box').hidden && S.view === 'pad') togglePadNew(false);
-    else if (!$('#help').hidden) toggleHelp(false);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
     else if (Board.isOpen()) Board.toggle(false);
-    else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else return null;
   } else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
@@ -1103,7 +1065,6 @@ function onInputKey(e, empty) {
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
-  if (empty && !modified && e.key === '?') { e.preventDefault(); toggleHelp(true); return; }
   const atHistory = S.histPos < S.history.length ? msg.value === S.history[S.histPos] : empty;
   if (atHistory && e.key === 'ArrowUp' && S.histPos > 0) {
     e.preventDefault();
@@ -1130,7 +1091,6 @@ function wire() {
   });
   const pin = new ResizeObserver(() => chatShown() && (S.stick || atBottom($('#chat'))) && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
@@ -1204,6 +1164,7 @@ async function start() {
   api.onTerminalsChanged((t) => S.router.mark(t.status ? 'working' : 'terminals'));
   await refreshState();
   refreshTeam();
+  Statusbar.readPulls();
   syncShells();
   api.sessionsBack().then((r) => { if (r.back?.length) { status(`Resumed with their history: ${r.back.map(roleName).join(', ')}.`); refreshTeam(); } });
   paintSecrets();

@@ -14,7 +14,7 @@ Docs, comments and attachments. The working folder holds the code that the sessi
 | `~/.claude/shared-spaces/` | Where task folders live. On first use it links to `~/.local/share/claude-shared-spaces/`. `SHARED_SPACE_ROOT` can override it. |
 | `<shared-spaces>/sloth-<id>/` | One task's folder: the records described below. |
 | The folder in `group.json` `cwd` | The user's working folder and Git repositories. Every session of the task works there. |
-| `~/.local/share/ai_sloth/app.db` | The app database: the task board, step versions, learnings. `AI_SLOTH_APP_DB` can override it. |
+| `~/.local/share/ai_sloth/app.db` | The app database: the task board, step versions. `AI_SLOTH_APP_DB` can override it. |
 | `~/.claude/projects/` | Claude Code session transcripts. `group.json` keeps the session IDs needed to resume. |
 | The app's Electron `userData` folder | `tasks.json` (tasks shown in the app), `window.json` (window size and place), `backups/` (copies kept when old records are moved). `AI_SLOTH_USER_DATA` can override it for a test run. |
 | `~/.local/state/ai_sloth/desktop.log` | The window's output when the command opens it. |
@@ -38,17 +38,9 @@ the strongest model).
         {"name": "coordinator", "role": "coordinator", "model": "sonnet", "effort": "high"},
         {"name": "builder", "role": "builder", "model": "opus", "effort": "medium", "instructions": "Work only in api/."}
       ],
-      "steps": ["Plan", "Implement", {"name": "Review", "when": "step:review"}],
-      "side_bar": ["steps", "changes", "team", "files"]
+      "steps": ["Plan", "Implement", {"name": "Review", "when": "step:review"}]
     }
   },
-  "pull_requests": {
-    "match_task_id": true,
-    "match_in": ["title", "description", "branch"],
-    "made_in_task": "mine",
-    "ignore_branches": ["main", "master", "dev-main"]
-  },
-  "artifacts": {"record": true},
   "session_command": "claude",
   "permissions": {"commit": "ask", "push": "deny"}
 }
@@ -57,9 +49,6 @@ the strongest model).
 An agent's `role` picks its role card (`coordinator`, `builder`, `tester` or `solo`); `model`, `effort` and
 `instructions` tune that session. A step is a name or a name with a `when` sign: `step:<step id>`, a built-in sign
 such as `plan_agreed` or `pull_request_merged`, or a file pattern in the task folder.
-
-`side_bar` picks the side bar groups and their order, from `steps`, `changes`, `team`, `secrets`, `pad` (shown as
-Guidelines), `files` and `tasks`. A preset that leaves a part out takes it from `medium`.
 
 `permissions` sets each card kind (`implement`, `commit`, `push`, `pull-request`, `pull-request-edit`) to `ask`
 or `deny` (an old `ask-each-time` reads as `ask`). `session_command` is `claude` or `ccs claude`. `desktop/ai_sloth preset` and
@@ -70,8 +59,8 @@ or `deny` (an old `ask-each-time` reads as `ask`). `session_command` is `claude`
 ```text
 sloth-<id>/
   group.json                  task identity, sessions, folders, preset, optional links
-  <task-id>.json              task record: issue, pull requests, artifact links, ignored links, overrides
-  prs.json                    short pull-request list for readers
+  <task-id>.json              task record: issue, overrides
+  published.json              when Publish last ran, and the pull requests it opened
   ai_sloth.db                 task database (SQLite): steps, sessions, decisions, words, progress, activity
   stage.json                  flow, size, step list and the current step
   plan.md                     current plan and its version
@@ -142,7 +131,7 @@ step's number), `started`, `signed`, `skipped`, `history` and `reopened`.
 
 `ai_sloth.db` follows `skill/schema/task-db.sql`; `app.db` follows `skill/schema/app-db.sql`. Both are opened through
 `skill/scripts/db.py`. Each record has an address in the form of `skill/schema/address.json`, such as `step:<id>`,
-`decision:<id>` or `learning:<id>`.
+`decision:<id>` or `word:<id>`.
 
 | Table | Holds |
 |---|---|
@@ -154,7 +143,7 @@ step's number), `started`, `signed`, `skipped`, `history` and `reopened`.
 | `activity` | One line per answered card, shown in the chat |
 | `words` | The task word list |
 | `lint_runs`, `lint_findings` | Lint runs and their findings |
-| `learnings` (app database) | Learnings, with scope task, repository or everyone |
+| `learnings` (app database) | Parked: no longer read or written, kept for one schema cleanup |
 | `step_versions` (app database) | A copy of each step file as it was when a step started |
 
 ### Plans and cards
@@ -197,14 +186,11 @@ uses the last row per agent for the status bar and the agents list.
 `terms.jsonl` stores meanings for words in notes; `terms-plain.jsonl` remembers phrases judged ordinary. Both are
 handled by `skill/scripts/terms.py`. The task word list the window shows is the `words` table.
 
-### Task record and pull requests
+### Pull requests
 
-`<task-id>.json` is kept by `skill/scripts/task_record.py`. A pull request is included when its title, description or
-branch names the task ID, or when it was opened from the task's branch after the task started, by the configured
-author. Once in, it stays; a link listed under `ignored` never comes back.
-
-The record also keeps artifact links (`board`, `plan`, `done`, `scratch`) from `group.json` when `artifacts.record` is
-on. `prs.json` is a short copy of the pull requests for readers that need less.
+The status bar lists the task's pull requests: the ones Publish opened (`published.json`), plus the ones `gh pr list
+--head <branch>` finds for each repository's branch. The window asks once when the task opens, after a publish and on
+the Source Control refresh button. Without `gh`, or signed out, only the published ones show.
 
 ## Secrets and attachments
 

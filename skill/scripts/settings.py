@@ -6,8 +6,8 @@ Two files, both plain JSON the user edits by hand:
                                        below, which the user runs)
   <task folder>/<task id>.json         one task's record; its "overrides" change a rule for that task only
 
-A PRESET is what a task's sessions get beyond their session type: its connections (the MCP servers they may use) and
-which groups the window's side bar shows, in which order. "default" is built in and adds nothing; any other name is
+A PRESET is what a task's sessions get beyond their session type: its connections (the MCP servers they may use).
+"default" is built in and adds nothing; any other name is
 the user's own, kept under "presets" in config.json. A preset that leaves a part out takes it from the default.
 
 The settings folder (~/.config/ai_sloth) also holds presets/, notepads/ (the global notepads, rules.py), skills/ (skills.py) and steps/ (the user's session types, steps.py). Until it has anything in it, the older
@@ -78,19 +78,13 @@ def steps_dir():
 
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-SIDE_BAR = ["changes", "secrets", "pad", "files", "tasks"]
-RETIRED_GROUPS = ("steps", "team")
 
 KINDS = ("implement", "commit", "push", "pull-request", "pull-request-edit")
-RETIRED = ("task_platform", "messages", "issue_pattern", "linear-comment", "slack-message", "agents", "steps", "includes", "report_rules")
+RETIRED = ("task_platform", "messages", "issue_pattern", "linear-comment", "slack-message", "agents", "steps", "includes", "report_rules", "side_bar")
 PERMISSIONS = ("ask", "deny")
 
 BUILTIN = {"default": {"words": "Default", "about": "No connections of its own."}}
-DEFAULTS = {"preset": "default", "presets": {},
-            "pull_requests": {"match_task_id": True, "match_in": ["title", "description", "branch"], "made_in_task": "mine",
-                              "ignore_branches": ["main", "master", "dev-main"]},
-            "artifacts": {"record": True}, "session_command": "claude",
-            "permissions": {k: "ask" for k in KINDS}}
+DEFAULTS = {"preset": "default", "presets": {}, "session_command": "claude", "permissions": {k: "ask" for k in KINDS}}
 
 
 class Wrong(Exception):
@@ -122,7 +116,7 @@ BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramm
 
 NO_CONNECTIONS = {"tools": []}
 NEVER_ALLOWED = ("git commit", "git push", "gh pr create", "gh pr merge", "herdr-core send", "hc send")
-FOLDER_KEYS = {"name", "about", "words", "side_bar", "connections", "allow", "deny", "mcp", "hooks", *RETIRED}
+FOLDER_KEYS = {"name", "about", "words", "connections", "allow", "deny", "mcp", "hooks", *RETIRED}
 STAGED = {}
 
 
@@ -311,11 +305,9 @@ def preset(name=None, cfg=None):
     if name not in BUILTIN and own is None and folder is None:
         raise Wrong(f"no preset named {name}. There are: {', '.join(names(cfg))}.")
     if own is not None and not isinstance(own, dict):
-        raise Wrong(f"preset {name} must be an object with any of: about, connections, side_bar")
-    every = side_bar(cfg["side_bar"], "config.json") if "side_bar" in cfg else SIDE_BAR
-    p = merged(merged(merged({"side_bar": every}, BUILTIN.get(name)), folder[1] if folder else None), current(own))
-    return {"name": name, "words": str(p.get("words") or ""), "about": str(p.get("about") or ""),
-            "side_bar": side_bar(p["side_bar"], f"preset {name}"), "connections": connections(p.get("connections"), name),
+        raise Wrong(f"preset {name} must be an object with any of: about, connections")
+    p = merged(merged(BUILTIN.get(name) or {}, folder[1] if folder else None), current(own))
+    return {"name": name, "words": str(p.get("words") or ""), "about": str(p.get("about") or ""), "connections": connections(p.get("connections"), name),
             "folder": str(folder[0]) if folder else None}
 
 
@@ -323,13 +315,6 @@ def names(cfg=None):
     cfg = config() if cfg is None else cfg
     folders = sorted(f.parent.name for f in presets_dir().glob("*/preset.json") if PRESET_NAME.fullmatch(f.parent.name) and f.parent.name not in BUILTIN)
     return list(dict.fromkeys([*BUILTIN, *[n for n in (cfg.get("presets") or {}) if n not in BUILTIN], *folders]))
-
-
-def side_bar(listed, where):
-    listed = [x for x in listed if x not in RETIRED_GROUPS] if isinstance(listed, list) else listed
-    if not isinstance(listed, list) or any(x not in SIDE_BAR for x in listed):
-        raise Wrong(f"{where}: side_bar is a list of any of: {', '.join(SIDE_BAR)}")
-    return list(dict.fromkeys(listed))
 
 
 def permissions(own, where):
@@ -349,27 +334,13 @@ def for_task(g):
         p = preset(j.get("preset") if j.get("preset") in names(cfg) else None, cfg)
         over = record_of(g).get("overrides") or {}
         return {"preset": j.get("preset") or p["name"],
-                "side_bar": side_bar(over["side_bar"], "this task's overrides") if "side_bar" in over else p["side_bar"],
                 "permissions": permissions({**permissions(cfg.get("permissions") or {}, "config.json"), **(over.get("permissions") or {})}, "this task's overrides"),
                 "problem": None}
     except Wrong as e:
-        return {"preset": j.get("preset") or "default", "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": str(e)}
+        return {"preset": j.get("preset") or "default", "permissions": {k: "ask" for k in KINDS}, "problem": str(e)}
 
 
 PRESET_NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
-
-
-def pull_requests(own):
-    if not isinstance(own, dict) or set(own) - set(DEFAULTS["pull_requests"]):
-        raise Wrong(f"pull_requests may hold: {', '.join(DEFAULTS['pull_requests'])}")
-    out = merged(DEFAULTS["pull_requests"], own)
-    if out["made_in_task"] not in ("mine", "anyone", "off") or not isinstance(out["match_task_id"], bool):
-        raise Wrong('pull_requests: "made_in_task" is mine, anyone or off, and "match_task_id" is true or false')
-    for key, allowed in (("match_in", ("title", "description", "branch")), ("ignore_branches", None)):
-        v = out[key]
-        if not isinstance(v, list) or not all(isinstance(x, str) and x and (allowed is None or x in allowed) for x in v):
-            raise Wrong(f'pull_requests: "{key}" is a list of ' + ("branch names" if allowed is None else ", ".join(allowed)))
-    return out
 
 
 SESSION_COMMANDS = ("claude", "ccs claude")
@@ -398,7 +369,7 @@ def source_of(n, cfg):
 
 
 def overview(g=None):
-    out = {"path": str(CONFIG), "efforts": list(EFFORTS), "groups": SIDE_BAR, "kinds": list(KINDS), "problem": None, "presets": [], "task": None}
+    out = {"path": str(CONFIG), "efforts": list(EFFORTS), "kinds": list(KINDS), "problem": None, "presets": [], "task": None}
     try:
         cfg = config()
     except Wrong as e:
@@ -409,15 +380,13 @@ def overview(g=None):
         try:
             out["presets"].append({**preset(n, cfg), "source": source_of(n, cfg), "problem": None})
         except Wrong as e:
-            out["presets"].append({"name": n, "words": BUILTIN.get(n, {}).get("words", ""), "about": "", "side_bar": SIDE_BAR,
+            out["presets"].append({"name": n, "words": BUILTIN.get(n, {}).get("words", ""), "about": "",
                                    "connections": dict(NO_CONNECTIONS), "folder": None, "source": source_of(n, cfg), "problem": str(e)})
-    for key, check, usual in (("side_bar", lambda v: side_bar(v, "config.json"), SIDE_BAR), ("permissions", lambda v: permissions(v, "config.json"), DEFAULTS["permissions"]),
-                              ("pull_requests", pull_requests, DEFAULTS["pull_requests"]), ("session_command", session_command, "claude")):
+    for key, check, usual in (("permissions", lambda v: permissions(v, "config.json"), DEFAULTS["permissions"]), ("session_command", session_command, "claude")):
         try:
             out[key] = check(cfg[key]) if key in cfg else usual
         except Wrong as e:
             out[key], out["problem"] = usual, out["problem"] or str(e)
-    out["artifacts"] = {"record": bool((cfg.get("artifacts") or {}).get("record", True))}
     out["user"] = user_of(cfg)
     out["theme"] = theme_of(cfg)
     out["outside_services"] = outside_of(cfg)
@@ -428,8 +397,8 @@ def overview(g=None):
             over = record_of(g).get("overrides") or {}
         except Wrong:
             over = {}
-        out["task"] = {"id": task_id(g.name), "file": str(g / f"{task_id(g.name)}.json"), "preset": shown["preset"], "side_bar": shown["side_bar"],
-                       "permissions": shown["permissions"], "own": sorted(k for k in ("side_bar", "permissions") if k in over), "problem": shown["problem"]}
+        out["task"] = {"id": task_id(g.name), "file": str(g / f"{task_id(g.name)}.json"), "preset": shown["preset"],
+                       "permissions": shown["permissions"], "own": ["permissions"] if "permissions" in over else [], "problem": shown["problem"]}
     return out
 
 
@@ -485,12 +454,12 @@ def act(action, data, g=None):
         path = Path(g) / f"{task_id(Path(g).name)}.json"
         record = record_of(g)
         over = dict(record.get("overrides") or {})
-        for key, check in (("side_bar", lambda v: side_bar(v, "this task")), ("permissions", lambda v: permissions(v, "this task"))):
-            if key in data:
-                if data[key] is None:
-                    over.pop(key, None)
-                else:
-                    over[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
+        if "permissions" in data:
+            if data["permissions"] is None:
+                over.pop("permissions", None)
+            else:
+                permissions(data["permissions"], "this task")
+                over["permissions"] = dict(data["permissions"])
         record["overrides"] = over
         disk.save(path, json.dumps(record, indent=2) + "\n")
         return "Saved for this task only."
@@ -543,14 +512,13 @@ def act(action, data, g=None):
         if not isinstance(p, dict):
             raise Wrong('an imported preset is one JSON object, such as {"name": "mine", "connections": {"tools": ["sentry"]}}')
         p = current(p)
-        if set(p) - {"name", "about", "connections", "side_bar"}:
-            raise Wrong(f"an imported preset may hold name, about, connections and side_bar, not: {', '.join(sorted(set(p) - {'name', 'about', 'connections', 'side_bar'}))}")
+        if set(p) - {"name", "about", "connections"}:
+            raise Wrong(f"an imported preset may hold name, about and connections, not: {', '.join(sorted(set(p) - {'name', 'about', 'connections'}))}")
         if name in names(merged(DEFAULTS, own)):
             raise Wrong(f"there is already a preset named {name}. Give this one another name, or delete that one first")
         new = {"about": str(p.get("about") or "")[:200]}
-        for key, check in (("connections", lambda v: connections(v, name)), ("side_bar", lambda v: side_bar(v, f"preset {name}"))):
-            if key in p:
-                new[key] = check(p[key])
+        if "connections" in p:
+            new["connections"] = connections(p["connections"], name)
         presets[name] = new
         said = f"Imported preset {name}. It applies to tasks you start next."
     elif action == "preset_delete":
@@ -564,18 +532,16 @@ def act(action, data, g=None):
         if g is None:
             raise Wrong("no task is open")
         save(name, g)
-        return f"Saved this task's connections and side bar as preset {name}."
+        return f"Saved this task's connections as preset {name}."
     elif action == "default":
         if name not in names(merged(DEFAULTS, own)):
             raise Wrong(f"no preset named {name}")
         own["preset"] = name
         said = f"New tasks start with {name}."
     elif action == "every_task":
-        for key, check in (("side_bar", lambda v: side_bar(v, "the side bar")), ("permissions", lambda v: permissions(v, "permissions")), ("pull_requests", pull_requests)):
-            if key in data:
-                own[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
-        if "artifacts" in data:
-            own["artifacts"] = {"record": bool((data["artifacts"] or {}).get("record"))}
+        if "permissions" in data:
+            permissions(data["permissions"], "permissions")
+            own["permissions"] = dict(data["permissions"])
         if "session_command" in data:
             own["session_command"] = session_command(data["session_command"])
         said = "Saved for every task."
@@ -617,10 +583,10 @@ def save(name, group=None):
     if group:
         shown = for_task(group)
         p = preset(shown["preset"] if shown["preset"] in names() else None)
-        new = {"about": f"Saved from task {task_id(Path(group).name)}", "connections": p["connections"], "side_bar": shown["side_bar"]}
+        new = {"about": f"Saved from task {task_id(Path(group).name)}", "connections": p["connections"]}
     else:
         p = preset(None)
-        new = {"about": f"Copy of {p['name']}", "connections": p["connections"], "side_bar": p["side_bar"]}
+        new = {"about": f"Copy of {p['name']}", "connections": p["connections"]}
     own = load(CONFIG, {}) if CONFIG.exists() else {}
     if not isinstance(own, dict):
         raise Wrong(f"{CONFIG} must hold one JSON object")
@@ -673,26 +639,24 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         CONFIG = Path(d) / "config.json"
         cfg = merged(DEFAULTS, {})
-        assert preset(None, cfg) == {"name": "default", "words": "Default", "about": "No connections of its own.", "side_bar": SIDE_BAR,
-                                     "connections": NO_CONNECTIONS, "folder": None}
+        assert preset(None, cfg) == {"name": "default", "words": "Default", "about": "No connections of its own.", "connections": NO_CONNECTIONS, "folder": None}
         old = merged(cfg, {"preset": "medium", "side_bar": ["steps", "team", "files"], "presets": {"pair": {"agents": [{"role": "coordinator"}], "steps": ["Plan"],
-                                                                                                         "connections": {"tools": ["sentry"]}}}})
+                                                                                                         "side_bar": ["nope"], "connections": {"tools": ["sentry"]}}}})
         assert preset(None, old)["name"] == "default", "a default that is no preset any more falls back to the built-in one"
-        assert preset("pair", old) == {"name": "pair", "words": "", "about": "", "side_bar": ["files"], "connections": {"tools": ["sentry"]}, "folder": None}, \
-            "the parts a preset no longer holds are ignored, and so are the side bar groups that are gone"
+        assert preset("pair", old) == {"name": "pair", "words": "", "about": "", "connections": {"tools": ["sentry"]}, "folder": None}, \
+            "the parts a preset no longer holds are ignored, the side bar too"
         must_fail(lambda: preset("nope", cfg), "no preset named nope")
-        must_fail(lambda: side_bar(["nope"], "t"), "side_bar is a list of")
         g = Path(d) / "sloth-abc-9"
         g.mkdir()
         (g / "group.json").write_text(json.dumps({"preset": "medium"}))
-        assert for_task(g) == {"preset": "medium", "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
+        assert for_task(g) == {"preset": "medium", "permissions": {k: "ask" for k in KINDS}, "problem": None}
         CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "commit": "deny", "slack-message": "deny"}}))
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"commit": "ask"}}}))
         assert for_task(g)["permissions"] == {k: "ask" for k in KINDS}, "the task's own over the file's over the default; a retired kind is dropped"
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"commit": "sometimes"}}}))
         assert set(for_task(g)["permissions"].values()) == {"ask"} and "permissions name any of" in for_task(g)["problem"], "a mistake allows nothing by itself"
-        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan"]}}))
-        assert for_task(g)["side_bar"] == ["files"]
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["nope"], "steps": ["Plan"]}}))
+        assert for_task(g)["problem"] is None and "side_bar" not in for_task(g), "a task's old side bar is ignored"
         (g / "abc-9.json").write_text("{not json")
         assert "abc-9.json in the task's notes folder is not valid JSON" in for_task(g)["problem"]
         (g / "abc-9.json").unlink()
@@ -710,7 +674,7 @@ def selftest():
         act("preset_copy", {"from": "pair", "name": "pair-two"})
         assert preset("pair-two")["connections"] == {"tools": ["sentry"]}
         assert act("preset_import", {"preset": {"name": "came-in", "about": "From a file", "agents": [], "side_bar": ["files"]}}) == "Imported preset came-in. It applies to tasks you start next."
-        assert preset("came-in")["side_bar"] == ["files"] and preset("came-in")["connections"] == NO_CONNECTIONS
+        assert json.loads(CONFIG.read_text())["presets"]["came-in"] == {"about": "From a file"} and preset("came-in")["connections"] == NO_CONNECTIONS
         must_fail(lambda: act("preset_import", {"preset": {"name": "x1", "tools": []}}), "not: tools")
         must_fail(lambda: act("preset_import", {"preset": {"name": "came-in"}}), "already a preset named came-in")
         act("preset_delete", {"name": "came-in"})
@@ -723,10 +687,9 @@ def selftest():
         assert overview()["default"] == "default", "deleting the default falls back to the built-in one"
         for wrong in (("preset_copy", {"from": "pair-two", "name": "default"}), ("preset_delete", {"name": "default"}), ("default", {"name": "nope"})):
             must_fail(lambda: act(*wrong), "")
-        act("every_task", {"side_bar": ["files", "changes"], "permissions": {"push": "deny"}, "pull_requests": {"made_in_task": "off"}, "artifacts": {"record": False}})
+        act("every_task", {"permissions": {"push": "deny"}})
         o = overview(g)
-        assert o["side_bar"] == ["files", "changes"] and o["permissions"]["push"] == "deny" and o["pull_requests"]["made_in_task"] == "off" and o["artifacts"] == {"record": False}
-        assert o["task"]["side_bar"] == ["files", "changes"], "the side bar set for every task reaches a task without its own"
+        assert o["permissions"]["push"] == "deny" and o["task"]["permissions"]["push"] == "deny", "set for every task, it reaches a task without its own"
         assert act("user", {"name": " Ada Lovelace ", "email": "ada@example.com", "about": "Reviews the plans"}) == "Saved your profile."
         assert overview()["user"] == {"name": "Ada Lovelace", "email": "ada@example.com", "about": "Reviews the plans"}
         assert act("every_task", {"session_command": "ccs claude"}) and own_file()["session_command"] == "ccs claude"
@@ -734,13 +697,13 @@ def selftest():
         assert act("theme", {"primary": "#6750A4"}) == "Saved the colours." and overview()["theme"] == {"primary": "#6750a4"}
         must_fail(lambda: act("theme", {"accent": "#ffffff"}), "like #51d7ef")
         assert act("theme", {}) == "The colours are the default again." and "theme" not in own_file()
-        assert act("task", {"side_bar": ["files"], "permissions": {"commit": "deny"}}, g) == "Saved for this task only."
+        assert act("task", {"permissions": {"commit": "deny"}}, g) == "Saved for this task only."
         o = overview(g)["task"]
-        assert o["own"] == ["permissions", "side_bar"] and o["side_bar"] == ["files"] and o["permissions"]["commit"] == "deny"
-        act("task", {"side_bar": None}, g)
-        assert overview(g)["task"]["side_bar"] == ["files", "changes"]
+        assert o["own"] == ["permissions"] and o["permissions"]["commit"] == "deny"
+        act("task", {"permissions": None}, g)
+        assert overview(g)["task"]["own"] == []
         act("preset_from_task", {"name": "from-task"}, g)
-        assert preset("from-task")["side_bar"] == ["files", "changes"]
+        assert json.loads(CONFIG.read_text())["presets"]["from-task"] == {"about": "Saved from task abc-9", "connections": NO_CONNECTIONS}
         remove("from-task")
         must_fail(lambda: save("default"), "built in")
     with tempfile.TemporaryDirectory() as d:

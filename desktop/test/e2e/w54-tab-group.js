@@ -32,21 +32,21 @@ module.exports = (step, T) => {
       l.after(probe); const fits = Math.ceil(probe.getBoundingClientRect().width) <= Math.ceil(l.getBoundingClientRect().width); const cut = l.scrollWidth > l.clientWidth && getComputedStyle(l).textOverflow === 'ellipsis'; t.remove(); return [fits, cut]`),
     [true, true], 'a long name: about 15 characters show, then "…"');
 
-    await T.js(`openTab({ kind: 'help', key: 'help' })`);
-    await stripIs('a new tab shows on its own', ['Build | Settings', 'Help (shown)']);
+    await T.js(`openTab({ kind: 'rules', key: 'rules' })`);
+    await stripIs('a new tab shows on its own', ['Build | Settings', 'Rules (shown)']);
     assert.deepEqual(await T.js(`return [${views}, Math.round(document.querySelector('.egroup.focus').getBoundingClientRect().width) >= Math.round(document.querySelector('#groups').getBoundingClientRect().width) - 2]`), [1, true], 'full width');
     await T.shot('w54-single');
     await T.click('#doc-head .tab-half[data-key="chat"]');
-    await stripIs('the group brings the split back, Chat in front', ['Build* | Settings (shown)', 'Help']);
+    await stripIs('the group brings the split back, Chat in front', ['Build* | Settings (shown)', 'Rules']);
     assert.equal(await T.js(`return ${views}`), 2, 'both screens again');
 
     await T.js(`const strip = document.querySelector('#doc-head .doc-tabs'), half = strip.querySelector('.tab-half[data-key="settings"]'), dt = new DataTransfer();
       half.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
       const r = strip.getBoundingClientRect(), at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.right - 4, clientY: r.top + r.height / 2 };
       strip.dispatchEvent(new DragEvent('dragover', at)); strip.dispatchEvent(new DragEvent('drop', at));`);
-    await stripIs('dragged out: normal tabs', ['Build (shown)', 'Settings', 'Help']);
+    await stripIs('dragged out: normal tabs', ['Build (shown)', 'Settings', 'Rules']);
     assert.deepEqual(await T.js(`return [${views}, [...document.querySelectorAll('#doc-head [data-part=close]')].length]`), [1, 3], 'one screen, each tab with its ×');
-    await T.js(`for (const k of ['help', 'settings']) document.querySelector('#doc-head [data-key="' + k + '"] [data-part=close]').click()`);
+    await T.js(`for (const k of ['rules', 'settings']) document.querySelector('#doc-head [data-key="' + k + '"] [data-part=close]').click()`);
     await stripIs('as it was', ['Build (shown)']);
   });
 };

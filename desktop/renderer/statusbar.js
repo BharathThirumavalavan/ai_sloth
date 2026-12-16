@@ -23,18 +23,26 @@
     M3.menu({ label: 'Repositories and their branches', items: repos.map((r) => ({ label: repoBranch(r), icon: 'fork_right', onClick: pick(r) })) }).open(document.querySelector('#sb-branches'));
   }
 
+  const PULLS = [];
+  async function readPulls() {
+    const r = await root.sloth.call('pull_requests', {}).catch(() => null);
+    if (r?.ok) PULLS.splice(0, PULLS.length, ...r.pull_requests);
+    paintBar();
+  }
+  function pullMenu() {
+    M3.menu({ label: 'Pull requests', items: PULLS.map((p) => ({ label: M3.pullWords(p), icon: 'merge', onClick: () => openLink(p.url) })) }).open(document.querySelector('#sb-pulls'));
+  }
+
   function paintBar(force) {
-    const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
-    const board = of('ARTIFACTS').find(([l]) => l === 'board');
     const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length > BRANCHES ? repos.length : 0;
     const items = { folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1),
-      branch: more ? [] : repos.map(repoBranch), more, board: board && 'Board',
+      branch: more ? [] : repos.map(repoBranch), more, pulls: PULLS,
       ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key && !force) return;
     bar.dataset.key = key;
     const actions = { branches: () => branchMenu(repos), folder: () => showSideTab('code'),
-      board: () => openLink(board[1]), errors: () => Panel.show('problems'),
+      pulls: () => (PULLS.length === 1 ? openLink(PULLS[0].url) : pullMenu()), errors: () => Panel.show('problems'),
       ...Object.fromEntries(repos.map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
@@ -140,7 +148,7 @@
     else n.onClick?.();
   }
 
-  const api = { paintBar, remember, toggleMessages, desktop, pin, unpin };
+  const api = { paintBar, readPulls, remember, toggleMessages, desktop, pin, unpin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;

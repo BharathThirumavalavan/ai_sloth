@@ -31,12 +31,15 @@ module.exports = (step, T) => {
     await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
     await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section shown', `${title} === 'Tasks' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'tasks'`);
-    await T.click('[data-row="bar"]');
-    assert.deepEqual(await T.js(`return [!!document.querySelector('[data-group-toggle="tasks"]'), document.querySelector('[data-row="bar"] .st-v').textContent]`), [false, '4 of 4 groups'], 'the side bar groups list has no Tasks');
-
-    const box = '.st-row.static [role=switch]';
-    const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
-    await T.click(box);
+    const box = '[data-session-command]', MENU = '[role=menu][aria-label="Sessions start with"]';
+    const was = await T.js(`return document.querySelector('${box}').value`);
+    const flip = async () => {
+      const to = (await T.js(`return document.querySelector('${box}').value`)) === 'claude' ? 'ccs claude' : 'claude';
+      await T.click(box);
+      await T.until('its menu', `!!document.querySelector('${MENU} [data-value="${to}"]')`);
+      await T.click(`${MENU} [data-value="${to}"]`);
+    };
+    await flip();
     await tabsAre('a change not saved shows the dot', ['Build', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
       ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
@@ -47,11 +50,11 @@ module.exports = (step, T) => {
     await T.click(SAVE);
     await T.until('saved: Save hides', `document.querySelector('.st-said.ok') && !document.querySelector('${SAVE}')`);
     await tabsAre('Save clears the dot', ['Build', 'Settings*']);
-    await T.click(box);
+    await flip();
     await tabsAre('the dot again', ['Build', 'Settings*!']);
     await T.click(SAVE);
     await tabsAre('saved again', ['Build', 'Settings*']);
-    assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
+    assert.equal(await T.js(`return document.querySelector('${box}').value`), was);
 
     const helps = {};
     for (const id of ['part', 'steps', 'connections', 'tasks', 'appearance']) {
@@ -77,7 +80,7 @@ module.exports = (step, T) => {
 
     await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section', `${title} === 'Tasks'`);
-    await T.click(box);
+    await flip();
     await tabsAre('a change not saved', ['Build', 'Settings*!']);
     await T.click(`${TAB} [data-part=close]`);
     await T.until('closing it with a change not saved asks first, in the window', `!!document.querySelector('dialog[open]')?.textContent.includes('Save changes to Settings?')`);
@@ -85,7 +88,7 @@ module.exports = (step, T) => {
     await tabsAre('the Settings tab closed', ['Build*']);
     T.key(',', ['control']);
     await tabsAre('opened again', ['Build', 'Settings*']);
-    await T.until('the change is gone', `document.querySelector('${box}')?.getAttribute('aria-checked') === '${was}'`);
+    await T.until('the change is gone', `document.querySelector('${box}')?.value === '${was}'`);
 
     await T.click(CHAT);
     await tabsAre('the chat shown, Settings kept', ['Build*', 'Settings']);

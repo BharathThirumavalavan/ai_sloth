@@ -91,7 +91,7 @@ def files_stamp(g):
             out.append([st.st_mtime_ns, st.st_size])
         except OSError:
             out.append(None)
-    for n in ("plan.md", "plan-approvals.jsonl", "decisions.md", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "reports",
+    for n in ("plan.md", "plan-approvals.jsonl", "decisions.md", "inbox.jsonl", "talk-sent.jsonl", "group.json", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl",
               "progress.jsonl", "window-events.jsonl", "ai_sloth.db", "ai_sloth.db-wal"):
         try:
@@ -314,22 +314,6 @@ def chat_comments(note):
 def comment_fields(note):
     found = chat_comments(note)
     return {"type": "comment", "comments": found} if found is not None else {}
-
-
-def group_links(g):
-    j = load(g / "group.json", {})
-    record = load(g / f"{re.sub(r'^(sloth|ai-plier)-', '', g.name)}.json", {})
-    record = record if isinstance(record, dict) else {}
-    prs = []
-    for p in record.get("pull_requests") if "pull_requests" in record else load(g / "prs.json", []):
-        if isinstance(p, str):
-            prs.append(("pull request", p, None))
-        elif isinstance(p, dict) and (p.get("url") or p.get("html_url")):
-            prs.append((f"#{p.get('number', '?')} {p.get('state', '')}".strip(), p.get("url") or p.get("html_url"), None))
-    arts = [(k, j[k], None) for k in ("board", "plan", "done", "scratch") if j.get(k)]
-    arts += [(str(a.get("name") or "artifact"), a["url"], None) for a in record.get("artifacts") or []
-             if isinstance(a, dict) and a.get("url") and a["url"] not in {u for _, u, _ in arts}]
-    return [("PULL REQUESTS", prs), ("ARTIFACTS", arts)]
 
 
 def note_title(text, task):

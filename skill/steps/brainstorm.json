@@ -21,7 +21,7 @@
   "skills": ["brainstorming", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Agent"],
-  "app_tools": ["browser","cases_card", "push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "update_doc", "comment_add", "comment_resolve","skill_request", "read", "list", "handoff_read", "handoff_write"],
+  "app_tools": ["browser","cases_card", "push_back", "progress", "add_word", "decision_add", "add_doc", "update_doc", "comment_add", "comment_resolve","skill_request", "read", "list", "handoff_read", "handoff_write"],
   "model": "claude-opus-5-5",
   "effort": "medium",
   "may_change_code": false,

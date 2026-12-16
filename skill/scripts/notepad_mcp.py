@@ -232,12 +232,6 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"word": TEXT, "meaning": TEXT,
                      "words": {"type": "array", "description": "Several at once", "items": {"type": "object", "required": ["word", "meaning"],
                                                                                           "properties": {"word": TEXT, "meaning": TEXT}}}}}},
-    {"name": "learning_add",
-     "description": "Save a learning for this task, with what it came from. No card; the user may later keep it for its repository or everyone.",
-     "inputSchema": {"type": "object", "required": ["body"], "properties": {
-         "body": {**TEXT, "description": "The learning, one or two plain lines"},
-         "from": {**TEXT, "description": "What it was learned from, as an address (lint:f-12)"},
-         "repository": {**TEXT, "description": "The repository's folder name, as app; your own folder if left out"}}}},
     {"name": "add_error",
      "description": "Keep one line about a test, build, terminal or lint failure, with where its full output is. Point to it in chat as error:<id>. "
                     "Never paste the output itself.",
@@ -489,23 +483,6 @@ def skill_request(g, role, a):
     return put_card(g, role, "skill_request", f"Install a skill for the {body['step_id']} step?", body, ["Install it", "Do not install it"], context=context)
 
 
-def repository_url(g, role, folder):
-    cwd = (json.loads((g / "group.json").read_text()).get("cwd") or {})
-    r = subprocess.run(["git", "-C", str(Path(cwd.get(role) or cwd.get("coordinator") or "/", folder or ".")), "remote", "get-url", "origin"],
-                       capture_output=True, text=True, timeout=20)
-    return r.stdout.strip() if r.returncode == 0 else ""
-
-
-def learning_add(g, role, a):
-    import db
-    if missing(a, ("body",)):
-        return False, missing(a, ("body",))
-    lid = db.add_learning(task_id=g.name, repository=repository_url(g, role, str(a.get("repository") or "")) or None, body=str(a["body"]).strip(),
-                          by=f"agent:{role}", from_address=str(a.get("from") or "").strip() or None)
-    db.add_change(g, f"agent:{role}", f"learning:{lid}", "create")
-    return True, f"Learning {lid} is saved for this task; the user may keep it for its repository or everyone."
-
-
 def add_word(g, role, a):
     import db
     import sqlite3
@@ -523,7 +500,7 @@ def add_word(g, role, a):
     return True, f"On the task's word list: {', '.join(w for w, _ in pairs)}. The user sees each meaning there and in notes that use it."
 
 
-CARD_TOOLS = {"push_back": push_back, "skill_request": skill_request, "learning_add": learning_add, "add_word": add_word}
+CARD_TOOLS = {"push_back": push_back, "skill_request": skill_request, "add_word": add_word}
 
 
 def answer_skill_request(g: Path, body: dict, option: int) -> tuple:

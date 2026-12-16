@@ -96,29 +96,7 @@ check("no task database yet: no decisions, and none is made", (bridge.call("slot
       ({"ok": True, "decisions": []}, False))
 db.add_decision(G, what="Keep the retry", reason="the API drops calls", by="user")
 check("decisions come back in order with their fields", [(d["id"], d["what"], d["by"]) for d in call("decisions_list")["decisions"]], [("d-1", "Keep the retry", "user")])
-first = db.add_learning(task_id="t1", repository="git@x:a/app.git", body="Run the build first", by="s1", from_address="lint:f-12")
-bare = db.add_learning(task_id="t1", body="No repository here", by="s1")
-learning = lambda: {k: call("learnings_list")["learnings"][0][k] for k in ("id", "scope", "task_id", "repository", "body", "by", "from_address", "in_use")}
-check("a new learning is in use, for its task", learning(), {"id": first, "scope": "task", "task_id": "t1", "repository": "git@x:a/app.git",
-                                                              "body": "Run the build first", "by": "s1", "from_address": "lint:f-12", "in_use": True})
-check("keep widens it to its repository, then to everyone",
-      [call("learning_do", {"id": first, "action": "keep", "scope": s}) for s in ("repository", "everyone")] + [learning()["scope"]],
-      [{"ok": True, "status": "The learning is kept for git@x:a/app.git."}, {"ok": True, "status": "The learning is kept for everyone."}, "everyone"])
-check("keep refuses the task scope, an unknown scope, and the repository for a learning with none",
-      [call("learning_do", {"id": i, "action": "keep", "scope": s})["ok"] for i, s in ((first, "task"), (first, None), (bare, "repository"))], [False, False, False])
-check("edit changes its words", (call("learning_do", {"id": first, "action": "edit", "body": " Run the build before the tests "})["ok"],
-      learning()["body"]), (True, "Run the build before the tests"))
-check("stop keeps it in the list, marked no longer in use", (call("learning_do", {"id": first, "action": "stop"}),
-      [(r["id"], r["in_use"]) for r in call("learnings_list")["learnings"]]),
-      ({"ok": True, "status": "The learning is no longer given to sessions; it stays in the list for history."}, [(first, False), (bare, True)]))
-check("keep on a stopped learning puts it back in use, its scope unchanged", (call("learning_do", {"id": first, "action": "keep"}), learning()["in_use"],
-      learning()["scope"]), ({"ok": True, "status": "The learning is in use again."}, True, "everyone"))
-check("the changes log records each done action, the stop and the undo too",
-      db.with_task(G, lambda c: [tuple(r) for r in c.execute("SELECT by, address, action FROM changes WHERE address LIKE 'learning:%'")]),
-      [("user", f"learning:{first}", "update")] * 5)
-check("an empty edit, an unknown action and an unknown learning are refused",
-      [call("learning_do", a)["ok"] for a in ({"id": first, "action": "edit", "body": " "}, {"id": first, "action": "drop"}, {"id": "l-9", "action": "stop"})],
-      [False, False, False])
+check("the bridge no longer lists or changes learnings", [k for k in ("learnings_list", "learning_do") if k in bridge.COMMANDS], [])
 
 OLD = D / "old-app.db"
 with sqlite3.connect(OLD) as old:

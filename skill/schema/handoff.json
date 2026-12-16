@@ -7,7 +7,7 @@
     { "heading": "State", "holds": "Each case or plan item: done, changed, dropped or assumed, each with its address (progress:<id>)" },
     { "heading": "Decisions", "holds": "Each decision with its reason, including 'You chose X over my advice Y, because Z'" },
     { "heading": "Changes", "holds": "Each change as file and line (file:<repo>/<path>#L<n>) and what it does" },
-    { "heading": "Learnings", "holds": "What this step found out that the next one needs, each with its address (learning:<id>)" },
+    { "heading": "Learnings", "holds": "What this step found out that the next one needs" },
     { "heading": "Not verified", "holds": "Everything claimed but not proved, and every check that failed or did not run" },
     { "heading": "Words we use", "holds": "The task word list rows touched in this step (word, meaning)" },
     { "heading": "Linked", "holds": "Addresses of the documents, comments and lint results this step used or made" },

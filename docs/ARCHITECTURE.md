@@ -112,7 +112,7 @@ source of truth for fields and limits.
 | Approval rules | `skill/scripts/cards.py`, `skill/roles/approvals.md` | Card shapes, recorded answers, the guard on each tool call |
 | Source control | `desktop/scm.py`, `desktop/renderer/scm.js` | Git status, diffs and the user's Git actions |
 | Terminals | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py`, `skill/scripts/hc` | Keeps every session's terminal and the panel's plain terminals |
-| Task database | `skill/scripts/db.py`, `skill/schema/task-db.sql`, `skill/schema/app-db.sql` | Steps, sessions, decisions, words, learnings |
+| Task database | `skill/scripts/db.py`, `skill/schema/task-db.sql`, `skill/schema/app-db.sql` | Steps, sessions, decisions, words |
 | Files and pictures | `desktop/filetree.py`, `desktop/viz.py`, `desktop/renderer/files.js`, `desktop/renderer/viz.js` | Reads and edits the working folder's files; checks and draws chat pictures |
 | Secrets | `desktop/secret_store.js`, `desktop/keyring_helper.py`, `desktop/secrets.sh` | Saves values in the desktop keyring and with GPG; loads them for one command |
 

@@ -87,7 +87,7 @@ module.exports = (step, T) => {
     // a box scrolled that does not hold the control (scrolling the control into view is the test's own)
     addEventListener('scroll', (e) => { if (clicked && e.target.nodeType === 1 && !e.target.contains(clicked)) scrolled = true; }, true);
     function surfaces() {
-      return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #secret, #member, #help, #viewer, #links-panel')]
+      return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #secret, #member, #viewer')]
         .filter((el) => shown(el)).map(pathOf);
     }
     const beyondLayout = () => JSON.stringify(Object.entries(localStorage).map(([k, v]) => (k === 'sloth-prefs' ? [k, { ...JSON.parse(v), layout: null, sideTab: null, side: null }] : [k, v])));
@@ -147,7 +147,6 @@ module.exports = (step, T) => {
   async function base() {
     for (let i = 0; i < 2; i++) { T.key('Escape'); await T.sleep(40); }
     await js(`document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-      for (const f of [toggleHelp, toggleLinks]) { try { f(false); } catch {} }
       document.getElementById('viewer').hidden = true;
       try { if (Board.isOpen()) Board.toggle(false); } catch {}
       document.querySelectorAll('body > [role=menu]').forEach((m) => m.remove());

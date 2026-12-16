@@ -70,11 +70,11 @@
     "hand-made-control": 1
   },
   "settings.css": {
-    "font-outside-theme": 4
+    "font-outside-theme": 2
   },
   "settings.js": {
     "calls-itself": 1,
-    "hand-made-control": 3
+    "hand-made-control": 2
   },
   "shell.js": {
     "hand-made-control": 1

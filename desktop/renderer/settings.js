@@ -3,7 +3,6 @@ const Settings = (() => {
   const SS = { data: null, page: 'part', preset: null, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
   const PAGES = [['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
   const presetWords = (p) => p.words || p.name;
-  const GROUP_WORDS = { changes: 'Changed files', secrets: 'Secrets', pad: 'Guidelines', files: 'Files', tasks: 'Tasks' };
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
   const copy = (x) => JSON.parse(JSON.stringify(x));
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
@@ -21,8 +20,8 @@ const Settings = (() => {
     SS.preset = p.name;
     SS.draft = { connections: copy(p.connections || { tools: [] }) };
     const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask'])) : d.permissions;
-    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts), session_command: d.session_command };
-    SS.task = d.task ? { side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
+    SS.every = { default: d.default, permissions: copy(enforced), session_command: d.session_command };
+    SS.task = d.task ? { permissions: copy(d.task.permissions) } : null;
     SS.saved = edited();
   }
 
@@ -60,7 +59,6 @@ const Settings = (() => {
     control.id = id;
     return h('div', { class: `st-fld${cls ? ` ${cls}` : ''}` }, h('label', { for: id, text: label }), control);
   }
-  const input = (value, on, attrs) => h('input', { class: 'st-in', value: value ?? '', spellcheck: 'false', ...attrs, oninput: (e) => on(e.target.value) });
   const select = (value, options, on, { variant = 'compact', icon, placeholder, disabled, ...attrs } = {}) =>
     withId(M3.dropdown({ value: value ?? '', options, variant, icon, placeholder, disabled, label: attrs['aria-label'], onChange: on }), null, { class: variant === 'compact' ? 'w-full' : null, ...attrs });
   const row = (i, parts, expanded, on) => M3.pressMorph(h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts));
@@ -70,7 +68,7 @@ const Settings = (() => {
   const repaint = (change) => () => { change(); paint(); };
   function scopeSwitch(allWords) {
     if (!hasTask()) return null;
-    const own = SS.data.task.own, part = { part: 'permissions', tasks: 'side_bar' }[SS.page];
+    const own = SS.data.task.own, part = 'permissions';
     return h('div', { class: 'st-scope' }, M3.connectedGroup({ label: 'Where this applies', selected: SS.scope, options: [{ id: 'all', label: allWords }, { id: 'task', label: `This task only (${SS.data.task.id})` }],
       onChange: (v) => repaint(() => { SS.scope = v; })() }),
     SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'Same as every task until you save.' }) : null,
@@ -246,41 +244,16 @@ const Settings = (() => {
   }
 
   function pageTasks() {
-    const e = SS.every, bar = SS.scope === 'task' && SS.task ? SS.task.side_bar : e.side_bar;
-    const offered = (g) => g !== 'tasks', shown = bar.filter(offered), groups = SS.data.groups.filter(offered);
-    const order = [...shown, ...groups.filter((g) => !bar.includes(g))];
-    const shift = (g, by) => repaint(() => { const i = bar.indexOf(g), j = bar.indexOf(shown[shown.indexOf(g) + by]); [bar[i], bar[j]] = [bar[j], bar[i]]; });
-    const sideBar = h('div', { class: 'st-groups' }, order.map((g) => {
-      const on = bar.includes(g), i = shown.indexOf(g);
-      return h('div', { class: `flex items-center gap-2 ${on ? 'text-on-surface' : 'text-on-surface-variant'}` },
-        labelled(M3.checkbox({ checked: on, label: GROUP_WORDS[g], onChange: repaint(() => { if (on) bar.splice(bar.indexOf(g), 1); else bar.push(g); }) }), GROUP_WORDS[g], { 'data-group-toggle': g }),
-        on ? h('span', { class: 'ml-auto flex gap-1' }, tool('keyboard_arrow_up', `Move ${GROUP_WORDS[g]} up`, shift(g, -1), {}, i === 0),
-          tool('keyboard_arrow_down', `Move ${GROUP_WORDS[g]} down`, shift(g, 1), {}, i === shown.length - 1)) : null);
-    }));
-    const pr = e.pull_requests;
-    return [pageHead('Tasks', 'For every task.'), scopeSwitch('Every task'),
+    const e = SS.every;
+    return [pageHead('Tasks', 'For every task.'),
       h('div', { class: 'st-list' },
         h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
           select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { variant: 'pill', 'aria-label': 'New tasks start with', 'data-default': '' })),
-        row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v st-pill', text: `${shown.length} of ${groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
-        SS.sub === 'bar' ? sideBar : null,
-        row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v st-pill', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
-        SS.sub === 'pr' ? h('div', { class: 'st-edit' },
-          labelled(M3.switchControl({ selected: pr.match_task_id, label: 'Pull requests that name the task', onChange: (on) => { pr.match_task_id = on; } }), 'Pull requests that name the task'),
-          h('div', { class: 'st-grid3' },
-            field('Pull requests opened during the task', select(pr.made_in_task, [['mine', 'Only mine'], ['anyone', 'Anyone\'s'], ['off', 'None']], (v) => { pr.made_in_task = v; })),
-            field('Branches to leave out', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
-        h('div', { class: 'st-row static' }, h('span', { text: 'Keep links to the pages a task makes' }),
-          M3.switchControl({ selected: e.artifacts.record, label: 'Keep links to the pages a task makes', onChange: (on) => { e.artifacts.record = on; } })),
         h('div', { class: 'st-row static' }, h('span', { text: 'Sessions start with' }),
           select(e.session_command, [['claude', 'claude'], ['ccs claude', 'ccs claude']], (v) => { e.session_command = v; }, { variant: 'pill', 'aria-label': 'Sessions start with', 'data-session-command': '' }))),
       saveBar('', async () => {
           if (e.default !== SS.data.default) { const r = await api.call('settings_do', { action: 'default', data: { name: e.default } }); if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); } }
-          if (SS.scope !== 'task') return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command });
-          const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command } });
-          if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); }
-          const words = 'Saved: the side bar for this task only, the rest for every task.';
-          return act('task', { side_bar: bar }, () => { SS.said.text = words; status(words, 'ok'); });
+          return act('every_task', { session_command: e.session_command });
         })];
   }
 

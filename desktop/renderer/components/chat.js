@@ -30,7 +30,7 @@
   }
 
   const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
-    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'link', help: 'help', message: 'chat', diff: 'difference',
+    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'link', message: 'chat', diff: 'difference',
     error: 'error', review: 'rate_review', terminal: 'terminal', chat: 'forum', session: 'smart_toy', user: 'person', app: 'apps', evidence: 'fact_check', lint: 'rule',
     settings: 'settings' };
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',

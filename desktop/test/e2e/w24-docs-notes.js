@@ -154,12 +154,12 @@ module.exports = (step, T) => {
     await T.until('Cancel closes the box, nothing kept', `!document.querySelector('.monaco-editor .rv-edit')`);
   });
 
-  step('w24 Dictionary, Learnings and Decisions are three side bar sections; a word opens in its own tab', async () => {
+  step('w24 Dictionary and Decisions are the two note sections in the side bar; a word opens in its own tab', async () => {
     for (let i = 0; i < 40; i++) fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', [`word${String(i).padStart(2, '0')}`, `meaning number ${i}`, 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
     await T.openTab('notes');
     await T.js(`NOTES.key = ''; await refreshNotes(); return 1`);
     await T.until('the Dictionary section lists the words', `document.querySelectorAll('#grp-notes-words [data-id^="word"]').length === 40`, 15000);
-    assert.deepEqual(await T.js(`return ['words', 'learnings', 'decisions'].map((k) => document.querySelector('.group[data-group="notes:' + k + '"] .fold-name').textContent)`), ['Dictionary', 'Learnings', 'Decisions']);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.group[data-group^="notes:"] .fold-name')].map((n) => n.textContent)`), ['Dictionary', 'Decisions']);
     await T.js(`document.querySelector('#grp-notes-words [data-id="word39"]').scrollIntoView({ block: 'center' }); return 1`);
     await T.click('#grp-notes-words [data-id="word39"]');
     await T.until('its tab, the word and its meaning', `document.querySelector('[data-note="noteitem:words:word39"]')?.textContent === 'word39meaning number 39'`, 10000);
