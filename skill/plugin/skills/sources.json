@@ -3,7 +3,7 @@
   "sources": {
     "pstack": { "repo": "https://github.com/michael-denyer/pstack-claude", "commit": "058a34816dd7dc61e0a8221c7099bc64364a2577", "version": "0.9.83", "path": "skills/<name>, agents/<name>.md (inside the plugin)", "license": "MIT (licenses/pstack-MIT.txt; original pstack by Lauren Tan, some skills by Cursor, see the repo's NOTICE.md)" },
     "ponytail": { "repo": "https://github.com/DietrichGebert/ponytail", "commit": "2961b52fc1fe6a5a87c7a959a79512e5c2f3ffe5", "version": "5.2.0", "path": "skills/<name>", "license": "MIT (licenses/ponytail-MIT.txt)" },
-    "superpowers": { "repo": "https://github.com/obra/superpowers", "commit": "22f0b463e7a5e579904dd6211a520321035526f7", "path": "skills/<name>", "license": "MIT (licenses/superpowers-MIT.txt)" },
+    "superpowers": { "repo": "https://github.com/obra/superpowers", "commit": "22f0b463e7a5e579904dd6211a520321035526f7", "version": "7.0.2", "path": "skills/<name>", "license": "MIT (licenses/superpowers-MIT.txt)" },
     "user": { "repo": "", "path": "~/.claude/skills/<name> on the user's machine", "license": "the user's own" },
     "ai_sloth": { "repo": "", "path": "written for ai_sloth", "license": "ai_sloth's" }
   },
@@ -25,6 +25,9 @@
     { "name": "ponytail-review", "source": "ponytail", "changed": "" },
     { "name": "brainstorming", "source": "superpowers", "changed": "ends with the handoff skill instead of superpowers:writing-plans" },
     { "name": "systematic-debugging", "source": "superpowers", "changed": "points to tdd and principle-prove-it-works instead of superpowers skills" },
+    { "name": "writing-plans", "source": "superpowers", "changed": "no worktree setup; plan saved as doc:plan, not docs/superpowers/plans; a task ends by marking it done in progress, not a commit; ends with the handoff skill for a Build session instead of subagent-driven-development or executing-plans" },
+    { "name": "executing-plans", "source": "superpowers", "changed": "no subagent-driven-development, worktree setup, scripts or ledger file: the plan comes from the handoff, progress items and decision_add are the ledger; tdd, systematic-debugging and principle-prove-it-works instead of superpowers skills; no commits; final review is a Review session the user starts; finishing stops for the user's cards and Publish button" },
+    { "name": "receiving-code-review", "source": "superpowers", "changed": "feedback comes from the user's Send comments message or a Review session's findings; answers go in the chat, never as GitHub thread replies" },
     { "name": "coding-discipline", "source": "user", "changed": "removed the Sense-only references/repos/agent-builder.md" },
     { "name": "dehallucination-check", "source": "user", "changed": "" },
     { "name": "handoff", "source": "ai_sloth", "changed": "" }

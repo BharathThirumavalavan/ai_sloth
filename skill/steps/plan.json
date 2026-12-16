@@ -19,7 +19,7 @@
     "Every decision goes through `decision_add`; anything you assume is a progress item marked assumed.",
     "End with `handoff_write`. Agreed holds the chosen way, files and slices."
   ],
-  "skills": ["architect", "how", "ponytail", "principle-subtract-before-you-add", "blast-radius", "handoff"],
+  "skills": ["writing-plans", "architect", "how", "ponytail", "principle-subtract-before-you-add", "blast-radius", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Bash", "Agent"],
   "app_tools": ["browser","plan_card", "push_back", "progress", "add_word", "decision_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "lint_run","skill_request", "read", "list", "handoff_read", "handoff_write"],
