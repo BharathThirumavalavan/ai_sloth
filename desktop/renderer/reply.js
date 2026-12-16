@@ -81,12 +81,13 @@ const quoteNode = (quote) => h('div', { class: 'reply-quote my-1 cursor-pointer 
   onclick: () => scrollToQuote(quote), onkeydown: (e) => { if (e.key === 'Enter') scrollToQuote(quote); } }, h('span', { class: 'line-clamp-2', text: cut(quote.replace(/\s+/g, ' '), 200) }));
 function firstWords(text, n = 40) {
   const flat = String(text).replace(/\s+/g, ' ').trim();
-  return flat.length > n ? `${flat.slice(0, n + 1).replace(/\s+\S*$/, '').slice(0, n)}…` : flat;
+  const words = flat.slice(0, n + 1).replace(/\s+\S*$/, '');
+  return flat.length > n ? `${(words.length > n / 2 ? words : flat).slice(0, n)}…` : flat;
 }
 function askedBar(it) {
   const id = it.re ? `u${it.re}` : null, there = !!id && S.st.items.some((x) => x.msg === id);
   const how = there ? 'Click to go to your message in the chat.' : 'Your message is not loaded in this chat, so a click does nothing.';
-  return withId(M3.replyLink({ label: firstWords(it.asked), tip: `${how} ${it.re ? `Your message ${it.re}` : 'You wrote'}: "${it.asked}"`,
+  return withId(M3.replyLink({ label: firstWords(splitQuote(it.asked).rest), tip: `${how} ${it.re ? `Your message ${it.re}` : 'You wrote'}: "${it.asked}"`,
     onClick: () => there && goToMessage(id) }), null, { 'data-reply-to': id });
 }
 

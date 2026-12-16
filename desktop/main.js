@@ -498,12 +498,14 @@ function handlers() {
   handle('open', async (e, link) => {
     const ctx = ctxOf(e);
     link = String(link || '').trim();
-    if (WEB.test(link)) return shell.openExternal(link.split(/\s/)[0]);
+    if (WEB.test(link)) { await shell.openExternal(link.split(/\s/)[0]); return true; }
     try {
       const named = link.startsWith('file://') ? decodeURIComponent(new URL(link).pathname) : link;
       const file = await fs.promises.realpath(path.resolve(ctx.folder, named));
       if (!inside(await fs.promises.realpath(ctx.folder), file)) return null;
-      return OPENABLE.test(file) ? shell.openPath(file) : shell.showItemInFolder(file);
+      if (OPENABLE.test(file)) return !(await shell.openPath(file));
+      shell.showItemInFolder(file);
+      return true;
     } catch { return null; }
   });
   const taskRepo = async (ctx, repo) => ((await ctx.bridge.call('scm', {})).repos || []).some((x) => x.repo === repo);

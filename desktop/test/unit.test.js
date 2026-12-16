@@ -357,6 +357,8 @@ test('a path with a line becomes a file link: one line, a range, never a web add
   assert.deepEqual(ref('https://example.com:8080/a.js:12 localhost:3000 v1.2:3 x/y.ts:abc'), [], 'not a web address, a host or a version');
   assert.deepEqual(ref('file:app/a.ts:4 and file:src/Login.tsx#L42-L44'), [['app/a.ts', '4', undefined, 'file:app/a.ts:4'], ['src/Login.tsx', '42', '44', 'file:src/Login.tsx#L42-L44']],
     'the file: address the app gives sessions is a file link too, with :N or #LN');
+  assert.deepEqual(ref('Each one in [.claude/settings.local.json](.claude/settings.local.json:16-20) and [the readme](docs/a.md).'), [['.claude/settings.local.json', '16', '20', '.claude/settings.local.json']],
+    'a written link to path:line is a file link that keeps its words; one with no line stays a link');
 });
 
 test('comment:, note: and doc: become links to the thing they name', () => {
@@ -376,7 +378,7 @@ test('web links open in the normal browser, and only http and https ones', () =>
   const web = new RegExp(main.match(/const WEB = \/(.+)\/i;/)[1], 'i');
   assert.deepEqual(['https://x.test/a', 'HTTP://x.test', 'file:///etc/passwd', 'javascript:alert(1)', 'sloth://app/x'].map((u) => web.test(u)), [true, true, false, false, false]);
   assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{ if \(WEB\.test\(url\)\) shell\.openExternal\(url\); return \{ action: 'deny' \}; \}\)/);
-  assert.match(main, /if \(WEB\.test\(link\)\) return shell\.openExternal/);
+  assert.match(main, /if \(WEB\.test\(link\)\) \{ await shell\.openExternal/);
 });
 
 test('the session browser opens only http and https: a file address is refused before any window opens', async () => {
