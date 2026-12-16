@@ -10,7 +10,9 @@ a copy of the old data is kept in the backups folder (AI_SLOTH_BACKUPS/<group>/m
 
   task_docs.py list <group>                                   the index (JSON)
   task_docs.py add <group> <by> <title> <text> [<summary> [<kind> [<folder> [md|html]]]]   a new document; prints its index entry
-  task_docs.py update <group> <by> <slug> <text> [<summary>]  replace a document's text; prints its index entry"""
+  task_docs.py update <group> <by> <slug> <text> [<summary>]  replace a document's text; prints its index entry
+  task_docs.py goal <group> <session> <file>                  save a session's goal as docs/goals/<session>.md, moving
+                                                              any goal copy filed elsewhere; prints its path"""
 import json
 import os
 import re
@@ -170,17 +172,26 @@ def listing(g: Path) -> list:
     return [{**r, "folder": Path(r["path"]).parent.as_posix().removeprefix("docs").lstrip("/")} for r in out]
 
 
+def agents_of(g: Path) -> dict:
+    try:
+        return json.loads((Path(g) / "group.json").read_text()).get("agents") or {}
+    except (OSError, ValueError):
+        return {}
+
+
 def unindexed(g: Path, rows: list) -> list:
     docs, known, taken = folder(g), {r["path"] for r in rows}, {r["slug"] for r in rows}
+    agents = agents_of(g)
     out = []
     for f in sorted(docs.rglob("*.md")):
         path = f.relative_to(g).as_posix()
         if path in known or not f.is_file() or not f.resolve().is_relative_to(docs.resolve()):
             continue
-        kind = "handoff" if f.parent == docs / "handoffs" else "doc"
+        kind = {docs / "handoffs": "handoff", docs / "goals": "goal"}.get(f.parent, "doc")
         slug = slug_for(f.relative_to(docs).with_suffix("").as_posix(), taken)
         taken.add(slug)
-        out.append({"slug": slug, "title": f.stem, "by": f"agent:{f.stem}" if kind == "handoff" else "",
+        who = (agents.get(f.stem) or {}).get("label") or f.stem if kind == "goal" else f.stem
+        out.append({"slug": slug, "title": f"Goal: {who}" if kind == "goal" else f.stem, "by": f"agent:{who}" if kind != "doc" else "",
                     "at": now(f.stat().st_mtime), "summary": "", "kind": kind, "updated_by": None, "updated_at": None,
                     "path": path, "indexed": False})
     return out
@@ -299,6 +310,22 @@ def at_address(g: Path, address: str) -> tuple:
     return {"slug": slug, "line": a, "end_line": b, "text": "\n".join(lines[a - 1:b])}, None
 
 
+def goal(g: Path, name: str, text: str) -> Path:
+    docs, goals = folder(g), folder(g) / "goals"
+    stray = {f for stem in (f"goal-{name}", f"goal_{name}", f"{name}-goal") for f in docs.rglob(f"{stem}.md") if f.parent != goals}
+    rows = query(g, lambda c: db.rows(c, "SELECT slug, path, title, by FROM docs"))
+    for r in rows:
+        f = Path(g) / r["path"]
+        if f in stray or (f.parent != goals and r["by"] == f"agent:{name}" and re.match(r"goal\b", str(r["title"]), re.I)):
+            drop(g, r["slug"])
+            stray.add(f)
+    for f in stray:
+        f.unlink(missing_ok=True)
+    goals.mkdir(parents=True, exist_ok=True)
+    (goals / f"{name}.md").write_text(text)
+    return goals / f"{name}.md"
+
+
 def main(argv):
     cmd, g = (argv[0], Path(argv[1])) if len(argv) >= 2 else ("", None)
     if cmd == "list" and len(argv) == 2:
@@ -308,6 +335,9 @@ def main(argv):
         where, ext = (argv[7:9] + ["", ""])[:2] if len(argv) >= 8 else ("", "")
         name = "/".join(filter(None, [where, slug_for(argv[3], set())])) + (f".{ext}" if ext else "")
         out, why = add(g, argv[2], argv[3], argv[4], *argv[5:7], *([name] if where or ext else []))
+    elif cmd == "goal" and len(argv) == 4:
+        print(goal(g, argv[2], Path(argv[3]).read_text()))
+        return 0
     elif cmd == "update" and len(argv) in (5, 6):
         out, why = update(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)
     else:

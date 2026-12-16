@@ -4,6 +4,8 @@ const FREE = ['**Yes.** The retry fix is built and its three cases pass', '- [x]
 const ASK = { question: 'Which reminders get the retry: emails only, or emails and texts?', why: 'Texts cost money per message, so a retry can double the bill.',
   changes: 'Emails only: texts never retry. Emails and texts: every reminder retries once.', if_no_answer: 'Emails only; nothing is pushed until you answer.',
   choices: ['Emails only', 'Emails and texts'], answer: 'one' };
+const ASK2 = { question: 'What should the retry branch be called?', why: 'It is your repository.', changes: 'The fix goes on that branch.', if_no_answer: 'Nothing is pushed until you answer.', answer: 'text' };
+const ASK3 = { question: 'Who reviews the retry?', why: 'Only you know who is free.', changes: 'That person gets the review.', if_no_answer: 'Nobody is asked until you answer.', answer: 'text' };
 const SOURCED = ['The retry waits 2 seconds before it tries again', 'The wait is set in the reminder sender, and the plan agreed on it.', '**Sources**',
   '- review/sources.js:2', '- file:review/sources.js#L3', '- doc:design-notes', '- https://example.com/retry-guide', '- https://github.com/acme/booking/commit/4f2c9d1e',
   '- The plan, agreed at 10:05'].join('\n');
@@ -86,44 +88,62 @@ module.exports = (step, T) => {
     await T.js(`prefs.replySize = ''; savePrefs(); return 1`);
   });
 
-  step('W59 a question sent with its card fields reaches the question card under the message and the "waiting for you" pin', async () => {
-    ok(tool(T.SESSION,'send_message', { text: 'The retry works for emails; one question for you, on the card below.', ask: ASK }));
-    const NOTE = noteWith('one question for you, on the card below');
+  step('W59 questions asked together make one card under the message: numbered, each said once with its answer box, why folded behind "Why?", one Send off until an answer, and the pin', async () => {
+    ok(tool(T.SESSION,'send_message', { text: 'The retry works for emails; three questions for you, on the card below.', ask: [ASK, ASK2, ASK3] }));
+    const NOTE = noteWith('three questions for you, on the card below');
     const CARD = `${NOTE}?.querySelector('.answer > [data-q]')`;
-    await T.until('the question with its card', `!!${CARD}?.querySelector('.ask-question')`, 15000);
-    await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);
+    await T.until('the questions with their card', `${CARD}?.querySelectorAll('.ask-question').length === 3`, 15000);
+    await T.js(`${NOTE}.scrollIntoView({ block: 'start' })`);
     await T.sleep(400);
     const card = await T.js(`const f = ${CARD};
-      return [f.querySelector('.ask-question').textContent, [...f.querySelectorAll('.ask-about p:not(.ask-question)')].map((p) => p.textContent),
-        [...f.querySelectorAll('.ask-choice')].map((c) => c.textContent), waitingItems().filter((w) => w.key.startsWith('Q')).map((w) => w.detail).at(-1)]`);
-    assert.deepEqual(card, [ASK.question, [`Why I ask: ${ASK.why}`, `What each answer changes: ${ASK.changes}`, `With no answer: ${ASK.if_no_answer}`], ASK.choices, ASK.question],
-      'the card says the question, why, what each answer changes and what happens with no answer (with its choices when it is answered there); the pin names the question');
-    const inside = await T.js(`const f = ${CARD}.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(); return [f.right <= c.right + 1, f.bottom <= innerHeight, [f.left, f.right, c.right].map(Math.round)]`);
-    assert.ok(inside[0] && inside[1], `the card sits in the chat column, on screen: ${inside[2]}`);
-    await T.shot('w59-question-card');
-    await zoom(NOTE, 'w59-question-card-zoom');
+      return [[...f.querySelectorAll('.ask-question')].map((p) => p.textContent), f.querySelectorAll('.ask-text').length, [...f.querySelectorAll('.ask-why')].map((w) => w.hidden),
+        [...f.querySelectorAll('.ask-choice input')].some((i) => i.checked), f.querySelector('.ask-send').disabled, f.querySelector('.ask-send').textContent,
+        f.textContent.split(${JSON.stringify(ASK.question)}).length - 1, f.textContent.includes('three questions for you'),
+        waitingItems().filter((w) => w.key.startsWith('Q')).map((w) => w.detail).at(-1)]`);
+    assert.deepEqual(card, [[`1. ${ASK.question}`, `2. ${ASK2.question}`, `3. ${ASK3.question}`], 3, [true, true, true], false, true, 'checkWrite an answer', 1, false,
+      `3 questions: ${ASK.question}`], 'three numbered questions, each once with its box; why closed; nothing picked; Send off saying what is missing; the message is not repeated; the pin names them');
+    await T.js(`${CARD}.querySelector('.ask-row button').click()`);
+    assert.deepEqual(await T.js(`const w = ${CARD}.querySelector('.ask-why'); return [w.hidden, [...w.querySelectorAll('p')].map((p) => p.textContent)]`),
+      [false, [`Why I ask: ${ASK.why}`, `What each answer changes: ${ASK.changes}`, `With no answer: ${ASK.if_no_answer}`]], '"Why?" opens why, what each answer changes and what happens with no answer');
+    const was = T.win.getContentSize();
+    try {
+      await T.size(was[0], 1400);
+      await T.js(`${CARD}.scrollIntoView({ block: 'start' })`);
+      await T.sleep(400);
+      const inside = await T.js(`const f = ${CARD}.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(); return [f.right <= c.right + 1, f.top >= c.top - 1 && f.bottom <= c.bottom + 1, [f.top, f.bottom, c.top, c.bottom].map(Math.round)]`);
+      assert.ok(inside[0] && inside[1], `the card sits whole in the chat column: ${inside[2]}`);
+      await T.shot('w59-question-card');
+      await zoom(CARD, 'w59-question-card-zoom');
+    } finally { await T.size(...was); }
   });
 
-  step('W59 the question card links to its message; the message has no link while it waits, and once answered its link says the answer and goes to it', async () => {
-    const NOTE = noteWith('one question for you, on the card below'), TOP = `${NOTE}.querySelector('.answer > [data-q] > button')`, END = `${NOTE}.querySelector('.answer > button')`;
+  step('W59 the answers to a card go to the session as one message numbered to match, and the chat keeps one line with the answers', async () => {
+    const NOTE = noteWith('three questions for you, on the card below'), CARD = `${NOTE}.querySelector('.answer > [data-q]')`;
+    assert.equal(await T.js(`return ${NOTE}.querySelector('.answer > button')`), null, 'the message has no link while it waits');
+    const q = await T.js(`return S.st.items.find((x) => x.type === 'note' && x.title.startsWith('The retry works for emails; three')).q`);
+    await T.js(`const f = ${CARD}; f.querySelector('.ask-choice input').click(); const t = f.querySelectorAll('.ask-text')[1]; t.value = 'fix/retry'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
+    assert.equal(await T.js(`return ${CARD}.querySelector('.ask-send').textContent`), 'checkSend answers');
+    await T.js(`${CARD}.querySelector('.ask-send').click()`);
+    const LINE = `[...document.querySelectorAll('#items .item.activity')].find((l) => l.textContent.includes('3 questions: ${ASK.question}'))`;
+    await T.until('one line with the answers', `!!${LINE}?.textContent.includes('Emails only; fix/retry')`, 10000);
+    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `Q${q}:\n1. Emails only\n2. fix/retry\n3. no answer`, 'one message, numbered to match the card');
+    await T.js(`${LINE}.scrollIntoView({ block: 'center' })`);
+    await T.sleep(300);
+    await T.shot('w59-questions-answered');
+  });
+
+  step('W59 a question answered in the message box: the message\'s link says the answer and goes to it', async () => {
+    ok(tool(T.SESSION,'send_message', { text: 'The retry works for emails; one question for you, on the card below.', ask: [ASK] }));
+    const NOTE = noteWith('one question for you, on the card below'), END = `${NOTE}?.querySelector('.answer > button')`;
+    await T.until('the question with its card', `!!${NOTE}?.querySelector('.answer > [data-q] .ask-question')`, 15000);
+    assert.equal(await T.js(`return ${NOTE}.querySelector('.answer > [data-q] .ask-question').textContent`), ASK.question, 'one question is not numbered');
     const clickOn = async (expr, what) => {
       const r = await T.js(`const r = ${expr}.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect();
         return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 0 && r.left >= c.left && r.right <= c.right + 1 && r.top >= c.top && r.bottom <= c.bottom]`);
       assert.ok(r[2], `${what} is on screen: ${r}`);
       for (const type of ['mouseDown', 'mouseUp']) T.wc.sendInputEvent({ type, x: r[0], y: r[1], button: 'left', clickCount: 1 });
     };
-    const inView = (expr) => `(() => { const r = ${expr}.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(); return r.top >= c.top - 1 && r.top < c.bottom; })()`;
-    const words = await T.js(`return [${TOP}.children[1].textContent, ${TOP}.dataset.tip, ${END}]`);
-    assert.deepEqual(words, ['The retry works for emails; one question…', 'The message this question belongs to: "The retry works for emails; one question for you, on the card below.". Click to go to it.',
-      null], 'the card names its message, cut at a whole word, its tooltip the full title; the message has no link while it waits');
-    await T.js(`${NOTE}.querySelector('.answer > [data-q]').scrollIntoView({ block: 'start' })`);
-    await T.sleep(300);
-    await clickOn(TOP, 'the card\'s link');
-    await T.until('the message is lit and its title in view', `${NOTE}.classList.contains('lit') && ${inView(`${NOTE}.querySelector('.head')`)}`, 5000);
-    await T.sleep(500);
-    await T.shot('w59-question-to-message');
-    await zoom(NOTE, 'w59-question-to-message-zoom');
-    const q = await T.js(`return S.st.items.find((x) => x.type === 'note' && x.title.startsWith('The retry works for emails')).q`);
+    const q = await T.js(`return S.st.items.find((x) => x.type === 'note' && x.title.startsWith('The retry works for emails; one')).q`);
     fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), text: `Q${q}: Emails only` })}\n`);
     await T.js(`await refreshState(true)`);
     await T.until('the message says the answer', `${END}?.children[1].textContent === 'Answered: Emails only' && !${NOTE}.querySelector('.answer > [data-q]')`, 10000);

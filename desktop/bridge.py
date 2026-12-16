@@ -171,11 +171,15 @@ def waiting_questions(notes, sent, asks):
     pinned = {}
     for q in sorted(R.open_questions(notes, sent)):
         note = asks[q - 1]
-        question, why, changes, if_no_answer = R.question_parts(note)
-        pinned[q] = {"question": question or R.note_title(note.get("text", ""), None)[0] or "A question waits for you",
-                     "why": why, "changes": changes, "if_no_answer": if_no_answer, "at": note.get("at", ""),
-                     "on_card": isinstance(note.get("ask"), dict), "answer": note.get("answer") or {"type": "text", "choices": []}}
+        rows = R.questions(note)
+        pinned[q] = {"question": question_title(note, rows), "questions": rows, "at": note.get("at", ""), "on_card": bool(note.get("ask"))}
     return pinned
+
+
+def question_title(note, rows):
+    if len(rows) > 1:
+        return f"{len(rows)} questions: {rows[0]['question']}"
+    return rows[0]["question"] or R.note_title(note.get("text", ""), None)[0] or "A question waits for you"
 
 
 def state(issue, g, since=None):
@@ -249,7 +253,7 @@ def team(issue, g, cached_git=False):
     icons = S.icons() if names else {}
     chats = [{"name": n, "label": agents[n].get("label") or "Chat", "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
               "handoff": agents[n].get("handoff"), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
-              "handed": bool(facts[n]["handoff"])} for n in names]
+              "handed": bool(facts[n]["handoff"]), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
     usage = usage_of(issue, [n for n in names if hsnap[n][0] != "stopped"])
     changes = None
     repos = R.repositories((j.get("cwd") or {}).get("coordinator"))
@@ -497,11 +501,60 @@ def goal_checks(text: str) -> list:
     return checks
 
 
-def goal_of(g: Path, name: str) -> dict | None:
-    f = g / "docs" / "goals" / f"{name}.md"
+def goal_parse(f: Path) -> dict | None:
     text = f.read_text(errors="replace") if f.is_file() else ""
     end, apart = GOAL_END.search(text), GOAL_APART.search(text)
     return {"by_end": end[1].strip(), "checks": goal_checks(text), "not_touching": apart[1].strip() if apart else None} if end else None
+
+
+def goal_file(g: Path, name: str, kind: str = "") -> Path:
+    return g / "docs" / "goals" / f"{name}.md" if not kind else g / "notes" / f"goal-{kind}-{name}.md"
+
+
+def goal_of(g: Path, name: str) -> dict | None:
+    return goal_parse(goal_file(g, name))
+
+
+def goal_card(g: Path, name: str, agent: dict) -> dict | None:
+    if goal_file(g, name).exists() or goal_file(g, name, "skipped").exists():
+        return None
+    if proposed := goal_parse(goal_file(g, name, "proposed")):
+        return {**proposed, "checks": [c["text"] for c in proposed["checks"]], "not_touching": proposed["not_touching"] or ""}
+    return None if agent.get("after") or agent.get("goal") else {"by_end": "", "checks": [], "not_touching": ""}
+
+
+def goal_text(by_end: str, checks: list, not_touching: str, was: dict | None) -> str:
+    kept = {c["text"]: c for c in (was or {}).get("checks") or []}
+    lines = [f"**By the end:** {by_end}"] + (["**How we'll know:**"] if checks else [])
+    for c in checks:
+        old = kept.get(c) or {}
+        lines += [f"- [{'x' if old.get('done') else ' '}] {c}"] + ([f"  Proof: {old['proof']}"] if old.get("proof") else [])
+    return "\n".join(lines + ([f"**Not touching:** {not_touching}"] if not_touching else [])) + "\n"
+
+
+def goal_send(issue: str, g: Path, name: str, by_end: str = "", checks: str = "", not_touching: str = "") -> dict:
+    if name not in helpers_of(R.load(g / "group.json", {})):
+        return {"ok": False, "status": NO_CHAT}
+    by_end, not_touching = " ".join(str(by_end or "").split()), " ".join(str(not_touching or "").split())
+    checks = [" ".join(c.split()) for c in str(checks or "").splitlines() if c.strip()]
+    if not by_end:
+        return {"ok": False, "status": "Not sent: write what must work by the end."}
+    was = goal_of(g, name)
+    TD.goal(g, name, goal_text(by_end, checks, not_touching, was))
+    goal_file(g, name, "proposed").unlink(missing_ok=True)
+    said = "\n".join([f"By the end: {by_end}"] + (["How we'll know:", *(f"- {c}" for c in checks)] if checks else [])
+                     + ([f"Not touching: {not_touching}"] if not_touching else []))
+    head = "I changed this session's goal" if was else "My goal for this session"
+    return send(issue, g, f"{head} (saved as docs/goals/{name}.md):\n{said}", role=name)
+
+
+def goal_skip(issue: str, g: Path, name: str) -> dict:
+    told = send(issue, g, "I skipped the Goal card: write this session's goal from my first message and save it (see Your goal first).", role=name)
+    if told.get("ok"):
+        f = goal_file(g, name, "skipped")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.touch()
+    return told
 
 
 def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dict:
@@ -587,7 +640,7 @@ def send(issue, g, line, files=None, role=None, plan_version=None):
     return ask_helper(issue, g, role, line.strip(), files)
 
 
-def answer_question(issue, g, q, picked=None, text="", reject=False):
+def answer_question(issue, g, q, answers=None, reject=False):
     notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
     asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
     if q not in R.open_questions(notes, sent):
@@ -596,19 +649,28 @@ def answer_question(issue, g, q, picked=None, text="", reject=False):
     if reject:
         return question_activity(g, notes, note, "Rejected", send(issue, g, f"Q{q}: rejected — the user will not answer this question. Stop waiting for it and carry on without it.",
                                                                   role=note.get("from")))
-    form = note.get("answer") or {"type": "text", "choices": []}
-    picked, text = [str(p) for p in picked or []], str(text or "").strip()
-    if any(p not in form["choices"] for p in picked) or (form["type"] == "one" and len(picked) > 1):
+    rows, answers = R.questions(note), answers if isinstance(answers, list) else []
+    if len(answers) != len(rows):
+        return {"ok": False, "status": f"Not sent: the card has {len(rows)} questions; give one answer for each, empty when skipped."}
+    said = [answer_said(row["answer"], a if isinstance(a, dict) else {}) for row, a in zip(rows, answers)]
+    if None in said:
         return {"ok": False, "status": "Not sent: pick from the choices the question shows."}
-    if not picked and not text:
-        return {"ok": False, "status": "Choose or type an answer first."}
-    said = "; ".join(picked) + (" — " if picked and text else "") + text
-    return question_activity(g, notes, note, said, send(issue, g, f"Q{q}: {said}", role=note.get("from")))
+    if not any(said):
+        return {"ok": False, "status": "Write an answer first."}
+    line = f" {said[0]}" if len(said) == 1 else "\n" + "\n".join(f"{i}. {s or 'no answer'}" for i, s in enumerate(said, 1))
+    return question_activity(g, notes, note, "; ".join(s for s in said if s), send(issue, g, f"Q{q}:{line}", role=note.get("from")))
+
+
+def answer_said(form, a):
+    picked, text = [str(p) for p in a.get("picked") or []], str(a.get("text") or "").strip()
+    if any(p not in form["choices"] for p in picked) or (form["type"] == "one" and len(picked) > 1):
+        return None
+    return "; ".join(picked) + (" — " if picked and text else "") + text
 
 
 def question_activity(g, notes, note, said, sent):
     if sent.get("ok"):
-        question = R.question_parts(note)[0] or R.note_title(note.get("text", ""), None)[0] or "A question"
+        question = question_title(note, R.questions(note))
         msg = next(f"n{k}" for k, n in enumerate(notes, 1) if n is note)
         line = {"what": question, "answer": said, "points_to": f"msg:{msg}"}
         DB.add_activity(g, "question", str(note.get("from") or ""), line)
@@ -1296,7 +1358,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
             "helper_new": helper_new, "helper_end": helper_end, "helper_rename": helper_rename,
-            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "progress_answer": progress_answer,
+            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
             "terminal_record": terminal_record}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 

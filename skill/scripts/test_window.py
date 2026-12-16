@@ -273,14 +273,14 @@ ASK = {"question": "Which reminders get the job link: emails only, or emails and
        "why": "Texts cost per message.",
        "changes": "Emails only: texts stay as they are. Emails and texts: every reminder carries the link.",
        "if_no_answer": "Emails only.", "choices": ["Emails only", "Emails and texts"], "answer": "one"}
-got = call("chat1", "send_message", ask=ASK,
+got = call("chat1", "send_message", ask=[ASK],
            text="The job link works in emails; one question for you, on the card below.")
 ok("W20 send_message with ask: a question note whose card fields, what happens with no answer and choices are stored on the record",
    got == (True, f"Sent message n{n0 + 1}") and inbox()[-1]["kind"] == "question"
-   and inbox()[-1]["ask"] == {k: ASK[k] for k in ("question", "why", "changes", "if_no_answer")}
-   and inbox()[-1]["answer"] == {"type": "one", "choices": ["Emails only", "Emails and texts"]})
+   and inbox()[-1]["ask"] == [{**{k: ASK[k] for k in ("question", "why", "changes", "if_no_answer")},
+                               "answer": {"type": "one", "choices": ["Emails only", "Emails and texts"]}}])
 bad = call("chat1", "send_message", text="One question for you, on the card below.",
-           ask={"question": "Which reminders?"})
+           ask=[{"question": "Which reminders?"}])
 ok("W20b send_message with ask: a card without why, what it changes or what happens with no answer is sent, with a hint naming each",
    bad == (True, f"Sent message n{n0 + 2}\nHint: the card has no --why --changes --if-no-answer. The user often decides "
            "faster seeing why you ask, what each answer changes and what happens with no answer."))
@@ -292,18 +292,32 @@ got = call("chat1", "send_message", text=LONG)
 ok("W21 a long message with no headings and a filler phrase is sent with no hint about its form",
    got == (True, f"Sent message n{n0 + 4}") and len(inbox()) == n0 + 4)
 OLD = {**{k: v for k, v in ASK.items() if k != "if_no_answer"}, "default": "Emails only."}
-got = call("chat1", "send_message", ask=OLD, text="The job link works in emails; one question for you, on the card below.")
+got = call("chat1", "send_message", ask=[OLD], text="The job link works in emails; one question for you, on the card below.")
 ok("W22 an old caller's ask.default is taken as what happens with no answer",
-   got[0] and inbox()[-1]["ask"]["if_no_answer"] == "Emails only." and "default" not in inbox()[-1]["ask"])
+   got[0] and inbox()[-1]["ask"][0]["if_no_answer"] == "Emails only." and "default" not in inbox()[-1]["ask"][0])
 n1 = len(inbox())
 for outcome in ("I commit and push the fix.", "I open a pull request for it.", "I edit the file past the guard."):
-    got = call("chat1", "send_message", ask={**ASK, "if_no_answer": outcome}, text="One question for you, on the card below.")
+    got = call("chat1", "send_message", ask=[{**ASK, "if_no_answer": outcome}], text="One question for you, on the card below.")
     ok(f"W23 a card whose no-answer outcome needs the user's yes is refused, saying it waits: {outcome}",
        not got[0] and "With no answer, the card would commit, push, open a pull request or edit past the guard" in got[1]
        and "it waits for your answer" in got[1] and len(inbox()) == n1)
-got = call("chat1", "send_message", ask={**ASK, "if_no_answer": "Nothing is committed or pushed; it waits for your answer."},
+got = call("chat1", "send_message", ask=[{**ASK, "if_no_answer": "Nothing is committed or pushed; it waits for your answer."}],
            text="One question for you, on the card below.")
 ok("W23b a card whose no-answer outcome waits for the user passes", got[0] and len(inbox()) == n1 + 1)
+TEXTED = {"question": "Who reads the reminder first?", "why": "It sets the order of the lines.", "changes": "The first reader's line goes on top.",
+          "if_no_answer": "The customer's line stays on top.", "answer": "text"}
+got = call("chat1", "send_message", ask=[ASK, TEXTED], text="Two questions for you, on the card below.")
+ok("W23c several questions at once make one question note: each keeps its own card fields and its own way to answer, in order",
+   got[0] and len(inbox()) == n1 + 2 and [(a["question"], a["answer"]["type"]) for a in inbox()[-1]["ask"]]
+   == [(ASK["question"], "one"), (TEXTED["question"], "text")] and inbox()[-1]["ask"][1]["why"] == TEXTED["why"])
+got = call("chat1", "send_message", ask=[{**ASK, "why": ""}, {**TEXTED, "changes": ""}], text="Two questions for you, on the card below.")
+ok("W23d a hint names which question on the card lacks a field", got[0] and "Hint: question 1 on the card has no --why." in got[1]
+   and "Hint: question 2 on the card has no --changes." in got[1])
+got = call("chat1", "send_message", ask=[TEXTED] * 5, text="Five questions for you.")
+ok("W23e a card holds 4 questions at most; a fifth is refused, saying to send the rest after the answers",
+   not got[0] and "4 questions at most" in got[1] and len(inbox()) == n1 + 3)
+got = call("chat1", "send_message", ask=ASK, text="One question for you, on the card below.")
+ok("W23f ask given as one question instead of a list is refused, saying it is a list", not got[0] and "ask is a list" in got[1] and len(inbox()) == n1 + 3)
 BAR = {"type": "chart", "question": "Which lookup is slowest?", "title": "Custom fields take most of the time",
        "summary": "Custom fields take 1,840 ms, far more than the other two lookups.", "tag": "illustrative", "mark": "bar",
        "data": {"values": [{"part": "Job", "ms": 120}, {"part": "Custom fields", "ms": 1840}, {"part": "Customer", "ms": 310}]},
@@ -311,18 +325,19 @@ BAR = {"type": "chart", "question": "Which lookup is slowest?", "title": "Custom
                     "y": {"field": "ms", "type": "quantitative", "title": "Milliseconds"}}}
 got = call("chat1", "send_message", text="Custom fields make the reminder slow", chart=BAR)
 ok("W24 send_message with chart: it passes the picture check and is stored on the note as its picture",
-   got == (True, f"Sent message n{n1 + 2}") and inbox()[-1]["picture"] == BAR
+   got == (True, f"Sent message n{n1 + 4}") and inbox()[-1]["picture"] == BAR
    and not list((G / "notes").glob(".chart-*")))
 got = call("chat1", "send_message", text="Custom fields make the reminder slow", chart={**BAR, "mark": "pie"})
 ok("W24b a chart the picture check refuses is not sent, with the check's reason",
-   not got[0] and '"mark" must be "bar" or "line".' in got[1] and len(inbox()) == n1 + 2)
+   not got[0] and '"mark" must be "bar" or "line".' in got[1] and len(inbox()) == n1 + 4)
 SPEC = {t["name"]: t for t in notepad_mcp.TOOLS}
 ok("W25 each chat tool says when it helps: send_message (text, ask, chart), send_diagram, write_report (with Sources), add_word",
    "Link what you mention" in SPEC["send_message"]["inputSchema"]["properties"]["text"]["description"]
    and "Sources" in SPEC["send_message"]["inputSchema"]["properties"]["text"]["description"]
-   and SPEC["send_message"]["inputSchema"]["properties"]["ask"]["description"].startswith("Helps for a decision only the user can make")
+   and SPEC["send_message"]["inputSchema"]["properties"]["ask"]["description"].startswith("Helps for decisions only the user can make")
+   and "Ask together what you would ask together" in SPEC["send_message"]["inputSchema"]["properties"]["ask"]["description"]
    and SPEC["send_message"]["inputSchema"]["properties"]["chart"]["description"].startswith("Helps when the shape of numbers is the point")
-   and "if_no_answer" in SPEC["send_message"]["inputSchema"]["properties"]["ask"]["properties"]
+   and "if_no_answer" in SPEC["send_message"]["inputSchema"]["properties"]["ask"]["items"]["properties"]
    and "Helps when several parts call each other" in SPEC["send_diagram"]["description"]
    and "Helps when an answer is longer than a screen" in SPEC["write_report"]["description"]
    and "end it with a Sources list" in SPEC["write_report"]["description"]

@@ -47,20 +47,26 @@ def reply_args(g, reply_to):
     return [f"re:{reply_to[1:]}"], None
 
 
-def ask_args(ask: object) -> tuple[str, list[str]]:
-    if not isinstance(ask, dict):
-        return "info", []
+def question_args(ask: dict) -> list[str]:
     choices = ask.get("choices") if isinstance(ask.get("choices"), list) else []
     args = [x for key in ("question", "why", "changes") for x in (f"--{key}", str(ask.get(key) or ""))]
     args += ["--if-no-answer", str(ask.get("if_no_answer") or ask.get("default") or "")]
     args += [x for c in choices for x in ("--choice", str(c))]
-    return "question", args + (["--answer", str(ask["answer"])] if ask.get("answer") else [])
+    return args + (["--answer", str(ask["answer"])] if ask.get("answer") else [])
+
+
+def ask_args(ask: object) -> tuple[str, list[str]]:
+    if not isinstance(ask, list) or not ask:
+        return "info", []
+    return "question", [x for one in ask for x in question_args(one if isinstance(one, dict) else {})]
 
 
 def note(g, run, role, text, reply_to, *more, ask: object = None):
     re_args, why = reply_args(g, reply_to)
     if why:
         return False, why
+    if ask is not None and not isinstance(ask, list):
+        return False, "ask is a list of 1 to 4 questions, each {question, why, changes, if_no_answer, choices, answer}; they show on one card."
     kind, asking = ask_args(ask)
     with disk.locked(g / ".inbox.lock"):
         ok, out = run(role, kind, str(text), *re_args, *asking, *more, verb="note")

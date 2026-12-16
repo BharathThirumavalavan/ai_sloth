@@ -209,7 +209,7 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
   assert.equal(await js(`return document.querySelector('#items [data-kind="web"][data-link="https://example.com/run/42"]')?.dataset.tip`), 'https://example.com/run/42');
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].map((b) => b.textContent).join('|')`), 'yes|what does shared name lookup mean?');
-  assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .answer-label').textContent]`), [1, '2', 'Your answer']);
+  assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .ask-send').textContent, document.querySelector('#items .answer-form .ask-send').disabled]`), [1, '2', 'checkWrite an answer', true], 'Send stays off, saying what is missing, until an answer is written');
   await shot('1-chat');
   const [items, box] = await boxes(['#items', '#box']);
   near(items[2], box[2], 2, 'messages and message box right edges');
@@ -717,9 +717,10 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await js(`[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].find((b) => b.textContent.includes('Question 3')).click()`);
   await until('its row goes to the question, lit, and the list closes', `!document.querySelector('[aria-label="Notifications"][role=region]') && [...document.querySelectorAll('#items .head')].at(-1).classList.contains('lit')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice')].map((l) => [l.querySelector('input').type, l.textContent])`), [['radio', 'Yes, stop it'], ['radio', 'No, leave it running']]);
-  await click('#items .answer-form .ask-send');
-  await until('nothing chosen yet: said inside the form, not under the message box', `document.querySelector('#items .answer-form .ask-error').textContent === 'Choose or type an answer first.' && !document.querySelector('#status').textContent.includes('Choose')`);
+  assert.deepEqual(await js(`const s = document.querySelector('#items .answer-form .ask-send'); return [[...document.querySelectorAll('#items .answer-form .ask-choice input')].some((i) => i.checked), s.disabled, s.textContent]`),
+    [false, true, 'checkWrite an answer'], 'nothing is picked for the user and Send stays off');
   await js(`document.querySelector('#items .answer-form .ask-choice input').click(); document.querySelector('#items .answer-form .ask-text').value = 'after the run finishes'`);
+  assert.deepEqual(await js(`const s = document.querySelector('#items .answer-form .ask-send'); return [s.disabled, s.textContent]`), [false, 'checkSend answers'], 'a pick turns Send on');
   await shot('12a-question-with-choices');
   await click('#items .answer-form .ask-send');
   await until('nothing waits', `!waitingItems().length && !document.querySelector('#items .answer-form')`);
@@ -736,7 +737,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
 
   await ask('**A name for the branch**\n**What I need from you:**\n- What should the branch be called?');
   await until('question 5 has a box to type in', `document.querySelector('#items .answer-form .ask-text')?.placeholder === 'Type your answer here' && document.querySelectorAll('#items .answer-form .ask-choice').length === 0`);
-  await js(`document.querySelector('#items .answer-form .ask-text').value = 'fix/reminder-names'`);
+  await js(`const t = document.querySelector('#items .answer-form .ask-text'); t.value = 'fix/reminder-names'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
   await click('#items .answer-form .ask-send');
   await until('question 5 is answered', `!document.querySelector('#items .answer-form')`);
   assert.match(lastCall()[2], /^\[from the user, message \d+\] Q5: fix\/reminder-names$/);
