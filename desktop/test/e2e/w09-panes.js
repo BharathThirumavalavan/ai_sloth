@@ -144,9 +144,9 @@ module.exports = (step, T) => {
     await T.shot('w09-scm-folded');
     await unfold(pane('changes'));
     await T.openTab('notes');
-    for (const n of ['taskdocs', 'notes:words', 'notes:decisions', 'secrets']) await unfold(pane(n));
+    for (const n of ['taskdocs', 'notes:decisions', 'secrets']) await unfold(pane(n));
     await settled();
-    for (const n of ['taskdocs', 'notes:words', 'notes:decisions', 'secrets']) await fits(n, `Context: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
+    for (const n of ['taskdocs', 'notes:decisions', 'secrets']) await fits(n, `Context: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
     await T.openTab('code');
     await settled();
   });

@@ -159,6 +159,23 @@ test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens agai
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
+test('the Dictionary is one tab in the window; a saved layout with tabs of single words opens with the Dictionary in their place', () => {
+  const word = (w) => ({ kind: 'noteitem', key: `noteitem:words:${w}`, note: 'words', id: w });
+  const back = Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'chat', key: 'chat' }, word('van'), word('crew')], active: 'noteitem:words:crew' },
+    { id: 'g2', tabs: [word('slot'), { kind: 'noteitem', key: 'noteitem:decisions:3', note: 'decisions', id: '3' }], active: 'noteitem:words:slot' }] });
+  assert.deepEqual(back.groups.map((g) => [keys(back, g.id), g.active]), [['chat,dictionary', 'dictionary'], ['noteitem:decisions:3', 'noteitem:decisions:3']]);
+  const l = Layout.open(Layout.open(back, { kind: 'dictionary', key: 'dictionary' }, { group: 'g2' }), { kind: 'dictionary', key: 'dictionary' }, { group: 'g2' });
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), l.focus], ['chat,dictionary', 'noteitem:decisions:3', 'g1'], 'opening it again shows the one already open');
+});
+
+test('a search field\'s words become one pattern: plain text as typed, or a regular expression; whole word and case when asked; a broken expression is none', () => {
+  const { findPattern } = require('../renderer/files.js');
+  const hits = (q, text) => findPattern(q).test(text);
+  assert.deepEqual([hits({ text: 'a.b' }, 'axb'), hits({ text: 'a.b', regex: true }, 'axb'), hits({ text: 'VAN' }, 'the van'), hits({ text: 'VAN', matchCase: true }, 'the van'),
+    hits({ text: 'van', wholeWord: true }, 'vans'), hits({ text: 'van', wholeWord: true }, 'a van.')], [false, true, true, false, false, true]);
+  assert.deepEqual([findPattern({ text: '(', regex: true }), findPattern({ text: 'x' }, 'g').flags], [null, 'gi']);
+});
+
 test('one tab header: the split is one group; a single tab shows on its own and the group brings the split back; dragging a screen out ends its place in the split', () => {
   let l = Layout.open(Layout.layoutOf({}), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right', { moveIt: true });

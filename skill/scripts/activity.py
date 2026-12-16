@@ -230,8 +230,9 @@ def word_news(g: Path, role: str) -> str:
         if seen.get(role) != top:
             R.save_json(g / WORDS_SEEN, {**seen, role: top})
     meanings = {w["word"]: w["meaning"] for w in db.list_words(g)} if changed else {}
-    added = {w for w, action in changed if action == "create"}
-    return "\n".join(f"Word: {w} {'means' if w in added else 'now means'} {meanings[w]}." for w in dict.fromkeys(w for w, _ in changed) if w in meanings)
+    added, gone = ({w for w, action in changed if action == a} for a in ("create", "delete"))
+    return "\n".join(f"Word: {w} {'means' if w in added else 'now means'} {meanings[w]}." if w in meanings else f"Word: {w} is off the word list."
+                     for w in dict.fromkeys(w for w, _ in changed) if w in meanings or w in gone)
 
 
 def hook(g, role, event):

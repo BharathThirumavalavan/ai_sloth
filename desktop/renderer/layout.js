@@ -1,9 +1,11 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
-    progress: ['role'], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], image: ['url', 'name'] };
+    progress: ['role'], sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], image: ['url', 'name'], dictionary: [] };
   const MAYBE = { diff: ['stage', 'commit', 'old'], settings: ['page'] };
-  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments']);
+  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'dictionary']);
+  const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
+  const wordTab = (t) => (t?.kind === 'noteitem' && t.note === 'words' ? DICTIONARY : t);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';
   const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;
@@ -71,14 +73,15 @@
     }
     const seen = new Set();
     groups = groups.filter((g) => g && typeof g.id === 'string' && /^g\d$/.test(g.id)).slice(0, MAX_GROUPS).map((g) => {
-      const tabs = (Array.isArray(g.tabs) ? g.tabs : []).filter(isTab).filter((t) => {
+      const tabs = (Array.isArray(g.tabs) ? g.tabs : []).map(wordTab).filter(isTab).filter((t) => {
         const id = SINGLE.has(t.kind) ? t.kind : `${g.id}\n${t.key}`;
         if (seen.has(id)) return false;
         seen.add(id);
         return true;
       }).map(cleanTab);
       const keys = tabs.map((t) => t.key);
-      return { id: g.id, tabs: pinnedFirst(tabs), active: keys.includes(g.active) ? g.active : keys[0] ?? null,
+      const active = /^noteitem:words:/.test(g.active) ? DICTIONARY.key : g.active;
+      return { id: g.id, tabs: pinnedFirst(tabs), active: keys.includes(active) ? active : keys[0] ?? null,
         preview: keys.includes(g.preview) ? g.preview : null, mru: (Array.isArray(g.mru) ? g.mru : []).filter((k) => keys.includes(k)) };
     }).filter((g) => g.tabs.length);
     if (!groups.length) groups = [{ id: 'g1', tabs: [], active: null, preview: null, mru: [] }];

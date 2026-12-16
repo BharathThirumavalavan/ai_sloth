@@ -1,6 +1,7 @@
 'use strict';
 
-const NOTES = { lists: {}, open: new Map(), key: '' };
+const NOTES = { lists: {}, key: '' };
+const DICT = { find: { text: '' }, drafts: new Map(), open: null, adding: null, focus: false };
 const NOTE_KINDS = [
   { id: 'words', label: 'Dictionary', cmd: 'words_list', icon: 'spellcheck' },
   { id: 'decisions', label: 'Decisions', cmd: 'decisions_list', icon: 'check_circle' }];
@@ -8,10 +9,11 @@ const noteKind = (id) => NOTE_KINDS.find((k) => k.id === id);
 const noteKeyOf = (kind, x) => String(kind === 'words' ? x.word : x.id);
 const noteName = (kind, x) => (kind === 'words' ? x.word : x.what);
 const noteItem = (t) => NOTES.lists[t.note]?.find((x) => noteKeyOf(t.note, x) === t.id);
-const noteState = (t) => NOTES.open.get(t.key) || NOTES.open.set(t.key, { draft: null, said: '' }).get(t.key);
 const noteSub = (...kids) => h('div', { class: 'flex min-h-7 flex-wrap items-center gap-1.5 text-label-medium text-on-surface-variant' }, ...kids);
+const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
 
 function openNoteItem(kind, id) {
+  if (kind === 'words') return openWord(String(id));
   Tabs.open({ kind: 'noteitem', key: `noteitem:${kind}:${id}`, note: kind, id: String(id) });
 }
 
@@ -23,12 +25,12 @@ async function refreshNotes() {
   if (key === NOTES.key) return;
   NOTES.key = key;
   NOTES.lists = lists;
+  for (const w of DICT.drafts.keys()) if (!wordOf(w)) DICT.drafts.delete(w);
   paintNoteKinds();
-  for (const [k, s] of NOTES.open) if (s.draft == null && Layout.groupOf(S.layout, k)) Tabs.repaint(k);
+  for (const t of (S.layout?.groups || []).flatMap((g) => g.tabs)) if (['noteitem', 'dictionary'].includes(t.kind)) Tabs.repaint(t.key);
 }
 
-function noteRead(kind, x) {
-  if (kind === 'words') return [h('h1', { class: 'm-0 text-headline-small', text: x.word }), h('p', { class: 'm-0 text-body-large', text: x.meaning })];
+function noteRead(x) {
   const mine = !!x.advice;
   return [noteSub(M3.icon(mine ? 'person' : 'check_circle', { size: 16, cls: mine ? 'text-primary' : 'text-success-icon' }), [x.by, MD.hm(x.at)].filter(Boolean).join(' · '),
     mine && M3.statusBadge({ role: 'warn', label: 'your choice', icon: null, small: true })),
@@ -36,32 +38,16 @@ function noteRead(kind, x) {
   mine && noteSub(M3.icon('smart_toy', { size: 14 }), `Advised: ${x.advice}`)];
 }
 
-function noteForm(t, x, s) {
-  const box = M3.textField({ label: `Meaning of ${x.word}`, value: s.draft.text, rows: 3, grow: true, onInput: (v) => { s.draft.text = v; } });
-  box.input.id = 'note-text';
-  return [h('h1', { class: 'm-0 text-headline-small', text: x.word }), box,
-    h('p', { class: 'm-0 text-body-small text-on-surface-variant', text: 'Ctrl+S saves · Esc discards' }),
-    h('p', { class: 'm-0 text-body-small text-error empty:hidden', role: 'alert', text: s.said })];
-}
-
 function paintNoteItem(t, host) {
-  const x = noteItem(t), s = noteState(t);
+  const x = noteItem(t);
   paintNoteKinds();
   if (!x) { host.replaceChildren(h('div', { class: 'empty', text: NOTES.key ? 'This note is not there any more.' : 'Reading the notes…' })); if (!NOTES.key) refreshNotes(); return; }
-  const page = h('article', { class: 'mx-auto box-border flex w-full max-w-180 flex-col gap-4 px-6 py-5 font-sans text-on-surface', 'data-note': t.key },
-    ...(s.draft != null ? noteForm(t, x, s) : noteRead(t.note, x)));
-  page.addEventListener('keydown', (e) => {
-    if (s.draft == null) return;
-    if (e.key === 'Escape') { e.stopPropagation(); editNote(t, false); }
-    if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(t); }
-  });
+  const page = h('article', { class: 'mx-auto box-border flex w-full max-w-180 flex-col gap-4 px-6 py-5 font-sans text-on-surface', 'data-note': t.key }, ...noteRead(x));
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1', 'data-note-row': '' }, h('div', { class: 'min-h-0 flex-1 overflow-y-auto', 'data-notes-scroll': '' }, page), noteComments(t)));
-  host.querySelector('textarea')?.focus();
 }
 
 const noteTabOf = (key) => { const [, note, ...id] = key.split(':'); return { key, note, id: id.join(':') }; };
-const noteWhere = (t) => (t.note === 'words' ? `the Dictionary word "${t.id}"`
-  : `the decision "${(noteItem(t) ? noteName(t.note, noteItem(t)) : t.id).slice(0, 40)}"`);
+const noteWhere = (t) => `the decision "${(noteItem(t) ? noteName(t.note, noteItem(t)) : t.id).slice(0, 40)}"`;
 const noteComments = (t) => pageComments(`note:${t.note}:${t.id}`, t.key, noteWhere(t));
 const notePill = (t, words, anchor, box) => selectionPill([COPY(words),
   { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => commentAt({ file: `note:${t.note}:${t.id}`, line: 1, key: t.key, where: noteWhere(t) }, words, anchor, box) },
@@ -75,75 +61,180 @@ function paintNoteComments() {
   }
 }
 
-function editNote(t, on) {
-  const x = noteItem(t), s = noteState(t);
-  Object.assign(s, { draft: on && x ? { text: x.meaning } : null, said: '' });
-  Tabs.repaint(t.key);
-}
-const noteDirty = (t) => { const x = noteItem(t), d = NOTES.open.get(t.key)?.draft;
-  return !!x && !!d && d.text.trim() !== x.meaning; };
+const wordOf = (w) => NOTES.lists.words?.find((x) => x.word === w);
+const wordHit = (x) => { const re = DICT.find.text && Files.findPattern(DICT.find); return !DICT.find.text || (!!re && (re.test(x.word) || re.test(x.meaning))); };
+const shownWords = () => (NOTES.lists.words || []).filter(wordHit);
+const letterOf = (w) => { const c = [...w][0]?.toUpperCase() || '#'; return /\p{L}/u.test(c) ? c : '#'; };
+const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+const discardButton = (onClick) => M3.tooltip(withId(M3.button({ label: 'Discard', variant: 'text', onClick }), 'word-discard'), 'Discard (Esc)');
+const wordDates = (x) => [x.at && `Added ${MD.hm(x.at)}`, x.edited && `edited ${MD.hm(x.edited)}`].filter(Boolean).join(' · ');
 
-async function saveNote(t) {
-  const x = noteItem(t), s = noteState(t), d = s.draft;
+function fillWordList(root) {
+  const byLetter = Map.groupBy(shownWords(), (x) => letterOf(x.word)), scroll = root.querySelector('[data-notes-scroll]');
+  scroll.replaceChildren(byLetter.size ? M3.indexList({ label: 'Words', selected: DICT.open, onSelect: openWord,
+    groups: [...byLetter].map(([id, xs]) => ({ id, label: id, items: xs.map((x) => ({ id: x.word, title: x.word, text: x.meaning })) })) })
+    : h('div', { class: 'side-empty px-3.5 py-2', 'data-words-none': '', text: NOTES.lists.words?.length ? `No word or meaning matches "${DICT.find.text}".` : 'No words yet: + adds one.' }));
+  root.querySelector('[data-word-jump]').replaceChildren(M3.jumpStrip({ label: 'Jump to letter', onJump: (id) => scroll.querySelector(`[data-group-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' }),
+    items: [...new Set([...ALPHABET, ...byLetter.keys()])].map((l) => ({ id: l, label: l, enabled: byLetter.has(l) })) }));
+  const picked = DICT.open && scroll.querySelector(`[data-id="${CSS.escape(DICT.open)}"]`);
+  picked?.scrollIntoView({ block: 'nearest' });
+  if (picked && DICT.focus && !DICT.drafts.has(DICT.open)) picked.focus({ preventScroll: true });
+}
+
+function meaningField(d, onInput) {
+  const box = M3.textField({ value: d.text, rows: 3, grow: true, maxlength: '500', onInput });
+  return [box, h('p', { class: 'm-0 text-body-small text-error empty:hidden', role: 'alert', text: d.said })];
+}
+
+function wordDetail(w) {
+  const x = wordOf(w), d = DICT.drafts.get(w);
+  const actions = x.readOnly ? [] : d
+    ? [discardButton(() => editWord(w, false)), M3.tooltip(withId(M3.button({ label: 'Save', icon: 'check', size: 40, onClick: () => saveWord(w) }), 'word-save'), 'Save (ctrl+s)')]
+    : [withId(M3.button({ label: 'Edit', icon: 'edit', variant: 'tonal', size: 40, onClick: () => editWord(w, true) }), 'word-edit'),
+      withId(M3.button({ label: 'Delete', icon: 'delete', variant: 'outlined', size: 40, onClick: () => deleteWord(w) }), 'word-delete')];
+  const meaning = d ? meaningField(d, (v) => { d.text = v; }) : [h('p', { class: 'm-0 max-w-140 break-words text-title-large', 'data-meaning': '', text: x.meaning })];
+  if (d) Object.assign(meaning[0].input, { ariaLabel: `Meaning of ${w}` });
+  const pane = h('section', { class: 'flex min-w-0 flex-1 flex-col gap-4 rounded-extra-large bg-surface-container px-4 py-6', 'aria-label': w, 'data-word': w },
+    M3.header({ title: w, size: 'headline', level: 1, actions: [h('span', { class: 'flex shrink-0 items-center gap-2' }, actions)] }),
+    h('div', { class: 'flex flex-col gap-4 px-4' }, meaning, h('div', { class: 'text-label-small text-on-surface-variant', 'data-dates': '', text: wordDates(x) })));
+  pane.addEventListener('keydown', (e) => {
+    if (!d) return;
+    if (e.key === 'Escape') { e.stopPropagation(); editWord(w, false); }
+    if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveWord(w); }
+  });
+  if (d && DICT.focus) requestAnimationFrame(() => meaning[0].input.focus());
+  return pane;
+}
+
+function wordAddForm() {
+  const a = DICT.adding, ready = () => { save.disabled = !(a.word.trim() && a.text.trim()); };
+  const save = withId(M3.button({ label: 'Add', icon: 'check', size: 40, onClick: addWord }), 'word-save');
+  const word = M3.textField({ variant: 'heading', label: 'Word', placeholder: 'Word', value: a.word, maxlength: '60', onInput: (v) => { a.word = v; ready(); } });
+  word.input.id = 'word-name';
+  const meaning = meaningField(a, (v) => { a.text = v; ready(); });
+  Object.assign(meaning[0].input, { id: 'word-meaning', ariaLabel: 'Meaning', placeholder: 'Meaning' });
+  ready();
+  const pane = h('section', { class: 'flex min-w-0 flex-1 flex-col gap-4 rounded-extra-large bg-surface-container px-8 py-6', 'aria-label': 'New word', id: 'word-box' },
+    h('div', { class: 'flex items-center gap-2' }, h('div', { class: 'min-w-0 flex-1' }, word), discardButton(closeWordAdd), save), ...meaning);
+  pane.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeWordAdd(); } });
+  if (DICT.focus) requestAnimationFrame(() => word.input.focus());
+  return pane;
+}
+
+function paintWordDetail(root) {
+  const open = DICT.open && wordOf(DICT.open);
+  root.querySelector('[data-word-detail]').replaceChildren(DICT.adding ? wordAddForm() : open ? wordDetail(DICT.open)
+    : h('section', { class: 'empty min-w-0 flex-1 rounded-extra-large bg-surface-container', text: NOTES.lists.words?.length ? 'Pick a word to read its meaning.' : 'No words yet.' }));
+}
+
+function paintWordPanes(root) {
+  fillWordList(root);
+  paintWordDetail(root);
+}
+
+function paintDictionary(host) {
+  paintNoteKinds();
+  if (!NOTES.key) { host.replaceChildren(M3.loadingBlock('Reading the words…')); refreshNotes(); return; }
+  const root = h('div', { class: 'flex min-h-0 flex-1 gap-3 p-3 font-sans text-on-surface', 'data-dictionary': '' });
+  const find = M3.searchField({ placeholder: 'Search', ...DICT.find, value: DICT.find.text, onChange: (q) => { DICT.find = q; fillWordList(root); } });
+  find.input.id = 'word-find';
+  root.append(h('section', { class: 'flex w-85 shrink-0 flex-col overflow-hidden rounded-extra-large bg-surface-container-low', 'aria-label': 'Words' },
+    h('div', { class: 'flex items-center gap-2 px-3 pt-3 pb-1.5' }, h('div', { class: 'min-w-0 flex-1' }, find),
+      withId(M3.iconButton({ icon: 'add', label: 'New word', variant: 'filled', size: 32, onClick: startWordAdd }), 'word-new')),
+    h('div', { class: 'flex min-h-0 flex-1 gap-1 pl-1' }, h('div', { class: 'pt-2', 'data-word-jump': '' }), h('div', { class: 'min-h-0 min-w-0 flex-1 overflow-y-auto pr-2.5 pb-3', 'data-notes-scroll': '' }))),
+  h('div', { class: 'flex min-w-0 flex-1', 'data-word-detail': '' }));
+  host.replaceChildren(root);
+  paintWordPanes(root);
+  DICT.focus = false;
+}
+
+function showWords(state) {
+  Object.assign(DICT, state, { focus: true });
+  const shown = [...document.querySelectorAll('[data-dictionary]')];
+  if (Tabs.active()?.kind !== 'dictionary' || !shown.length) { Tabs.open(DICTIONARY); return; }
+  shown.forEach(paintWordPanes);
+  DICT.focus = false;
+  Tabs.paint();
+}
+
+function openWord(w) {
+  if (wordOf(w) && !wordHit(wordOf(w))) DICT.find = { ...DICT.find, text: '' };
+  showWords({ open: w, adding: null });
+}
+const closeWordAdd = () => showWords({ adding: null });
+const startWordAdd = () => showWords({ adding: DICT.adding || { word: '', text: '', said: '' } });
+
+function editWord(w, on) {
+  if (on) DICT.drafts.set(w, { text: wordOf(w)?.meaning ?? '', said: '' }); else DICT.drafts.delete(w);
+  showWords({});
+}
+
+const wordCallFailed = (e) => ({ ok: false, status: e.message });
+async function saveWord(w) {
+  const x = wordOf(w), d = DICT.drafts.get(w), text = d?.text.trim();
   if (!x || !d) return;
-  const text = d.text.trim();
   if (text !== x.meaning) {
-    const r = await api.call('word_do', { word: x.word, action: 'change', meaning: text }).catch((e) => ({ ok: false, status: e.message }));
-    if (!r?.ok) { s.said = `Not saved: ${r?.error || r?.status || 'it could not be written.'}`; Tabs.repaint(t.key); return; }
+    const r = await api.call('word_do', { word: w, action: 'change', meaning: text }).catch(wordCallFailed);
+    if (!r?.ok) { d.said = `Not saved: ${r?.error || r?.status || 'it could not be written.'}`; showWords({}); return; }
   }
-  Object.assign(s, { draft: null, said: '' });
+  DICT.drafts.delete(w);
   status('Saved.', 'ok');
   NOTES.key = '';
   await refreshNotes();
-  Tabs.repaint(t.key);
+  Tabs.repaint('dictionary');
+}
+
+async function addWord() {
+  const a = DICT.adding;
+  const r = await api.call('word_do', { word: a.word, action: 'add', meaning: a.text }).catch(wordCallFailed);
+  if (!r?.ok) { a.said = r?.error || r?.status || 'Not added.'; showWords({}); return; }
+  status(r.status, 'ok');
+  DICT.adding = null;
+  NOTES.key = '';
+  await refreshNotes();
+  openWord(a.word.trim().toLowerCase());
+}
+
+async function deleteWord(w) {
+  const x = wordOf(w), list = shownWords(), i = list.indexOf(x);
+  const r = await api.call('word_do', { word: w, action: 'delete' }).catch(wordCallFailed);
+  if (!r?.ok) { status(`Not deleted: ${r?.error || r?.status || 'it could not be written.'}`, 'bad'); return; }
+  DICT.drafts.delete(w);
+  DICT.open = (list[i + 1] || list[i - 1])?.word ?? null;
+  status(r.status, 'ok', { action: 'Undo', ms: 10000, onAction: async () => {
+    const back = await api.call('word_do', { word: w, action: 'add', meaning: x.meaning }).catch(wordCallFailed);
+    if (!back?.ok) { status(`Not put back: ${back?.error || back?.status}`, 'bad'); return; }
+    NOTES.key = '';
+    await refreshNotes();
+    openWord(w);
+  } });
+  NOTES.key = '';
+  await refreshNotes();
 }
 
 Tabs.register('noteitem', { view: 'notes', glyph: 'sticky_note_2', name: (t) => { const x = noteItem(t); return x ? noteName(t.note, x).slice(0, 40) : noteKind(t.note)?.label || 'Note'; },
   title: (t) => `${noteKind(t.note)?.label}: ${noteItem(t) ? noteName(t.note, noteItem(t)) : t.id}`, icon: (t) => M3.icon(noteKind(t.note)?.icon || 'sticky_note_2', { size: 16 }),
-  paint: (t, { host }) => paintNoteItem(t, host), dirty: noteDirty, reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
-Tabs.action({ id: 'noteitem-edit-spot', kind: 'noteitem', place: 'edit', when: (t) => t.note === 'words' && !!noteItem(t) && !noteItem(t).readOnly,
-  edit: (t) => ({ id: 'noteitem', label: 'Edit this word', editing: noteState(t).draft != null, saveTitle: 'Save (ctrl+s)',
-    onEdit: () => editNote(t, true), onSave: () => saveNote(t), menu: [{ value: 'noteitem-discard', icon: 'undo', label: 'Discard', shortcut: 'Esc', onClick: () => editNote(t, false) }] }) });
+  paint: (t, { host }) => paintNoteItem(t, host), reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
+Tabs.register('dictionary', { view: 'notes', glyph: 'spellcheck', name: () => 'Dictionary', title: () => 'Dictionary', icon: () => M3.icon('spellcheck', { size: 16 }),
+  paint: (t, { host }) => paintDictionary(host),
+  dirty: () => !!(DICT.adding?.word.trim() || DICT.adding?.text.trim()) || [...DICT.drafts].some(([w, d]) => d.text.trim() !== wordOf(w)?.meaning),
+  reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
-function openWordForm() {
-  const said = dialogError('word-error'), ready = () => { said.textContent = ''; save.disabled = !(word.input.value.trim() && meaning.input.value.trim()); };
-  const word = dialogField('word-name', { label: 'Word', maxlength: '60', onInput: ready });
-  const meaning = dialogField('word-meaning', { label: 'Meaning', rows: 3, maxlength: '500', onInput: ready });
-  const save = withId(M3.button({ label: 'Add', disabled: true, onClick: () => submit() }), 'word-save');
-  const submit = async () => {
-    save.disabled = true;
-    const r = await api.call('word_do', { word: word.input.value, action: 'add', meaning: meaning.input.value }).catch((e) => ({ ok: false, status: e.message }));
-    if (!r?.ok) { said.textContent = r?.error || r?.status || 'Not added.'; return; }
-    d.closeDialog();
-    status(r.status, 'ok');
-    NOTES.key = '';
-    refreshNotes();
-  };
-  const d = M3.dialog({ icon: 'spellcheck', headline: 'Add a word', body: 'Running sessions get it at their next message.', onClose: () => d.remove(),
-    actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), save] });
-  d.panel.lastChild.before(h('div', { class: 'flex flex-col gap-3' }, word, meaning, said));
-  withId(d.panel, 'word-box');
-  d.openDialog();
-  word.input.focus();
-}
-
-const wordAdd = () => withId(M3.iconButton({ icon: 'add', label: 'Add a word', size: 28, onClick: (e) => { e.stopPropagation(); openWordForm(); } }), 'word-add', { class: 'add' });
-const noteSections = NOTE_KINDS.map((k) => h('section', { class: 'group', 'data-group': `notes:${k.id}` },
-  h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: k.label }), h('span', { class: 'fold-sum' }))),
-    k.id === 'words' && wordAdd()),
-  h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'Nothing saved yet.', id: `grp-notes-${k.id}` }))));
-$('#side-scroll .group[data-group="taskdocs"]').after(...noteSections);
+const dictionaryRow = h('section', { class: 'group', 'data-group': 'notes:words', style: { flex: 'none' } }, h('div', { class: 'plain-list', 'data-empty': 'No words yet.', id: 'grp-notes-words' }));
+const decisionSection = h('section', { class: 'group', 'data-group': 'notes:decisions' },
+  h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: 'Decisions' }), h('span', { class: 'fold-sum' })))),
+  h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'Nothing saved yet.', id: 'grp-notes-decisions' })));
+$('#side-scroll .group[data-group="taskdocs"]').after(dictionaryRow, decisionSection);
 function paintNoteKinds() {
-  const on = Tabs.active()?.kind === 'noteitem' ? Tabs.active() : null;
-  for (const k of NOTE_KINDS) {
-    const rows = NOTES.lists[k.id] || [];
-    foldSum(`notes:${k.id}`, rows.length ? `${rows.length}` : '', true, rows.length);
-    sideList($(`#grp-notes-${k.id}`), { label: k.label, selected: on?.note === k.id ? on.id : null, onPick: (id) => openNoteItem(k.id, id),
-      items: rows.map((x) => ({ id: noteKeyOf(k.id, x), label: noteName(k.id, x), icon: k.icon })) });
-  }
+  const on = Tabs.active(), words = NOTES.lists.words?.length || 0, decisions = NOTES.lists.decisions || [], picked = on?.kind === 'dictionary';
+  keyed($('#grp-notes-words'), ['dictionary', words, picked], () => M3.list({ label: 'Dictionary', selected: picked ? 'dictionary' : null, onSelect: () => Tabs.open(DICTIONARY),
+    items: [{ id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', trailing: words ? M3.countBadge({ count: words, role: 'neutral', label: `${words} words` }) : null }] }));
+  foldSum('notes:decisions', decisions.length ? `${decisions.length}` : '', true, decisions.length);
+  sideList($('#grp-notes-decisions'), { label: 'Decisions', selected: on?.kind === 'noteitem' ? on.id : null, onPick: (id) => openNoteItem('decisions', id),
+    items: decisions.map((x) => ({ id: noteKeyOf('decisions', x), label: noteName('decisions', x), icon: 'check_circle' })) });
 }
 paintNoteKinds();
-noteSections.forEach((s) => Panes.adopt(s));
+Panes.adopt(decisionSection);
 
 addEventListener('DOMContentLoaded', () => refreshNotes());
 addEventListener('focus', () => refreshNotes());

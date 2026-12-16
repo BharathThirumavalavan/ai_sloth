@@ -118,6 +118,12 @@ check("the user adds a word with its meaning: on the list, signed by the user, a
 check("a word already on the list, an empty one, one on two lines or one with no meaning is not added",
       [bridge.call("sloth-w", W, "word_do", {"word": w, "action": "add", "meaning": m})["ok"] for w, m in (("van", "x"), (" ", "x"), ("a\nb", "x"), ("crew", " "))],
       [False, False, False, False])
+check("the user deletes a word: off the list and logged as deleted; a word not on the list is not deleted",
+      (bridge.call("sloth-w", W, "word_do", {"word": " Van ", "action": "delete"})["ok"],
+       [r["word"] for r in bridge.call("sloth-w", W, "words_list", {})["words"]],
+       bridge.CL.db.with_task(W, lambda c: bridge.CL.db.rows(c, "SELECT address, action FROM changes WHERE by = 'user' ORDER BY rowid"))[-1],
+       bridge.call("sloth-w", W, "word_do", {"word": "van", "action": "delete"})["ok"]),
+      (True, ["baseline", "slice"], {"address": "word:van", "action": "delete"}, False))
 
 outside = lambda: {k: v["on"] for k, v in bridge.call("sloth-w", W, "settings_get", {})["outside_services"].items()}
 check("with no token saved, a service is off", outside(), {"github": False})

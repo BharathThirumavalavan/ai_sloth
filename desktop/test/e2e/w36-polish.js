@@ -145,8 +145,8 @@ module.exports = (step, T) => {
     await T.js(`openDoc('tab-colours')`);
     await T.js(`Settings.open()`);
     await T.js(`showDiff({ repo: ${JSON.stringify(fx.repo)}, path: 'app/reminders.js', letter: 'M' })`);
-    await T.until('six tabs', `['chat', 'file', 'noteitem', 'taskdoc', 'settings', 'diff'].every((k) => document.querySelector('#doc-head [data-tab-kind="' + k + '"]'))`, 15000);
-    const WANT = { chat: '--sec-chat', noteitem: '--sec-notes', taskdoc: '--sec-notes', settings: '--sec-settings' };
+    await T.until('six tabs', `['chat', 'file', 'dictionary', 'taskdoc', 'settings', 'diff'].every((k) => document.querySelector('#doc-head [data-tab-kind="' + k + '"]'))`, 15000);
+    const WANT = { chat: '--sec-chat', dictionary: '--sec-notes', taskdoc: '--sec-notes', settings: '--sec-settings' };
     const look = (kind) => T.js(`const t = document.querySelector('#doc-head [data-tab-kind="${kind}"]'), lead = t.firstElementChild, s = document.createElement('span'); s.style.color = 'var(${WANT[kind] || '--sec-chat'})'; t.append(s);
       const want = ${drawnRgb}(getComputedStyle(s).color); s.remove();
       const lum = (c) => c.match(/\\d+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);

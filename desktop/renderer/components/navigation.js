@@ -188,5 +188,33 @@
     return el;
   }
 
-  Object.assign(root.M3, { list, rail, tabs, editorTab, chatChip });
+  function indexList({ groups = [], selected = null, label, onSelect } = {}) {
+    const row = (x) => h('div', { role: 'option', 'aria-selected': String(x.id === selected), tabindex: x.id === selected ? '0' : '-1', 'data-id': x.id, title: x.text ? `${x.title}: ${x.text}` : x.title,
+      onclick: () => onSelect?.(x.id),
+      class: 'state-layer box-border flex min-w-0 cursor-pointer select-none flex-col gap-0.5 rounded-medium px-3.5 py-2 text-on-surface aria-selected:rounded-large-increased aria-selected:bg-primary-container aria-selected:text-on-primary-container' },
+    h('span', { class: 'truncate text-title-medium-emphasized', text: x.title }), x.text && h('span', { class: 'truncate text-label-small opacity-85', text: x.text }));
+    const el = h('div', { role: 'listbox', 'aria-label': label, class: 'flex flex-col font-sans' }, groups.map((g) => h('div', { role: 'group', 'aria-label': g.label, 'data-group-id': g.id, class: 'flex flex-col' },
+      h('div', { class: 'px-3.5 pt-2.5 pb-1 text-label-small-emphasized text-primary', 'aria-hidden': 'true', text: g.label }), g.items.map(row))));
+    const rows = [...el.querySelectorAll('[role=option]')];
+    if (rows.length && selected == null) rows[0].tabIndex = 0;
+    el.addEventListener('keydown', (e) => {
+      const i = rows.indexOf(e.target);
+      if (i < 0) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(e.target.dataset.id); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const all = rows.map((r) => ({ row: r }));
+      focusRow(all, arrowTarget(all, i, e.key === 'ArrowDown' ? 1 : -1, false));
+    });
+    return el;
+  }
+
+  function jumpStrip({ items = [], label = 'Jump to', onJump } = {}) {
+    return h('nav', { 'aria-label': label, class: 'flex shrink-0 flex-col items-center' }, items.map((x) => h('button', { type: 'button', disabled: !x.enabled, 'data-jump': x.id,
+      'aria-label': `${label} ${x.label}`, onclick: () => onJump?.(x.id),
+      class: 'state-layer m-0 flex h-4 w-6 cursor-pointer items-center justify-center rounded-extra-small border-0 bg-transparent p-0 font-sans text-label-small-emphasized text-on-surface disabled:cursor-default disabled:font-medium disabled:text-outline-variant',
+      text: x.label })));
+  }
+
+  Object.assign(root.M3, { list, rail, tabs, editorTab, chatChip, indexList, jumpStrip });
 })(window);

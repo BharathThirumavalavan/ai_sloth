@@ -260,6 +260,13 @@
   section('elevation', 'Elevation',
     h('div', { class: 'flex flex-wrap gap-6 rounded-large bg-surface p-6' }, ...[0, 1, 2, 3, 4, 5].map((l) => M3.elevation({ level: l }))),
     row(cell('card: hover me', M3.card({ variant: 'elevated', title: 'Level 1', body: 'Hover: level 2', onClick: () => {} }))));
+  section('index-list', 'Index list and jump strip',
+    h('div', { id: 'index-list-demo', class: 'flex w-85 gap-1 rounded-extra-large bg-surface-container-low p-3' },
+      M3.jumpStrip({ label: 'Jump to letter', onJump: (id) => console.log('jump', id), items: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => ({ id: l, label: l, enabled: 'CDS'.includes(l) })) }),
+      h('div', { class: 'min-w-0 flex-1' }, M3.indexList({ label: 'Words', selected: 'dispatch', onSelect: (id) => console.log('pick', id), groups: [
+        { id: 'C', label: 'C', items: [{ id: 'callback', title: 'callback', text: 'a second visit for the same fault' }, { id: 'crew', title: 'crew', text: 'the technicians sent to one job' }] },
+        { id: 'D', label: 'D', items: [{ id: 'dispatch', title: 'dispatch', text: 'sending a technician to a job' }] },
+        { id: 'S', label: 'S', items: [{ id: 'sla', title: 'sla', text: 'the promised response time' }, { id: 'slot', title: 'slot', text: 'an hour a customer can book' }] }] }))));
 
   const task = (id, title, step, more = {}) =>
     M3.taskCard({ id, title, step, at: Date.now() - 120000, ...more, onClick: () => console.log('task', id) });

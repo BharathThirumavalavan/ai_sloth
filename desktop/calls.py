@@ -188,13 +188,22 @@ def word_add(g, w, meaning):
     return {"ok": True, "status": f"{w} is on the word list: {meaning}"}
 
 
+def word_remove(g, w):
+    if not has_words(g) or not db.remove_word(g, w):
+        return {"ok": False, "status": f"{w} is not on the task's word list."}
+    db.add_change(g, "user", f"word:{w}", "delete")
+    return {"ok": True, "status": f"{w} is off the word list."}
+
+
 def word_do(issue, g, word, action, meaning=None):
     w = str(word).strip().lower()
     if action == "add":
         return word_add(g, w, meaning)
     if action == "change":
         return word_change(g, w, meaning)
-    return {"ok": False, "status": "A word can be added, or its meaning changed."}
+    if action == "delete":
+        return word_remove(g, w)
+    return {"ok": False, "status": "A word can be added, its meaning changed, or deleted."}
 
 
 def parked_list(issue, g):
