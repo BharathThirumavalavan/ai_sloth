@@ -13,40 +13,49 @@ module.exports = (step, T) => {
     assert.ok(bottom <= f[1], `the last row (${bottom}) ends above the toolbar (${f[1]})`);
   };
 
-  step('W80 Files keeps its floating toolbar; Source control\'s tools sit on its Changes header with a full-width 36 px Commit under the message; Context adds from a + on each section', async () => {
+  const footed = async (part) => {
+    const gap = await T.js(`const s = document.querySelector('#side').getBoundingClientRect(), b = document.querySelector('#side-blocks [data-part="${part}"]').getBoundingClientRect(); return Math.round(s.bottom - b.bottom)`);
+    assert.ok(gap >= 0 && gap <= 16, `the ${part} foot block ends ${gap} px above the side bar's foot`);
+  };
+
+  step('W80 Files keeps its floating toolbar; Source control and Context keep every action in one foot block under their list', async () => {
     await T.openTab('code');
     for (const id of ['files-add', 'files-folder', 'files-refresh', 'files-collapse']) await inside(`#${id}`);
     assert.equal(await T.js(`return [...document.querySelectorAll('#side-head button')].filter((b) => b.getClientRects().length).length`), 0, 'no header icons left');
     await lastRowAbove('#grp-files .tree-row', '#side-foot [data-part="code"] [role=toolbar]');
     await T.shot('fun-1-files');
-    await T.openTab('scm');
-    await T.until('the Commit button under the message', `!!document.querySelector('.scm-commit-area #scm-commit-button')`, 15000);
-    for (const id of ['scm-refresh', 'scm-push', 'scm-more', 'scm-commit-button', 'scm-commit-more']) await inside(`#${id}`);
-    assert.match(await T.js(`return document.querySelector('[data-group="changes"] .fold-repo').textContent`), /^ · \S+ · \S+$/, 'Changes · repository · branch');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) [data-refresh]')].map((b) => b.id)`), ['scm-refresh'], 'one Refresh: the Changes header\'s');
-    assert.deepEqual(await T.js(`const title = document.querySelector('.group[data-group="changes"] > .side-title');
-      return ['scm-refresh', 'scm-push', 'scm-more'].map((id) => [title.contains(document.getElementById(id)), document.getElementById(id).offsetHeight])`), [[true, 28], [true, 28], [true, 28]], 'Refresh, Push and ⋮ are 28 px on the Changes header');
-    assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r('#scm-message').bottom, a = r('.scm-commit-area'), c = r('#scm-commit-button'), x = r('#scm-commit-more');
-      return [c.height, x.height, c.top >= m, Math.round(x.right - c.left) === Math.round(a.width - 16), !document.querySelector('#side-foot [data-part="scm"]')]`), [36, 36, true, true, true], 'a 36 px Commit and its arrow under the message, across the area; no foot toolbar');
-    await T.shot('fun-1-scm');
-    await T.openTab('notes');
-    for (const id of ['word-add', 'taskdoc-add', 'secret-add']) await inside(`#${id}`);
-    assert.deepEqual(await T.js(`return ['word-add', 'taskdoc-add', 'secret-add'].map((id) => { const b = document.getElementById(id); return [b.getAttribute('aria-label'), b.offsetHeight, getComputedStyle(b).visibility]; })`),
-      [['New word', 28, 'visible'], ['New doc', 28, 'visible'], ['New secret', 28, 'visible']], 'a 28 px + on Dictionary, Docs and Secrets, shown at rest');
-    assert.deepEqual(await T.js(`return [!!document.querySelector('#taskdoc-add').closest('[data-group="taskdocs"] > .side-title'), !!document.querySelector('#secret-add').closest('[data-group="secrets"] > .side-title'), !!document.querySelector('#word-add').closest('#grp-notes-words'), !document.querySelector('#side-foot [data-part="notes"]')]`),
-      [true, true, true, true], 'each + on its own section; no Context toolbar at the foot');
-    await T.shot('fun-1-context');
     await T.openTab('skills');
     await inside('#skills-import-open');
     await T.shot('fun-1-skills');
-    await T.size(1000, 700);
-    await T.js(`setLayout({ ...S.layout, sideWidth: 200 })`);
     await T.openTab('scm');
-    for (const id of ['scm-refresh', 'scm-push', 'scm-more', 'scm-commit-button', 'scm-commit-more']) await inside(`#${id}`);
-    await T.shot('fun-1-scm-narrow');
-    await T.openTab('notes');
-    for (const id of ['word-add', 'taskdoc-add', 'secret-add']) await inside(`#${id}`);
-    await T.shot('fun-1-context-narrow');
+    await T.until('the Commit button in the foot block', `!!document.querySelector('#side-blocks [data-part="scm"] #scm-commit-button')`, 15000);
+    assert.match(await T.js(`return document.querySelector('[data-group="changes"] .fold-repo').textContent`), /^ · \S+ · \S+$/, 'Changes · repository · branch');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) :is([data-refresh], #scm-push, #scm-more, #scm-message, #scm-commit-button)')].map((b) => b.id)`), [], 'nothing of the commit\'s on the Changes header or in the list');
+    for (const [w, side] of [[1400, 300], [1280, 300], [1000, 200]]) {
+      await T.size(w, w === 1000 ? 700 : 900);
+      await T.js(`setLayout({ ...S.layout, sideWidth: ${side} })`);
+      await T.openTab('scm');
+      await footed('scm');
+      for (const id of ['scm-message', 'scm-refresh', 'scm-push', 'scm-more', 'scm-commit-button', 'scm-commit-more']) await inside(`#${id}`);
+      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('#side-blocks [data-part="scm"]'), m = r('#scm-message'), c = r('#scm-commit-button'), x = r('#scm-commit-more');
+        const mid = (q) => Math.round(q.top + q.height / 2), tools = ['#scm-refresh', '#scm-push', '#scm-more'].map(r);
+        return [c.height, x.height, Math.round(c.left - b.left), c.top >= m.bottom, tools.every((t) => t.height === 32 && (mid(t) === mid(c) || t.top >= c.bottom)), new Set(tools.map(mid)).size]`),
+      [36, 36, 12, true, true, 1], `${w} px: the message, then a 36 px Commit 12 px in, its 32 px tools on one line beside or under it`);
+      await T.shot(`fun-1-scm-${w}`);
+      await T.openTab('notes');
+      await footed('notes');
+      await inside('#context-new');
+      assert.deepEqual(await T.js(`const b = document.querySelector('#side-blocks [data-part="notes"]').getBoundingClientRect(), n = document.querySelector('#context-new').getBoundingClientRect();
+        return [n.height, Math.round(n.left - b.left), Math.round(b.right - n.right), document.querySelectorAll('#side-scroll :is([data-group="taskdocs"], [data-group="secrets"]) > .side-title [aria-label^="New"], #grp-notes-words [aria-label="New word"]').length]`),
+      [36, 12, 12, 0], `${w} px: one full-width 36 px New; no + on Docs, Secrets or Dictionary`);
+      await T.shot(`fun-1-context-${w}`);
+      await T.click('#context-new');
+      const menu = '[role=menu][aria-label="New in Context"]';
+      for (const v of ['doc', 'secret', 'word']) await inside(`${menu} [data-value="${v}"]`, 'body');
+      await T.shot(`fun-1-context-new-${w}`);
+      T.key('Escape');
+      await T.until('the New menu shut', `!document.querySelector('${menu}:not([inert])')`);
+    }
     await T.js(`setLayout({ ...S.layout, sideWidth: 300 })`);
     await T.size(1440, 900);
   });
@@ -66,7 +75,7 @@ module.exports = (step, T) => {
 
   step('W80 a new secret: the dialog grows into its row, the dots fold away and the key springs in', async () => {
     await T.openTab('notes');
-    await T.click('#secret-add');
+    await T.newInContext('secret');
     await T.until('the form', `!!document.querySelector('#secret-name')`);
     await T.js(`const set = (s, v) => { const i = document.querySelector(s); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
       set('#secret-name', 'FUN_TOKEN'); set('#secret-value', 'abc')`);

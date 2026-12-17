@@ -85,8 +85,8 @@ module.exports = (step, T) => {
     await T.until('the page shows the change', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('three times')`, 10000);
   });
 
-  step('w24 + makes a doc, opened for writing', async () => {
-    await T.click('#taskdoc-add');
+  step('w24 New doc makes a doc, opened for writing', async () => {
+    await T.newInContext('doc');
     await T.until('the New document dialog', `!!document.querySelector('#newdoc-path')`);
     await T.js(`const i = document.querySelector('#newdoc-path'); i.value = 'How to test'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     await wait('the doc kept', () => fs.existsSync(path.join(DOCS, 'How to test.md')) && index().some((e) => e.slug === 'how-to-test' && e.by === 'user'));

@@ -106,7 +106,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side .side-title')].map((t) => t.querySelectorAll(':scope > button.add').length).filter((n) => n > 3)`), [], 'no header has more than three');
     await T.openTab('notes');
     await away();
-    assert.deepEqual(await shown(['#word-add', '#taskdoc-add', '#secret-add']), ['visible', 'visible', 'visible'], 'Context\'s adds, with the pointer elsewhere');
+    assert.deepEqual(await shown(['#context-new']), ['visible'], 'Context\'s New, with the pointer elsewhere');
     await T.openTab('scm');
     await away();
     const guides = '.group[data-group="changes"]';

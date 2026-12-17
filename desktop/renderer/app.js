@@ -1186,8 +1186,11 @@ function wire() {
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  $('#secret-add').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'New secret', onClick: () => openSecretForm() }), 'secret-add'));
-  $('#taskdoc-add').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'New doc', onClick: () => newDocDialog() }), 'taskdoc-add'));
+  const contextNew = withId(M3.button({ label: 'New', icon: 'add', variant: 'tonal', size: 36, onClick: () => M3.menu({ label: 'New in Context', items: [
+    { label: 'New doc', icon: 'description', value: 'doc', onClick: () => newDocDialog() },
+    { label: 'New secret', icon: 'key', value: 'secret', onClick: () => openSecretForm() },
+    { label: 'New word', icon: 'spellcheck', value: 'word', onClick: () => startWordAdd(contextNew) }] }).open(contextNew) }), 'context-new', { 'aria-haspopup': 'menu' });
+  $('#side-blocks').append(withId(M3.footBlock({ label: 'New in Context', main: contextNew }), null, { 'data-part': 'notes' }));
   $('#working-wave').replaceWith(M3.wavyProgress({ label: 'Working' }));
   $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: () => newChat() }), 'chat-new'));
   $('#chat-board').replaceWith(withId(M3.iconButton({ icon: 'dashboard', label: 'Sessions board: what each session is working on', onClick: () => openSessions() }), 'chat-board'));

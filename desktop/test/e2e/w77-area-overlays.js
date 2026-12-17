@@ -24,7 +24,7 @@ module.exports = (step, T) => {
   step('W77 a dialog or menu opened from an area wears that area\'s colour with no argument from its caller: Context\'s new-secret dialog is rose, Chats keeps the teal', async () => {
     await T.openSession();
     await T.openTab('notes');
-    await T.click('#secret-add');
+    await T.newInContext('secret');
     await T.until('the new-secret dialog', `!!document.querySelector('dialog[open] #secret-box')`);
     await T.sleep(400);
     await T.shot('w76-secret-dialog-context');

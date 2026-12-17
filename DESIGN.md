@@ -42,9 +42,10 @@ from Material 3 Expressive components. The components and their options are in
    and a dialog, menu or tooltip takes the area it was opened from by itself.
 4. Building from an approved drawing: list the drawing's visible parts, build each, put the screenshot beside the
    drawing, and name any part left out on the decision page.
-5. Everything you read or edit is a tab. A section that makes things carries its own + on its header (Context's Docs,
-   Secrets and Dictionary). Source control's actions sit on the Changes header and its Commit is a full-width 36 px
-   button under the message. Files keeps its floating toolbar at the foot and Skills its Import FAB.
+5. Everything you read or edit is a tab. Source control's and Context's actions sit in one foot block (`M3.footBlock`)
+   pinned under the part's list: Source control's message, then its full-width 36 px Commit with Refresh, Push and ⋮;
+   Context's full-width New, whose menu names New doc, New secret and New word. Section headers carry no buttons for
+   them. Files keeps its floating toolbar at the foot and Skills its Import FAB.
 6. The status bar's left is the task's state, its right the active tab's facts.
 7. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
 

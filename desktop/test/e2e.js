@@ -82,6 +82,10 @@ async function openTab(name) {
   if (!(await js(`return ${b}.getAttribute('aria-current') === 'page' && !document.querySelector('#app').classList.contains('side-hidden')`))) await click(`#activity [data-id="${name}"]`);
   await until(`the ${name} part`, `${b}.getAttribute('aria-current') === 'page' && !document.querySelector('#app').classList.contains('side-hidden')`);
 }
+async function newInContext(what) {
+  await click('#context-new');
+  await click(`[role=menu][aria-label="New in Context"] [data-value="${what}"]`);
+}
 const SESSION = 'chat1';
 async function openSession(name = SESSION) {
   await until('the task and its sessions read', `!!S.st && (S.team?.chats || []).some((c) => c.name === ${JSON.stringify(name)})`, 10000);
@@ -425,7 +429,7 @@ step('the side bar: Source Control\'s changes as a tree with their status letter
   await until('the folder open again', `document.querySelectorAll('#grp-changes .scm-file').length === 2 && document.querySelector('#grp-changes .scm-dir-row').getAttribute('aria-expanded') === 'true'`);
   const small = (sels) => js(`return [...document.querySelectorAll('${sels}')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((b) => b.id || b.className)`);
   await openTab('notes');
-  assert.deepEqual(await small('#secret-add, #taskdoc-add'), []);
+  assert.deepEqual(await small('#context-new'), []);
   await openTab('chat');
   assert.deepEqual(await small('#side-toggle, #panel-toggle, #command-center, #attach'), []);
   await shot('5-side-bar');
@@ -767,9 +771,11 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   const secret = 'tok-4f9a-NOT-A-REAL-ONE', file = path.join(fx.g, 'credentials', 'ACCESS_TOKEN.keyring');
   const task = path.basename(fs.realpathSync(fx.g));
   await openTab('notes');
-  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*add\s*No secrets saved: \+ on Secrets adds one\.\s*$/, 'an empty list says how to add one');
-  assert.deepEqual(await js(`const b = document.querySelector('#secret-add'); return [!!b.closest('.group[data-group="secrets"] > .side-title'), b.textContent, b.getAttribute('aria-label'), b.dataset.tip]`), [true, 'add', 'New secret', 'New secret'], 'Secret\'s + sits on its section header, named and tipped New secret');
-  await click('#secret-add');
+  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*No secrets saved: New, below, adds one\.\s*$/, 'an empty list says how to add one');
+  await click('#context-new');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('[role=menu][aria-label="New in Context"] [role=menuitem]')].map((r) => [r.dataset.value, r.textContent])`),
+    [['doc', 'descriptionNew doc'], ['secret', 'keyNew secret'], ['word', 'spellcheckNew word']], 'New at Context\'s foot names each kind in full');
+  await click('[role=menu][aria-label="New in Context"] [data-value="secret"]');
   await until('the Add a secret dialog opens, the keys in its name', `document.querySelector('dialog[open] h2')?.textContent === 'Add a secret' && document.activeElement?.id === 'secret-name'`);
   assert.deepEqual(await js(`const v = document.querySelector('#secret-value'); return [v.type, v.autocomplete, document.querySelector('#secret-shared [aria-checked=true]')?.dataset.id, document.querySelector('#secret-uses').textContent, [...document.querySelectorAll('dialog[open] .justify-end > button')].map((b) => [b.textContent, b.disabled])]`),
     ['password', 'off', 'one', 'Sessions use it as $NAME', [['Cancel', false], ['Add', true]]], 'a hidden value, This task picked, and Add waits for a name and a value');
@@ -1978,7 +1984,7 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await steady('side-bar', [['#side-toggle', [1, 3, 4, 6]], ['#sb-messages', [1, 2, 3, 4, 6]], ['.tab-bar', [1, 4]]], () => click('#side-toggle'), () => click('#side-toggle'));
   await until('side bar shown', async () => !(await hidden()));
   await openTab('notes');
-  await steady('group-fold', [['#secret-add', [0, 1, 2, 3, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
+  await steady('group-fold', [['#context-new', [0, 1, 2, 3, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
     () => click('.group[data-group="secrets"] .fold'), () => click('.group[data-group="secrets"] .fold'));
   await openTab('chat');
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
@@ -2017,7 +2023,7 @@ step('the chat\'s top holds no empty rows: with nothing to warn about the alert 
 step('the secret dialog shuts by its Cancel or Esc and its Add waits for a name and a value; side bar buttons are borderless, one size, in one right column; rows show no owner or date', async () => {
   const form = '#secret-box';
   await openTab('notes');
-  await click('#secret-add');
+  await newInContext('secret');
   await until('the dialog', `document.activeElement?.id === 'secret-name'`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('${form} .justify-end button')].map((b) => [b.textContent.trim(), b.disabled])`), [['Cancel', false], ['Add', true]], 'its Cancel and Add, which waits');
   assert.deepEqual(await js(`return ['#secret-name', '#secret-value'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })`).then(([a, b]) => a[0] === b[0] && a[1] === b[1]), true, 'Name and Value line up, one width');
@@ -2025,11 +2031,11 @@ step('the secret dialog shuts by its Cancel or Esc and its Add waits for a name 
   assert.equal(await js(`return document.querySelector('#secret-save').disabled`), true, 'a name alone is not enough');
   key('Escape');
   await until('Esc shuts it', `!document.querySelector('${form}')`);
-  await click('#secret-add');
+  await newInContext('secret');
   await until('the dialog again, empty', `document.activeElement?.id === 'secret-name' && document.activeElement.value === ''`);
   await click(`${form} [data-variant="text"]`);
   await until('Cancel shuts it', `!document.querySelector('${form}')`);
-  await click('#secret-add');
+  await newInContext('secret');
   await until('the dialog a third time', `document.activeElement?.id === 'secret-name'`);
   await fillSecret('UI_CHECK', 'short1');
   await click('#secret-save');
@@ -2144,7 +2150,7 @@ step('a session\'s message while another part is shown: the Chats icon counts it
 });
 
 const writer = (sel) => `(window.monaco?.editor.getEditors() || []).find((e) => document.querySelector(${JSON.stringify(sel)})?.contains(e.getDomNode()))`;
-const T ={ writer, fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds, closeAllTabs, SESSION, openSession };
+const T ={ writer, fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, newInContext, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds, closeAllTabs, SESSION, openSession };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only && !only.includes('e2e')) steps.length = 0;
 const PARTS = path.join(__dirname, 'e2e');
