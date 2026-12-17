@@ -309,6 +309,10 @@
   const divider = ({ vertical = false, inset = false } = {}) => h('div', { role: 'separator', 'aria-orientation': vertical ? 'vertical' : null,
     class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
 
+  const footBlock = ({ label, top, main, tools = [] } = {}) => h('div', { role: 'group', 'aria-label': label,
+    class: 'foot-block box-border flex shrink-0 flex-col gap-2 border-0 border-t border-solid border-outline-variant bg-surface-container px-3 py-3' }, top,
+  h('div', { class: 'flex flex-wrap items-center justify-end gap-1' }, h('div', { class: 'flex min-w-fit flex-1 *:flex-1' }, main), tools.length > 0 && h('div', { class: 'flex items-center gap-1' }, tools)));
+
   const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
   function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label, onClick } = {}) {
     const look = `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-green'}`;
@@ -333,5 +337,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, footBlock, avatar, elevation });
 })(window);

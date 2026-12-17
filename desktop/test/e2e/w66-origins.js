@@ -33,7 +33,7 @@ module.exports = (step, T) => {
     await T.closeAllTabs();
     await T.openSession();
     await T.openTab('notes');
-    await T.click('#taskdoc-add');
+    await T.newInContext('doc');
     await T.until('the New document dialog', `!!document.querySelector('#newdoc-path')`);
     await T.js(`const i = document.querySelector('#newdoc-path'); i.value = 'Origin check'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1`);
     await T.until('it opens for writing', `Tabs.active()?.key === 'taskdoc:origin-check'`, 10000);

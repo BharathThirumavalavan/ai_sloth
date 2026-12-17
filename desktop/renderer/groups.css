@@ -14,6 +14,9 @@
 #side:has(.group[data-group="files"]:not(.off, .tab-off)) #side-foot > [data-part="code"],
 #side:has(.group[data-group^="skills"]:not(.off, .tab-off)) #side-foot > [data-part="skills"] { display: flex; }
 #side:has(.group:is([data-group="files"], [data-group^="skills"]):not(.off, .tab-off)) #side-scroll { padding-bottom: 76px; }
+#side-blocks > [data-part] { display: none; margin: 0 -4px -8px -8px; }
+#side:has(.group[data-group="changes"]:not(.off, .tab-off)) #side-blocks > [data-part="scm"],
+#side:has(.group[data-group="taskdocs"]:not(.off, .tab-off)) #side-blocks > [data-part="notes"] { display: flex; }
 .fold-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--color-on-surface-variant); }
 
 #groups { flex: 1; min-height: 0; display: flex; }

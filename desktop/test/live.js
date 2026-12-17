@@ -40,7 +40,8 @@ app.whenReady().then(async () => {
       await until('back in the chat', `!document.querySelector('#view-chat').hidden`, 5000);
     }
 
-    await click('#secret-add');
+    await click('#context-new');
+    await click('[role=menu][aria-label="New in Context"] [data-value="secret"]');
     await js(`for (const [id, v] of [['secret-name', 'LIVE_CHECK_TOKEN'], ['secret-value', 'made-up-value-for-the-live-check']]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }`);
     await click('#secret-save');
     await until('the secret is listed', `document.querySelector('#grp-secrets .secret .grow')?.textContent === 'LIVE_CHECK_TOKEN'`, 15000);

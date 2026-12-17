@@ -599,9 +599,10 @@ function paintScm() {
   keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && nested().map(([r, depth]) => repoRow(r, r === shown, depth)));
   foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
-  const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
+  const listArea = box.querySelector(':scope > .scm-list');
   const facts = shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0, SC.committed, reviewsOpen()];
-  keyed(commitArea, [facts], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
+  keyed($('.scm-commit-area'), [facts], () => shown && !shown.error && messageField(shown));
+  keyed($('#scm-action'), [facts], () => shown && !shown.error && actionButton(shown));
   const where = shown ? ` · ${shown.name} · ${shown.branch || 'detached'}` : '';
   const repoName = $('#side-scroll .group[data-group="changes"] .fold-repo');
   if (repoName.textContent !== where) Object.assign(repoName, { textContent: where, title: where.slice(3) });
@@ -627,7 +628,7 @@ function onScmClick(e) {
 
 const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmChanged, refreshed: scmRefreshed };
 addEventListener('DOMContentLoaded', () => {
-  $('#grp-changes').append(h('div', { class: 'scm-commit-area flex flex-col gap-1.5 px-2 pt-1 pb-2 empty:hidden' }), h('div', { class: 'scm-list' }));
+  $('#grp-changes').append(h('div', { class: 'scm-list' }));
   Tree.mount($('#grp-repos'));
   Tree.mount($('#grp-changes'));
   for (const el of [$('#grp-repos'), $('#grp-changes')]) {
@@ -635,10 +636,11 @@ addEventListener('DOMContentLoaded', () => {
     el.addEventListener('contextmenu', onScmMenu);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }
-  const tool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, onClick }), id);
+  const tool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
   const push = tool('cloud_upload', 'Push', 'scm-push', () => { const r = shownRepo(); if (r) M3.waveWhile(push, gitDo(r.repo, 'scm_push', {}, 'Push')); });
-  $('#changes-acts').after(h('span', { class: 'flex shrink-0 items-center' }, withId(tool('refresh', 'Refresh', 'scm-refresh', () => Statusbar.readPulls()), null, { 'data-refresh': 'changes' }), push,
-    withId(tool('more_vert', 'More Actions…', 'scm-more', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); }), null, { 'aria-haspopup': 'menu' })));
+  $('#side-blocks').append(withId(M3.footBlock({ label: 'Commit', top: h('div', { class: 'scm-commit-area flex flex-col empty:hidden' }), main: h('div', { id: 'scm-action', class: 'flex' }),
+    tools: [withId(tool('refresh', 'Refresh', 'scm-refresh', () => Statusbar.readPulls()), null, { 'data-refresh': 'changes' }), push,
+      withId(tool('more_vert', 'More Actions…', 'scm-more', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); }), null, { 'aria-haspopup': 'menu' })] }), null, { 'data-part': 'scm' }));
   addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], scmRefresh);
 });

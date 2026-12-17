@@ -262,6 +262,11 @@
         h('span', { class: 'text-body-medium', text: 'Full width' }), M3.divider(),
         h('span', { class: 'text-body-medium', text: 'Inset' }), M3.divider({ inset: true })),
       M3.divider({ vertical: true }), h('span', { class: 'self-center text-body-medium', text: 'Vertical' })));
+  section('foot-block', 'Side bar foot block',
+    row(cell('a message, Commit and its tools', h('div', { class: 'w-72' }, M3.footBlock({ label: 'Commit', top: M3.textField({ variant: 'filled', placeholder: 'Message' }),
+      main: M3.splitButton({ label: 'Commit', icon: 'check', size: 36, wide: true, menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }] }),
+      tools: ['refresh', 'cloud_upload', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) }))),
+    cell('one New button', h('div', { class: 'w-72' }, M3.footBlock({ label: 'New in Context', main: M3.button({ label: 'New', icon: 'add', variant: 'tonal', size: 36 }) })))));
   section('avatar', 'Avatar (MaterialShapes)',
     row(cell('cookie 32', M3.avatar({ initials: 'AS', label: 'Account' })), cell('cookie 40', M3.avatar({ initials: 'AS', size: 40 })),
       cell('sunny badge', h('span', { class: 'relative flex size-7 items-center justify-center text-primary-container' },

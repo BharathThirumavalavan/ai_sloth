@@ -8,7 +8,7 @@ module.exports = (step, T) => {
   const typeIn = (value) => T.js(`const i = document.querySelector('#newdoc-path'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
   const rows = () => T.js(`return [...document.querySelectorAll('#grp-taskdocs [data-id]')].map((r) => r.dataset.id)`);
   const open = async () => {
-    await T.click('#taskdoc-add');
+    await T.newInContext('doc');
     await T.until('the New document dialog', `!!document.querySelector('#newdoc-path')`);
   };
   const commentOn = async (slug, where, words) => {

@@ -255,9 +255,7 @@ $('#side-scroll .group[data-group="taskdocs"]').after(dictionaryRow, ...noteSect
 function paintNoteKinds() {
   const on = Tabs.active(), words = NOTES.lists.words?.length || 0, decisions = NOTES.lists.decisions || [], picked = on?.kind === 'dictionary';
   keyed($('#grp-notes-words'), ['dictionary', words, picked], () => M3.list({ label: 'Dictionary', selected: picked ? 'dictionary' : null, onSelect: () => Tabs.open(DICTIONARY),
-    items: [{ id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', trailing: h('span', { class: '-mr-3 flex items-center gap-1' },
-      words ? M3.countBadge({ count: words, role: 'neutral', label: `${words} words` }) : null,
-      withId(M3.iconButton({ icon: 'add', label: 'New word', onClick: (e) => { e.stopPropagation(); startWordAdd(e.currentTarget); } }), 'word-add')) }] }));
+    items: [{ id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', trailing: words ? M3.countBadge({ count: words, role: 'neutral', label: `${words} words` }) : null }] }));
   foldSum('notes:decisions', decisions.length ? `${decisions.length}` : '', true, decisions.length);
   sideList($('#grp-notes-decisions'), { label: 'Decisions', multi: true, selected: on?.kind === 'noteitem' ? on.id : null, onOpen: openDecisions,
     onPick: (id, it, e) => openNoteItem('decisions', id, { ...howOpened(e), preview: true }),

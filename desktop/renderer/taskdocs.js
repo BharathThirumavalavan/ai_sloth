@@ -83,7 +83,7 @@ function paintDocKind(kind, docs, shown) {
   keyed(inner, [docs, naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
     dirs.length ? M3.list({ label: 'Docs', tree: true, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, onToggle: toggleDir, items: docTree(docs, dirs) })
       : docs.length ? M3.list({ label: `${capital(kind)}s`, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, items: docs.map(docItem) })
-        : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: + on Docs makes one.' : 'None yet: + makes one.' })]);
+        : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: New, below, makes one.' : 'None yet: + makes one.' })]);
 }
 
 const tdUnder = (f, d) => d.folder === f || String(d.folder).startsWith(`${f}/`);
