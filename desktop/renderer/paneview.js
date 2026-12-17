@@ -85,7 +85,7 @@ const Panes = (() => {
   const tool = (name, cls) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh' }), null, { class: cls, 'data-refresh': name });
   function addTool(g) {
     const name = g.dataset.group.split(':')[0], fold = g.querySelector(':scope > .fold');
-    const footed = [...document.querySelectorAll('#side-foot [data-refresh]')].some((b) => loaders[b.dataset.refresh] === loaders[name]);
+    const footed = [...document.querySelectorAll('#side [data-refresh]:not(.add)')].some((b) => loaders[b.dataset.refresh] === loaders[name]);
     if (!loaders[name] || g.querySelector('[data-refresh]')) return;
     if (fold) { const title = h('div', { class: 'side-title' }); fold.replaceWith(title); title.append(fold); }
     if (!footed) g.querySelector(':scope > .side-title')?.append(tool(name, 'add'));

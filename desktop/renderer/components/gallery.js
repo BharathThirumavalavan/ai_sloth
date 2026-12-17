@@ -81,11 +81,11 @@
     row(cell('with a count badge', M3.iconButton({ icon: 'comment', label: 'Show comments', toggle: true, badge: M3.countBadge({ count: 3, role: 'secondary' }) })),
       cell('full screen of its box', fullScreenBox),
       cell('edge tab', M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' })),
-      cell('edge tab with a count', (() => { const b = M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' }); b.setCount(2, '2 questions'); return b; })())));
+      cell('edge tab, something needs you', (() => { const b = M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' }); b.setCount(2, '2 questions'); return b; })())));
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('extended FAB', M3.fab({ icon: 'add', label: 'New task', extended: true })),
       cell('floating toolbar', M3.floatingToolbar({ label: 'Files', buttons: ['note_add', 'refresh', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) })),
-      cell('raised split button', M3.splitButton({ label: 'Commit', icon: 'check', size: 56, raised: true, menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }] })),
+      cell('full-width split button', h('div', { class: 'w-72' }, M3.splitButton({ label: 'Commit', icon: 'check', size: 36, wide: true, menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }] }))),
       cell('wavy progress', M3.wavyProgress({ label: 'Working' })),
       cell('session marks', h('span', { class: 'flex items-center gap-3' }, M3.stateMark({ state: 'working' }), M3.stateMark({ state: 'waiting' })))),
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),

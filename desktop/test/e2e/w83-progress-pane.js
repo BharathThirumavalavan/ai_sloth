@@ -38,9 +38,28 @@ module.exports = (step, T) => {
   step('W83 the edge button opens the Progress pane: the question card moves to Needs you, one copy only; the X closes it and the card comes back to the thread', async () => {
     const asked = await T.js(`return String(waitingSlots().reduce((n, s) => n + s.querySelectorAll('.ask-row').length, 0))`);
     assert.ok(Number(asked) >= 2, `the open questions of this chat are counted: ${asked}`);
-    await T.until('the edge button with the count of open questions', `!document.querySelector('#pane-edge').hidden && document.querySelector('#pane-open [role=status]')?.textContent === '${asked}'`, 10000);
-    assert.ok(await T.js(`return ${onScreen("document.querySelector('#pane-open')")}`), 'the edge button is on screen');
+    await T.until('the edge handle naming the open questions', `!document.querySelector('#pane-edge').hidden && document.querySelector('#pane-open').getAttribute('aria-label') === 'Open Progress (ctrl+alt+b), ${asked} open questions'`, 10000);
+    assert.ok(await T.js(`return ${onScreen("document.querySelector('#pane-open')")}`), 'the edge handle is on screen');
+    const look = () => T.js(`const b = document.querySelector('#pane-open'), r = b.getBoundingClientRect(), dot = b.querySelector('.bg-error-container'), main = document.querySelector('#main').getBoundingClientRect();
+      return [Math.round(r.width), Math.round(r.height), getComputedStyle(b.querySelector('.icon')).opacity, !dot.hidden, Math.round(r.right) <= Math.round(main.right), b.dataset.tip]`);
+    await T.sleep(400);
+    assert.deepEqual(await look(), [6, 64, '0', true, true, `Open Progress (ctrl+alt+b), ${asked} open questions`], 'at rest a 6 × 64 px handle with a dot, no number; the count in its name and tooltip');
     await shot('w83-pane-closed');
+    const [hx, hy] = await T.js(`const r = document.querySelector('#pane-open').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    T.wc.sendInputEvent({ type: 'mouseMove', x: hx, y: hy });
+    await T.sleep(400);
+    assert.deepEqual((await look()).slice(0, 3), [24, 80, '1'], 'the pointer grows it into the 24 × 80 px button with its icon');
+    await shot('w83-pane-handle-hovered');
+    T.wc.sendInputEvent({ type: 'mouseMove', x: hx - 300, y: hy });
+    await T.js(`document.querySelector('#pane-open').focus(); return 1`);
+    T.key('Tab', ['shift']);
+    T.key('Tab');
+    await T.sleep(400);
+    assert.deepEqual([...(await look()).slice(0, 3), await T.js(`return document.activeElement.id`)], [24, 80, '1', 'pane-open'], 'keyboard focus grows it too');
+    await shot('w83-pane-handle-focused');
+    T.key('Enter');
+    await T.until('Enter opens the pane', `!document.querySelector('#progress-pane').hidden`, 5000);
+    await T.js(`await setPane(false); return 1`);
     await T.click('#pane-open');
     await T.until('the pane with its cards', `!document.querySelector('#progress-pane').hidden && !!document.querySelector('#pane-progress [data-panel-card="work"]')`, 10000);
     const open = await T.js(`const f = ${FORM}; return [!!f.closest('#needs-list'), document.querySelectorAll('.answer-form[data-q="' + f.dataset.q + '"]').length, !!${NOTE}.querySelector('.answer-form'),

@@ -15,16 +15,16 @@
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
   const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2', withTrailing: 'pr-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3', withTrailing: 'pr-3' },
-    40: { box: 'h-10 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' },
-    56: { box: 'h-14 px-5', withIcon: 'pl-4', withTrailing: 'pr-4' } };
+    36: { box: 'h-9 px-4', withIcon: 'pl-3', withTrailing: 'pr-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' },
+    48: { box: 'h-12 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' } };
 
   function button({ label, variant = 'filled', icon: name, trailing, size = 28, disabled, onClick, type = 'button' } = {}) {
-    const sized = BUTTON_SIZE[size >= 56 ? 56 : size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
+    const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 36 ? 36 : size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''} ${trailing ? sized.withTrailing : ''}` },
-    name && icon(name, { size: size >= 56 ? 24 : 18 }), text, trailing && icon(trailing, { size: 18 }));
+    name && icon(name, { size: 18 }), text, trailing && icon(trailing, { size: 18 }));
     el.setLabel = (next) => { text.textContent = next; };
     return variant === 'floating' ? el : pressMorph(el);
   }
@@ -41,7 +41,7 @@
     const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : size >= 28 ? 18 : 16 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 56 ? 'h-14 w-12' : size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
+      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 36 ? 'h-9 w-10' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
     badge && h('span', { class: 'pointer-events-none absolute -right-0.5 -top-0.5 flex' }, badge));
     let painted = '';
     const paint = (on) => {
@@ -74,13 +74,13 @@
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
-  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [], size = 28, raised = false } = {}) {
+  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [], size = 28, wide = false } = {}) {
     const lead = pressMorph(button({ label, icon: name, disabled, onClick, size }), ['14px', '8px', '8px', '14px']);
     const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled: disabled && items.every((it) => it.disabled), size,
       onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
     arrow.setAttribute('aria-haspopup', 'menu');
-    if (raised) for (const b of [lead, arrow]) b.classList.add('shadow-level-3');
-    return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
+    if (wide) lead.classList.add('flex-1');
+    return h('div', { class: `split-button flex gap-0.5 ${wide ? 'w-full' : ''}` }, lead, arrow);
   }
 
   function floatingToolbar({ label, buttons = [] } = {}) {
@@ -111,10 +111,16 @@
   }
 
   function edgeTab({ icon: name, label, onClick } = {}) {
-    const badge = h('span', { class: 'absolute -left-2 -top-2 flex' });
+    const dot = h('span', { class: 'absolute -left-1 -top-1 size-2 rounded-full bg-error-container', hidden: true });
+    const glyph = icon(name, { size: 18, cls: 'opacity-0 transition-opacity group-hover/edge:opacity-100 group-focus-visible/edge:opacity-100' });
     const el = h('button', { type: 'button', 'aria-label': label, onclick: onClick, 'data-variant': 'edge',
-      class: `${BASE} relative h-20 w-6 rounded-l-medium rounded-r-none border-0 bg-surface-container-high text-on-surface-variant shadow-level-1 hover:shadow-level-2` }, icon(name, { size: 18 }), badge);
-    el.setCount = (n, words) => badge.replaceChildren(...(n ? [root.M3.countBadge({ count: n, role: 'attention', label: words })] : []));
+      class: `${BASE} group/edge relative h-16 w-1.5 rounded-l-small rounded-r-none border-0 bg-surface-container-highest p-0 text-on-surface-variant transition-all hover:h-20 hover:w-6 hover:shadow-level-2 focus-visible:h-20 focus-visible:w-6` }, glyph, dot);
+    el.setCount = (n, words) => {
+      dot.hidden = !n;
+      const said = n ? `${label}, ${words}` : label;
+      el.setAttribute('aria-label', said);
+      tooltip(el, said);
+    };
     if (label) tooltip(el, label);
     return el;
   }
