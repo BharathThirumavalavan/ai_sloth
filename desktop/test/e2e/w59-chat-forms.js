@@ -62,7 +62,7 @@ module.exports = (step, T) => {
     await zoom(NOTE, 'w59-fold-open-zoom');
   });
 
-  step('W59 Auto, Short, Medium and Long sit in the chat box\'s bottom row, Auto by default and sending no line; a click on Short sends "Reply length: short" to the session, not into the bubble; the pick survives a restart; back on Auto the line stops', async () => {
+  step('W59 Reply length (Auto, Short, Medium, Long) sits in the Model and effort menu, not the chat box; Auto by default and sending no line; Short sends "Reply length: short" to the session, not into the bubble; the pick survives a restart; back on Auto the line stops', async () => {
     const group = path.join(fx.g, 'group.json');
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
     ok(tool(T.SESSION,'send_message', { text: FREE }));
@@ -71,10 +71,15 @@ module.exports = (step, T) => {
     const NOTE = noteWith('The wait before a retry is 2 seconds');
     await T.until('the reply in the chat', `!!${NOTE}`, 15000);
     assert.equal(await T.js(`return document.querySelectorAll('#items .note-sizes').length`), 0, 'no size buttons under replies');
-    assert.equal(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].some((m) => m.textContent.includes('Reply size'))`), false, 'no Reply size in a menu');
-    const picked = `[...document.querySelectorAll('#reply-length [role=radio]')].map((b) => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join()`;
-    await T.js(`delete prefs.replyLength; savePrefs(); document.querySelector('#reply-length').dataset.key = ''; paintReplyLength(); return 1`);
-    assert.equal(await T.js(`return ${picked}`), 'checkAuto*,checkShort,checkMedium,checkLong', 'Auto by default');
+    assert.equal(await T.js(`return document.querySelector('#reply-length')`), null, 'no length buttons in the chat box');
+    const menuLine = async () => {
+      await T.click('#chat-tune');
+      const line = await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.textContent).filter((t) => t.includes('Reply length')).at(-1) || ''`);
+      await T.js(`document.querySelectorAll('[role=menu]').forEach((m) => m.remove()); return 1`);
+      return line;
+    };
+    await T.js(`delete prefs.replyLength; savePrefs(); return 1`);
+    assert.match(await menuLine(), /Reply length: Auto/, 'Auto by default, in the menu');
     const sent = path.join(fx.g, 'talk-sent.jsonl');
     const ask = async (words) => {
       await T.js(`msg.value = ${JSON.stringify(words)}; msg.dispatchEvent(new Event('input')); submit(); return 1`);
@@ -90,15 +95,15 @@ module.exports = (step, T) => {
       await zoom(`document.querySelector('#composer')`, `w59-reply-length-${w}`);
     }
     await T.size(size[0], size[1]);
-    await T.click('#reply-length [role=radio]:nth-child(2)');
-    assert.equal(await T.js(`return ${picked}`), 'checkAuto,checkShort*,checkMedium,checkLong');
+    await T.js(`setReplyLength('short'); return 1`);
+    assert.match(await menuLine(), /Reply length: Short/);
     assert.match(await ask('How long is the wait?'), /^\[from the user, message \d+\] How long is the wait\?\nReply length: short$/, 'the session gets the length');
     assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'How long is the wait?', 'the user\'s line keeps only what they typed');
     await T.until('the bubble shows only the question', `[...document.querySelectorAll('#items .you .bubble')].at(-1)?.textContent.includes('How long is the wait?') && ![...document.querySelectorAll('#items .you .bubble')].some((b) => b.textContent.includes('Reply length'))`);
     await T.js(`location.reload()`);
-    await T.until('the window back with Short picked', `document.querySelector('#reply-length [aria-checked=true]')?.textContent.trim() === 'checkShort'`, 15000);
-    await T.click('#reply-length [role=radio]:first-child');
-    assert.equal(await T.js(`return ${picked}`), 'checkAuto*,checkShort,checkMedium,checkLong');
+    await T.until('the window back', `!!document.querySelector('#chat-tune')`, 15000);
+    assert.match(await menuLine(), /Reply length: Short/, 'Short survives a restart');
+    await T.js(`setReplyLength('auto'); return 1`);
     assert.match(await ask('And the backoff?'), /^\[from the user, message \d+\] And the backoff\?$/, 'back on Auto the line stops');
   });
 
