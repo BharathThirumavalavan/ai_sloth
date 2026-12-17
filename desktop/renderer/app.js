@@ -1186,7 +1186,8 @@ function wire() {
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  $('#secret-add').addEventListener('click', () => openSecretForm());
+  $('#secret-add').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'New secret', onClick: () => openSecretForm() }), 'secret-add'));
+  $('#taskdoc-add').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'New doc', onClick: () => newDocDialog() }), 'taskdoc-add'));
   $('#working-wave').replaceWith(M3.wavyProgress({ label: 'Working' }));
   $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: () => newChat() }), 'chat-new'));
   $('#chat-board').replaceWith(withId(M3.iconButton({ icon: 'dashboard', label: 'Sessions board: what each session is working on', onClick: () => openSessions() }), 'chat-board'));

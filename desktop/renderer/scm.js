@@ -545,18 +545,19 @@ function messageField(repo) {
 }
 
 function actionButton(repo) {
-  const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state, fab = (label, icon, onClick) => withId(M3.fab({ label, icon, extended: true, onClick }), 'scm-commit-button');
+  const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state;
+  const wide = (label, icon, onClick, disabled) => withId(M3.button({ label, icon, size: 36, disabled, onClick }), 'scm-commit-button', { class: 'w-full' });
   if (SC.committed === repo.repo) {
-    const done = fab('Committed', 'check');
+    const done = wide('Committed', 'check');
     M3.motion.turn(done.querySelector('.icon'));
     return done;
   }
-  if (idle && !repo.detached && !repo.upstream) return fab('Publish Branch', 'cloud_upload', () => publishBranch(repo));
-  if (idle && repo.upstream && repo.ahead + repo.behind) return fab(`Sync Changes ${counts(repo)}`, 'sync', () => sync(repo));
+  if (idle && !repo.detached && !repo.upstream) return wide('Publish Branch', 'cloud_upload', () => publishBranch(repo));
+  if (idle && repo.upstream && repo.ahead + repo.behind) return wide(`Sync Changes ${counts(repo)}`, 'sync', () => sync(repo));
   const label = repo.state ? 'Continue' : 'Commit';
-  if (repo.state || repo.detached) return withId(M3.fab({ label, icon: 'check', extended: true, disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button');
+  if (repo.state || repo.detached) return wide(label, 'check', () => commitShown(repo), idle);
   const held = reviewsOpen();
-  const split = M3.splitButton({ label, icon: 'check', disabled: idle, size: 56, raised: true, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
+  const split = M3.splitButton({ label, icon: 'check', disabled: idle, size: 36, wide: true, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
     { label: 'Commit', icon: 'check', disabled: idle, onClick: () => commitShown(repo) },
     { label: 'Commit & Push', icon: 'upload', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
     { label: 'Commit & Sync', icon: 'sync', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
@@ -600,8 +601,7 @@ function paintScm() {
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
   const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
   const facts = shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0, SC.committed, reviewsOpen()];
-  keyed(commitArea, [facts], () => shown && !shown.error && messageField(shown));
-  keyed($('#scm-fab'), [facts], () => shown && !shown.error && actionButton(shown));
+  keyed(commitArea, [facts], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
   const where = shown ? ` · ${shown.name} · ${shown.branch || 'detached'}` : '';
   const repoName = $('#side-scroll .group[data-group="changes"] .fold-repo');
   if (repoName.textContent !== where) Object.assign(repoName, { textContent: where, title: where.slice(3) });
@@ -635,7 +635,10 @@ addEventListener('DOMContentLoaded', () => {
     el.addEventListener('contextmenu', onScmMenu);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }
-  $('#scm-more').addEventListener('click', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); });
+  const tool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, onClick }), id);
+  const push = tool('cloud_upload', 'Push', 'scm-push', () => { const r = shownRepo(); if (r) M3.waveWhile(push, gitDo(r.repo, 'scm_push', {}, 'Push')); });
+  $('#changes-acts').after(h('span', { class: 'flex shrink-0 items-center' }, withId(tool('refresh', 'Refresh', 'scm-refresh', () => Statusbar.readPulls()), null, { 'data-refresh': 'changes' }), push,
+    withId(tool('more_vert', 'More Actions…', 'scm-more', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); }), null, { 'aria-haspopup': 'menu' })));
   addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], scmRefresh);
 });

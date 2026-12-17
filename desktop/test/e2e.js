@@ -767,8 +767,8 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   const secret = 'tok-4f9a-NOT-A-REAL-ONE', file = path.join(fx.g, 'credentials', 'ACCESS_TOKEN.keyring');
   const task = path.basename(fs.realpathSync(fx.g));
   await openTab('notes');
-  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*No secrets saved: Secret below adds one\.\s*$/, 'an empty list says how to add one');
-  assert.deepEqual(await js(`const b = document.querySelector('#secret-add'); return [b.closest('[role=toolbar]')?.getAttribute('aria-label'), b.textContent, b.getAttribute('aria-label'), b.dataset.tip]`), ['Add to the context', 'addSecret', 'New secret', 'New secret'], 'Secret sits in the Context toolbar: a + and its word, named and tipped New secret');
+  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*add\s*No secrets saved: \+ on Secrets adds one\.\s*$/, 'an empty list says how to add one');
+  assert.deepEqual(await js(`const b = document.querySelector('#secret-add'); return [!!b.closest('.group[data-group="secrets"] > .side-title'), b.textContent, b.getAttribute('aria-label'), b.dataset.tip]`), [true, 'add', 'New secret', 'New secret'], 'Secret\'s + sits on its section header, named and tipped New secret');
   await click('#secret-add');
   await until('the Add a secret dialog opens, the keys in its name', `document.querySelector('dialog[open] h2')?.textContent === 'Add a secret' && document.activeElement?.id === 'secret-name'`);
   assert.deepEqual(await js(`const v = document.querySelector('#secret-value'); return [v.type, v.autocomplete, document.querySelector('#secret-shared [aria-checked=true]')?.dataset.id, document.querySelector('#secret-uses').textContent, [...document.querySelectorAll('dialog[open] .justify-end > button')].map((b) => [b.textContent, b.disabled])]`),
