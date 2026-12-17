@@ -313,6 +313,8 @@
 .m3-slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--gap), 0 0 0 5px var(--color-primary), 0 0 0 6px var(--gap); }
 .m3-slider.mix input[type="range"] { opacity: .45; }
 
+.floating-toolbar > button:not(:disabled) { color: var(--color-on-primary-container); }
+
 .split-button > button:first-child { border-radius: 14px var(--radius-extra-small) var(--radius-extra-small) 14px; }
 .split-button > button:last-child { border-radius: var(--radius-extra-small) 14px 14px var(--radius-extra-small); transition-property: color, background-color, box-shadow, border-radius; }
 .split-button > button[aria-expanded='true'] { border-radius: 14px; }

@@ -177,16 +177,16 @@ function buildShell() {
 addEventListener('DOMContentLoaded', buildSideFoot);
 function buildSideFoot() {
   const tool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
-  const worded = (icon, label, id, onClick) => withId(M3.button({ label, icon, variant: 'quiet', size: 32, onClick }), id);
-  const part = (id, place, ...kids) => M3.h('div', { 'data-part': id, class: `flex flex-wrap items-end gap-1 ${place}` }, ...kids);
+  const worded = (label, id, onClick) => M3.tooltip(withId(M3.button({ label, icon: 'add', variant: 'quiet', size: 32, onClick }), id, { 'aria-label': `New ${label.toLowerCase()}` }), `New ${label.toLowerCase()}`);
+  const part = (id, place, ...kids) => M3.h('div', { 'data-part': id, class: `flex flex-wrap items-center gap-1 ${place}` }, ...kids);
   const push = tool('cloud_upload', 'Push', 'scm-push', () => { const r = shownRepo(); if (r) M3.waveWhile(push, gitDo(r.repo, 'scm_push', {}, 'Push')); });
   $('#side-foot').replaceChildren(
     part('code', 'justify-center', M3.floatingToolbar({ label: 'Files', buttons: [tool('note_add', 'New File', 'files-add'), tool('create_new_folder', 'New Folder', 'files-folder'),
       tool('refresh', 'Refresh', 'files-refresh'), tool('unfold_less', 'Collapse Folders', 'files-collapse')] })),
     part('scm', 'justify-between', M3.floatingToolbar({ label: 'Source control', buttons: [withId(tool('refresh', 'Refresh', 'scm-refresh', () => Statusbar.readPulls()), null, { 'data-refresh': 'changes' }), push,
       withId(tool('more_vert', 'More Actions…', 'scm-more'), null, { 'aria-haspopup': 'menu' })] }), M3.h('span', { id: 'scm-fab', class: 'ml-auto flex empty:hidden' })),
-    part('notes', 'justify-center', M3.floatingToolbar({ label: 'Add to the context', buttons: [worded('spellcheck', 'Word', 'word-add', (e) => startWordAdd(e.currentTarget)),
-      worded('description', 'Doc', 'taskdoc-add', () => newDocDialog()), worded('key', 'Secret', 'secret-add')] })),
+    part('notes', 'justify-center', M3.floatingToolbar({ label: 'Add to the context', buttons: [worded('Word', 'word-add', (e) => startWordAdd(e.currentTarget)),
+      worded('Doc', 'taskdoc-add', () => newDocDialog()), worded('Secret', 'secret-add')] })),
     part('skills', 'justify-end', withId(M3.fab({ icon: 'download', label: 'Import from Claude Code', extended: true, onClick: () => Settings.open('import') }), 'skills-import-open')));
 }
 
