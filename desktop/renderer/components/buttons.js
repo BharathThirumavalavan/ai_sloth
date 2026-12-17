@@ -15,15 +15,16 @@
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
   const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2', withTrailing: 'pr-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3', withTrailing: 'pr-3' },
-    40: { box: 'h-10 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' } };
+    40: { box: 'h-10 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' },
+    56: { box: 'h-14 px-5', withIcon: 'pl-4', withTrailing: 'pr-4' } };
 
   function button({ label, variant = 'filled', icon: name, trailing, size = 28, disabled, onClick, type = 'button' } = {}) {
-    const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
+    const sized = BUTTON_SIZE[size >= 56 ? 56 : size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''} ${trailing ? sized.withTrailing : ''}` },
-    name && icon(name, { size: 18 }), text, trailing && icon(trailing, { size: 18 }));
+    name && icon(name, { size: size >= 56 ? 24 : 18 }), text, trailing && icon(trailing, { size: 18 }));
     el.setLabel = (next) => { text.textContent = next; };
     return variant === 'floating' ? el : pressMorph(el);
   }
@@ -40,7 +41,7 @@
     const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : size >= 28 ? 18 : 16 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
+      class: `${BASE} ${size >= 56 ? 'h-14 w-12' : size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
     badge && h('span', { class: 'pointer-events-none absolute -right-0.5 -top-0.5 flex' }, badge));
     let painted = '';
     const paint = (on) => {
@@ -83,7 +84,7 @@
   }
 
   function floatingToolbar({ label, buttons = [] } = {}) {
-    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex items-center gap-0.5 rounded-full bg-surface-container-highest p-1 shadow-level-3' }, buttons);
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'floating-toolbar inline-flex items-center gap-0.5 rounded-full bg-primary-container px-1 py-2 shadow-level-3' }, buttons);
     onArrows(el, buttons, () => {});
     return el;
   }

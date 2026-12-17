@@ -85,7 +85,7 @@
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('extended FAB', M3.fab({ icon: 'add', label: 'New task', extended: true })),
       cell('floating toolbar', M3.floatingToolbar({ label: 'Files', buttons: ['note_add', 'refresh', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) })),
-      cell('raised split button', M3.splitButton({ label: 'Commit', icon: 'check', size: 48, raised: true, menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }] })),
+      cell('raised split button', M3.splitButton({ label: 'Commit', icon: 'check', size: 56, raised: true, menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }] })),
       cell('wavy progress', M3.wavyProgress({ label: 'Working' })),
       cell('session marks', h('span', { class: 'flex items-center gap-3' }, M3.stateMark({ state: 'working' }), M3.stateMark({ state: 'waiting' })))),
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),

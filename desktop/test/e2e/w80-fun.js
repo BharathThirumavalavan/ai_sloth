@@ -24,6 +24,8 @@ module.exports = (step, T) => {
     for (const id of ['scm-refresh', 'scm-push', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
     assert.match(await T.js(`return document.querySelector('[data-group="changes"] .fold-repo').textContent`), /^ · \S+ · \S+$/, 'Changes · repository · branch');
     assert.equal(await T.js(`return document.querySelectorAll('#side-scroll .group[data-group="changes"] [data-refresh], #side-scroll .group[data-group="repos"] [data-refresh]').length`), 0, 'one Refresh: the toolbar\'s');
+    assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), t = r('#side-foot [data-part="scm"] [role=toolbar]'), f = r('#scm-commit-button');
+      return [t.height, f.height, Math.round(t.top + t.height / 2) === Math.round(f.top + f.height / 2)]`), [48, 56, true], 'a 48 px toolbar centred beside the 56 px Commit FAB');
     await T.shot('fun-1-scm');
     await T.openTab('notes');
     for (const id of ['word-add', 'taskdoc-add', 'secret-add']) await inside(`#${id}`);

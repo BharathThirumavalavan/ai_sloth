@@ -556,7 +556,7 @@ function actionButton(repo) {
   const label = repo.state ? 'Continue' : 'Commit';
   if (repo.state || repo.detached) return withId(M3.fab({ label, icon: 'check', extended: true, disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button');
   const held = reviewsOpen();
-  const split = M3.splitButton({ label, icon: 'check', disabled: idle, size: 48, raised: true, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
+  const split = M3.splitButton({ label, icon: 'check', disabled: idle, size: 56, raised: true, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
     { label: 'Commit', icon: 'check', disabled: idle, onClick: () => commitShown(repo) },
     { label: 'Commit & Push', icon: 'upload', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
     { label: 'Commit & Sync', icon: 'sync', disabled: idle, onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
