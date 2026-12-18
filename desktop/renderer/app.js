@@ -557,7 +557,7 @@ function answerOf(it) {
 }
 
 function questionLink(you) {
-  return M3.replyLink({ glyph: 'check_circle', label: you.said ? `Answered: ${firstWords(you.said)}` : 'Answered',
+  return M3.replyLink({ glyph: 'check_circle', label: you.said ? `Answered: ${MD.firstWords(you.said)}` : 'Answered',
     tip: you.msg ? `You answered: "${you.said}". Click to go to your answer.` : 'You answered this question.', onClick: () => you.msg && goToMessage(you.msg) });
 }
 

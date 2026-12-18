@@ -82,6 +82,14 @@ function openChip({ kind, ref }, e) {
   return openFileBeside(path, Number(line), Number(end) || null, { ...howOpened(e), preview: true });
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
+const NAMED_BY_ID = new Set(['msg', 'comment', 'note', 'decision', 'activity', 'progress', 'message', 'error', 'review', 'terminal', 'chat', 'session', 'user', 'app', 'evidence']);
+function linkName(kind, id) {
+  if (!NAMED_BY_ID.has(kind)) return null;
+  const it = kind === 'msg' && S.st?.items.find((x) => x.msg === id), c = kind === 'comment' && CM.list.find((x) => x.id === id);
+  if (it) return MD.refName('msg', it.type === 'you' ? { mine: true, said: splitQuote(it.text).rest } : { who: roleName(chatOf(it)), said: it.title || it.text });
+  return MD.refName(kind, { who: kind === 'chat' && isSession(id) ? roleName(id) : '', said: c?.body });
+}
+M3.linkName = linkName;
 
 let marking = 0;
 function markRefs() {

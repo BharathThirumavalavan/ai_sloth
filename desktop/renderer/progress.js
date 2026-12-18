@@ -47,7 +47,8 @@ function paintPane(fresh = false) {
   $('#pane-toggle')?.setAttribute('aria-pressed', String(on));
   for (const r of S.rows) if (r.slot && r.slot.parentElement !== r.el && !(on && slots.includes(r.slot))) r.el.append(r.slot);
   if (!on && card.parentElement !== $('#chat-col')) $('#composer').before(card);
-  $('#needs-list').replaceChildren(...(on ? [...slots, card] : []));
+  const needs = $('#needs-list'), want = on ? [...slots, card] : [];
+  if (want.length !== needs.children.length || want.some((el, i) => needs.children[i] !== el)) needs.replaceChildren(...want);
   const asked = slots.reduce((n, s) => n + s.querySelectorAll('.ask-row').length, 0), words = plural(asked, 'open question');
   $('#needs-you').hidden = !on || (!slots.length && card.hidden);
   $('#needs-head').replaceChildren(h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'Needs you' }), ...[asked > 0 && M3.countBadge({ count: asked, role: 'attention', label: words })].filter(Boolean));

@@ -1,6 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { markdown, inline, ansi, onLight, hm, firstChange } = require('../renderer/md.js');
+const { markdown, inline, ansi, onLight, hm, firstChange, refName } = require('../renderer/md.js');
+
+test('a link chip to a message, comment, chat or record is named in words, never by its id', () => {
+  assert.deepEqual(refName('msg', { mine: true, said: 'can you give me the system architecture of the chief of staff' }),
+    { label: 'your message: can you give me the system architecture…', tip: 'Go to your message' });
+  assert.deepEqual(refName('msg', { who: 'Scout', said: 'The build is green' }), { label: 'Scout\'s message: The build is green', tip: 'Go to Scout\'s message' });
+  assert.deepEqual(refName('comment', { said: 'Retry once only' }), { label: 'comment: Retry once only', tip: 'Go to this comment' });
+  assert.deepEqual(refName('chat', { who: 'Scout' }), { label: 'Scout\'s chat', tip: 'Go to Scout\'s chat' });
+  assert.deepEqual(refName('decision'), { label: 'decision', tip: 'Go to this decision' });
+  assert.deepEqual(refName('msg'), { label: 'message', tip: 'Go to this message' });
+});
 
 test('a status line, a stage strip and a not-checked line each get their own coloured part; plain lines stay plain', () => {
   assert.deepEqual(markdown('Done: the web app starts.\n**Blocked:** browser tables')[0], ['p', { class: 'state' }, ['strong', { class: 'state-label done' }, 'Done'], ' ', 'the web app starts.']);

@@ -39,12 +39,13 @@
   function linkChip({ kind, ref, label, onClick, quiet = false, site = true } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
     const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '', commit = web && /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1];
-    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
+    const named = root.M3.linkName?.(kind, ref);
+    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || named?.label || (LINK_TONE[kind] ? link : ref);
     return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, 'data-quiet': quiet ? '' : null, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
       class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-2 [text-decoration-skip-ink:none] outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
     !quiet && icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: quiet ? null : 'truncate', text: shown }),
-    web && site && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : link);
+    web && site && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : named?.tip || link);
   }
 
   const outcomeRole = (said) => (/denied|rejected|refused|failed/i.test(said || '') ? 'fail' : /changed/i.test(said || '') ? 'info' : 'success');

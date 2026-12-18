@@ -8,6 +8,12 @@ const OLD = { id: 'a2', kind: 'pick', title: 'Keep the old retry?', by: 'agent:c
 const CHAT2 = { id: 'a3', kind: 'helper_pick', title: 'Which list should the retry use?', by: 'agent:chat2', answer: null, options: ['The old list', 'The new list'],
   about: 'The retry list for the reminder bug', why: 'Chat 2 asked it', changes: ['Keeps the old list', 'Uses the new list'], body: {} };
 
+const SKILL = { id: 'a1', kind: 'user_skill', by: 'agent:chat1', at: '2026-12-17T15:57:06Z',
+  title: 'The research step uses your skill deep-research, which is not installed in your Claude Code',
+  body: { skill: 'deep-research', step_id: 'research', session: 'chat1' }, options: ['Retry', 'Continue without it'],
+  about: 'Your skill deep-research, looked for in ~/.claude/skills and your installed plugins', why: 'The research step\'s file lists it, and the step loads it only from your Claude Code',
+  changes: ['ai_sloth looks again and links the skill for this step if it is there now', 'The research step goes on without it'], recommended: 'Retry', confirm: false, answer: null };
+
 function fakeBridge(T, asked) {
   const real = ipcMain._invokeHandlers.get('bridge');
   T.wc.ipc.removeHandler('bridge');
@@ -53,6 +59,33 @@ module.exports = (step, T) => {
       await T.until('the card gone', `document.querySelector('#card').hidden`);
     } finally {
       T.wc.ipc.removeHandler('bridge');
+    }
+  });
+
+  step('W56 A missing-skill question in Progress\' Needs you (real bridge): a repaint while the mouse is down keeps the click; Continue without it is saved and the card leaves', async () => {
+    const { fs, path, fx } = T, dir = path.join(fx.g, 'ask-cards');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a1.json'), JSON.stringify(SKILL));
+    const pressThroughRepaint = async (sel, n) => {
+      const [x, y] = await T.js(`const r = document.querySelectorAll('${sel}')[${n}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2].map(Math.round)`);
+      T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+      await T.js(`paintPane(); return 1`);
+      T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    };
+    try {
+      await T.openSession();
+      await T.js(`setPane(true); reloadDock(); await refreshState(true)`);
+      await T.until('the questions card in Needs you', `document.querySelector('#needs-list ${CARD_SEL} h3')?.textContent === 'Questions for you'`);
+      await T.sleep(800);
+      await pressThroughRepaint(`${CARD_SEL} button[aria-pressed]`, 1);
+      await T.until('Continue without it picked, Send answers on', `document.querySelectorAll('${CARD_SEL} button[aria-pressed]')[1]?.getAttribute('aria-pressed') === 'true' && !document.querySelector('${CARD_SEL} button[data-variant="filled"]').disabled`);
+      await pressThroughRepaint(`${CARD_SEL} button[data-variant="filled"]`, 0);
+      await T.until('the card gone', `document.querySelector('#card').hidden`);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'a1.json'), 'utf8')).answer?.option, 2, 'the answer is saved on the card');
+      await T.shot('w56-skill-answered');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      await T.js(`setPane(false); reloadDock(); await refreshState(true)`);
     }
   });
 
