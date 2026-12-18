@@ -142,6 +142,16 @@
     return el;
   }
 
+  function composerBox({ label, placeholder, value = '', onInput, start = [], end = [] } = {}) {
+    const input = h('textarea', { rows: '1', placeholder, 'aria-label': label, oninput: () => onInput?.(input.value),
+      class: 'field-sizing-content m-0 max-h-35 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant' });
+    input.value = value;
+    const el = h('div', { role: 'group', 'aria-label': label, class: 'box-border flex flex-col gap-2 rounded-extra-large bg-surface-container-high p-3 font-sans outline-primary/40 transition duration-150 ease-effects-fast focus-within:bg-surface-container-highest focus-within:outline-1' },
+      input, h('div', { class: 'flex min-w-0 items-center gap-1' }, h('div', { class: 'flex min-w-0 flex-1 items-center gap-1' }, start), end));
+    el.input = input;
+    return el;
+  }
+
   function statusBadge({ role = 'neutral', label, icon: name, small = false } = {}) {
     const r = STATUS_ROLES[role];
     return h('span', { 'data-role': role, class: `inline-flex max-w-full shrink-0 items-center rounded-full font-sans ${r.box} ${small ? 'h-4.5 gap-1 px-2 text-label-small' : 'h-6 gap-1 px-2.5 text-label-medium-emphasized'}` },
@@ -188,5 +198,5 @@
       h('div', { class: 'flex flex-col gap-2 pb-3 pl-9 pr-3' }, body));
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, LINK_ICON, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, quoteStrip, replyLink, chatInput, statusBadge, countBadge, snackbar, taskMark, foldSection });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, LINK_ICON, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, quoteStrip, replyLink, chatInput, composerBox, statusBadge, countBadge, snackbar, taskMark, foldSection });
 })(window);

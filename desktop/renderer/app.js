@@ -1127,7 +1127,8 @@ function focusGroup(n) {
 const showSidePart = (activity) => setLayout({ ...S.layout, activity, sideOpen: true });
 function refreshHere() {
   if (activeTab()?.kind === 'board') return Panes.reload('tasks');
-  const b = [...document.querySelectorAll('#side [data-refresh]')].find((x) => x.getClientRects().length);
+  const b = [...document.querySelectorAll('#side :is([data-refresh], [data-reloads])')].find((x) => x.getClientRects().length);
+  if (b?.dataset.reloads) return Panes.reload(b.dataset.reloads);
   return b ? b.click() : false;
 }
 

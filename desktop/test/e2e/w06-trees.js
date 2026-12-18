@@ -135,7 +135,7 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       assert.deepEqual(await T.js(`return ${acts}.map((b) => [b.getAttribute('aria-label'), b.getBoundingClientRect().width > 0])`), [['Open File', true], ['Discard Changes', true], ['Stage Changes', true]]);
-      assert.equal(await T.js(`return [...document.querySelectorAll('#side button')].filter((b) => b.textContent.endsWith('Commit')).length`), 1, 'the repository has its one Commit');
+      assert.equal(await T.js(`return document.querySelectorAll('#side button[aria-label="Commit"]').length`), 1, 'the repository has its one Commit');
       await T.js(`${acts}[0].click()`);
       await T.until('Open File: the file itself in the editor', `D.code?.getModel()?.uri.path === '/app/reminders.js'`, 10000);
       await T.js(`document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"]').click()`);

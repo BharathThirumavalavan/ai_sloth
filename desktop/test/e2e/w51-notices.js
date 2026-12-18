@@ -63,7 +63,7 @@ module.exports = (step, T) => {
       await T.js('return Scm.refresh()');
       const group = `[...document.querySelectorAll('#grp-changes .scm-part')].map((s) => s.textContent).join('|')`;
       await T.until('Merge Changes with the file', `${group}.includes('Merge Changes') && [...document.querySelectorAll('#grp-changes .scm-file[data-letter="C"] .scm-letter')].some((l) => l.textContent === '!')`, 10000);
-      assert.deepEqual(await T.js(`return [document.querySelector('#scm-message').value, document.querySelector('#scm-commit-button').textContent.trim()]`), ['Side takes its own line', 'checkContinue']);
+      assert.deepEqual(await T.js(`return [document.querySelector('#scm-message').value, document.querySelector('#scm-commit-button').getAttribute('aria-label')]`), ['Side takes its own line', 'Continue']);
       await T.shot('w51-rebase');
     } finally {
       try { git('rebase', '--abort'); } catch { /* none left */ }
