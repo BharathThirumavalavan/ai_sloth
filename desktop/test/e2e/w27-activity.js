@@ -3,7 +3,7 @@ module.exports = (step, T) => {
   const note = (title, line) => `**${title}**\n**What happened:**\n- ${line}\n**Nothing needed**`;
   const sent = () => fx.rows('talk-sent.jsonl').length;
   const ok = (r) => assert.ok(!r.error, r.text);
-  const chip = (ref) => `[...document.querySelectorAll('#items button[data-kind]')].find((b) => b.dataset.tip === ${JSON.stringify(ref)})`;
+  const chip = (ref) => `[...document.querySelectorAll('#items button[data-kind]')].find((b) => b.dataset.link === ${JSON.stringify(ref)})`;
 
   step('w27 msg:u1 in a note is a link chip that scrolls to that message and lights it; an id not in the chat stays text', async () => {
     const group = path.join(fx.g, 'group.json');
@@ -21,10 +21,21 @@ module.exports = (step, T) => {
   });
 
   step('w27 a progress update that answers a message is a dim status line in the chat, with a msg: link', async () => {
-    ok(tool(T.SESSION, 'progress_update', { agent: `${T.SESSION}/retry-tests`, working_on: 'Writing the 429 test', progress: 40, from_message: 'u2' }));
+    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), `${JSON.stringify({ at: fx.at(0), text: '> file:app.js#L2\n>   const x = 1;\nhow does the chief of staff call custom agents?', to: T.SESSION })}\n`);
+    const id = `u${sent()}`;
+    ok(tool(T.SESSION, 'progress_update', { agent: `${T.SESSION}/retry-tests`, working_on: 'Writing the 429 test', progress: 40, from_message: id }));
     await T.until('the status line', `[...document.querySelectorAll('#items .item.status')].some((s) => s.textContent.includes('Writing the 429 test'))`, 15000);
-    assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), s.querySelector('button[data-kind="msg"]')?.dataset.tip]`),
-      [true, true, 'msg:u2'], 'a status line, not a bubble, linking to u2');
+    assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1), b = s.querySelector('button[data-kind="msg"]'); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), b?.dataset.link, b?.textContent.slice(4), b?.dataset.tip]`),
+      [true, true, `msg:${id}`, 'your message: how does the chief of staff call custom…', 'Go to your message'], 'a status line, not a bubble, linking to the message by its words without the quote, never its id');
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', by: 'test', report: null, text: note('The 429 test', `As you asked in msg:${id}, it retries once.`) })}\n`);
+    await T.until('the chip in the note', `!!${chip(`msg:${id}`)}?.closest('.note-body')`, 15000);
+    assert.deepEqual(await T.js(`const b = ${chip(`msg:${id}`)}; return [b.textContent.slice(4), b.dataset.tip]`),
+      ['your message: how does the chief of staff call custom…', 'Go to your message'], 'the chip in a note reads the same');
+    const [x, y] = await T.js(`const b = ${chip(`msg:${id}`)}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2].map(Math.round)`);
+    T.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    await T.until('the tooltip', `document.querySelector('[role="tooltip"]')?.textContent === 'Go to your message'`);
+    await T.shot('w27-msg-chip-named');
+    T.wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   });
 
   step('w27 a line of the user\'s with no reply shows "no reply yet" after 30 s; a progress update tied to it clears it', async () => {

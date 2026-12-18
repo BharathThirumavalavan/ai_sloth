@@ -233,7 +233,18 @@
     return i;
   }
 
-  const api = { markdown, inline, ansi, markColour, onLight, hm, firstChange, LINK };
+  function firstWords(text, n = 40) {
+    const flat = String(text).replace(/\s+/g, ' ').trim();
+    const words = flat.slice(0, n + 1).replace(/\s+\S*$/, '');
+    return flat.length > n ? `${(words.length > n / 2 ? words : flat).slice(0, n)}…` : flat;
+  }
+
+  function refName(kind, { mine = false, who = '', said = '' } = {}) {
+    const thing = mine ? 'your message' : `${who ? `${who}'s ` : ''}${kind === 'msg' ? 'message' : kind}`;
+    return { label: said ? `${thing}: ${firstWords(said)}` : thing, tip: `Go to ${mine || who ? thing : `this ${thing}`}` };
+  }
+
+  const api = { markdown, inline, ansi, markColour, onLight, hm, firstChange, firstWords, refName, LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MD = api;
 })(typeof window !== 'undefined' ? window : globalThis);
