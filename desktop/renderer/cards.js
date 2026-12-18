@@ -105,7 +105,7 @@ async function answerPerm(p, choice, scope) {
 
 const DOCK = { stamp: null, asks: [], parked: [], scope: true };
 const tried = async (cmd, args = {}) => { const r = await api.call(cmd, args); return r && !r.error && r.ok !== false ? r : null; };
-const quoteInChat = (text) => { REPLY.quote = { text, at: null }; paintStrip(); msg.focus(); };
+const quoteInChat = (text, card) => { REPLY.quote = { text, at: null, card }; paintStrip(); msg.focus(); };
 const sendLine = (line, role = S.chatWith) => api.call('send', { line, files: [], role, plan_version: null });
 
 function loadDock() {
@@ -172,7 +172,7 @@ function pushBackDock(c) {
   return dock({ kind: 'Push back', title: c.title, meta: 'your choice',
     body: [h('p', { class: 'm-0 mb-2 text-body-medium text-on-surface-variant', text: [b.wrong, b.why].filter(Boolean).join(' ') }),
       h('div', { class: 'flex gap-2.5' }, opt(`Your way: ${b.request}`, b.cost_of_request), opt(b.better, b.cost_of_better)), typed],
-    actions: [M3.button({ label: 'Comment', variant: 'text', size: 32, onClick: () => quoteInChat(c.title) }), keep,
+    actions: [M3.button({ label: 'Comment', variant: 'text', size: 32, onClick: () => quoteInChat(c.title, c.id) }), keep,
       M3.button({ label: 'Use the better option', variant: 'tonal', size: 32, onClick: () => answerAsks([[c.id, 2]]) })] });
 }
 
@@ -185,7 +185,7 @@ function questionsDock(qs) {
     body: shown.map((q, i) => askLine(q.title, about(q).map((line) => h('span', { class: 'text-body-small text-on-surface-variant', text: line })),
       Array.isArray(q.body?.cases) && caseList(q.body.cases, q.body.show || 4),
       h('div', { class: 'flex flex-wrap items-center gap-2' }, chipRow(q.options, (n) => { picks[i] = n; send.disabled = picks.includes(null); }, q.changes || []),
-        M3.button({ label: 'Comment', variant: 'text', size: 28, onClick: () => quoteInChat(q.title) })))),
+        M3.button({ label: 'Comment', variant: 'text', size: 28, onClick: () => quoteInChat(q.title, q.id) })))),
     actions: [send] });
 }
 

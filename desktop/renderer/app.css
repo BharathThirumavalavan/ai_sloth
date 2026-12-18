@@ -171,7 +171,7 @@ button.row:hover { background: var(--ask); }
 .seg button:hover:not(.on) { color: var(--text); background: var(--ask); }
 .seg button.on { background: var(--band); color: var(--text); }
 
-#chat { flex: 1; overflow-y: auto; --read-x: max(var(--page-x), (100% - var(--chat-w)) / 2);
+#chat { flex: 1; overflow-x: hidden; overflow-y: auto; --read-x: max(var(--page-x), (100% - var(--chat-w)) / 2);
   padding: 14px calc(var(--read-x) - 8px) 14px var(--read-x); display: flex; flex-direction: column; gap: 14px; }
 #items, #pending { display: flex; flex-direction: column; gap: 24px; font-size: 16px; line-height: 26px; }
 #pending:empty { display: none; }

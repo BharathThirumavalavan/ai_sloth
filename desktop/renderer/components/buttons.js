@@ -110,16 +110,9 @@
   }
 
   function edgeTab({ icon: name, label, onClick } = {}) {
-    const dot = h('span', { class: 'absolute -left-1 -top-1 size-2 rounded-full bg-error-container', hidden: true });
     const glyph = icon(name, { size: 18, cls: 'opacity-0 transition-opacity group-hover/edge:opacity-100 group-focus-visible/edge:opacity-100' });
     const el = h('button', { type: 'button', 'aria-label': label, onclick: onClick, 'data-variant': 'edge',
-      class: `${BASE} group/edge relative h-16 w-1.5 rounded-l-small rounded-r-none border-0 bg-surface-container-highest p-0 text-on-surface-variant transition-all hover:h-20 hover:w-6 hover:shadow-level-2 focus-visible:h-20 focus-visible:w-6` }, glyph, dot);
-    el.setCount = (n, words) => {
-      dot.hidden = !n;
-      const said = n ? `${label}, ${words}` : label;
-      el.setAttribute('aria-label', said);
-      tooltip(el, said);
-    };
+      class: `${BASE} group/edge relative h-16 w-1.5 rounded-l-small rounded-r-none border-0 bg-surface-container-highest p-0 text-on-surface-variant transition-all hover:h-20 hover:w-6 hover:shadow-level-2 focus-visible:h-20 focus-visible:w-6` }, glyph);
     if (label) tooltip(el, label);
     return el;
   }

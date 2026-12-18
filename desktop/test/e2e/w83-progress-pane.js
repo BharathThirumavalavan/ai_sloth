@@ -35,15 +35,13 @@ module.exports = (step, T) => {
     await shot('w83-question-card');
   });
 
-  step('W83 the edge button opens the Progress pane: the question card moves to Needs you, one copy only; the X closes it and the card comes back to the thread', async () => {
-    const asked = await T.js(`return String(waitingSlots().reduce((n, s) => n + s.querySelectorAll('.ask-row').length, 0))`);
-    assert.ok(Number(asked) >= 2, `the open questions of this chat are counted: ${asked}`);
-    await T.until('the edge handle naming the open questions', `!document.querySelector('#pane-edge').hidden && document.querySelector('#pane-open').getAttribute('aria-label') === 'Open Progress (ctrl+alt+b), ${asked} open questions'`, 10000);
+  step('W83 the edge button opens the Progress pane: the question card stays in the thread, one copy only, and the pane has no Needs you; the X closes it', async () => {
+    await T.until('the edge handle', `!document.querySelector('#pane-edge').hidden && document.querySelector('#pane-open').getAttribute('aria-label') === 'Open Progress (ctrl+alt+b)'`, 10000);
     assert.ok(await T.js(`return ${onScreen("document.querySelector('#pane-open')")}`), 'the edge handle is on screen');
-    const look = () => T.js(`const b = document.querySelector('#pane-open'), r = b.getBoundingClientRect(), dot = b.querySelector('.bg-error-container'), main = document.querySelector('#main').getBoundingClientRect();
-      return [Math.round(r.width), Math.round(r.height), getComputedStyle(b.querySelector('.icon')).opacity, !dot.hidden, Math.round(r.right) <= Math.round(main.right), b.dataset.tip]`);
+    const look = () => T.js(`const b = document.querySelector('#pane-open'), r = b.getBoundingClientRect(), main = document.querySelector('#main').getBoundingClientRect();
+      return [Math.round(r.width), Math.round(r.height), getComputedStyle(b.querySelector('.icon')).opacity, Math.round(r.right) <= Math.round(main.right), b.dataset.tip]`);
     await T.sleep(400);
-    assert.deepEqual(await look(), [6, 64, '0', true, true, `Open Progress (ctrl+alt+b), ${asked} open questions`], 'at rest a 6 × 64 px handle with a dot, no number; the count in its name and tooltip');
+    assert.deepEqual(await look(), [6, 64, '0', true, 'Open Progress (ctrl+alt+b)'], 'at rest a 6 × 64 px handle, named Open Progress');
     await shot('w83-pane-closed');
     const [hx, hy] = await T.js(`const r = document.querySelector('#pane-open').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.wc.sendInputEvent({ type: 'mouseMove', x: hx, y: hy });
@@ -62,11 +60,11 @@ module.exports = (step, T) => {
     await T.js(`await setPane(false); return 1`);
     await T.click('#pane-open');
     await T.until('the pane with its cards', `!document.querySelector('#progress-pane').hidden && !!document.querySelector('#pane-progress [data-panel-card="work"]')`, 10000);
-    const open = await T.js(`const f = ${FORM}; return [!!f.closest('#needs-list'), document.querySelectorAll('.answer-form[data-q="' + f.dataset.q + '"]').length, !!${NOTE}.querySelector('.answer-form'),
-      f.querySelector('.ask-choice[aria-checked="true"]')?.dataset.value, document.querySelector('#needs-head').textContent, document.querySelector('#pane-edge').hidden, prefs.paneOpen,
+    const open = await T.js(`const f = ${FORM}; return [f.parentElement.parentElement === ${NOTE}, document.querySelectorAll('.answer-form[data-q="' + f.dataset.q + '"]').length, !!document.querySelector('#progress-pane .answer-form, #needs-you'),
+      f.querySelector('.ask-choice[aria-checked="true"]')?.dataset.value, document.querySelector('#pane-edge').hidden, prefs.paneOpen,
       document.querySelector('#progress-pane h2').textContent.startsWith('Progress: '), document.querySelector('#pane-toggle').getAttribute('aria-pressed')]`);
-    assert.deepEqual(open, [true, 1, false, ASK.choices[0], `Needs you${asked}`, true, true, true, 'true'], 'the card is in Needs you only, keeps its pick, the count shows, the edge button goes, the choice is kept');
-    await T.until('Refresh, the X and Needs you on screen once the pane has slid in', `${onScreen("document.querySelector('#pane-close')")} && ${onScreen("document.querySelector('#progress-pane [data-progress-refresh]')")} && ${onScreen("document.querySelector('#needs-head')")}`, 5000);
+    assert.deepEqual(open, [true, 1, false, ASK.choices[0], true, true, true, 'true'], 'the card stays at its message, one copy, none in the pane, keeps its pick; the edge button goes');
+    await T.until('Refresh and the X on screen once the pane has slid in', `${onScreen("document.querySelector('#pane-close')")} && ${onScreen("document.querySelector('#progress-pane [data-progress-refresh]')")}`, 5000);
     await shot('w83-pane-open');
     await T.click('#pane-close');
     await T.until('the pane closed', `document.querySelector('#progress-pane').hidden && !document.querySelector('#pane-edge').hidden`, 5000);
