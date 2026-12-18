@@ -174,6 +174,7 @@
     return { ...l, groups: l.groups.filter((x) => x.id !== id), grid: dropFromGrid(l.grid, id), focus: l.focus === id ? left[Math.max(0, was - 1)] : l.focus };
   }
   const close = (l, id, key) => take(l, id, [key]);
+  const closeGroup = (l, id) => take(l, id, group(l, id)?.tabs.map((t) => t.key) || []);
   function closeMany(l, id, which, key, isDirty = () => false) {
     const g = group(l, id);
     if (!g) return l;
@@ -220,6 +221,18 @@
     const next = { ...l, groups: [...l.groups, { id: fresh, tabs: [], active: null, preview: null, mru: [] }], grid: besideInGrid(l.grid, beside, { group: fresh }, dir, after) };
     return move(next, key, id, fresh, 0, { copy: !moving });
   }
+  function openBeside(was, tab, { background = false, preview = false } = {}) {
+    if (background && groupOf(was, tab.key)) return was;
+    const chat = groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id), temporary = preview && !background;
+    let next;
+    if (other || !chat) next = open(was, tab, { ...(other && { group: other.id }), preview: temporary });
+    else {
+      const two = split(open(was, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
+      const fresh = temporary && !chat.tabs.some((t) => t.key === tab.key);
+      next = { ...activate(fresh ? makeTemporary(two, two.focus, tab.key) : two, chat.id, chat.active), focus: two.focus };
+    }
+    return background ? { ...(other ? activate(next, other.id, other.active) : next), focus: was.focus } : next;
+  }
 
   const nth = (l, n) => order(l)[n - 1] || null;
   function recent(l, back = false) {
@@ -246,7 +259,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
+    open, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeGroup, closeMany, pin, move, ungroup, split, openBeside, pairOf, tidy, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

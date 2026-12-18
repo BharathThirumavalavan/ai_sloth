@@ -215,7 +215,7 @@ function lintDock(c) {
   typed.hidden = true;
   choices.children[other].after(typed);
   send.classList.add('ml-auto');
-  const el = dock({ title: c.title, meta: M3.linkChip({ kind: 'path', ref: b.line ? `${b.path}:${b.line}` : b.path, onClick: () => openFileBeside(b.path, b.line || null) }),
+  const el = dock({ title: c.title, meta: M3.linkChip({ kind: 'path', ref: b.line ? `${b.path}:${b.line}` : b.path, onClick: (_, e) => openFileBeside(b.path, b.line || null, null, howOpened(e)) }),
     body: h('div', { class: 'flex flex-col gap-2' }, finding, why, choices), actions: [send] });
   el.setAttribute('aria-label', c.title);
   el.firstChild.prepend(M3.icon('rule', { size: 20, cls: 'text-warn-icon' }));

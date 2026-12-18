@@ -61,7 +61,7 @@ module.exports = (step, T) => {
     assert.ok((await T.text('.view-taskdoc .fv-md .doc-meta')).includes(`Builder · ${await T.js(`return MD.hm('2026-11-28T03:30:00Z')`)}`), 'the header in local time');
     assert.deepEqual(await T.js(`const acts = [...document.querySelectorAll('.egroup.focus .page-actions :is([data-action^="taskdoc-"], [data-act^="taskdoc-"])')];
       return [[...document.querySelectorAll('#doc-head [data-action]')].map((b) => b.dataset.action), acts.map((t) => (t.dataset.action || t.dataset.act) + ':' + t.querySelector('.icon')?.textContent), document.querySelector('.view-taskdoc .title-line input').readOnly]`),
-      [['split', 'tabs'], ['taskdoc-start-session:move_up', 'taskdoc-edit:edit'], true], 'Start a session from it and the pencil float at the doc\'s bottom right (comments are always on), no eye; the title reads until clicked');
+      [['split', 'tabs', 'close-pane'], ['taskdoc-start-session:move_up', 'taskdoc-edit:edit'], true], 'Start a session from it and the pencil float at the doc\'s bottom right (comments are always on), no eye; the title reads until clicked');
     await T.js(`[...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).focus()`);
     assert.equal(await T.js(`return [...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).readOnly`), false, 'clicking the title turns it into a box to rename it');
     await T.js(`document.activeElement.blur()`);
