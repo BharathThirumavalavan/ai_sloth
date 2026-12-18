@@ -383,7 +383,7 @@ module.exports = (step, T) => {
     assert.deepEqual({ window: await size('body'), main: await size('#groups', 'lineHeight'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
       tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#sb-mode') },
     { window: ['13px'], main: ['14px', '20px'], chat: ['14px', '20px'], chat_title: ['14px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['14px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
-    assert.match((await css('body', 'fontFamily'))[0], /^Quicksand/, 'the interface is Quicksand');
+    assert.match((await css('body', 'fontFamily'))[0], /^"?Plus Jakarta Sans/, 'the interface is Plus Jakarta Sans');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
     assert.deepEqual([await size('.egroup .crumbs'), await T.js(`return [...new Set([...document.querySelectorAll('.doc-tab > svg, .doc-tab > img, .group-actions svg')].map((i) => Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height)))]`)], [['13px'], ['16x16']], 'breadcrumbs 13px; every tab and title action icon 16px');

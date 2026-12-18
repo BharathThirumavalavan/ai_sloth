@@ -1,4 +1,4 @@
-@font-face { font-family: 'Quicksand'; font-weight: 500; src: url('fonts/quicksand-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 500; src: url('fonts/plus-jakarta-sans-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Material Symbols Rounded'; font-weight: 400; font-display: block; src: url('fonts/material-symbols-rounded.woff2') format('woff2'); }
 
 :root {
@@ -43,8 +43,8 @@
   --color-surface-container: oklab(from var(--surface-base) calc(l + 0.053) a b);
   --color-surface-container-high: oklab(from var(--surface-base) calc(l + 0.097) a b);
   --color-surface-container-highest: oklab(from var(--surface-base) calc(l + 0.138) a b);
-  --color-on-surface: oklab(from var(--surface-base) clamp(0.2, (0.6 - l) * 1000, 0.914) calc(a * 0.4) calc(b * 0.4));
-  --color-on-surface-variant: oklab(from var(--surface-base) clamp(0.35, (0.6 - l) * 1000, 0.826) calc(a * 2) calc(b * 2));
+  --color-on-surface: oklab(from var(--surface-base) clamp(0.2, (0.6 - l) * 1000, 0.93) calc(a * 0.4) calc(b * 0.4));
+  --color-on-surface-variant: oklab(from var(--surface-base) clamp(0.35, (0.6 - l) * 1000, 0.87) calc(a * 2) calc(b * 2));
   --color-outline: oklab(from var(--surface-base) 0.654 calc(a * 2) calc(b * 2));
   --color-outline-variant: oklab(from var(--surface-base) 0.394 calc(a * 2) calc(b * 2));
   --color-primary: var(--theme-primary);
@@ -120,7 +120,7 @@
   --radius-extra-extra-large: 48px;
 
   --text-headline-medium-emphasized: 28px; --text-headline-medium-emphasized--line-height: 36px; --text-headline-medium-emphasized--font-weight: 600;
-  --text-headline-small: 20px; --text-headline-small--line-height: 28px; --text-headline-small--font-weight: 400;
+  --text-headline-small: 20px; --text-headline-small--line-height: 28px; --text-headline-small--font-weight: 500;
   --text-headline-small-emphasized: 20px; --text-headline-small-emphasized--line-height: 28px; --text-headline-small-emphasized--font-weight: 500;
   --text-title-large: 18px; --text-title-large--line-height: 24px; --text-title-large--font-weight: 500;
   --text-title-large-emphasized: 18px; --text-title-large-emphasized--line-height: 24px; --text-title-large-emphasized--font-weight: 700;
@@ -246,8 +246,7 @@
 }
 
 @utility icon {
-  font-family: 'Material Symbols Rounded';
-  font-weight: 400;
+  font-family: 'Material Symbols Rounded'; font-weight: 400;
   font-style: normal;
   line-height: 1;
   letter-spacing: normal;

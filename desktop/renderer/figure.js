@@ -7,7 +7,7 @@
     return [...marks.slice(1).map((i) => lines.slice(0, i).join('\n')), String(source)];
   }
 
-  const FONT = "Quicksand, sans-serif";
+  const FONT = "'Plus Jakarta Sans', sans-serif";
   const C = { bg: '#141517', box: '#222327', band: '#2b2d31', edge: '#5a5d63', line: '#33353a', text: '#e6e6e6', body: '#b8bbc0', dim: '#8a8d93' };
   const PALETTE = ['#2ba3b7', '#d9b25f', '#7fbf8f', '#e08a7a', '#b9e4e8', '#9699a0'];
   const CONFIG = {
@@ -37,9 +37,9 @@
     s.onerror = () => { lib = null; fail(new Error('the diagram library did not load')); };
     document.head.append(s);
   }));
-  const fontFace = () => (font ||= fetch('fonts/quicksand-latin-400-normal.woff2')
+  const fontFace = () => (font ||= fetch('fonts/plus-jakarta-sans-latin-500-normal.woff2')
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
-    .then((b) => `@font-face { font-family: 'Quicksand'; src: url(data:font/woff2;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}); }`)
+    .then((b) => `@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 500; src: url(data:font/woff2;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}); }`)
     .catch(() => ''));
 
   async function picture(mermaid, source) {

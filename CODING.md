@@ -64,7 +64,7 @@ Follow [DESIGN.md](DESIGN.md). Any doubt about how a part should look or behave 
 | D1 | Build every page from `window.M3`; a missing part is added to `components/` first, then used | `M3.button({ label: 'Save' })` | `document.createElement('button')` or `h('button', …)` outside `components/` |
 | D2 | One look for the same thing: links to a file, comment, note, doc or message are `M3.linkChip`; counts are `M3.countBadge`; floating boxes are `M3.floatingCard` (added to `components/` with the words box, before its first use) | `M3.linkChip(...)` | a styled `<a>` made by hand |
 | D3 | Colours come from the theme roles only | `bg-surface-container-high`, `text-on-surface` | `#167d8d` or `rgb(…)` in a stylesheet or script |
-| D4 | Fonts from the theme only: Quicksand for the interface, JetBrains Mono for code | `font-sans`, `font-mono` | `font-family: Arial` |
+| D4 | Fonts from the theme only: Plus Jakarta Sans for the interface, JetBrains Mono for code; text at least 12 px and weight 500 | `font-sans`, `font-mono`, `text-label-small` | `font-family: Arial`, `font-size: 11px`, `font-normal` |
 | D5 | Tailwind's standard scale only | `mx-2` | `mx-[10px]` |
 | D6 | Icons are Material Symbols Rounded, by name | `M3.icon('add')` | a hand-drawn SVG |
 | D7 | Corners, elevation and type from `theme.css` | `rounded-medium`, `shadow-level-2`, `text-body-medium` | `border-radius: 7px` |

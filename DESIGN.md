@@ -24,13 +24,31 @@ from Material 3 Expressive components. The components and their options are in
 | Topic | Rule | Where |
 |---|---|---|
 | Colour | The M3 dark scheme of seed `#167D8D`, every role made from four base colours the user can change in Settings, Appearance: `bg-surface-container-high`, `text-on-surface`, `bg-primary-container` | `theme.css` `--theme-*` and `--color-*` |
-| Fonts | Quicksand for the interface, chat included; JetBrains Mono only for code, code blocks, link chips and terminals | `tw.src.css` `--font-sans`, `--font-mono` |
+| Fonts | Plus Jakarta Sans for the interface, chat included; JetBrains Mono only for code, code blocks, link chips and terminals | `tw.src.css` `--font-sans`, `--font-mono` |
 | Icons | Material Symbols Rounded, by name | `components/core.js` `icon()` |
 | Corners | `rounded-extra-small` 4, `small` 8, `medium` 12, `large` 16, `large-increased` 20, `extra-large` 28, up to `extra-extra-large` 48 px | `theme.css` `--radius-*` |
 | Elevation | Levels 0 to 5: tone (`bg-level-3`) and shadow (`shadow-level-3`) | `theme.css` `--shadow-level-*` |
-| Type | The M3 scale at desktop size: 13 px interface text (`text-label-large`, `text-body-medium`) | `theme.css` `--text-*` |
+| Type | The M3 scale at desktop size, held to the readable text table below | `theme.css` `--text-*`; `test/readable-text.test.js` fails on text under 12 px or under weight 500 |
 | Spacing | Tailwind's standard scale only; 28 px rows, 28 to 32 px controls | `test/no-arbitrary.test.js` fails on a bracket class |
 | Motion | Corners, size and position move on M3's springs (Motion); colour and opacity fade; instant under reduced motion | `theme.css` `--spring-*` |
+
+## Readable text
+
+Every word in the window is easy to read: in the chat, on doc and report pages, in the side bar and the status bar.
+
+| Text role | Where | Size / line height | Weight | Colour |
+|---|---|---|---|---|
+| Reading text | Chat replies, your messages, doc and report pages, notes | 16/26 px chat, 15/24 px pages | 500 | `on-surface` |
+| Headings | Page titles, doc headings, card titles | 20/28 px, 15/22 px | 700 | `on-surface` |
+| Interface text | Side bar rows, tabs, buttons, menus, fields | 14/20 px | 500 | `on-surface` |
+| Labels | Section labels, table headers, meta lines, times | 13/18 px | 600 | `on-surface-variant` |
+| Smallest | Chips, badges, counts, status bar | 12/16 px | 600 | `on-surface-variant` |
+
+1. Nothing under 12 px, and no text under weight 500. `test/readable-text.test.js` fails on either. Only the icon font
+   and code (JetBrains Mono, 14 px) keep their own weights.
+2. `outline` (lightness 0.65) is never for words you must read: only placeholder, disabled and ignored items, and borders.
+3. Reading text stops at 70 characters a line, line height at least 1.5.
+4. No pure white text, no `-webkit-font-smoothing`: it thins light text on dark.
 
 ## Rules
 

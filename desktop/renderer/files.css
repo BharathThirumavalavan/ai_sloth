@@ -24,7 +24,7 @@
 .ft-row[data-git="R"] :is(.ft-name, .ft-git) { color: #4ec9b0; }
 .ft-row[data-git="C"] :is(.ft-name, .ft-git) { color: #e4676b; }
 .ft-row.ft-file .ft-git { color: var(--color-on-surface-variant); }
-.ft-row[data-git="ignored"] .ft-name { color: var(--faint); }
+.ft-row[data-git="ignored"] .ft-name { color: var(--color-outline); }
 .ft-icon.ft-chip { width: 20px; height: 16px; margin: 0 -2px; display: inline-flex; align-items: center; justify-content: center; }
 .ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
 .ft-note { min-height: var(--tree-row-h); display: flex; align-items: center; color: var(--faint); font-size: var(--fs-small);
@@ -53,7 +53,7 @@
 .fv-l::before { counter-increment: fv-line; content: counter(fv-line); display: inline-block; position: sticky; left: 0;
   width: calc(var(--digits, 3) * 1ch + 40px); padding: 0 16px 0 24px; text-align: right; color: var(--faint); background: var(--bg);
   user-select: none; }
-.fv-md { padding: 14px 24px; display: flex; flex-direction: column; gap: 6px; color: var(--body); }
+.fv-md { padding: 14px 24px; display: flex; flex-direction: column; gap: 6px; color: var(--text); font-size: 15px; line-height: 24px; }
 .fv-md > * { flex-shrink: 0; }
 .fv-md:not(.pad-text)::after, .monaco-editor .end-mark { height: 8px; background: var(--color-outline-variant);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Cpath d='M0 4Q5 -2 10 4T20 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 20px 8px repeat-x; }

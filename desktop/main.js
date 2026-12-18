@@ -44,7 +44,7 @@ loginShellEnv();
 
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
-const FONTS = [...['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files')),
+const FONTS = [...['jetbrains-mono', 'plus-jakarta-sans'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files')),
   path.join(__dirname, 'node_modules/@material-symbols/font-400')];
 const WHITEBOARD = path.join(RENDERER, 'vendor/whiteboard');
 const MONACO = path.join(__dirname, 'monaco');
