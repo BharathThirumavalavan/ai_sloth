@@ -62,7 +62,7 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W56 A missing-skill question in Progress\' Needs you (real bridge): a repaint while the mouse is down keeps the click; Continue without it is saved and the card leaves', async () => {
+  step('W56 A missing-skill question stays in the chat with Progress open (real bridge): a repaint while the mouse is down keeps the click; Continue without it is saved and the card leaves', async () => {
     const { fs, path, fx } = T, dir = path.join(fx.g, 'ask-cards');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'a1.json'), JSON.stringify(SKILL));
@@ -75,7 +75,7 @@ module.exports = (step, T) => {
     try {
       await T.openSession();
       await T.js(`setPane(true); reloadDock(); await refreshState(true)`);
-      await T.until('the questions card in Needs you', `document.querySelector('#needs-list ${CARD_SEL} h3')?.textContent === 'Questions for you'`);
+      await T.until('the questions card in the chat', `document.querySelector('#chat-col ${CARD_SEL} h3')?.textContent === 'Questions for you' && !document.querySelector('#progress-pane ${CARD_SEL}')`);
       await T.sleep(800);
       await pressThroughRepaint(`${CARD_SEL} button[aria-pressed]`, 1);
       await T.until('Continue without it picked, Send answers on', `document.querySelectorAll('${CARD_SEL} button[aria-pressed]')[1]?.getAttribute('aria-pressed') === 'true' && !document.querySelector('${CARD_SEL} button[data-variant="filled"]').disabled`);

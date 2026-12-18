@@ -80,8 +80,7 @@
       cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])),
     row(cell('with a count badge', M3.iconButton({ icon: 'comment', label: 'Show comments', toggle: true, badge: M3.countBadge({ count: 3, role: 'secondary' }) })),
       cell('full screen of its box', fullScreenBox),
-      cell('edge tab', M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' })),
-      cell('edge tab, something needs you', (() => { const b = M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' }); b.setCount(2, '2 questions'); return b; })())));
+      cell('edge tab', M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' }))));
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('extended FAB', M3.fab({ icon: 'add', label: 'New task', extended: true })),
       cell('floating toolbar', M3.floatingToolbar({ label: 'Files', buttons: ['note_add', 'refresh', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) })),

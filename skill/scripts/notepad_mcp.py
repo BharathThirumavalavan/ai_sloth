@@ -547,9 +547,13 @@ def answer_card(g, cid, n, typed=""):
         b = card["body"]
         if card["answer"] is not None:
             return False, f"Card {cid} is already answered."
-        if not 1 <= n <= len(card["options"]):
+        if n == 0 and not typed.strip():
+            return False, f"Card {cid} needs a comment, or one of options 1 to {len(card['options'])}."
+        if not 0 <= n <= len(card["options"]):
             return False, f"Card {cid} has options 1 to {len(card['options'])}."
-        if card["kind"] == "push_back" and n == 1:
+        if n == 0:
+            said = f"You commented instead of picking: {typed.strip()}"
+        elif card["kind"] == "push_back" and n == 1:
             if card["confirm"] and typed.strip().lower() != "yes, i accept":
                 return False, "This choice risks security or data: type 'yes, I accept' to keep it."
             said = f"You chose {b['request']} over my advice {b['better']}."
@@ -567,7 +571,7 @@ def answer_card(g, cid, n, typed=""):
         card["answer"] = {"option": n, "at": disk.now(), "said": said}
         f.write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
     db.add_change(g, "user", f"card:{cid}", "update")
-    if card["kind"] in ("plan", "cases"):
+    if card["kind"] in ("plan", "cases") and n:
         picked = card["options"][n - 1] + (f": {typed.strip()}" if typed.strip() else "")
         db.add_activity(g, card["kind"], str(card.get("by", "")).removeprefix("agent:"), {"what": card["title"], "answer": picked, "points_to": f"card:{cid}"})
     if card["kind"] == "user_skill" and n == 1:

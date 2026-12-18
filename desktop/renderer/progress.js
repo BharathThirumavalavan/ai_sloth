@@ -38,24 +38,15 @@ async function setPane(open) {
   if (open && !was && !pane.hidden) M3.motion.slide(pane, { marginRight: [`-${pane.offsetWidth}px`, '0px'] });
 }
 
-const waitingSlots = () => S.rows.filter((r) => r.slot?.querySelector('.answer-form') && chatOf(r.it) === S.chatWith).map((r) => r.slot);
 function paintPane(fresh = false) {
-  const on = paneShown(), card = $('#card'), slots = waitingSlots(), pane = $('#progress-pane');
+  const on = paneShown(), pane = $('#progress-pane');
   pane.hidden = !on;
   if (on && (fresh || pane.dataset.who !== S.chatWith)) paintPaneBody(pane.dataset.who = S.chatWith);
   if (!on) delete pane.dataset.who;
   $('#pane-toggle')?.setAttribute('aria-pressed', String(on));
-  for (const r of S.rows) if (r.slot && r.slot.parentElement !== r.el && !(on && slots.includes(r.slot))) r.el.append(r.slot);
-  if (!on && card.parentElement !== $('#chat-col')) $('#composer').before(card);
-  const needs = $('#needs-list'), want = on ? [...slots, card] : [];
-  if (want.length !== needs.children.length || want.some((el, i) => needs.children[i] !== el)) needs.replaceChildren(...want);
-  const asked = slots.reduce((n, s) => n + s.querySelectorAll('.ask-row').length, 0), words = plural(asked, 'open question');
-  $('#needs-you').hidden = !on || (!slots.length && card.hidden);
-  $('#needs-head').replaceChildren(h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'Needs you' }), ...[asked > 0 && M3.countBadge({ count: asked, role: 'attention', label: words })].filter(Boolean));
   const edge = $('#pane-edge');
   if (!edge.firstChild) edge.append(withId(M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress (ctrl+alt+b)', onClick: () => setPane(true) }), 'pane-open'));
   edge.hidden = on || !isSession(S.chatWith);
-  edge.firstChild.setCount(asked, words);
 }
 
 function paintPaneBody(who) {

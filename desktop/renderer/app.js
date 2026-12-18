@@ -549,21 +549,9 @@ function askChoices(row, ready) {
 
 const QUESTION_BOX = 'mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans';
 
-function answerOf(it) {
-  const named = new RegExp(`^\\s*q${it.q}\\b[\\s:.,—-]*`, 'i');
-  const after = S.st.items.filter((x) => x.type === 'you' && x.at >= it.at).map((x) => ({ msg: x.msg, said: splitQuote(x.text).rest }));
-  const you = after.find((x) => named.test(x.said)) || after.find((x) => !x.said.trimEnd().endsWith('?'));
-  return you && { msg: you.msg, said: you.said.replace(named, '') };
-}
-
-function questionLink(you) {
-  return M3.replyLink({ glyph: 'check_circle', label: you.said ? `Answered: ${MD.firstWords(you.said)}` : 'Answered',
-    tip: you.msg ? `You answered: "${you.said}". Click to go to your answer.` : 'You answered this question.', onClick: () => you.msg && goToMessage(you.msg) });
-}
-
 function paintAnswer(slot, it, a) {
   const q = it.q;
-  if (!a) { const you = (q && answerOf(it)) || {}; keyed(slot, q ? [q, 'answered', you] : 'none', () => (q ? questionLink(you) : [])); return; }
+  if (!a) { keyed(slot, 'none', () => []); return; }
   const many = a.questions.length > 1;
   keyed(slot, [q, a.questions, a.on_card, it.title], () => {
     const send = withId(M3.button({ label: 'Write an answer', icon: 'check', size: 32, disabled: true, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' });

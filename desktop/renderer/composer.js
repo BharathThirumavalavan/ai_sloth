@@ -237,6 +237,7 @@ async function submit(card) {
   M3.motion.enter(pending);
   toBottom();
   const r = await api.call('send', { line: text, files, role: S.chatWith, plan_version: null, length: replyLength() === 'auto' ? null : replyLength() });
+  if (r.ok && quoted?.card && typed) await answerAsks([[quoted.card, 0, typed]]);
   if (r.ok) await refreshState(true);
   pending.remove();
   if (r.ok) {

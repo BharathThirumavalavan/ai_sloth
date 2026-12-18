@@ -156,22 +156,13 @@ module.exports = (step, T) => {
     const NOTE = noteWith('one question for you, on the card below'), END = `${NOTE}?.querySelector('.answer > button')`;
     await T.until('the question with its card', `!!${NOTE}?.querySelector('.answer > [data-q] .ask-question')`, 15000);
     assert.equal(await T.js(`return ${NOTE}.querySelector('.answer > [data-q] .ask-question').textContent`), ASK.question, 'one question is not numbered');
-    const clickOn = async (expr, what) => {
-      const r = await T.js(`const r = ${expr}.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect();
-        return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 0 && r.left >= c.left && r.right <= c.right + 1 && r.top >= c.top && r.bottom <= c.bottom]`);
-      assert.ok(r[2], `${what} is on screen: ${r}`);
-      for (const type of ['mouseDown', 'mouseUp']) T.wc.sendInputEvent({ type, x: r[0], y: r[1], button: 'left', clickCount: 1 });
-    };
     const q = await T.js(`return S.st.items.find((x) => x.type === 'note' && x.title.startsWith('The retry works for emails; one')).q`);
     fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), text: `Q${q}: Emails only` })}\n`);
     await T.js(`await refreshState(true)`);
-    await T.until('the message says the answer', `${END}?.children[1].textContent === 'Answered: Emails only' && !${NOTE}.querySelector('.answer > [data-q]')`, 10000);
+    await T.until('the form leaves once answered, with no "Answered" chip in its place', `!${NOTE}.querySelector('.answer > [data-q]') && !${END}`, 10000);
     await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);
     await T.sleep(300);
     await zoom(NOTE, 'w59-question-answered-zoom');
-    await clickOn(END, 'the "Answered" link');
-    await T.until('your answer is lit', `!!document.querySelector('#items .item.you.lit')?.textContent.includes('Q${q}: Emails only')`, 5000);
-    await T.shot('w59-question-answered');
   });
 
   step('W59 a long test-run message shows whole: its table\'s statuses are chips with the word, its number columns sit right in equal-width digits, its named folds stay closed under their headings', async () => {

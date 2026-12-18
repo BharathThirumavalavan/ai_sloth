@@ -81,6 +81,13 @@ call("push_back", **pb)
 ok("taking the advice saves it with the reason", notepad_mcp.answer_card(G, "a3", 2)[0] and db.list_decisions(G)[-1]["what"] == "write one test"
    and db.list_decisions(G)[-1]["advice"] is None)
 ok("an unknown card is said", notepad_mcp.answer_card(G, "../x", 1) == (False, "There is no card ../x."))
+call("push_back", **pb)
+ok("a comment with no words answers nothing", not notepad_mcp.answer_card(G, "a4", 0, "  ")[0] and card("a4")["answer"] is None)
+ok("a comment answers the card with the user's words and saves no decision",
+   notepad_mcp.answer_card(G, "a4", 0, "why not a smoke test?") == (True, "You commented instead of picking: why not a smoke test?")
+   and card("a4")["answer"]["option"] == 0 and len(db.list_decisions(G)) == 3)
+for f in (G / "ask-cards").glob("a4.*"):
+    f.unlink()
 
 PLUGIN = T / "plugin"
 PLUGIN.mkdir()
