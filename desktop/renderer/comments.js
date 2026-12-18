@@ -375,7 +375,7 @@ function showComment(c, how = {}) {
   CM.folded.delete(c.id);
   if (/^(doc|note):/.test(c.file) && !commentsShown(c.file)) showPageComments(c.file, true);
   if (c.file.startsWith('doc:')) return REFS.open.doc(`${c.file.slice(4)}#L${c.line}`, how);
-  if (c.file.startsWith('note:')) { const [, kind, ...id] = c.file.split(':'); return openNoteItem(kind, id.join(':')); }
+  if (c.file.startsWith('note:')) { const [, kind, ...id] = c.file.split(':'); return openNoteItem(kind, id.join(':'), how); }
   return openFileBeside(c.file, c.line, c.end_line, how);
 }
 function chatComment(x) {
@@ -383,7 +383,7 @@ function chatComment(x) {
   const said = last && last.by !== 'user' ? `${byName(last.by)} replied on ${at}` : `${c.by === 'user' ? 'Your comment' : `${byName(c.by)} commented`} on ${at}`;
   const el = h('div', { class: 'cm-chat flex max-w-2xl items-center gap-2 rounded-large bg-surface-container px-3 py-1 font-sans text-body-medium text-on-surface', 'data-comment': x.id },
     M3.icon('chat_bubble', { size: 18, cls: 'shrink-0 text-primary' }), h('span', { class: 'min-w-0 flex-1 truncate', text: said }),
-    M3.button({ label: 'Open', variant: 'text', onClick: () => showComment(liveComment(x)) }));
+    M3.button({ label: 'Open', variant: 'text', onClick: (e) => showComment(liveComment(x), howOpened(e)) }));
   el.x = x;
   return el;
 }

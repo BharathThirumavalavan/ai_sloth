@@ -622,7 +622,7 @@ function onScmClick(e) {
   if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
   if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
-  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null });
+  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null }, howOpened(e));
   return null;
 }
 

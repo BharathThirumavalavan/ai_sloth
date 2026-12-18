@@ -55,6 +55,8 @@ let ACTIONS = [
   { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
   { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'vertical_split', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
   { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more_horiz', run: (t, gid, b) => tabList(gid, b) },
+  { id: 'close-pane', kind: '*', place: 'top', order: 1100, title: 'Close this pane', icon: 'close', when: (t, gid) => S.layout.groups.length > 1 && Layout.groupOf(S.layout, 'chat')?.id !== gid,
+    run: (t, gid) => closePane(gid) },
   { id: 'shell-rename', kind: 'shell', place: 'top', order: 950, title: 'Rename the terminal', icon: 'edit', run: (t) => renameShell(t.name) },
 ];
 
@@ -100,13 +102,15 @@ async function closeTab(key, gid = S.layout.focus) {
   setLayout(Layout.close(S.layout, gid, key));
   closedTabs.push(tab);
 }
-async function closeMany(gid, which, key) {
-  const next = Layout.closeMany(S.layout, gid, which, key, isDirty);
+async function closeWith(gid, make) {
+  const next = make();
   const kept = new Set((Layout.group(next, gid)?.tabs || []).map((t) => t.key));
   const lost = Layout.group(S.layout, gid).tabs.filter((t) => !kept.has(t.key) && isDirty(t.key) && !Layout.groupOf(next, t.key));
   if (lost.length && !await askUnsaved(lost.map((t) => t.key), lost.map((t) => tabKind(t).name(t)))) return;
-  setLayout(Layout.closeMany(S.layout, gid, which, key, isDirty));
+  setLayout(make());
 }
+const closeMany = (gid, which, key) => closeWith(gid, () => Layout.closeMany(S.layout, gid, which, key, isDirty));
+const closePane = (gid) => closeWith(gid, () => Layout.closeGroup(S.layout, gid));
 function splitStuck(gid, key) {
   const lg = Layout.group(S.layout, gid), t = lg?.tabs.find((x) => x.key === key);
   if (S.layout.groups.length >= Layout.MAX_GROUPS) return `Split Right: ${Layout.MAX_GROUPS} groups at most, close one first`;
@@ -754,11 +758,11 @@ function paintSettingsTab() {
   if (!$('#view-settings').firstChild) Settings.open();
 }
 
-function showDiff({ repo, path, letter, stage = null, commit = null, from = null }) {
+function showDiff({ repo, path, letter, stage = null, commit = null, from = null }, how = {}) {
   const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
     ...(stage && { stage }), ...(commit && { commit }), ...(from && { old: from }), ...(letter === 'U' && { untracked: true }) };
   drop(tab.key);
-  return openTab(tab, { preview: true });
+  return how.background ? openBeside(tab, how) : openTab(tab, { preview: true });
 }
 
 function blockButtons() {

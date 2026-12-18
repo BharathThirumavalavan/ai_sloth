@@ -85,6 +85,7 @@
       all.forEach((r, i) => r.toggleAttribute('data-picked', i >= Math.min(from, to) && i <= Math.max(from, to)));
     }
     const picked = () => [...list.querySelectorAll('.ft-file[data-picked]')].map((r) => r.dataset.path);
+    const pickNone = () => list.querySelectorAll('.ft-file[data-picked]').forEach((r) => r.removeAttribute('data-picked'));
 
     function file(entry, depth) {
       const el = row(entry, depth, 'ft-file');
@@ -94,8 +95,8 @@
       if (entry.path === current) el.classList.add('current');
       el.addEventListener('click', (e) => {
         if (e.shiftKey) return pickRange(el);
-        if (e.ctrlKey || e.metaKey) { anchor = entry.path; if (el.toggleAttribute('data-picked')) onOpen(entry.path, e); return null; }
-        list.querySelectorAll('.ft-file[data-picked]').forEach((r) => r.removeAttribute('data-picked'));
+        if (e.ctrlKey || e.metaKey) { anchor = entry.path; if (el.toggleAttribute('data-picked') && picked().length === 1) onOpen(entry.path, e); return null; }
+        pickNone();
         list.querySelector('.ft-row.current')?.classList.remove('current');
         el.classList.add('current');
         current = anchor = entry.path;
@@ -250,6 +251,7 @@
       const r = e.key === 'F2' && e.target.closest('.ft-row');
       if (r && onRename) { e.preventDefault(); onRename(r.dataset.path); }
       if (e.key === 'Enter' && picked().length > 1 && onOpenMany) { e.preventDefault(); e.stopPropagation(); onOpenMany(picked()); }
+      if (e.key === 'Escape' && picked().length) { e.stopPropagation(); pickNone(); }
     });
 
     list.append(note('…', 0));

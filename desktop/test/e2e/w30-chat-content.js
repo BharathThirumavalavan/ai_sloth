@@ -80,7 +80,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [document.querySelectorAll('#items .item.note').length, !!${noteWith('This one must never show.')}]`), [before, false]);
   });
 
-  step('w30 a path:line chip opens the file beside the chat at that line, for a click and a Ctrl+click alike, as one tab', async () => {
+  step('w30 a path:line chip opens the file beside the chat at that line; a Ctrl+click on it while it is open changes nothing: one tab', async () => {
     ok(tool(T.SESSION,'send_message', { text: '**Retry: where the wait is set**\n**What happened:**\n- The wait is read at app/names.js:2 now.\n**Nothing needed**' }));
     const chip = `${noteWith('The wait is read at')}?.querySelector('button.fileref')`;
     await T.until('the chip', `!!${chip}`, 15000);
@@ -98,9 +98,10 @@ module.exports = (step, T) => {
     await press([]);
     await T.until('a click opens it on line 2', async () => (await cursor()) === 2, 10000);
     assert.equal(await T.js(`return document.querySelector('#view-chat').getClientRects().length > 0`), true, 'the chat stays in view beside it');
-    await T.js(`const g = [...G.values()].find((x) => x.codeKey === 'file:app/names.js'); g.code.setPosition({ lineNumber: 1, column: 1 })`);
+    const layout = `JSON.stringify(S.layout.groups.map((g) => [g.tabs.map((t) => t.key), g.active, g.preview]))`, was = await T.js(`go('chat'); return ${layout}`);
     await press(['control']);
-    await T.until('a Ctrl+click puts it on line 2 again', async () => (await cursor()) === 2, 10000);
+    await T.sleep(300);
+    assert.equal(await T.js(`return ${layout}`), was, 'already open: no tab moves, nothing kept or replaced');
     assert.equal(await tabs(), 1, 'one tab for the file, never a second');
     assert.equal(await T.js(`return document.querySelector('#items .item.you:last-child')?.textContent?.includes('app/names.js') ?? false`), false, 'a click sends nothing');
     await T.shot('w30-chat-link-ctrl');

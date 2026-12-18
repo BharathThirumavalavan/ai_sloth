@@ -74,7 +74,7 @@ function paintCommentList() {
   const rows = CM.list.filter((c) => c.kind !== 'info' && ['resolved', ...CM_SHOWN].includes(c.status)).sort((a, b) => open(b) - open(a) || a.file.localeCompare(b.file) || a.line - b.line);
   const n = rows.filter(open).length;
   foldSum('notes:comments', rows.length ? String(n) : '', true, rows.length);
-  sideList($('#grp-notes-comments'), { label: 'Comments', onPick: (id) => showComment(CM.list.find((c) => c.id === id)),
+  sideList($('#grp-notes-comments'), { label: 'Comments', onPick: (id, it, e) => showComment(CM.list.find((c) => c.id === id), howOpened(e)),
     items: rows.map((c) => ({ id: c.id, label: commentPlace(c), title: splitQuote(c.body).rest.trim(),
       icon: c.file.startsWith('doc:') ? 'description' : c.file.startsWith('note:') ? 'sticky_note_2' : c.side === 'old' ? 'difference' : 'code',
       trailing: h('span', { class: `shrink-0 text-label-small ${open(c) ? 'text-warn-icon' : 'text-on-surface-variant'}`, text: open(c) ? 'open' : 'resolved' }) })) });

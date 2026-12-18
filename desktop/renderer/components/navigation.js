@@ -40,7 +40,7 @@
       rows.set(it.id, { row, pill, chevron, it, glyph });
       row.addEventListener('click', (e) => {
         if (multi && !it.folder && e.shiftKey) pickRange(it.id);
-        else if (multi && !it.folder && (e.ctrlKey || e.metaKey)) { if (flip(it.id)) onSelect?.(it.id, it, e); }
+        else if (multi && !it.folder && (e.ctrlKey || e.metaKey)) { if (flip(it.id) && picks.size === 1) onSelect?.(it.id, it, e); }
         else { pickNone(); select(it.id, e); if (chevron) toggle(it.id); }
       });
       el.append(row);

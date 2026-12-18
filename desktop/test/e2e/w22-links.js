@@ -52,19 +52,24 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return ${editorOf}.getPosition().lineNumber`), 10);
   });
 
-  step('w22 a ctrl+click opens the file as a tab in the background beside the chat: the shown tabs and the keyboard stay where they were', async () => {
+  step('w22 a ctrl+click opens the file as a new kept tab in the background beside the chat: the temporary tab stays, the shown tabs and the keyboard stay where they were', async () => {
     const OTHER = 'review/other.js', MORE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('one more file'))`;
     fs.writeFileSync(path.join(fx.repo, OTHER), 'const other = 1;\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('its link', `!!${MORE}?.querySelector('button.fileref')`, 20000);
-    const shown = `JSON.stringify([S.layout.focus, S.layout.groups.map((g) => g.active)])`;
+    const shown = `JSON.stringify([S.layout.focus, S.layout.groups.filter((g) => g.tabs.some((t) => t.key !== 'file:${OTHER}')).map((g) => [g.id, g.active, g.preview])])`;
     const before = await T.js(`${MORE}.querySelector('button.fileref').scrollIntoView({ block: 'center' }); msg.focus(); return ${shown}`);
     const [x, y] = await T.js(`const r = ${MORE}.querySelector('button.fileref').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
     T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
     await T.until('its tab, beside the chat', `!!Layout.groupOf(S.layout, 'file:${OTHER}') && Layout.groupOf(S.layout, 'file:${OTHER}').id !== Layout.groupOf(S.layout, 'chat').id`, 10000);
-    assert.deepEqual(await T.js(`return [${shown}, document.activeElement === msg]`), [before, true], 'no tab switched, the focused group and the message box keep the keyboard');
+    assert.deepEqual(await T.js(`return [${shown}, document.activeElement === msg, Layout.groupOf(S.layout, 'file:${OTHER}').preview !== 'file:${OTHER}']`), [before, true, true],
+      'a new kept tab; no tab switched, the temporary tab is still there, the message box keeps the keyboard');
+    T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    await T.sleep(300);
+    assert.deepEqual(await T.js(`return [document.querySelectorAll('#doc-head [data-key="file:${OTHER}"]').length, ${shown}]`), [1, before], 'again: already open, so nothing moves and no second tab');
     await T.js(`closeTab('file:${OTHER}', Layout.groupOf(S.layout, 'file:${OTHER}').id)`);
   });
 

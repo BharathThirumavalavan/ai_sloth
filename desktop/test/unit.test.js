@@ -268,6 +268,28 @@ test('temporary tabs: a single click opens the temporary tab, the next click rep
   assert.equal(Layout.canBeTemporary({ ...f('x'), pinned: true }), false, 'a pinned tab');
 });
 
+test('a click opens beside the chat as the temporary tab; Ctrl+click adds a new kept tab in the background, never replacing the temporary one; an open one stays as it is', () => {
+  const shape = (l) => [l.groups.map((g) => `${g.id}:${g.tabs.map((t) => t.key).join()}${g.preview ? `~${g.preview}` : ''}>${g.active}`), l.focus];
+  const one = Layout.layoutOf({}), click = { preview: true }, ctrl = { preview: true, background: true };
+  let l = Layout.openBeside(one, f('a'), click);
+  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:a~a>a'], 'g2'], 'the chat alone: its pane splits, the item temporary on the right');
+  l = Layout.openBeside(l, f('b'), click);
+  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:b~b>b'], 'g2'], 'the next click replaces the temporary tab');
+  const kept = Layout.openBeside({ ...l, focus: 'g1' }, f('c'), ctrl);
+  assert.deepEqual(shape(kept), [['g1:chat>chat', 'g2:b,c~b>b'], 'g1'], 'Ctrl+click: a new kept tab, the temporary tab still there and shown, the focus where it was');
+  assert.equal(Layout.openBeside(kept, f('b'), ctrl), kept, 'Ctrl+click on an open tab: nothing changes, no second tab');
+  assert.equal(Layout.openBeside(kept, f('c'), ctrl), kept);
+  assert.deepEqual(shape(Layout.openBeside(one, f('a'), ctrl)), [['g1:chat>chat', 'g2:a>a'], 'g1'], 'Ctrl+click with the chat alone: split, kept, the chat keeps the focus');
+});
+
+test('closing a pane closes all its tabs, pinned ones too, and gives its room back', () => {
+  let l = Layout.openBeside(Layout.layoutOf({}), f('a'));
+  l = Layout.pin(Layout.open(l, f('b'), { group: 'g2' }), 'g2', 'b', true);
+  const closed = Layout.closeGroup(l, 'g2');
+  assert.deepEqual([closed.groups.map((g) => keys(closed, g.id)), closed.grid, closed.focus], [['chat'], { group: 'g1' }, 'g1']);
+  assert.equal(Layout.closeGroup(l, 'g9'), l, 'a pane that is not there: no change');
+});
+
 test('temporary tabs in two panes: each pane has its own; a click never touches the other pane', () => {
   const two = (top, bottom, shown = {}) => Layout.layoutOf({ groups: [
     { id: 'g1', tabs: [f('t1'), f('t2')], active: shown.g1 || 't1', preview: top },

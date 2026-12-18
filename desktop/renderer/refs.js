@@ -28,18 +28,9 @@ async function openAddress(address, how = {}) {
 }
 
 const howOpened = (e) => ({ background: !!(e?.ctrlKey || e?.metaKey) });
-function openBeside(tab, { background = false, preview = false } = {}) {
-  const was = S.layout, chat = Layout.groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id), temporary = preview && !background;
+function openBeside(tab, how) {
   repaint(tab.key);
-  let next;
-  if (other || !chat) next = Layout.open(was, tab, { ...(other && { group: other.id }), preview: temporary });
-  else {
-    const split = Layout.split(Layout.open(was, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
-    const fresh = temporary && !chat.tabs.some((t) => t.key === tab.key);
-    next = { ...Layout.activate(fresh ? Layout.makeTemporary(split, split.focus, tab.key) : split, chat.id, chat.active), focus: split.focus };
-  }
-  if (background) next = { ...(other ? Layout.activate(next, other.id, other.active) : next), focus: was.focus };
-  return setLayout(next);
+  return setLayout(Layout.openBeside(S.layout, tab, how));
 }
 function openFileBeside(path, line = null, end = null, how = {}) {
   const key = `file:${path}`;
