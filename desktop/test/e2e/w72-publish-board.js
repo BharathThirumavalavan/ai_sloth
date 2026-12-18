@@ -8,12 +8,12 @@ module.exports = (step, T) => {
     const comments = path.join(fx.g, 'comments.jsonl'), had = fs.existsSync(comments), was = had ? fs.readFileSync(comments, 'utf8') : '';
     const gj = path.join(fx.g, 'group.json'), group = fs.readFileSync(gj, 'utf8'), published = path.join(fx.g, 'published.json');
     const bare = path.join(fx.root, 'w72-remote.git'), before = git('branch', '--show-current'), origin = git('remote').split('\n').includes('origin') ? git('remote', 'get-url', 'origin') : null;
-    const URL = 'https://github.com/acme/app/pull/21', MENU = '[role=menu][aria-label="Commit actions"]';
+    const URL = 'https://github.com/acme/app/pull/21', MENU = '[role=menu][aria-label^="Git actions on "]';
     const item = (label) => `[...document.querySelectorAll('${MENU} [role=menuitem]')].find((m) => m.querySelector('span.flex-1')?.textContent === ${JSON.stringify(label)})`;
     const openMenu = async () => {
       if (await T.js(`return !!document.querySelector('${MENU}')`)) T.key('Escape');
       await T.until('no Commit menu open', `!document.querySelector('${MENU}')`);
-      await T.click('#scm-commit-more');
+      await T.click('#scm-more');
       await T.until('the Commit menu, settled', `!!document.querySelector('${MENU}') && !document.querySelector('${MENU}').getAnimations().length`);
     };
     const open = { id: 'k901', at: '2026-12-16T09:00:00Z', by: 'user', file: 'app/reminders.js', line: 2, end_line: 2, kind: 'review', status: 'open', blocking: false, text: 'x', body: 'Use the current technician' };

@@ -57,7 +57,7 @@ module.exports = (step, T) => {
       await T.shot('w23-pulls-one');
       assert.deepEqual(await T.js(`return window.sloth.saveSecret('GITHUB_TOKEN', 'tok-w23-NOT-A-REAL-ONE', false)`), { ok: true }, 'a GitHub token saved');
       fs.writeFileSync(found, JSON.stringify([{ title: 'Export button', state: 'closed', merged_at: '2026-12-16T09:00:00Z', html_url: P9 }, { title: 'Export follow-up', state: 'open', merged_at: null, html_url: P12 }]));
-      await T.click('#scm-refresh');
+      await T.js(`Panes.reload('changes'); return 1`);
       await wait('the Source Control refresh asks GitHub again: two', async () => (await text('sb-pulls')) === 'merge2 pull requests');
       assert.ok(fs.readFileSync(log, 'utf8').includes('GET https://api.github.com/repos/acme/app/pulls?head=acme%3Amaster&state=all'), 'GitHub asked by the task branch');
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'pull-requests-found.json'), 'utf8')).pull_requests.map((p) => p.number), [9, 12], 'the found ones kept in the task folder for the Tasks board card');

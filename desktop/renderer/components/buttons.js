@@ -74,13 +74,12 @@
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
-  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [], size = 28, wide = false } = {}) {
+  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [], size = 28 } = {}) {
     const lead = pressMorph(button({ label, icon: name, disabled, onClick, size }), ['14px', '8px', '8px', '14px']);
     const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled: disabled && items.every((it) => it.disabled), size,
       onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
     arrow.setAttribute('aria-haspopup', 'menu');
-    if (wide) lead.classList.add('flex-1');
-    return h('div', { class: `split-button flex gap-0.5 ${wide ? 'w-full' : ''}` }, lead, arrow);
+    return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
   }
 
   function floatingToolbar({ label, buttons = [] } = {}) {

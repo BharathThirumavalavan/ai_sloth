@@ -17,8 +17,7 @@ module.exports = (step, T) => {
     const gap = await T.js(`const s = document.querySelector('#side').getBoundingClientRect(), b = document.querySelector('#side-blocks [data-part="${part}"]').getBoundingClientRect(); return Math.round(s.bottom - b.bottom)`);
     assert.ok(gap >= 0 && gap <= 16, `the ${part} foot block ends ${gap} px above the side bar's foot`);
   };
-
-  step('W80 Files keeps its floating toolbar; Source control and Context keep every action in one foot block under their list', async () => {
+  step('W80 Files keeps its floating toolbar; Source control is one composer box under its list; Context keeps its New in a foot block', async () => {
     await T.openTab('code');
     for (const id of ['files-add', 'files-folder', 'files-refresh', 'files-collapse']) await inside(`#${id}`);
     assert.equal(await T.js(`return [...document.querySelectorAll('#side-head button')].filter((b) => b.getClientRects().length).length`), 0, 'no header icons left');
@@ -28,34 +27,50 @@ module.exports = (step, T) => {
     await inside('#skills-import-open');
     await T.shot('fun-1-skills');
     await T.openTab('scm');
-    await T.until('the Commit button in the foot block', `!!document.querySelector('#side-blocks [data-part="scm"] #scm-commit-button')`, 15000);
+    await T.until('the ✓ in the commit box', `!!document.querySelector('#side-blocks [data-part="scm"] #scm-commit-button')`, 15000);
     assert.match(await T.js(`return document.querySelector('[data-group="changes"] .fold-repo').textContent`), /^ · \S+ · \S+$/, 'Changes · repository · branch');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) :is([data-refresh], #scm-push, #scm-more, #scm-message, #scm-commit-button)')].map((b) => b.id)`), [], 'nothing of the commit\'s on the Changes header or in the list');
-    for (const [w, side] of [[1400, 300], [1280, 300], [1000, 200]]) {
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) :is([data-refresh], #scm-chip, #scm-more, #scm-message, #scm-commit-button)')].map((b) => b.id)`), [], 'nothing of the commit\'s on the Changes header or in the list');
+    const repo = await T.js(`const r = shownRepo(); return { upstream: r.upstream, ahead: r.ahead, behind: r.behind }`);
+    const typed = (text) => T.js(`const m = document.querySelector('#scm-message'); m.value = ${JSON.stringify(text)}; m.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
+    const ahead = (n) => T.js(`Object.assign(shownRepo(), { upstream: 'origin/main', ahead: ${n}, behind: 0 }); paintScm(); return 1`);
+    for (const [w, side] of [[1400, 280], [1400, 200], [1000, 280], [1000, 200]]) {
       await T.size(w, w === 1000 ? 700 : 900);
       await T.js(`setLayout({ ...S.layout, sideWidth: ${side} })`);
       await T.openTab('scm');
       await footed('scm');
-      for (const id of ['scm-message', 'scm-refresh', 'scm-push', 'scm-more', 'scm-commit-button', 'scm-commit-more']) await inside(`#${id}`);
-      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('#side-blocks [data-part="scm"]'), m = r('#scm-message'), c = r('#scm-commit-button'), x = r('#scm-commit-more');
-        const mid = (q) => Math.round(q.top + q.height / 2), tools = ['#scm-refresh', '#scm-push', '#scm-more'].map(r);
-        return [c.height, x.height, Math.round(c.left - b.left), c.top >= m.bottom, tools.every((t) => t.height === 32 && (mid(t) === mid(c) || t.top >= c.bottom)), new Set(tools.map(mid)).size]`),
-      [36, 36, 12, true, true, 1], `${w} px: the message, then a 36 px Commit 12 px in, its 32 px tools on one line beside or under it`);
-      await T.shot(`fun-1-scm-${w}`);
+      await ahead(0);
+      await T.until('no chip with nothing to push', `!document.querySelector('#scm-chip')`);
+      for (const id of ['scm-message', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
+      if (side === 280 && w === 1400) await T.shot('foot-scm-empty');
+      await ahead(1);
+      await typed('Fix side bar foot layout');
+      await T.until('the Push chip', `document.querySelector('#scm-chip')?.textContent.includes('Push 1↑')`);
+      for (const id of ['scm-message', 'scm-chip', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
+      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('#side-blocks [data-part="scm"]'), m = r('#scm-message'), c = r('#scm-commit-button'), x = r('#scm-more'), p = r('#scm-chip');
+        const mid = (q) => Math.round(q.top + q.height / 2);
+        return [Math.round(c.width), Math.round(c.height), Math.round(b.right - c.right), c.top >= m.bottom, x.right <= c.left, p.right <= x.left, new Set([c, x, p].map(mid)).size]`),
+      [32, 32, 12, true, true, true, 1], `${w} px, side bar ${side}: the message, then the Push chip, ⋮ and a 32 px ✓ 12 px in, on one row`);
+      if (side === 280 && w === 1400) await T.shot('foot-scm-push');
+      await typed('');
       await T.openTab('notes');
       await footed('notes');
       await inside('#context-new');
       assert.deepEqual(await T.js(`const b = document.querySelector('#side-blocks [data-part="notes"]').getBoundingClientRect(), n = document.querySelector('#context-new').getBoundingClientRect();
         return [n.height, Math.round(n.left - b.left), Math.round(b.right - n.right), document.querySelectorAll('#side-scroll :is([data-group="taskdocs"], [data-group="secrets"]) > .side-title [aria-label^="New"], #grp-notes-words [aria-label="New word"]').length]`),
-      [36, 12, 12, 0], `${w} px: one full-width 36 px New; no + on Docs, Secrets or Dictionary`);
-      await T.shot(`fun-1-context-${w}`);
+      [36, 12, 12, 0], `${w} px, side bar ${side}: one full-width 36 px New; no + on Docs, Secrets or Dictionary`);
+      if (side === 280 && w === 1400) await T.shot('foot-context');
       await T.click('#context-new');
       const menu = '[role=menu][aria-label="New in Context"]';
       for (const v of ['doc', 'secret', 'word']) await inside(`${menu} [data-value="${v}"]`, 'body');
-      await T.shot(`fun-1-context-new-${w}`);
       T.key('Escape');
       await T.until('the New menu shut', `!document.querySelector('${menu}:not([inert])')`);
+      if (side === 280) {
+        await T.openTab('skills');
+        await inside('#skills-import-open');
+        if (w === 1400) await T.shot('foot-skills');
+      }
     }
+    await T.js(`Object.assign(shownRepo(), ${JSON.stringify(repo)}); paintScm()`);
     await T.js(`setLayout({ ...S.layout, sideWidth: 300 })`);
     await T.size(1440, 900);
   });
@@ -86,15 +101,15 @@ module.exports = (step, T) => {
     await T.js(`return deleteSecret({ name: 'FUN_TOKEN', shared: false })`);
   });
 
-  step('W80 small delights: Committed on the Commit button, the wave under Push, the burst on a done badge', async () => {
+  step('W80 small delights: the ✓ turns and says Committed, the wave under Push, the burst on a done badge', async () => {
     await T.openTab('scm');
-    await T.js(`SC.committed = shownRepo().repo; paintScm()`);
-    assert.equal(await T.js(`return document.querySelector('#scm-commit-button').textContent.replace('check', '')`), 'Committed');
-    await T.js(`M3.waveWhile(document.querySelector('#scm-push'), new Promise((r) => setTimeout(r, 1500)))`);
+    await T.js(`Object.assign(shownRepo(), { upstream: 'origin/main', ahead: 1, behind: 0 }); SC.committed = shownRepo().repo; paintScm()`);
+    assert.equal(await T.js(`return document.querySelector('#scm-commit-button').dataset.tip`), 'Committed');
+    await T.js(`M3.waveWhile(document.querySelector('#scm-chip'), new Promise((r) => setTimeout(r, 1500)))`);
     await T.js(`const b = M3.statusBadge({ role: 'success', label: 'done', icon: null, small: true }); document.querySelector('#grp-changes').prepend(Object.assign(document.createElement('div'), { className: 'e2e-scratch p-3' })); document.querySelector('.e2e-scratch').append(b); M3.motion.burst(b)`);
     await new Promise((r) => setTimeout(r, 150));
     await T.shot('fun-4-delights');
-    await T.js(`SC.committed = null; paintScm(); document.querySelector('.e2e-scratch').remove()`);
+    await T.js(`SC.committed = null; scmRefresh(); document.querySelector('.e2e-scratch').remove()`);
   });
 
   step('W80 the Tasks board: New task is an extended FAB at its lower right', async () => {
