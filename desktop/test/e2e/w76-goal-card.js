@@ -24,19 +24,32 @@ module.exports = (step, T) => {
     }
   }
 
-  step('W76 a session started plainly shows one empty Goal card in its chat: By the end, How we\'ll know, Not touching, Send off saying what is missing, and Skip; filled, Send turns on; Send writes the goal in the owner\'s words, tells the session once, and the card goes', async () => withBrainstorm(async (goal) => {
+  step('W76 a session started plainly shows one empty Set the goal card in its chat: By the end, How we\'ll know, + Not touching, Set goal off saying what is missing, and Skip; filled, Set goal turns on; Ctrl+Enter writes the goal in the owner\'s words, tells the session once, and the card goes', async () => withBrainstorm(async (goal) => {
     await T.until('the Goal card in the chat', `!!document.querySelector('${CARD}')`, 10000);
-    const empty = await T.js(`const c = document.querySelector('${CARD}'), send = c.querySelector('[data-goal="send"]');
-      return [[...c.querySelectorAll('label')].map((l) => l.firstChild.textContent), [...c.querySelectorAll('[data-goal-field] textarea, [data-goal-field] input')].map((i) => i.value === ''),
-        send.disabled, send.textContent, c.querySelector('[data-goal="skip"]')?.textContent, document.querySelectorAll('#goal-card [data-goal-card]').length]`);
-    assert.deepEqual(empty, [['By the end', 'How we\'ll know', 'Not touching'], [true, true, true], true, 'sendWrite the goal', 'Skip', 1], 'three empty fields, Send off saying what is missing, Skip beside it');
-    assert.ok(await T.js(`return ${onScreen(`${CARD} button`)}`), 'Send and Skip are on screen');
+    const empty = await T.js(`const c = document.querySelector('${CARD}'), send = c.querySelector('[data-goal="send"]'), s = getComputedStyle(c);
+      return [c.querySelector('h3').textContent, [...c.querySelectorAll('[data-goal-field] textarea')].map((i) => [i.getAttribute('aria-label'), i.value]),
+        c.querySelector('[data-goal="not-touching"]')?.textContent, send.disabled, send.textContent, send.dataset.tip, c.querySelector('[data-goal="skip"]')?.textContent,
+        document.querySelectorAll('#goal-card [data-goal-card]').length, parseFloat(s.borderTopLeftRadius) >= 24, s.borderTopWidth]`);
+    assert.deepEqual(empty, ['Set the goal', [['By the end', ''], ['How we\'ll know', '']], 'addNot touching', true, 'Set goal', 'Write By the end first', 'Skip', 1, true, '0px'],
+      'two empty fields, Not touching behind its button, Set goal off saying what is missing, Skip beside it, one rounded card without an outline');
+    const [w, h] = T.win.getContentSize();
+    try {
+      for (const target of [900, 400]) {
+        const chat = await T.js(`return document.querySelector('#chat').clientWidth`);
+        await T.size(w + target - chat, h);
+        await T.until(`the chat at ${target} px`, `Math.abs(document.querySelector('#chat').clientWidth - ${target}) <= 2`, 5000);
+        assert.ok(await T.js(`return ${onScreen(`${CARD} button`)} && document.querySelector('${CARD}').scrollWidth <= document.querySelector('${CARD}').clientWidth`), `Set goal, Skip and + Not touching are on screen and not cut off at a ${target} px chat`);
+        if (target === 400) await T.shot('w76-goal-card-400');
+      }
+    } finally { await T.size(w, h); }
     await T.shot('w76-goal-card-empty');
+    await T.js(`document.querySelector('${CARD} [data-goal="not-touching"]').click(); return 1`);
+    assert.deepEqual(await T.js(`const c = document.querySelector('${CARD}'); return [!!c.querySelector('[data-goal="not-touching"]'), document.activeElement === c.querySelector('[data-goal-field="not_touching"] textarea')]`), [false, true], 'the button opens the Not touching field and puts the cursor in it');
     await T.js(`for (const [f, v] of [['by_end', 'Brainstorm the reminder retry'], ['checks', 'Five cases written\\nThe owner agrees with them'], ['not_touching', 'The code']]) {
-      const i = document.querySelector('${CARD} [data-goal-field="' + f + '"] textarea, ${CARD} [data-goal-field="' + f + '"] input'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return 1`);
-    assert.deepEqual(await T.js(`const s = document.querySelector('${CARD} [data-goal="send"]'); return [s.disabled, s.textContent]`), [false, 'sendSend'], 'with By the end written, Send is on');
+      const i = document.querySelector('${CARD} [data-goal-field="' + f + '"] textarea'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return 1`);
+    assert.deepEqual(await T.js(`const s = document.querySelector('${CARD} [data-goal="send"]'); return [s.disabled, s.textContent, s.dataset.tip]`), [false, 'Set goal', 'Set goal (Ctrl+Enter)'], 'with By the end written, Set goal is on');
     await T.shot('w76-goal-card-filled');
-    await T.js(`document.querySelector('${CARD} [data-goal="send"]').click()`);
+    await T.js(`document.querySelector('${CARD} [data-goal-field="checks"] textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })); return 1`);
     await T.until('the card gone and the goal said once in the chat', `!document.querySelector('${CARD}') && [...document.querySelectorAll('#items .you .bubble')].some((b) => b.textContent.startsWith('My goal for this session'))`, 10000);
     assert.equal(T.fs.readFileSync(goal, 'utf8'), '**By the end:** Brainstorm the reminder retry\n**How we\'ll know:**\n- [ ] Five cases written\n- [ ] The owner agrees with them\n**Not touching:** The code\n', 'the goal file holds the owner\'s words');
     assert.equal(T.fx.rows('talk-sent.jsonl').filter((r) => r.to === 'chat2' && r.text.startsWith('My goal')).length, 1, 'one message to the session');

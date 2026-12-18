@@ -184,19 +184,26 @@ const GOAL_DRAFTS = new Map();
 const GOAL_EDIT = new Set();
 function goalForm(name, goal, { onSkip, onCancel } = {}) {
   const was = GOAL_DRAFTS.get(name) || { by_end: goal.by_end, checks: goal.checks.join('\n'), not_touching: goal.not_touching };
-  const field = (id, label, rows, placeholder) => withId(M3.textField({ label, value: was[id], rows, placeholder }), null, { 'data-goal-field': id, class: 'max-w-md' });
-  const end = field('by_end', 'By the end', 2), know = field('checks', 'How we\'ll know', 3, 'One check per line'), apart = field('not_touching', 'Not touching', 1);
+  const field = (id, label, placeholder) => withId(M3.textField({ label, value: was[id], grow: true, placeholder, variant: 'filled' }), null, { 'data-goal-field': id });
+  const end = field('by_end', 'By the end', 'What is true when the session ends'), know = field('checks', 'How we\'ll know', 'One check per line'), apart = field('not_touching', 'Not touching');
   const values = () => ({ by_end: end.input.value, checks: know.input.value, not_touching: apart.input.value });
-  const send = withId(M3.button({ label: 'Write the goal', icon: 'send', size: 32, disabled: true, onClick: async () => {
+  const send = withId(M3.button({ label: 'Set goal', size: 32, disabled: true, onClick: async () => {
     const r = await api.call('goal_send', { name, ...values() });
     status(r.ok ? 'Goal sent.' : r.status || r.error, r.ok ? 'ok' : 'bad');
     if (r.ok) { GOAL_DRAFTS.delete(name); GOAL_EDIT.delete(name); await refreshTeam(); repaintSessions(); await refreshState(true); }
   } }), null, { 'data-goal': 'send' });
-  const ready = () => { const on = !!end.input.value.trim(); send.disabled = !on; send.setLabel(on ? 'Send' : 'Write the goal'); };
+  const ready = () => { const on = !!end.input.value.trim(); send.disabled = !on; M3.tooltip(send, on ? 'Set goal (Ctrl+Enter)' : 'Write By the end first'); };
   ready();
+  const fields = h('div', { class: 'flex flex-col gap-2' }, end, know, was.not_touching ? apart : null);
+  const more = !was.not_touching && withId(M3.button({ label: 'Not touching', icon: 'add', variant: 'text', size: 32,
+    onClick: () => { fields.append(apart); more.remove(); apart.input.focus(); } }), null, { 'data-goal': 'not-touching' });
   return h('div', { class: 'flex flex-col gap-3', 'data-goal-form': name, oninput: () => { GOAL_DRAFTS.set(name, values()); ready(); },
-    onkeydown: (e) => { if (e.key === 'Escape' && onCancel) onCancel(); } }, end, know, apart,
-  h('div', { class: 'flex gap-2' }, send, onSkip && withId(M3.button({ label: 'Skip', variant: 'text', size: 32, onClick: onSkip }), null, { 'data-goal': 'skip' })));
+    onkeydown: (e) => {
+      if (e.key === 'Escape' && onCancel) onCancel();
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !send.disabled) { e.preventDefault(); send.click(); }
+    } }, fields,
+  h('div', { class: 'flex flex-wrap items-center gap-2' }, more,
+    h('div', { class: 'ml-auto flex items-center gap-2' }, onSkip && withId(M3.button({ label: 'Skip', variant: 'text', size: 32, onClick: onSkip }), null, { 'data-goal': 'skip' }), send)));
 }
 
 async function skipGoal(name) {
@@ -207,8 +214,10 @@ async function skipGoal(name) {
 
 function paintGoalCard() {
   const card = (S.team?.chats || []).find((c) => c.name === S.chatWith)?.goal_card || null;
-  keyed($('#goal-card'), [S.chatWith, card], () => card && h('div', { class: QUESTION_BOX, 'data-goal-card': S.chatWith },
-    h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'Goal' }), goalForm(S.chatWith, card, { onSkip: () => skipGoal(S.chatWith) })));
+  keyed($('#goal-card'), [S.chatWith, card], () => card && h('div', { class: 'flex flex-col gap-4 rounded-extra-large bg-surface-container p-4 font-sans', 'data-goal-card': S.chatWith },
+    h('div', { class: 'flex flex-col gap-1' }, h('h3', { class: 'm-0 text-title-medium text-on-surface', text: 'Set the goal' }),
+      h('p', { class: 'm-0 text-body-small text-on-surface-variant', text: 'So you and the session agree on what done means.' })),
+    goalForm(S.chatWith, card, { onSkip: () => skipGoal(S.chatWith) })));
 }
 
 function goalCard(goal, who, ended) {
