@@ -9,7 +9,7 @@ hover, focus, pressed and disabled states and its motion already wired in. Pages
 - Feel: corners, size and position move on M3's springs (`--spring-*` in `theme.css`, run by Motion). Colour and
   opacity fade on M3's effects curves. The press morph takes a pill to 8 px corners while held, then springs back.
   When the system asks for reduced motion, every change is instant.
-- Fonts: Quicksand for the interface, JetBrains Mono for code. Icons are Material Symbols Rounded, by name (`'send'`).
+- Fonts: Plus Jakarta Sans for the interface, JetBrains Mono for code; text at least 12 px and weight 500. Icons are Material Symbols Rounded, by name (`'send'`).
 - Sizes: 13 px interface text, 24 px rows in the side bar, 24 to 32 px controls.
 
 ## Rules every screen keeps

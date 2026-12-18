@@ -18,7 +18,7 @@
 #side-blocks > [data-part="scm"] { margin: 8px 4px 0 0; }
 #side:has(.group[data-group="changes"]:not(.off, .tab-off)) #side-blocks > [data-part="scm"],
 #side:has(.group[data-group="taskdocs"]:not(.off, .tab-off)) #side-blocks > [data-part="notes"] { display: flex; }
-.fold-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--color-on-surface-variant); }
+.fold-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--color-on-surface-variant); }
 
 #groups { flex: 1; min-height: 0; display: flex; }
 #groups {

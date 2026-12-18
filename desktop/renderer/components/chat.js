@@ -43,9 +43,9 @@
     const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || named?.label || (LINK_TONE[kind] ? link : ref);
     return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, 'data-quiet': quiet ? '' : null, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
-      class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-2 [text-decoration-skip-ink:none] outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
+      class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-medium underline-offset-2 [text-decoration-skip-ink:none] outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
     !quiet && icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: quiet ? null : 'truncate', text: shown }),
-    web && site && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : named?.tip || link);
+    web && site && shown !== host && h('span', { class: 'text-on-surface-variant', text: host })), secret ? 'Secret: name only' : named?.tip || link);
   }
 
   const outcomeRole = (said) => (/denied|rejected|refused|failed/i.test(said || '') ? 'fail' : /changed/i.test(said || '') ? 'info' : 'success');
@@ -56,7 +56,7 @@
     h('span', { class: 'flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container group-hover/act:bg-surface-container-high group-aria-current/act:text-task' }, icon(glyph, { size: 16 })),
     h('span', { class: `min-w-0 truncate text-on-surface underline-offset-3 ${onOpen ? 'group-hover/act:underline' : ''}` }, what),
     outcome && statusBadge({ role: outcomeRole(outcome), label: outcome, small: true }),
-    time && [dot(), h('time', { class: 'shrink-0 text-outline', text: time })],
+    time && [dot(), h('time', { class: 'shrink-0 text-on-surface-variant', text: time })],
     onOpen && icon('open_in_new', { size: 16, cls: 'text-task opacity-0 group-hover/act:opacity-100 group-focus-visible/act:opacity-100' }));
     return onOpen ? root.M3.pressMorph(el) : el;
   }

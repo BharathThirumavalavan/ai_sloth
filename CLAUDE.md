@@ -37,7 +37,7 @@ with a throwaway `CLAUDE_GROUP_CONFIG`. A change ships with its test; a window p
 | Material components only | Build with `window.M3`; never hand-make a button, chip, tab, row, card, menu or dialog |
 | Icons | Material Symbols Rounded, by name |
 | M3 shape, elevation and spacing | The corner scale, elevation levels and type of `theme.css`; spacing from Tailwind's scale |
-| Fonts | Quicksand for the interface, JetBrains Mono only for code and terminals |
+| Fonts | Plus Jakarta Sans for the interface, JetBrains Mono only for code and terminals; nothing under 12 px or weight 500 (`DESIGN.md`, Readable text) |
 
 ## Rules that bite
 

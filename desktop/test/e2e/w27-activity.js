@@ -105,14 +105,14 @@ module.exports = (step, T) => {
     await T.until('the doc is in front', `activeTab()?.key === 'taskdoc:${d.doc.slug}'`, 5000);
   });
 
-  step('w27 chat text is Quicksand; code and link chips are JetBrains Mono', async () => {
+  step('w27 chat text is Plus Jakarta Sans; code and link chips are JetBrains Mono', async () => {
     await T.js(`go('chat')`);
     ok(tool(T.SESSION,'send_message', { text: note('Retry: the first wait', 'The retry waits `250 ms` first, as app/names.js:2 says.') }));
     await T.until('the note', `[...document.querySelectorAll('#items .note-body code')].some((c) => c.textContent === '250 ms')`, 15000);
     const font = (sel) => `getComputedStyle(${sel}).fontFamily.split(',')[0].replace(/['"]/g, '')`;
     assert.deepEqual(await T.js(`const n = [...document.querySelectorAll('#items .item.note')].at(-1);
       return [${font('n.querySelector(".note-body")')}, ${font('n.querySelector(".title")')}, ${font('n.querySelector("code")')}, ${font('document.querySelector("#items button[data-kind]")')}, ${font('document.querySelector("#working")')}]`),
-    ['Quicksand', 'Quicksand', 'JetBrains Mono', 'JetBrains Mono', 'Quicksand']);
+    ['Plus Jakarta Sans', 'Plus Jakarta Sans', 'JetBrains Mono', 'JetBrains Mono', 'Plus Jakarta Sans']);
     await T.size(1600, 1000);
     await T.shot('w27-chat-fonts');
   });
