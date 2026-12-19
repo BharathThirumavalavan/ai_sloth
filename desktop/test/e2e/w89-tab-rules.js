@@ -20,7 +20,7 @@ module.exports = (step, T) => {
   const press = (n, how = {}) => T.js(`document.querySelector('#grp-files .ft-file[data-path="${n}"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...${JSON.stringify(how)} })); return 1`);
   const toChat = () => T.js(`setLayout({ ...S.layout, focus: Layout.groupOf(S.layout, 'chat').id }); return 1`);
 
-  step('w89 chat links: always a new pane, never replacing a tab: pane 2 right of the chat, pane 3 under pane 2, then new temporary tabs in the bottom-right pane; the swap icon keeps a tab', async () => {
+  step('w89 chat links: a new pane right of the chat, its temporary tab replaced, kept with the swap icon, pane 3 under pane 2 and replaced in turn, then with all kept a new temporary tab in the bottom-right pane', async () => {
     fs.mkdirSync(path.join(fx.repo, 'w89'), { recursive: true });
     for (const n of names) fs.writeFileSync(path.join(fx.repo, n), `export const name = '${n}';\n`);
     await T.closeAllTabs();
@@ -38,20 +38,23 @@ module.exports = (step, T) => {
     await T.shot('w89-1-temporary-tab-swap-icon');
     await toChat();
     await clickLink(names[1]);
-    await panesAre('the temporary tab stays: pane 3 stacks under pane 2', ['chat > chat', `${names[0]}~ > ${names[0]}`, `${names[1]}~ > ${names[1]}`]);
-    await keep(names[0]);
+    await panesAre('pane 2 temporary: replaced', ['chat > chat', `${names[1]}~ > ${names[1]}`]);
+    await keep(names[1]);
+    await toChat();
+    await clickLink(names[2]);
+    await panesAre('pane 2 kept: pane 3 stacks under pane 2', ['chat > chat', `${names[1]} > ${names[1]}`, `${names[2]}~ > ${names[2]}`]);
     const box = (key) => `document.querySelector('.egroup[data-group="' + Layout.groupOf(S.layout, '${key}').id + '"]')?.getBoundingClientRect()`;
-    assert.deepEqual(await T.js(`const a = ${box('chat')}, b = ${box(`file:${names[0]}`)}, c = ${box(`file:${names[1]}`)};
+    assert.deepEqual(await T.js(`const a = ${box('chat')}, b = ${box(`file:${names[1]}`)}, c = ${box(`file:${names[2]}`)};
       return [Math.abs(b.left - c.left) < 2, b.bottom <= c.top + 2, a.right <= b.left + 2, Math.abs(a.height - (b.height + c.height)) < 12, !S.layout.zoom]`),
     [true, true, true, true, true], 'pane 1 full height on the left, panes 2 and 3 stacked on the right, all on screen');
     await T.shot('w89-2-three-panes');
     await toChat();
-    await clickLink(names[2]);
-    await panesAre('three panes: a new temporary tab in the bottom-right pane, none replaced', ['chat > chat', `${names[0]} > ${names[0]}`, `${names[1]}~ ${names[2]}~ > ${names[2]}`]);
-    await keep(names[2]);
-    await toChat();
     await clickLink(names[3]);
-    await panesAre('another link: one more temporary tab there', ['chat > chat', `${names[0]} > ${names[0]}`, `${names[1]}~ ${names[2]} ${names[3]}~ > ${names[3]}`]);
+    await panesAre('from pane 1: pane 3 replaced', ['chat > chat', `${names[1]} > ${names[1]}`, `${names[3]}~ > ${names[3]}`]);
+    await keep(names[3]);
+    await toChat();
+    await clickLink(names[4]);
+    await panesAre('all kept: a new temporary tab in the bottom-right pane', ['chat > chat', `${names[1]} > ${names[1]}`, `${names[3]} ${names[4]}~ > ${names[4]}`]);
     assert.equal(await T.js('return S.layout.zoom'), null, 'all three panes still on screen');
   });
 

@@ -280,22 +280,30 @@ test('a temporary tab is a mark on the tab: kept with the swap icon, made tempor
   assert.equal(Layout.makeTemporary(l, 'g1', 'chat'), l);
 });
 
-test('link rules: always a new pane, pane 2 right of the chat, pane 3 under pane 2, then new temporary tabs in the bottom-right pane', () => {
+test('link rules: a new pane right of the chat, its temporary tab replaced, a kept one makes pane 3 under pane 2, then with all kept a new temporary tab in the bottom-right pane', () => {
   let l = Layout.place(withChat(), f('a'), LINK);
   assert.deepEqual([shape(l), l.grid], [[['g1:chat>chat', 'g2:a~>a'], 'g2'], { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }], 'one pane: a new pane on the right');
   l = Layout.place({ ...l, focus: 'g1' }, f('b'), LINK);
-  assert.deepEqual([shape(l), l.grid], [[['g1:chat>chat', 'g2:a~>a', 'g3:b~>b'], 'g3'],
-    { dir: 'row', kids: [{ group: 'g1' }, { dir: 'col', kids: [{ group: 'g2' }, { group: 'g3' }], sizes: [0.5, 0.5] }], sizes: [0.5, 0.5] }], 'a temporary tab is not replaced: pane 3 stacks under pane 2, pane 1 keeps full height');
-  l = Layout.place({ ...l, focus: 'g2' }, f('c'), LINK);
-  assert.deepEqual([shape(l), l.zoom], [[['g1:chat>chat', 'g2:a~>a', 'g3:b~,c~>c'], 'g3'], null], 'three panes: a new temporary tab in the bottom-right pane, none replaced, all on screen');
-  assert.deepEqual(shape(Layout.place(l, f('a'), LINK)), [['g1:chat>chat', 'g2:a~>a', 'g3:b~,c~>c'], 'g2'], 'a link to an open tab shows it, no second tab');
+  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:b~>b'], 'g2'], 'pane 2 temporary: replaced');
+  l = Layout.place({ ...Layout.keepOpen(l, 'g2', 'b'), focus: 'g1' }, f('c'), LINK);
+  assert.deepEqual([shape(l), l.grid], [[['g1:chat>chat', 'g2:b>b', 'g3:c~>c'], 'g3'],
+    { dir: 'row', kids: [{ group: 'g1' }, { dir: 'col', kids: [{ group: 'g2' }, { group: 'g3' }], sizes: [0.5, 0.5] }], sizes: [0.5, 0.5] }], 'pane 2 kept: pane 3 stacks under pane 2, pane 1 keeps full height');
+  l = Layout.place({ ...l, focus: 'g1' }, f('d'), LINK);
+  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:b>b', 'g3:d~>d'], 'g3'], 'from pane 1: pane 3 replaced');
+  l = Layout.place({ ...l, focus: 'g2' }, f('e'), LINK);
+  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:b>b', 'g3:e~>e'], 'g3'], 'from pane 2: pane 3 replaced');
+  l = Layout.place({ ...Layout.keepOpen(l, 'g3', 'e'), focus: 'g1' }, f('f'), LINK);
+  assert.deepEqual([shape(l), l.zoom], [[['g1:chat>chat', 'g2:b>b', 'g3:e,f~>f'], 'g3'], null], 'three panes all kept: a new temporary tab in the bottom-right pane, all on screen');
+  assert.deepEqual(shape(Layout.place({ ...Layout.keepOpen(l, 'g3', 'f'), focus: 'g3' }, f('g'), LINK)), [['g1:chat>chat', 'g2:b,g~>g', 'g3:e,f>f'], 'g2'], 'clicked in the bottom-right pane: the pane above it');
+  assert.deepEqual(shape(Layout.place(l, f('b'), LINK)), [['g1:chat>chat', 'g2:b>b', 'g3:e,f~>f'], 'g2'], 'a link to an open tab shows it, no second tab');
 });
 
-test('link rules: the page the link is on is never replaced, even when temporary, hidden, or in a stack not on screen', () => {
+test('link rules: the other pane\'s temporary tab is replaced, never the page the link is on, nor one hidden or not on screen', () => {
   const two = (g1, g2, focus = 'g1') => Layout.layoutOf({ groups: [{ id: 'g1', ...g1 }, { id: 'g2', ...g2 }], grid: { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }, focus });
   const t = (k, temporary = false) => ({ ...f(k), temporary });
   const both = { tabs: [t('x', true)], active: 'x' }, other = { tabs: [t('y', true)], active: 'y' };
-  assert.deepEqual(shape(Layout.place(two(both, other, 'g2'), f('n'), LINK)), [['g1:x~>x', 'g2:y~>y', 'g3:n~>n'], 'g3'], 'a link in a temporary tab: that tab stays, a new pane instead');
+  assert.deepEqual(shape(Layout.place(two(both, other, 'g1'), f('n'), LINK)), [['g1:x~>x', 'g2:n~>n'], 'g2'], 'both temporary, from pane 1: pane 2 replaced');
+  assert.deepEqual(shape(Layout.place(two(both, other, 'g2'), f('n'), LINK)), [['g1:n~>n', 'g2:y~>y'], 'g1'], 'both temporary, from pane 2: pane 1 replaced');
   const hidden = two({ tabs: [t('k')], active: 'k' }, { tabs: [t('h', true), t('m')], active: 'm' });
   assert.deepEqual(shape(Layout.place(hidden, f('n'), LINK)), [['g1:k>k', 'g2:h~,m>m', 'g3:n~>n'], 'g3'], 'rule 4: hidden behind a kept tab: left alone, a new pane instead');
   const zoomed = { ...two({ tabs: [t('k'), t('z')], active: 'z' }, other), zoom: 'g1', pair: { g1: 'k', g2: 'y' } };

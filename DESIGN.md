@@ -83,7 +83,7 @@ set, `Layout.place` in `desktop/renderer/layout.js`.
 
 | Click | Opens |
 |---|---|
-| A link on any page (chat, doc, note, report, card, chip) | Never replaces a tab, temporary or kept. Fewer than 3 panes: a new pane with the link as a temporary tab; the first opens right of the pane you are in, the next stacks under that right pane, the left keeps full height. 3 panes: a new temporary tab in the bottom-right pane |
+| A link on any page (chat, doc, note, report, card, chip) | 1. Another pane on screen shows a temporary tab: it is replaced; with several, the bottom-right one. 2. None and fewer than 3 panes: a new pane with the link as a temporary tab; the first opens right of the pane you are in, the next stacks under that right pane, the left keeps full height. 3. None and 3 panes: a new temporary tab in the bottom-right pane, or the pane above it when the link is in the bottom-right one. The page the link is on is never replaced |
 | A side bar row (Files, Docs, Notes, Skills, Context, Rules, Source control, search results, Problems) | A temporary tab in the pane you are in, replacing its temporary tab only when that is on screen; no split |
 | Ctrl/Cmd+click anywhere (no rows picked) | A kept tab in the background, in the pane you are in; an open item is not opened twice |
 | A link to a message, a web link | Jumps to the message in the chat; opens the browser |
