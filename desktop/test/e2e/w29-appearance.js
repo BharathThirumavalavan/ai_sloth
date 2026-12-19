@@ -12,9 +12,10 @@ module.exports = (step, T) => {
   };
 
   step('W29 appearance: a colour picked in Settings recolours the window at once and is kept; Reset to default brings the default back', async () => {
+    await T.openSession();
     await T.click(CHAT);
     await T.shot('w29-window-default');
-    await T.js(`openFile('app/names.js', 1, { preview: false })`);
+    await T.js(`openFile('app/names.js', 1)`);
     await T.until('an editor open', `!!document.querySelector('#view-file .monaco-editor-background')`, 15000);
     const sideBefore = await drawn('#side', 'backgroundColor');
     await openAppearance();

@@ -122,11 +122,21 @@ def open_questions(notes, sent):
     return {q for q, _ in still}
 
 
+CODE_RE = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`)", re.S)
+
+
 def decorate(text, terms):
-    text = STATUS_RE.sub(lambda m: f"{m[1]}{STATUS_WORDS[m[2].lower()]} {m[2]}", text)
+    # Code is copied and pasted, so it stays exactly as written: odd parts of the split are code.
+    parts = CODE_RE.split(text)
+    prose = range(0, len(parts), 2)
+    for k in prose:
+        parts[k] = STATUS_RE.sub(lambda m: f"{m[1]}{STATUS_WORDS[m[2].lower()]} {m[2]}", parts[k])
     for i, term in enumerate(sorted(terms, key=len, reverse=True)):
-        text = re.sub(rf"(?<![\w\[/-]){re.escape(term)}(?![\w\]-])", lambda m: f"[{m[0]}](term:{i})", text, count=1, flags=re.I)
-    return text
+        pat = re.compile(rf"(?<![\w\[/-]){re.escape(term)}(?![\w\]-])", re.I)
+        k = next((k for k in prose if pat.search(parts[k])), None)
+        if k is not None:
+            parts[k] = pat.sub(lambda m: f"[{m[0]}](term:{i})", parts[k], count=1)
+    return "".join(parts)
 
 
 def screen_lines(raw):

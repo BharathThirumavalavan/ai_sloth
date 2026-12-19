@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="peek.css">
 <link rel="stylesheet" href="statusbar.css">
 <link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="island.css">
 <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
@@ -30,7 +31,7 @@
     <nav id="side-settings" class="st-menu" data-area="settings" aria-label="Settings sections"></nav>
     <div id="side-scroll">
     <section class="group" data-group="chats">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Sessions</span><span class="fold-sum"></span></button><span class="add" id="chat-board"></span><span class="add" id="chat-new"></span></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Sessions</span><span class="fold-sum"></span></button><span id="chat-tools"></span></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-chats" data-empty="No session running: + starts one."></div></div>
     </section>
     <section class="group" data-group="search">
@@ -40,7 +41,7 @@
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Repositories</span><span class="fold-sum"></span></button>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-repos" data-empty="No repository in this task's folder."></div></div>
     </section>
-    <section class="group" data-group="changes" data-fills>
+    <section class="group" data-group="changes">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-repo"></span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes" data-empty="No changes."></div></div>
     </section>
@@ -54,14 +55,14 @@
     </section>
     <section class="group" data-group="secrets">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: New, below, adds one."></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: + above adds one."></div></div>
     </section>
     <section class="group" data-group="taskdocs">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs" data-empty="None yet: New, below, makes one."></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs" data-empty="None yet: + above adds one."></div></div>
     </section>
     <section class="group" data-group="notepads">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Guidelines</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New guideline" title="New guideline: rules every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Guidelines</span><span class="fold-sum"></span></button><span id="notepad-tools"></span></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads" data-empty="None yet: + makes one."></div></div>
     </section>
     <section class="group" data-group="builtin">
@@ -73,8 +74,6 @@
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-files" data-empty="This folder is empty."></div></div>
     </section>
     </div>
-    <div id="side-blocks"></div>
-    <div id="side-foot"></div>
   </aside>
   <div id="resizer" class="sash" role="separator" aria-orientation="vertical" aria-label="Side bar width" title="Drag to resize; double-click for the usual width"></div>
 
@@ -117,7 +116,7 @@
       <div id="tray" hidden></div>
       <div id="box" class="flex flex-col gap-2 rounded-extra-large bg-surface-container-high p-3 outline-primary/40 transition duration-150 ease-effects-fast focus-within:bg-surface-container-highest focus-within:outline-1">
         <div id="reply-strip" hidden></div>
-        <textarea id="msg" rows="1" aria-label="Message" class="m-0 max-h-45 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant"></textarea>
+        <textarea id="msg" rows="1" aria-label="Message" class="m-0 max-h-45 min-h-7 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant"></textarea>
         <div id="box-tools" class="flex items-center justify-between"></div>
       </div>
     </div>
@@ -174,6 +173,7 @@
 <script src="components/navigation.js"></script>
 <script src="components/surfaces.js"></script>
 <script src="components/workflow.js"></script>
+<script src="components/island.js"></script>
 <script src="md.js"></script>
 <script src="outline.js"></script>
 <script src="figure.js"></script>
@@ -210,6 +210,7 @@
 <script src="promptcard.js"></script>
 <script src="suggest.js"></script>
 <script src="progress.js"></script>
+<script src="island.js"></script>
 <script src="notes.js"></script>
 <script src="stack.js"></script>
 <script src="menus.js"></script>

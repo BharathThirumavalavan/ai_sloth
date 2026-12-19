@@ -62,7 +62,7 @@ const shellBox = (name) => shellParts.get(name) || shellParts.set(name, h('div',
 const swapShell = (l, from, to) => {
   const k = (key) => (key === `shell:${from}` ? `shell:${to}` : key);
   return { ...l, pair: l.pair && Object.fromEntries(Object.entries(l.pair).map(([id, x]) => [id, k(x)])),
-    groups: l.groups.map((g) => ({ ...g, active: k(g.active), preview: k(g.preview), mru: g.mru.map(k), tabs: g.tabs.map((t) => (t.key === `shell:${from}` ? shellTab(to) : t)) })) };
+    groups: l.groups.map((g) => ({ ...g, active: k(g.active), mru: g.mru.map(k), tabs: g.tabs.map((t) => (t.key === `shell:${from}` ? shellTab(to) : t)) })) };
 };
 function forgetShell(name) {
   delete prefs.shellNames?.[shellKey(name)];
@@ -207,7 +207,7 @@ async function attachTerm(name) {
   w.termReset();
   w.onTermInput = (d) => api.term.input(name, d);
   w.onTermSize = (cols, rows) => api.term.size(name, cols, rows);
-  w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) api.open(uri); };
+  w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) openWeb(uri); };
   if (!(await api.term.open(name, ...w.termSize()))?.ok) { mine.over = Date.now(); paintTerms(); }
 }
 

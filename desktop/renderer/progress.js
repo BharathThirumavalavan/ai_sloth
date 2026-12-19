@@ -88,8 +88,7 @@ function sessionCard(s) {
   return card;
 }
 
-const pullRequestChips = (prs) => (prs || []).map((pr) => withId(M3.linkChip({ kind: 'web', ref: pr.url, label: `Pull request #${pr.number}`, site: false,
-  onClick: (_, e) => { e.stopPropagation(); openLink(pr.url); } }), null, { 'data-pull-request': pr.number }));
+const pullRequestChips = (prs) => (prs || []).map((pr) => withId(M3.linkChip({ kind: 'web', ref: pr.url, label: `Pull request #${pr.number}`, site: false }), null, { 'data-pull-request': pr.number }));
 
 async function paintSessions(host) {
   const list = (await bridgeGot('sessions'))?.sessions || [];
@@ -258,7 +257,7 @@ const RECORD_TITLE = { review: (x) => `Review ${x.handle}, round ${x.round}`, er
   message: (x) => `Message ${x.handle}` };
 const VERDICT_ROLE = { approve: 'success', request_changes: 'warn', comment: 'neutral' };
 function recordCard({ module, address, ...r }) {
-  const x = r[module], chip = (link, label) => M3.linkChip({ kind: refParts(link)[0], ref: refParts(link)[1], label, onClick: openChip });
+  const x = r[module], chip = (link, label) => M3.linkChip({ kind: refParts(link)[0], ref: refParts(link)[1], label });
   const badge = module === 'terminal' ? [x.closed_at ? 'closed' : 'open', x.closed_at ? 'neutral' : 'info'] : x.verdict ? [x.verdict.replace('_', ' '), VERDICT_ROLE[x.verdict]] : x.source ? [x.source, 'neutral'] : null;
   const line = (...parts) => h('div', { class: 'text-body-small text-on-surface-variant' }, ...parts);
   return M3.card({ variant: 'filled', children: [h('div', { 'data-opened': address, class: 'flex flex-col gap-1' },

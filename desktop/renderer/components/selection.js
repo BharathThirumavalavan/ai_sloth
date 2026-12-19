@@ -75,7 +75,7 @@
     filled: 'rounded-extra-large border-0 bg-surface-container-highest py-2 pl-4 pr-3 text-body-large',
   };
   function dropdown({ label, options = [], value, variant = 'compact', icon: name, placeholder = '', disabled, onChange } = {}) {
-    const words = h('span', { class: 'min-w-0 flex-1 truncate' });
+    const words = h('span', { class: 'min-h-lh min-w-0 flex-1 truncate' });
     const lead = (n) => n && icon(n, { size: 18, cls: 'shrink-0 text-primary' });
     let glyph = lead(name);
     const el = h('button', { type: 'button', disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': label,

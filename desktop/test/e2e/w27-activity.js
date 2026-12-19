@@ -26,14 +26,14 @@ module.exports = (step, T) => {
     ok(tool(T.SESSION, 'progress_update', { agent: `${T.SESSION}/retry-tests`, working_on: 'Writing the 429 test', progress: 40, from_message: id }));
     await T.until('the status line', `[...document.querySelectorAll('#items .item.status')].some((s) => s.textContent.includes('Writing the 429 test'))`, 15000);
     assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1), b = s.querySelector('button[data-kind="msg"]'); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), b?.dataset.link, b?.textContent.slice(4), b?.dataset.tip]`),
-      [true, true, `msg:${id}`, 'your message: how does the chief of staff call custom…', 'Go to your message'], 'a status line, not a bubble, linking to the message by its words without the quote, never its id');
+      [true, true, `msg:${id}`, 'your message: how does the chief of staff call custom…', 'Goes to your message in this chat'], 'a status line, not a bubble, linking to the message by its words without the quote, never its id');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', by: 'test', report: null, text: note('The 429 test', `As you asked in msg:${id}, it retries once.`) })}\n`);
     await T.until('the chip in the note', `!!${chip(`msg:${id}`)}?.closest('.note-body')`, 15000);
     assert.deepEqual(await T.js(`const b = ${chip(`msg:${id}`)}; return [b.textContent.slice(4), b.dataset.tip]`),
-      ['your message: how does the chief of staff call custom…', 'Go to your message'], 'the chip in a note reads the same');
+      ['your message: how does the chief of staff call custom…', 'Goes to your message in this chat'], 'the chip in a note reads the same');
     const [x, y] = await T.js(`const b = ${chip(`msg:${id}`)}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2].map(Math.round)`);
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
-    await T.until('the tooltip', `document.querySelector('[role="tooltip"]')?.textContent === 'Go to your message'`);
+    await T.until('the tooltip', `document.querySelector('[role="tooltip"]')?.textContent === 'Goes to your message in this chat'`);
     await T.shot('w27-msg-chip-named');
     T.wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   });

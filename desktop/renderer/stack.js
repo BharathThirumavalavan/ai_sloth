@@ -10,8 +10,8 @@ const stackTitle = (ref) => {
   return id.split('/').pop();
 };
 
-function openStack(refs, how = {}) {
-  return openBeside({ kind: 'stack', key: `stack:${refs.join('|')}`, items: refs.join('\n') }, how);
+function openStack(refs, how = FROM_SIDE) {
+  return openClicked({ kind: 'stack', key: `stack:${refs.join('|')}`, items: refs.join('\n') }, how);
 }
 
 async function stackBody(ref) {
@@ -24,6 +24,7 @@ async function stackBody(ref) {
     const s = await api.call('skill_read', { skill: id });
     return s.text == null ? h('div', { class: 'empty', text: (s.problems || ['That skill could not be read.']).join(' ') }) : skillPreview(id, s.text);
   }
+  if (kind === 'file' && Files.mediaKind(id)) return mediaView(mediaUrl(id), base(id), Files.mediaKind(id));
   const r = kind === 'doc' ?await api.call('taskdoc_read', { slug: id }) : await api.call('files_read', { path: id });
   if (kind === 'doc' && !r?.ok) return h('div', { class: 'empty', text: r?.error || 'That doc is not there.' });
   if (kind === 'doc') return /\.html$/.test(tdDoc(id)?.path) ? htmlFrame(r.text) : h('div', { class: 'fv-md md' }, MD.markdown(r.text).map((n) => Files.dom(n)));

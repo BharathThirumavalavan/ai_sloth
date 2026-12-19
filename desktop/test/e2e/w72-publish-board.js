@@ -55,7 +55,7 @@ module.exports = (step, T) => {
 
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the Sessions header on screen', `${onScreen('#chat-board')} && ${onScreen('#chat-new')}`, 8000);
-      assert.deepEqual(await T.js(`return [...document.querySelector('#chat-new').parentElement.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim())`),
+      assert.deepEqual(await T.js(`return [...document.querySelector('#chat-new').closest('.side-title').querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim())`),
         ['Sessions', 'Sessions board: what each session is working on', 'Start a session'], 'the Sessions header holds the fold, the board and +; no Publish');
       await T.shot('no-publish-sessions-header');
     } finally {
@@ -82,7 +82,7 @@ module.exports = (step, T) => {
       await T.js('Board.toggle(true); return 1');
       await T.until('the chip on the task\'s card in Done', `[...document.querySelectorAll('#board [data-board-task] ${CHIP}')].some((c) => c.closest('section[aria-label="Done"]'))`, 10000);
       assert.deepEqual(await T.js(`const c = document.querySelector('#board ${CHIP}'), s = c.querySelector('span'); return [c.textContent.trim(), s.scrollWidth <= s.clientWidth, ${onScreen(`#board ${CHIP}`)}]`),
-        ['linkPull request #9', true, true], 'it says Pull request #9 in full and sits on screen');
+        ['open_in_newPull request #9', true, true], 'it says Pull request #9 in full and sits on screen');
       await T.shot('w72b-tasks-card');
       await T.js(`document.querySelector('#board ${CHIP}').click(); return 1`);
       for (let i = 0; i < 40 && !opened.length; i++) await T.sleep(50);

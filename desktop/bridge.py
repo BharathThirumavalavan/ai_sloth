@@ -140,7 +140,8 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
             continue
         if what == "you":
             last_line = str(x.get("text", ""))
-            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or [], "to": x.get("to")})
+            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or [], "to": x.get("to"),
+                          **({"words": x["words"]} if x.get("words") else {})})
             if u := waits.get(id(x)):
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
@@ -425,14 +426,22 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
+def saved_words(g: Path, line: str) -> list[dict]:
+    return [w for w in DB.list_words(g) if TM.W.used(w["word"], line) >= 0][:6] if CL.has_words(g) else []
+
+
 def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, length: str | None = None) -> dict:
+    found = saved_words(g, line)
+    meanings = "".join(f"\nWord: {w['word']} means {w['meaning']}" for w in found)
     with SENDING:
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
-        told = f"[from the user, message {n}] {line}" + attached(files) + (f"\nReply length: {length}" if length else "")
+        told = (f"[from the user, message {n}] {line}" + (f"\n[words from ai_sloth]{meanings}" if found else "") + attached(files)
+                + (f"\nReply length: {length}" if length else ""))
         code, out, err = CL.group_sh(issue, g, ["helper", "ask", name, told])
         if code:
             return {"ok": False, "status": f"Not sent to the chat: {CL.last_line(err, out)}"}
-        R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": name, **({"files": files} if files else {})})
+        R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": name, **({"files": files} if files else {}),
+                                        **({"words": [w["word"] for w in found]} if found else {})})
     return {"ok": True, "status": "Sent."}
 
 
@@ -598,6 +607,10 @@ def sessions(issue: str, g: Path) -> dict:
     return {"ok": True,
             "sessions": [{"name": n, "label": label[n], "step": agents[n].get("step"), "icon": icons[agents[n].get("step")], "model": model_of(issue, j, n) or saved[n], **facts[n],
                           "now": doing.get(n) or said.get(n) or "", "decisions": decided[f"agent:{n}"], "parked": parked[label[n]]} for n in names]}
+
+
+def agents_board(issue: str, g: Path, role: str) -> dict:
+    return {"ok": True, "agents": [r for r in A.board(g) if r.get("parent") == role]}
 
 
 def progress_answer(issue, g, id, answer):
@@ -1104,10 +1117,13 @@ def replace(issue, g, path, query, replacement, regex=False, case=False, word=Fa
         return {"error": f"{path} could not be saved: {e.strerror}."}
 
 
-def doc_read(issue, g, path):
+def local_path(path):
     path = str(path)
-    if path.startswith("file://"):
-        path = unquote(urlparse(path).path)
+    return unquote(urlparse(path).path) if path.startswith("file://") else path
+
+
+def doc_read(issue, g, path):
+    path = local_path(path)
     said = "This task has no folder to show."
     for folder in (g, task_folder(g)):
         if folder:
@@ -1119,6 +1135,20 @@ def doc_read(issue, g, path):
             out["report"] = folder == g and Path(g, "reports").resolve() in FT.locate(folder, path).parents
             return out
     return {"error": said}
+
+
+def media_path(issue, g, path):
+    path = local_path(path)
+    for folder in (task_folder(g), g):
+        if not folder:
+            continue
+        try:
+            real = FT.locate(folder, path)
+        except ValueError:
+            continue
+        if real.is_file() and not FT.is_private(real.relative_to(Path(folder).resolve()).as_posix()):
+            return {"path": str(real)}
+    return {"error": f"{path} is not a picture or video in this task's folders."}
 
 
 def tasks(issue, g):
@@ -1362,10 +1392,10 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "taskdoc_rename": taskdoc_rename, "taskdoc_remove": taskdoc_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
             "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
-            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
+            "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "agents_board": agents_board, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
             "terminal_record": terminal_record}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 

@@ -98,7 +98,7 @@ module.exports = (step, T) => {
     await press([]);
     await T.until('a click opens it on line 2', async () => (await cursor()) === 2, 10000);
     assert.equal(await T.js(`return document.querySelector('#view-chat').getClientRects().length > 0`), true, 'the chat stays in view beside it');
-    const layout = `JSON.stringify(S.layout.groups.map((g) => [g.tabs.map((t) => t.key), g.active, g.preview]))`, was = await T.js(`go('chat'); return ${layout}`);
+    const layout = `JSON.stringify(S.layout.groups.map((g) => [g.tabs.map((t) => t.key + (t.temporary ? '~' : '')), g.active]))`, was = await T.js(`go('chat'); return ${layout}`);
     await press(['control']);
     await T.sleep(300);
     assert.equal(await T.js(`return ${layout}`), was, 'already open: no tab moves, nothing kept or replaced');

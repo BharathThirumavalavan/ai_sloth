@@ -17,7 +17,7 @@ module.exports = (step, T) => {
   step('W76 a tab dragged out of the window opens alone in its own ai_sloth window; unsaved edits ask first; closing that window leaves the main one as it was', async () => {
     fs.writeFileSync(path.join(fx.repo, 'w76-out.txt'), 'torn out\n');
     await T.openTab('code');
-    await T.js(`openFile('w76-out.txt', null, { preview: false })`);
+    await T.js(`openFile('w76-out.txt'); setLayout(Layout.keepOpen(S.layout, S.layout.focus, 'file:w76-out.txt'))`);
     await T.until('the file is open in the editor', `${strip}.includes('file:w76-out.txt') && !!D.open.get('file:w76-out.txt')?.model`, 10000);
     const saved = await T.js(`return localStorage.getItem('sloth-prefs')`);
 
@@ -51,7 +51,7 @@ module.exports = (step, T) => {
     await T.until('a second click lets it go', () => !torn().win.isAlwaysOnTop(), 5000);
 
     fs.writeFileSync(path.join(fx.repo, 'w76-two.txt'), 'second\n');
-    await T.js(`openFile('w76-two.txt', null, { preview: false })`);
+    await T.js(`openFile('w76-two.txt'); setLayout(Layout.keepOpen(S.layout, S.layout.focus, 'file:w76-two.txt'))`);
     await T.until('a second file in the main window', `${strip}.includes('file:w76-two.txt') && !!D.open.get('file:w76-two.txt')?.model`, 10000);
     const payload = (key) => `JSON.stringify({ win: S.info.id, from: Layout.groupOf(S.layout, '${key}').id, tab: Layout.groupOf(S.layout, '${key}').tabs.find((t) => t.key === '${key}') })`;
     const fromMain = await T.js(`return ${payload('file:w76-two.txt')}`);
@@ -79,7 +79,7 @@ module.exports = (step, T) => {
     const last = await inTorn(`return ${payload('file:w76-two.txt')}`);
     await T.js(`takeTab(${JSON.stringify(last)}, S.layout.focus); return 1`);
     await T.until('its last tab taken, the small window closes', () => windows.size === before, 10000);
-    assert.equal(await T.js(`return ['chat', 'file:w76-out.txt', 'file:w76-two.txt'].every((k) => ${strip}.includes(k))`), true, 'the main window holds every tab');
+    assert.equal(await T.js(`return ['file:w76-out.txt', 'file:w76-two.txt'].every((k) => ${strip}.includes(k))`), true, 'the main window holds every tab');
   });
 
   step('W76 an HTML doc follows its links inside the tab: another page, a heading on it, Back and Forward', async () => {

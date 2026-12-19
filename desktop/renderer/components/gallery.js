@@ -20,13 +20,14 @@
   }));
 
   const open = (x) => console.log('open', x.kind, x.ref);
+  M3.openLink = open;
   section('bubble', 'Message bubble',
     h('div', { class: 'w-full max-w-xl rounded-large bg-surface-container-low p-4' }, M3.chatThread([
       M3.messageBubble({ from: 'agent', content: 'The plan has 2 changes. The first one is in the reminder job.', time: '10:42' }),
       M3.messageBubble({ from: 'agent', content: 'Shall I start with it?', time: '10:42' }),
       M3.messageBubble({ from: 'user', content: 'Looks good, go ahead with the first one.', time: '10:43' }),
       M3.messageBubble({ from: 'agent', time: '10:45',
-        content: M3.linkify('Changed src/jobs/reminder.ts:42 as in note:n4, see comment:k118 and doc:release-steps.', open) })])));
+        content: M3.linkify('Changed src/jobs/reminder.ts:42 as in note:n4, see comment:k118 and doc:release-steps.') })])));
   section('approval', 'Approval tick',
     row(cell('enabled', M3.approvalTick({ label: 'Approved by you at 10:43' })),
       cell('tooltip', h('div', { class: 'flex flex-col items-center gap-1' },
@@ -34,8 +35,8 @@
       cell('focus', withClass(M3.approvalTick({ label: 'Approved' }), ...FOCUS_RING))));
   section('link-chip', 'Link chips',
     row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12', decision: 'd-12', activity: 'a-7', progress: 'p-2', secret: 'SMTP_TEST_PASSWORD' })
-      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open }))),
-    cell('web', M3.linkChip({ kind: 'web', ref: 'https://docs.python.org/3/library/stdtypes.html', label: 'str.join', onClick: open }))),
+      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref }))),
+    cell('web', M3.linkChip({ kind: 'web', ref: 'https://docs.python.org/3/library/stdtypes.html', label: 'str.join' }))),
     states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
   section('activity-line', 'Activity lines',
     h('div', { class: 'flex flex-col gap-2' },
@@ -83,7 +84,8 @@
       cell('edge tab', M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress' }))));
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('extended FAB', M3.fab({ icon: 'add', label: 'New task', extended: true })),
-      cell('floating toolbar', M3.floatingToolbar({ label: 'Files', buttons: ['note_add', 'refresh', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) })),
+      cell('floating toolbar in a side bar title row', h('div', { 'data-area': 'code', class: 'flex h-11 w-64 items-center justify-between rounded-large bg-surface-container pl-3 pr-2 text-label-large-emphasized text-primary' },
+        'Explorer', M3.floatingToolbar({ label: 'Explorer', buttons: ['note_add', 'create_new_folder', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) }))),
       cell('wavy progress', M3.wavyProgress({ label: 'Working' })),
       cell('session marks', h('span', { class: 'flex items-center gap-3' }, M3.stateMark({ state: 'working' }), M3.stateMark({ state: 'waiting' })))),
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
@@ -200,6 +202,7 @@
       M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide: hidden('Builder') })),
     row(cell('hover', inState(M3.editorTab({ label: 'stages.md', icon: 'description' }), 'hover')),
       cell('focus', inState(M3.editorTab({ label: 'app.ts', icon: 'description' }), 'focus')),
+      cell('temporary', M3.editorTab({ label: 'plan.md', icon: 'description', onKeep: () => console.log('kept') })),
       cell('the × tooltip', M3.tooltipEl('Hide (keeps running)')),
       cell('chat open', M3.chatChip({ onToggle: (on) => console.log('chat', on) })), cell('chat closed', M3.chatChip({ open: false }))));
 
@@ -265,8 +268,6 @@
     row(cell('empty, nothing to push', h('div', { class: 'w-72' }, M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', end: commitEnd(true) }))),
       cell('typed, one to push', h('div', { class: 'w-72' }, M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', value: 'Fix side bar foot layout',
         start: [M3.assistChip({ label: 'Push 1↑', icon: 'cloud_upload' })], end: commitEnd(false) })))));
-  section('foot-block', 'Side bar foot block',
-    row(cell('one New button', h('div', { class: 'w-72' }, M3.footBlock({ label: 'New in Context', main: M3.button({ label: 'New', icon: 'add', variant: 'tonal', size: 36 }) })))));
   section('avatar', 'Avatar (MaterialShapes)',
     row(cell('cookie 32', M3.avatar({ initials: 'AS', label: 'Account' })), cell('cookie 40', M3.avatar({ initials: 'AS', size: 40 })),
       cell('sunny badge', h('span', { class: 'relative flex size-7 items-center justify-center text-primary-container' },
@@ -322,9 +323,9 @@
   section('status-line', 'Status line and message link',
     h('div', { id: 'status-line-demo', class: 'flex max-w-xl flex-col gap-3 rounded-large bg-surface-container-low p-4' }, M3.chatThread([
       M3.messageBubble({ from: 'user', content: 'Add retry with backoff to brief posting', time: '10:41' }),
-      M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test, 40% (from msg:u12)', onLink: open }),
-      M3.messageBubble({ from: 'agent', content: M3.linkify('Done, as asked in msg:u12.', open), time: '10:46' })])),
-    row(cell('message link', M3.messageLink('u12', open))));
+      M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test, 40% (from msg:u12)' }),
+      M3.messageBubble({ from: 'agent', content: M3.linkify('Done, as asked in msg:u12.'), time: '10:46' })])),
+    row(cell('message link', M3.messageLink('u12'))));
   const say = (what) => () => console.log(what);
   const dock = (folded) => M3.dockCard({ kind: 'Approval', title: 'Case, plan and diff', meta: 'Speedrun · 1 of 1', folded, onFold: (f) => console.log('folded', f),
     body: 'The reminder names every technician on the job.',

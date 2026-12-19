@@ -294,7 +294,7 @@ module.exports = (step, T) => {
     await T.until('A opened as a tab right after the chat', `(() => { const k = [...document.querySelectorAll('#doc-head [data-key]')].map((t) => t.dataset.key); return k[k.indexOf('chat') + 1] === 'file:${names[0]}'; })()`, 8000);
     assert.deepEqual(await drag(names[1], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width / 2'), [true, true], 'the editor takes a file and shows where');
     await T.until('B opened in the editor', `!!Layout.groupOf(S.layout, 'file:${names[1]}') && activeTab(S.layout.focus)?.key === 'file:${names[1]}'`, 8000);
-    assert.equal(await T.js(`return S.layout.groups.some((g) => [${JSON.stringify(names.map((n) => `file:${n}`))}].flat().includes(g.preview))`), false, 'both open as kept tabs, not temporary ones');
+    assert.equal(await T.js(`return S.layout.groups.some((g) => g.tabs.some((t) => t.temporary && [${JSON.stringify(names.map((n) => `file:${n}`))}].flat().includes(t.key)))`), false, 'both open as kept tabs, not temporary ones');
     const groups = await T.js('return S.layout.groups.length');
     await drag(names[0], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width * 0.75');
     await T.until('dropped on the right third: A in a new group on the right', `S.layout.groups.length === ${groups + 1} && Layout.order(S.layout).at(-1) === Layout.groupOf(S.layout, 'file:${names[0]}').id`, 8000);
@@ -363,7 +363,7 @@ module.exports = (step, T) => {
     await T.openTab('code');
     await T.until('listed', `!!document.querySelector('#grp-files .ft-file[data-path="${names[3]}"]')`, 10000);
     const click = (n) => T.js(`document.querySelector('#grp-files .ft-file[data-path="${n}"]').click()`);
-    const panes = () => T.js(`return Layout.order(S.layout).map((id) => Layout.group(S.layout, id)).map((g) => g.tabs.filter((t) => t.kind === 'file').map((t) => t.path + (g.preview === t.key ? '~' : '')).join(' '))`);
+    const panes = () => T.js(`return Layout.order(S.layout).map((id) => Layout.group(S.layout, id)).map((g) => g.tabs.filter((t) => t.kind === 'file').map((t) => t.path + (t.temporary ? '~' : '')).join(' '))`);
     const panesAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await panes()) === JSON.stringify(want), 8000).catch(async (e) => { throw new Error(`${e.message}; the panes are ${JSON.stringify(await panes())}`); });
     const [top, a, b, c] = names;
     await T.js(`setLayout(Layout.open(S.layout, fileTab('${top}')))`);
@@ -372,9 +372,9 @@ module.exports = (step, T) => {
     await T.js(`const t = document.querySelector('#doc-head [data-key="file:${a}"]'), r = t.getBoundingClientRect();
       t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
     await T.until('the tab menu', `!!document.querySelector('${MENU}')`);
-    assert.deepEqual(await T.js(`return ['Keep open', 'Make temporary', 'Pin'].map((w) => [...document.querySelectorAll('${MENU} [role=menuitem]')].find((x) => x.textContent.includes(w))).map((b) => { const r = b.getBoundingClientRect();
+    assert.deepEqual(await T.js(`return ['Make temporary', 'Pin'].map((w) => [...document.querySelectorAll('${MENU} [role=menuitem]')].find((x) => x.textContent.includes(w))).map((b) => { const r = b.getBoundingClientRect();
       return [b.disabled, r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))]; })`),
-    [[false, true], [true, true], [false, true]], 'a temporary tab\'s menu: Keep open and Pin on, Make temporary off, all on screen and not covered');
+    [[true, true], [false, true]], 'a temporary tab\'s menu: Pin on, Make temporary off, both on screen and not covered; keeping it is the swap icon on the tab');
     await T.js(`[...document.querySelectorAll('${MENU} [role=menuitem]')].find((x) => x.textContent.includes('Split right')).click()`);
     await panesAre('split right: the copy stays temporary in the new pane', [`${top} ${a}~`, `${a}~`]);
     await click(b);
@@ -449,6 +449,10 @@ module.exports = (step, T) => {
       await T.until('the task reads as an ai_sloth one', 'S.st?.sloth === true', 8000);
       await T.click('#chat-new');
       await T.until('the new session dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
+      assert.deepEqual(await T.js(`const d = document.querySelector('[data-scm-dialog="chat-new"]'), f = ['#chat-new-type', '#chat-new-model', '#chat-new-effort'].map((s) => d.querySelector(s));
+        return [new Set([...f, d.querySelector('#chat-new-name').closest('label')].map((e) => e.getBoundingClientRect().height)).size, f.map((e) => e.textContent.replace('expand_more', '').trim())]`),
+      [1, ['TypePick a type', 'ModelSonnet', 'EffortMedium']], 'Type, Name, Model and Effort share one height; each dropdown shows its value or a placeholder');
+      await T.shot('newsession-after');
       await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
       await T.until('its Type menu', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
       await T.click('[role=menu] [data-value="normal"]');

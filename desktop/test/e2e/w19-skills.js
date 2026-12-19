@@ -117,9 +117,10 @@ module.exports = (step, T) => {
     await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} .monaco-editor`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
   });
 
-  step('W19 Import from Claude Code opens Settings › Import, the one place to import from, listing what this device has', async () => {
+  step('W19 Import\'s From Claude Code opens Settings › Import, listing what this device has', async () => {
     put(path.join(HOME, 'skills/graphify/SKILL.md'), '---\nname: graphify\ndescription: Draws a graph.\n---\n');
     await T.click('#skills-import-open');
+    await T.click('[role=menu][aria-label="Import skills"]:not([inert]) [data-value="claude"]');
     await T.until('Settings shows the import page with the device\'s skill', `Settings.page() === 'import' && !!document.querySelector('[data-import-group="skills"] [data-import-item="graphify"]')`);
   });
 

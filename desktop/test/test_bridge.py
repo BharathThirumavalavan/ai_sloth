@@ -67,6 +67,10 @@ check("a cursor list: all the text above it, its options numbered in screen orde
 check("the cursor on a later option; the key hints under the list, even at the options' indent, are not an option",
       bridge.R.menu_of(lines(THREE))[:3], ("Pick a model", [("1", "Opus"), ("2", "Sonnet"), ("3", "Haiku")], 2))
 check("the user's own input line is not a choice list", bridge.R.menu_of(lines(INPUT_BOX)), None)
+check("a word with a meaning is linked in text but never inside a command, which stays exactly as written to paste",
+      bridge.R.decorate("Run `git reset --hard session-types` now:\n```\ngit -C ai_sloth-alpha reset --hard session-types\ndone\n```\nThen session-types is current.",
+                        {"session-types": "a branch", "ai_sloth-alpha": "a folder"}),
+      "Run `git reset --hard session-types` now:\n```\ngit -C ai_sloth-alpha reset --hard session-types\ndone\n```\nThen [session-types](term:1) is current.")
 check("one option alone is not a list", bridge.R.menu_of(lines(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm\n")), None)
 screen("chat1", f"● Done.\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n")
 screen("chat2", f"● Done.\n{RULE}\n❯ \n{RULE}\n  Opus · session 23% resets 08:30 │ weekly 27% resets Wed 15:30\n")
@@ -489,6 +493,13 @@ check("a linked file of the folder the team works in is found too, and takes no 
       (lambda r: (r.get("text"), r.get("report")))(bridge.doc_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", False))
 check("a link that leads outside both folders is refused in words", bridge.doc_read("sloth-files", F, "/etc/hostname"),
       {"error": "/etc/hostname is outside this folder, so it is not shown."})
+(W / "pics").mkdir()
+(W / "pics" / "logo.png").write_bytes(b"\x89PNG")
+(W / "credentials").mkdir(exist_ok=True)
+(W / "credentials" / "id.png").write_bytes(b"\x89PNG")
+check("a picture is found in the task's folder by a short or a full path, never outside it or in a private folder",
+      [bridge.media_path("sloth-files", F, p).get("path") for p in ("pics/logo.png", f"file://{W}/pics/logo.png", "../../etc/x.png", "credentials/id.png", "pics/none.png")],
+      [str((W / "pics" / "logo.png").resolve())] * 2 + [None] * 3)
 (F / "group.json").write_text("{}")
 check("a task without a folder says so", bridge.files_list("sloth-files", F), {"error": "This task has no folder to show."})
 
@@ -1618,6 +1629,23 @@ check("the status bar's pull requests: the one Publish opened once it did, and n
 check("a line to a session waits for its reply until a note comes after it",
       [u["n"] for u in bridge.R.unanswered([{"at": "2026-12-06T09:00:30Z", "from": "chat1", "kind": "info", "text": "x"}],
                                            [{"at": "2026-12-06T09:00:00Z", "text": "a", "to": "chat1"}, {"at": "2026-12-06T09:01:00Z", "text": "b", "to": "chat1"}], "2026-12-06T10:00:00Z")], [2])
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "ok\n", "")
+bridge.DB.add_word(SB, word="the local", meaning="the check ai_sloth runs on this machine", by="user", state="kept")
+for k in "abcdefg":
+    bridge.DB.add_word(SB, word=f"word{k}", meaning=f"meaning {k}", by="user", state="kept")
+bridge.call("sloth-sb", SB, "send", {"line": "Run the local before you push", "role": "chat1"})
+sent = bridge.R.jsonl(SB / "talk-sent.jsonl")
+check("a message using a saved word gets its meaning under it for the session; the user's line is kept as typed, with the word",
+      (ASKED[-1][3], sent[-1]["text"], sent[-1]["words"], bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]["words"]),
+      (f"[from the user, message {len(sent)}] Run the local before you push\n[words from ai_sloth]\nWord: the local means the check ai_sloth runs on this machine",
+       "Run the local before you push", ["the local"], ["the local"]))
+bridge.call("sloth-sb", SB, "send", {"line": "Is local fine?", "role": "chat1"})
+sent = bridge.R.jsonl(SB / "talk-sent.jsonl")
+check("a message with no saved word is sent exactly as typed: \"local\" alone does not match the word \"the local\"",
+      (ASKED[-1][3], "words" in sent[-1], "words" in bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]),
+      (f"[from the user, message {len(sent)}] Is local fine?", False, False))
+bridge.call("sloth-sb", SB, "send", {"line": "worda wordb wordc wordd worde wordf wordg", "role": "chat1"})
+check("at most 6 meanings go with one message", ASKED[-1][3].count("\nWord: "), 6)
 bridge.CL.group_sh = real_group_sh
 
 
@@ -1635,6 +1663,19 @@ check("the user renames a chat: trimmed and kept in group.json; over 40 characte
 names = [bridge.call("sloth-qa", QA, "session_name", {"type": t}) for t in ("brainstorm", "Plan")]
 check("session_name: the name an unnamed session would get, from its type's names; a type that is no step id is refused",
       (names[0]["ok"] and names[0]["name"] in json.loads((bridge.SKILL / "steps" / "brainstorm.json").read_text())["names"], names[1]["ok"]), (True, False))
+
+AB = D / "sloth-ab"
+AB.mkdir()
+(AB / "group.json").write_text(json.dumps({"front": "ai_sloth", "agents": {"chat1": {"role": "helper", "helper": True}, "chat2": {"role": "helper", "helper": True}}}))
+(AB / "progress.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (
+    {"at": "2026-12-19T10:00:00Z", "agent": "chat1", "parent": None, "working_on": "Reading", "state": "working"},
+    {"at": "2026-12-19T10:00:01Z", "agent": "chat1/docs", "parent": "chat1", "working_on": "reading progress.js", "state": "working"},
+    {"at": "2026-12-19T10:00:02Z", "agent": "chat2/x", "parent": "chat2", "working_on": "other", "state": "working"},
+    {"at": "2026-12-19T10:00:03Z", "agent": "chat1/docs", "parent": "chat1", "working_on": "read progress.js", "state": "done"})))
+check("agents_board: a session's background agents, each with its newest row; the session's own row and other sessions' agents are left out; a name that is no session is refused",
+      ([(r["agent"], r["working_on"], r["state"]) for r in bridge.call("sloth-ab", AB, "agents_board", {"role": "chat1"})["agents"]],
+       bridge.call("sloth-ab", AB, "agents_board", {"role": "nobody"})["ok"]),
+      ([("chat1/docs", "read progress.js", "done")], False))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

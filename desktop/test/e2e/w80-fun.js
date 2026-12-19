@@ -6,30 +6,82 @@ module.exports = (step, T) => {
     assert.ok(b && b[4] > 0 && b[6] > 0, `${sel} is on screen`);
     assert.ok(b[0] >= s[0] && b[2] <= s[2] && b[1] >= s[1] && b[3] <= s[3], `${sel} sits inside ${box}: [${b}] vs [${s}]`);
   };
-  const lastRowAbove = async (rows, foot) => {
-    await T.js(`const s = document.querySelector('#side-scroll'); s.scrollTop = s.scrollHeight; document.querySelectorAll('#side .fold-body').forEach((b) => { b.scrollTop = b.scrollHeight; })`);
-    const bottom = await T.js(`const r = [...document.querySelectorAll(${JSON.stringify(rows)})].filter((x) => x.getClientRects().length).at(-1); return r ? Math.round(r.getBoundingClientRect().bottom) : 0`);
-    const [f] = await T.boxes([foot]);
-    assert.ok(bottom <= f[1], `the last row (${bottom}) ends above the toolbar (${f[1]})`);
-  };
+  const BARS = [['chat', '[data-group="chats"] .side-title [role=toolbar]', ['chat-board', 'chat-new']],
+    ['code', '#side-head [role=toolbar][data-part="code"]', ['files-add', 'files-folder', 'files-more']],
+    ['search', '#side-head [role=toolbar][data-part="search"]', []],
+    ['notes', '#side-head [role=toolbar][data-part="notes"]', ['context-new']],
+    ['rules', '[data-group="notepads"] .side-title [role=toolbar]', ['notepad-add']],
+    ['skills', '#side-head [role=toolbar][data-part="skills"]', ['skills-import-open']]];
+  const menuOf = (label) => `[role=menu][aria-label="${label}"]:not([inert])`;
+  const openMenu = async (button, label) => { await T.click(button); await T.until(`${label} opens`, `!!document.querySelector('${menuOf(label)}')`); };
+  const shutMenu = async (label) => { T.key('Escape'); await T.until(`${label} shuts`, `!document.querySelector('${menuOf(label)}')`); };
 
-  const footed = async (part) => {
-    const gap = await T.js(`const s = document.querySelector('#side').getBoundingClientRect(), b = document.querySelector('#side-blocks [data-part="${part}"]').getBoundingClientRect(); return Math.round(s.bottom - b.bottom)`);
-    assert.ok(gap >= 0 && gap <= 16, `the ${part} foot block ends ${gap} px above the side bar's foot`);
-  };
-  step('W80 Files keeps its floating toolbar; Source control is one composer box under its list; Context keeps its New in a foot block', async () => {
+  step('W80 every side bar\'s buttons sit in one toolbar pill in its title row, on screen at every width; nothing sits at the foot', async () => {
+    for (const [w, side] of [[1400, 280], [1400, 200], [1000, 280], [1000, 200]]) {
+      await T.size(w, w === 1000 ? 700 : 900);
+      await T.js(`setLayout({ ...S.layout, sideWidth: ${side} })`);
+      for (const [part, bar, ids] of BARS) {
+        await T.openTab(part);
+        await inside(bar);
+        for (const id of ids) await inside(`#${id}`, bar);
+        assert.deepEqual(await T.js(`const s = document.querySelector('#side').getBoundingClientRect(), b = document.querySelector(${JSON.stringify(bar)}).getBoundingClientRect();
+          const shown = [...document.querySelectorAll('#side [role=toolbar]')].filter((t) => t.getClientRects().length);
+          const last = [...document.querySelector('#side').children].filter((c) => c.getClientRects().length).at(-1);
+          return [Math.round(b.height), b.bottom - s.top <= 46, shown.length, last.id, document.querySelectorAll('#side-foot, .foot-block, #side [data-variant="fab"]').length]`),
+        [36, true, 1, 'side-scroll', 0], `${w} px, side bar ${side}, ${part}: one 36 px pill in the title row; the list is the side bar's last part`);
+      }
+    }
+    await T.size(1400, 900);
+    await T.js(`setLayout({ ...S.layout, sideWidth: 280 })`);
+    for (const [part, name] of [['chat', 'chat'], ['search', 'search'], ['rules', 'rules']]) { await T.openTab(part); await T.sleep(500); await T.shot(`top-${name}`); }
     await T.openTab('code');
-    for (const id of ['files-add', 'files-folder', 'files-refresh', 'files-collapse']) await inside(`#${id}`);
-    assert.equal(await T.js(`return [...document.querySelectorAll('#side-head button')].filter((b) => b.getClientRects().length).length`), 0, 'no header icons left');
-    await lastRowAbove('#grp-files .tree-row', '#side-foot [data-part="code"] [role=toolbar]');
-    await T.shot('fun-1-files');
+    await openMenu('#files-more', 'More actions');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${menuOf('More actions')} [role=menuitem]')].map((r) => r.dataset.value)`), ['refresh', 'collapse'], 'Explorer\'s ⋮ holds Refresh and Collapse All');
+    await T.shot('top-files-more');
+    await shutMenu('More actions');
+    await T.openTab('notes');
+    await openMenu('#context-new', 'New in Context');
+    for (const v of ['doc', 'secret', 'word']) await inside(`${menuOf('New in Context')} [data-value="${v}"]`, 'body');
+    await T.shot('top-context-new');
+    await shutMenu('New in Context');
     await T.openTab('skills');
-    await inside('#skills-import-open');
-    await T.shot('fun-1-skills');
+    await openMenu('#skills-import-open', 'Import skills');
+    for (const v of ['claude', 'folder']) await inside(`${menuOf('Import skills')} [data-value="${v}"]`, 'body');
+    await T.shot('top-skills-import');
+    await shutMenu('Import skills');
+  });
+
+  step('W80 Skills › Import › From a folder copies a folder holding SKILL.md and refuses one without it', async () => {
+    const { fs, path, fx } = T, pick = path.join(fx.root, 'picked');
+    fs.mkdirSync(path.join(pick, 'empty'), { recursive: true });
+    fs.mkdirSync(path.join(pick, 'folder-skill'), { recursive: true });
+    fs.writeFileSync(path.join(pick, 'folder-skill', 'SKILL.md'), '---\nname: folder-skill\ndescription: From a folder.\n---\n');
+    const fromFolder = async (dir) => {
+      process.env.AI_SLOTH_PICK = dir;
+      await T.openTab('skills');
+      await openMenu('#skills-import-open', 'Import skills');
+      await T.click(`${menuOf('Import skills')} [data-value="folder"]`);
+    };
+    try {
+      await fromFolder(path.join(pick, 'empty'));
+      await T.until('the refusal in words', `document.querySelector('#status').textContent.includes('No SKILL.md in empty or in the folders inside it.')`, 10000);
+      await fromFolder(path.join(pick, 'folder-skill'));
+      await T.until('the skill is listed', `!!document.querySelector('#side-scroll [role=option][data-id="aisloth:folder-skill"]')`, 10000);
+      assert.ok(fs.existsSync(path.join(fx.root, 'skills', 'aisloth', 'skills', 'folder-skill', 'SKILL.md')), 'copied into the user\'s own skills');
+    } finally {
+      delete process.env.AI_SLOTH_PICK;
+    }
+  });
+
+  step('W80 Source control: the commit box sits right under the Changes list, before Comments; its ⋮ opens downward', async () => {
+    const footed = async () => {
+      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('.group[data-group="changes"] > [data-part="scm"]'), l = r('.group[data-group="changes"] > .fold-body'), g = r('#side-scroll .group[data-group="comments"]');
+        return [b.top >= l.bottom - 1 && b.top - l.bottom < 12, b.bottom <= g.top]`), [true, true], 'the commit box starts under the Changes list and ends above Comments');
+    };
     await T.openTab('scm');
-    await T.until('the ✓ in the commit box', `!!document.querySelector('#side-blocks [data-part="scm"] #scm-commit-button')`, 15000);
+    await T.until('the ✓ in the commit box', `!!document.querySelector('.group[data-group="changes"] > [data-part="scm"] #scm-commit-button')`, 15000);
     assert.match(await T.js(`return document.querySelector('[data-group="changes"] .fold-repo').textContent`), /^ · \S+ · \S+$/, 'Changes · repository · branch');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) :is([data-refresh], #scm-chip, #scm-more, #scm-message, #scm-commit-button)')].map((b) => b.id)`), [], 'nothing of the commit\'s on the Changes header or in the list');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) :is(.side-title, .fold-body) :is([data-refresh], #scm-chip, #scm-more, #scm-message, #scm-commit-button)')].map((b) => b.id)`), [], 'nothing of the commit\'s on the Changes header or in the list');
     const repo = await T.js(`const r = shownRepo(); return { upstream: r.upstream, ahead: r.ahead, behind: r.behind }`);
     const typed = (text) => T.js(`const m = document.querySelector('#scm-message'); m.value = ${JSON.stringify(text)}; m.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
     const ahead = (n) => T.js(`Object.assign(shownRepo(), { upstream: 'origin/main', ahead: ${n}, behind: 0 }); paintScm(); return 1`);
@@ -37,7 +89,7 @@ module.exports = (step, T) => {
       await T.size(w, w === 1000 ? 700 : 900);
       await T.js(`setLayout({ ...S.layout, sideWidth: ${side} })`);
       await T.openTab('scm');
-      await footed('scm');
+      await footed();
       await ahead(0);
       await T.until('no chip with nothing to push', `!document.querySelector('#scm-chip')`);
       for (const id of ['scm-message', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
@@ -46,29 +98,18 @@ module.exports = (step, T) => {
       await typed('Fix side bar foot layout');
       await T.until('the Push chip', `document.querySelector('#scm-chip')?.textContent.includes('Push 1↑')`);
       for (const id of ['scm-message', 'scm-chip', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
-      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('#side-blocks [data-part="scm"]'), m = r('#scm-message'), c = r('#scm-commit-button'), x = r('#scm-more'), p = r('#scm-chip');
+      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('.group[data-group="changes"] > [data-part="scm"]'), m = r('#scm-message'), c = r('#scm-commit-button'), x = r('#scm-more'), p = r('#scm-chip');
         const mid = (q) => Math.round(q.top + q.height / 2);
         return [Math.round(c.width), Math.round(c.height), Math.round(b.right - c.right), c.top >= m.bottom, x.right <= c.left, p.right <= x.left, new Set([c, x, p].map(mid)).size]`),
       [32, 32, 12, true, true, true, 1], `${w} px, side bar ${side}: the message, then the Push chip, ⋮ and a 32 px ✓ 12 px in, on one row`);
-      if (side === 280 && w === 1400) await T.shot('foot-scm-push');
-      await typed('');
-      await T.openTab('notes');
-      await footed('notes');
-      await inside('#context-new');
-      assert.deepEqual(await T.js(`const b = document.querySelector('#side-blocks [data-part="notes"]').getBoundingClientRect(), n = document.querySelector('#context-new').getBoundingClientRect();
-        return [n.height, Math.round(n.left - b.left), Math.round(b.right - n.right), document.querySelectorAll('#side-scroll :is([data-group="taskdocs"], [data-group="secrets"]) > .side-title [aria-label^="New"], #grp-notes-words [aria-label="New word"]').length]`),
-      [36, 12, 12, 0], `${w} px, side bar ${side}: one full-width 36 px New; no + on Docs, Secrets or Dictionary`);
-      if (side === 280 && w === 1400) await T.shot('foot-context');
-      await T.click('#context-new');
-      const menu = '[role=menu][aria-label="New in Context"]';
-      for (const v of ['doc', 'secret', 'word']) await inside(`${menu} [data-value="${v}"]`, 'body');
-      T.key('Escape');
-      await T.until('the New menu shut', `!document.querySelector('${menu}:not([inert])')`);
-      if (side === 280) {
-        await T.openTab('skills');
-        await inside('#skills-import-open');
-        if (w === 1400) await T.shot('foot-skills');
+      if (side === 280 && w === 1400) {
+        await T.shot('top-scm');
+        await openMenu('#scm-more', `Git actions on ${await T.js(`return shownRepo().name`)}`);
+        assert.ok(await T.js(`const b = document.querySelector('#scm-more').getBoundingClientRect(), m = document.querySelector('[role=menu][aria-label^="Git actions"]:not([inert])').getBoundingClientRect(); return m.top >= b.bottom`), 'the commit box ⋮ opens downward');
+        T.key('Escape');
+        await T.until('the git menu shuts', `!document.querySelector('[role=menu][aria-label^="Git actions"]:not([inert])')`);
       }
+      await typed('');
     }
     await T.js(`Object.assign(shownRepo(), ${JSON.stringify(repo)}); paintScm()`);
     await T.js(`setLayout({ ...S.layout, sideWidth: 300 })`);

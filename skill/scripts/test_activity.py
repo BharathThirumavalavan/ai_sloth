@@ -212,5 +212,38 @@ rows(C / "inbox.jsonl", {"at": R.now(), "from": "chat1", "kind": "info", "text":
 stop("chat1")
 ok("S2 a session that sent its answer with send_message gets nothing extra", len(R.jsonl(C / "inbox.jsonl")) == 1)
 
+# Payload shapes logged from Claude Code 2.1.353 hooks (PreToolUse, PostToolUse, SubagentStop, SessionEnd).
+H = T / "sloth-hooks"
+H.mkdir()
+fg, bg = {"description": "Read  composer.js", "prompt": "Reply hi", "run_in_background": False}, {"description": "bg probe", "prompt": "Reply hi", "run_in_background": True}
+mine = lambda: [(r["agent"], r["working_on"], r["state"], r.get("agent_id")) for r in A.board(H) if r.get("parent") == "chat1"]
+pre = lambda args: A.hook(H, "chat1", {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": args, "tool_use_id": "toolu_1"})
+pre(fg)
+pre(fg)
+ok("AG1 the Agent tool's start shows a working agent named from its description, once", mine() == [("chat1/read-composer-js", "Read composer.js", "working", None)]
+   and len(R.jsonl(H / "progress.jsonl")) == 1)
+A.hook(H, "chat1", {"hook_event_name": "SubagentStop", "agent_id": "a2b4", "agent_type": "general-purpose"})
+A.hook(H, "chat1", {"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_input": fg, "tool_response": {"status": "completed", "agentId": "a2b4"}})
+ok("AG2 a foreground agent is done when the tool returns", mine() == [("chat1/read-composer-js", "Read composer.js", "done", "a2b4")])
+pre(bg)
+A.hook(H, "chat1", {"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_input": bg, "tool_response": {"isAsync": True, "status": "async_launched", "agentId": "aef1"}})
+ok("AG3 a background agent stays working after its launch, tied to its agent id", mine()[-1] == ("chat1/bg-probe", "bg probe", "working", "aef1"))
+A.update(H, "chat1", "chat1/bg-probe", "halfway through")
+A.hook(H, "chat1", {"hook_event_name": "SubagentStop", "agent_id": "aef1", "agent_type": "general-purpose"})
+A.hook(H, "chat1", {"hook_event_name": "SubagentStop", "agent_id": "aef1", "agent_type": "general-purpose"})
+ok("AG4 SubagentStop marks it done by its id, once, even after it reported itself", mine()[-1] == ("chat1/bg-probe", "halfway through", "done", "aef1")
+   and [r["state"] for r in R.jsonl(H / "progress.jsonl") if r["agent"] == "chat1/bg-probe"] == ["working", "working", "working", "done"])
+pre({"description": "Look at the card", "prompt": "You are chat1/look. Call progress_update as chat1/look."})
+A.update(H, "chat1", "chat1/look", "checking the card closes")
+A.hook(H, "chat2", {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": bg})
+A.hook(H, "chat1", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
+ok("AG5 an agent named in its prompt keeps that name, so its own rows and the hook's are one; other tools add nothing",
+   mine()[-1] == ("chat1/look", "checking the card closes", "working", None) and len(mine()) == 3)
+A.hook(H, "chat1", {"hook_event_name": "SessionEnd", "reason": "other"})
+ok("AG6 the session's end closes its working agents and leaves other sessions' alone",
+   [s for *_, s, _ in mine()] == ["done", "done", "closed"] and [r["state"] for r in A.board(H) if r["parent"] == "chat2"] == ["working"])
+subprocess.run([sys.executable, str(HERE / "activity.py"), "close", str(H), "chat2"], check=True)
+ok("AG7 activity.py close (run when a session is ended) closes its agents", [r["state"] for r in A.board(H) if r["parent"] == "chat2"] == ["closed"])
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

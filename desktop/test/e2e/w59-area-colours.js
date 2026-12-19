@@ -19,7 +19,7 @@ module.exports = (step, T) => {
   };
   const AREAS = [
     { area: 'code', key: '--sec-code', row: ['#side :is(.current, [aria-selected="true"])', 'backgroundColor'],
-      open: async () => { await T.openTab('code'); await T.js(`openFile('app/reminders.js', null, { preview: false })`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
+      open: async () => { await T.openTab('code'); await T.js(`openFile('app/reminders.js')`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
     { area: 'scm', key: '--sec-scm', row: ['#grp-changes .scm-file.current, #grp-changes .scm-file[aria-selected="true"]', 'backgroundColor'],
       open: async () => { await T.openTab('scm'); await rowClick('#grp-changes .scm-file[data-path="app/reminders.js"]'); await T.until('the diff', `!!document.querySelector('.egroup.focus [data-action]')`, 10000); } },
     { area: 'search', key: '--sec-search', row: ['#side .sr-open', 'color'],

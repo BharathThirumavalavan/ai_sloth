@@ -1,6 +1,6 @@
 'use strict';
 
-const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null };
+const TD = { docs: [], folders: [], dirs: new Set(), key: '', open: new Map(), seen: null, naming: null, waiting: new Set() };
 const TD_KINDS = ['plan', 'report', 'goal', 'handoff', 'doc'];
 const TD_HEAD = () => $('#side-scroll .group[data-group="taskdocs"] > .side-title');
 const TD_TITLE = TD_HEAD().cloneNode(true);
@@ -24,10 +24,20 @@ async function refreshTaskDocs() {
   for (const [slug, s] of TD.open) if (s.draft == null && !s.saving && was.get(slug) !== JSON.stringify(tdDoc(slug))) s.text = null;
   const fresh = TD.seen ? d.docs.filter((x) => ['report', 'plan'].includes(x.kind) && !['user', 'app'].includes(x.by) && !TD.seen.has(x.slug)) : [];
   TD.seen = new Set(d.docs.map((x) => x.slug));
-  for (const x of fresh) openBeside({ kind: 'taskdoc', key: `taskdoc:${x.slug}`, slug: x.slug });
+  for (const x of fresh) waitInDocs(`taskdoc:${x.slug}`);
   paintTaskDocs();
   paintReviewComments();
   for (const t of TD.open.keys()) Tabs.repaint(`taskdoc:${t}`);
+}
+
+function waitInDocs(key) {
+  TD.waiting.add(key);
+  paintWaitingDocs();
+}
+function paintWaitingDocs() {
+  for (const key of TD.waiting) if (Layout.groupOf(S.layout, key)) TD.waiting.delete(key);
+  const n = TD.waiting.size;
+  railBadge('notes', n ? M3.countBadge({ count: n, role: 'attention', label: `${n} new in Docs` }) : null);
 }
 
 function paintTaskDocs() {
@@ -83,7 +93,7 @@ function paintDocKind(kind, docs, shown) {
   keyed(inner, [docs, naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
     dirs.length ? M3.list({ label: 'Docs', tree: true, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, onToggle: toggleDir, items: docTree(docs, dirs) })
       : docs.length ? M3.list({ label: `${capital(kind)}s`, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, items: docs.map(docItem) })
-        : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: New, below, makes one.' : 'None yet: + makes one.' })]);
+        : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: + above adds one.' : 'None yet: + makes one.' })]);
 }
 
 const tdUnder = (f, d) => d.folder === f || String(d.folder).startsWith(`${f}/`);
@@ -156,7 +166,7 @@ const docItem = (d) => ({ id: d.slug, label: d.title, icon: 'description', title
 
 const openDocs = (ids) => openStack(ids.map((id) => `doc:${id}`));
 function pickDoc(id, it, e) {
-  if (!id.startsWith('dir:')) openDoc(id, false, { ...howOpened(e), preview: true });
+  if (!id.startsWith('dir:')) openDoc(id, false, howOpened(e, 'side'));
 }
 
 function docMenu(e) {
@@ -189,7 +199,7 @@ function openDoc(slug, edit = false, how = null) {
   if (!tdDoc(slug)) return status('This doc is not there any more', 'bad');
   TD.open.set(slug, { edit, draft: null, said: '' });
   const tab = { kind: 'taskdoc', key: `taskdoc:${slug}`, slug };
-  return how ? openBeside(tab, how) : Tabs.open(tab);
+  return how ? openClicked(tab, how) : Tabs.open(tab);
 }
 const tdState = (t) => TD.open.get(t.slug);
 const TD_BACKUP = 'It goes to ai_sloth\'s backups folder, out of the task\'s folder; nothing is erased.';
@@ -317,13 +327,14 @@ async function removeDoc(slug) {
 Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc(t.slug)?.title || t.slug, badge: (t) => saidCount(`doc:${t.slug}`), title: (t) => `The doc ${t.slug}`, icon: (t) => Files.iconFor(tdDoc(t.slug)?.path || 'doc.md'), paint: (t, { host }) => paintDocTab(t, host),
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
+function openDocAt(address, how) {
+  const [slug, line] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);
+  if (line && tdDoc(slug)?.indexed) TD.open.get(slug).line = Number(line);
+  return opened;
+}
+
 addEventListener('DOMContentLoaded', () => {
   $('#grp-taskdocs').addEventListener('contextmenu', docMenu);
-  REFS.open.doc = (address, how) => {
-    const [slug, line] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);
-    if (line && tdDoc(slug)?.indexed) TD.open.get(slug).line = Number(line);
-    return opened;
-  };
   Panes.reloads(['taskdocs'], refreshTaskDocs);
   refreshTaskDocs();
 });

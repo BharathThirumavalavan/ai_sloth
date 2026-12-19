@@ -108,8 +108,6 @@
   --shadow-level-4: 0 2px 3px rgb(0 0 0 / 0.3), 0 6px 10px 4px rgb(0 0 0 / 0.15);
   --shadow-level-5: 0 4px 4px rgb(0 0 0 / 0.3), 0 8px 12px 6px rgb(0 0 0 / 0.15);
 
-  --breakpoint-wide: 100rem;
-
   --radius-extra-small: 4px;
   --radius-small: 8px;
   --radius-medium: 12px;
@@ -293,6 +291,11 @@
   &:disabled::before, &[aria-disabled='true']::before { opacity: 0; }
   &:focus-visible, &[data-state~='focus'] { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 }
+
+.floating-toolbar { background-color: oklch(from var(--color-primary) 0.31 calc(c * 0.45) h); }
+:root[data-scheme="light"] .floating-toolbar { background-color: oklch(from var(--color-primary) 0.92 calc(c * 0.3) h); }
+.floating-toolbar > button { color: var(--color-primary); }
+.floating-toolbar > button[aria-expanded="true"] { background-color: var(--color-primary-container); color: var(--color-on-primary-container); }
 
 .button-group > button:not(:first-child) { border-top-left-radius: var(--radius-small); border-bottom-left-radius: var(--radius-small); }
 .button-group > button:not(:last-child) { border-top-right-radius: var(--radius-small); border-bottom-right-radius: var(--radius-small); }

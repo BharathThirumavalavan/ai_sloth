@@ -30,22 +30,21 @@
   }
 
   const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
-    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'link', message: 'chat', diff: 'difference',
-    error: 'error', review: 'rate_review', terminal: 'terminal', chat: 'forum', session: 'smart_toy', user: 'person', app: 'apps', evidence: 'fact_check', lint: 'rule',
-    settings: 'settings' };
+    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'open_in_new', message: 'chat', diff: 'difference',
+    error: 'error', review: 'rate_review', terminal: 'terminal', chat: 'forum', session: 'smart_toy', user: 'person', app: 'apps', evidence: 'fact_check', lint: 'rule' };
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
-  const QUIET_LINK = 'm-0 inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-sans text-label-small text-on-surface-variant underline-offset-3 outline-offset-1 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current';
-  function linkChip({ kind, ref, label, onClick, quiet = false, site = true } = {}) {
+  const QUIET_LINK = 'm-0 inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-sans text-label-small text-on-surface-variant outline-offset-1 hover:text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current';
+  function linkChip({ kind, ref, label, quiet = false, site = true } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
     const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '', commit = web && /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1];
     const named = root.M3.linkName?.(kind, ref);
-    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || named?.label || (LINK_TONE[kind] ? link : ref);
-    return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, 'data-quiet': quiet ? '' : null, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
+    const shown = kind === 'path' ? (label || ref).split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || named?.label || (LINK_TONE[kind] ? link : ref);
+    return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, 'data-quiet': quiet ? '' : null, onclick: secret ? null : (e) => { e.stopPropagation(); root.M3.openLink?.({ kind, ref }, e); },
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
-      class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-medium underline-offset-2 [text-decoration-skip-ink:none] outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
+      class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-medium outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
     !quiet && icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: quiet ? null : 'truncate', text: shown }),
-    web && site && shown !== host && h('span', { class: 'text-on-surface-variant', text: host })), secret ? 'Secret: name only' : named?.tip || link);
+    web && site && shown !== host && h('span', { class: 'text-on-surface-variant', text: host })), root.M3.linkSays?.(kind, ref) || link);
   }
 
   const outcomeRole = (said) => (/denied|rejected|refused|failed/i.test(said || '') ? 'fail' : /changed/i.test(said || '') ? 'info' : 'success');
@@ -61,26 +60,26 @@
     return onOpen ? root.M3.pressMorph(el) : el;
   }
 
-  function linkify(text, onClick) {
+  function linkify(text) {
     const out = [];
     let at = 0;
     for (const m of text.matchAll(root.MD.LINK)) {
       if (m.index > at) out.push(text.slice(at, m.index));
       const [kind, ref] = m[7] ? [m[7].slice(0, m[7].indexOf(':')), m[7].slice(m[7].indexOf(':') + 1)] : [m[4] || 'doc', m[5] || m[6]];
-      out.push(m[1] ? linkChip({ kind: 'path', ref: `${m[1]}:${m[2]}${m[3] ? `-${m[3]}` : ''}`, onClick }) : linkChip({ kind, ref, onClick }));
+      out.push(m[1] ? linkChip({ kind: 'path', ref: `${m[1]}:${m[2]}${m[3] ? `-${m[3]}` : ''}` }) : linkChip({ kind, ref }));
       at = m.index + m[0].length;
     }
     if (at < text.length) out.push(text.slice(at));
     return out;
   }
 
-  const messageLink = (ref, onClick) => linkChip({ kind: 'msg', ref, onClick });
+  const messageLink = (ref) => linkChip({ kind: 'msg', ref });
 
-  function statusLine({ author, time, text = '', onLink } = {}) {
+  function statusLine({ author, time, text = '' } = {}) {
     return h('div', { 'data-from': 'status', class: 'flex min-w-0 items-center gap-2 self-stretch px-1 font-sans text-body-small text-on-surface-variant' },
       icon('update', { size: 14 }),
       h('span', { class: 'shrink-0 text-label-small-emphasized', text: author }),
-      h('span', { class: 'min-w-0 flex-1 truncate' }, linkify(text, onLink)),
+      h('span', { class: 'min-w-0 flex-1 truncate' }, linkify(text)),
       time && h('time', { class: 'shrink-0 text-label-small text-on-surface-variant/60', text: time }));
   }
 

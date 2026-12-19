@@ -12,6 +12,10 @@
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 500; src: url('fonts/plus-jakarta-sans-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 600; src: url('fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 700; src: url('fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: italic; font-weight: 500; src: url('fonts/plus-jakarta-sans-latin-500-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: italic; font-weight: 600; src: url('fonts/plus-jakarta-sans-latin-600-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: italic; font-weight: 700; src: url('fonts/plus-jakarta-sans-latin-700-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Emoji'; src: local('Noto Color Emoji'), local('Apple Color Emoji'), local('Segoe UI Emoji'); unicode-range: U+231A-231B, U+23E9-23FA, U+2600-27BF, U+2B05-2B55, U+1F000-1FAFF; }
 
 @theme {
   --color-*: initial;
@@ -36,7 +40,7 @@
   --color-amber: #d9b25f;
   --color-attention: #d32f2f;
   --color-on-attention: #ffffff;
-  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Emoji', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
 }
 

@@ -49,6 +49,13 @@ Every word in the window is easy to read: in the chat, on doc and report pages, 
 2. `outline` (lightness 0.65) is never for words you must read: only placeholder, disabled and ignored items, and borders.
 3. Reading text stops at 70 characters a line, line height at least 1.5.
 4. No pure white text, no `-webkit-font-smoothing`: it thins light text on dark.
+5. Reading areas (the chat and its cards, doc pages) are 14 px or more; 12 and 13 px only for chips, badges, counts,
+   times, a card's meta line and the status bar.
+6. Levels come from weight, colour and space, never a smaller size: a title and its detail are at most one size step
+   apart, the detail in `on-surface-variant`, list items 12 px apart. The code font is for code, never sentences.
+7. Text formats an agent may pick (`md.js`, listed for agents in `skill/roles/writing.md`): italic `*words*`, side line
+   `> `, quiet line `-# ` (secondary grey), `When:` / `Then:` (teal label, grey text), `**Title**` then detail. Each
+   keeps the reading size; the window, never the agent, sets size and colour.
 
 ## Rules
 
@@ -60,12 +67,30 @@ Every word in the window is easy to read: in the chat, on doc and report pages, 
    and a dialog, menu or tooltip takes the area it was opened from by itself.
 4. Building from an approved drawing: list the drawing's visible parts, build each, put the screenshot beside the
    drawing, and name any part left out on the decision page.
-5. Everything you read or edit is a tab. Source control's foot is one composer box (`M3.composerBox`): the message,
-   a Push, Sync or Publish chip only when there is something to send, ⋮ for every other git action, and a round ✓
-   Commit. Context's foot block (`M3.footBlock`) holds one full-width New, whose menu names New doc, New secret and New
-   word. Section headers carry no buttons for them. Files keeps its floating toolbar at the foot and Skills its Import FAB.
+5. Everything you read or edit is a tab. Every side bar's buttons sit at its top, in one `M3.floatingToolbar` at the
+   right end of the title row; nothing sits at the foot or floats over the list. Explorer: New file, New folder and ⋮
+   (Refresh, Collapse All). Context: one + whose menu names New doc, New secret and New word. Skills: one Import whose
+   menu names From Claude Code and From a folder. Source control has no title-row buttons: its composer box
+   (`M3.composerBox`: the message, a Push, Sync or Publish chip only when there is something to send, ⋮ for every
+   other git action, a round ✓ Commit) sits right under the Changes list it commits, before Comments.
 6. The status bar's left is the task's state, its right the active tab's facts.
 7. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
+
+## Tabs and panes
+
+A pane is an editor group; what is on screen is the shown tab of each pane in view. Every open goes through one rule
+set, `Layout.place` in `desktop/renderer/layout.js`.
+
+| Click | Opens |
+|---|---|
+| A link on any page (chat, doc, note, report, card, chip) | Never replaces a tab, temporary or kept. Fewer than 3 panes: a new pane with the link as a temporary tab; the first opens right of the pane you are in, the next stacks under that right pane, the left keeps full height. 3 panes: a new temporary tab in the bottom-right pane |
+| A side bar row (Files, Docs, Notes, Skills, Context, Rules, Source control, search results, Problems) | A temporary tab in the pane you are in, replacing its temporary tab only when that is on screen; no split |
+| Ctrl/Cmd+click anywhere (no rows picked) | A kept tab in the background, in the pane you are in; an open item is not opened twice |
+| A link to a message, a web link | Jumps to the message in the chat; opens the browser |
+
+A temporary tab shows `swap_horiz` on its tab; a click keeps it and the icon goes. Kept tabs show no icon. The chat tab
+is never temporary, and it is open only while a session runs. Plans and reports a session writes do not open by
+themselves: they wait in Docs with a count badge on the Context rail item.
 
 ## Interaction rules
 

@@ -51,6 +51,8 @@ is_helper() { jq -e --arg n "${1:-}" '.agents[$n] | .helper == true and .ended =
 end_helper() {
   jq --arg n "$1" --arg at "$(now)" --arg k "${2:-}" 'if $k == "kept" then .agents[$n] |= (del(.ending) + {ended: $at}) else del(.agents[$n]) end
     | del(.cwd[$n], .sessions[$n], .models[$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+  # A killed session sends no SessionEnd, so its background agents are closed here.
+  "$PY" "$SKILL/scripts/activity.py" close "$G" "$1" || true
   if [ -n "${CLAUDECODE:-}" ]; then setsid bash -c '"$0" kill "$1"; "$0" rm "$1"' "$HC" "$issue-$1" </dev/null >/dev/null 2>&1 &
   else "$HC" kill "$issue-$1" >/dev/null 2>&1 || true; "$HC" rm "$issue-$1" >/dev/null 2>&1 || true; fi
 }
@@ -161,8 +163,9 @@ permissions() {
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg gate "$gate" --arg perm "$perm" --arg seen "$seen" \
     --arg act "$act" --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
-    hooks: (({PreToolUse: (if $gate == "" then [] else [{matcher: $seen, hooks: [{type: "command", command: $gate}]}] end)}
-      + (if $act == "" then {} else (["PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop"] | map({key: ., value: [{hooks: [{type: "command", command: $act}]}]}) | from_entries) end)
+    hooks: (({PreToolUse: ((if $gate == "" then [] else [{matcher: $seen, hooks: [{type: "command", command: $gate}]}] end)
+        + (if $act == "" then [] else [{matcher: "Agent|Task", hooks: [{type: "command", command: $act}]}] end))}
+      + (if $act == "" then {} else (["PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "SessionEnd"] | map({key: ., value: [{hooks: [{type: "command", command: $act}]}]}) | from_entries) end)
       + (if $perm == "" then {} else {PermissionRequest: [{hooks: [{type: "command", command: $perm, timeout: 60}]}]} end))
       | reduce ($own, $user.hooks | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}
     + (if $skoff == {} then {} else {skillOverrides: $skoff} end)' \
@@ -183,6 +186,8 @@ typed_session() {
   printf -- '- The user reads only the window: every answer goes through send_message, reply_to the user'"'"'s message (u<N> from\n  "[from the user, message N]"). Text you type in your terminal is unseen.\n'
   printf -- '- When the user asks you to hand off, write your handoff file with handoff_write; the user decides where it goes.\n'
   printf -- '- Ask together what you would ask together: one send_message whose ask lists every question (4 at most) makes one\n  card, never one message per question.\n'
+  printf -- '- Before acting on a request, check it against your goal, the words and the decisions. When they do not settle what\n  the user means and two readings lead to different work, send one send_message with one ask that names both readings\n  as its choices, and do nothing else until the user answers. When the request is clear, act and ask nothing.\n'
+  printf -- '- A "[words from ai_sloth]" block under a message holds the meanings of the user'"'"'s saved words that the message uses. The user did not type it.\n'
   cat <<GOAL
 
 ## Your goal first

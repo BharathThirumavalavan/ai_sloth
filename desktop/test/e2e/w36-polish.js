@@ -20,6 +20,7 @@ module.exports = (step, T) => {
   };
 
   step('W36 a light background takes M3 light tones: tonal buttons and status pills turn light with dark words, the accent darkens to read on it, and the default background brings the dark tones back', async () => {
+    await T.openSession();
     await T.click(CHAT);
     await T.until('the stage card', `!!document.querySelector('#chat .item, #step-notes')`, 15000);
     await T.js(`document.body.append(Object.assign(document.createElement('span'), { id: 'w36-probe', className: 'bg-secondary-container text-on-secondary-container' }), Object.assign(document.createElement('span'), { id: 'w36-pill', className: 'bg-neutral-container text-primary' }))`);
@@ -137,7 +138,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.g, 'docs', 'tab-colours.md'), '# Tab colours\n');
     fx.taskDb('INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['tab-colours', 'Tab colours', 'doc', 'docs/tab-colours.md', '', 'agent:builder', '2026-12-01T10:00:00Z']);
     await T.closeAllTabs();
-    await T.js(`openFile('app/names.js', null, { preview: false })`);
+    await T.js(`openFile('app/names.js')`);
     fx.taskDb('INSERT OR REPLACE INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['tint', 'a tab colour', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
     await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'tint'); return 1`);
     await T.openTab('notes');

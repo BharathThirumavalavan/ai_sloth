@@ -76,7 +76,7 @@ function paintScmComments() {
   const acts = (c) => c.kind !== 'info' && h('span', { class: 'row-acts -my-1 -mr-2 flex shrink-0' },
     M3.iconButton({ icon: 'check', label: 'Resolve', size: 28, onClick: (e) => { e.stopPropagation(); resolveComments([c]); } }),
     M3.iconButton({ icon: 'close', label: 'Close comment', size: 28, onClick: (e) => { e.stopPropagation(); closeComments([c]); } }));
-  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', multi: true, onPick: pickedSum, onSelect: (id, it, e) => openRef(`comment:${id}`, howOpened(e)),
+  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', multi: true, onPick: pickedSum, onSelect: (id, it, e) => openRef(`comment:${id}`, howOpened(e, 'side')),
     items: rows.map((c) => { const [kind, icon] = CM_KINDS[c.kind] || [capital(c.kind || 'comment'), 'comment'];
       return { id: c.id, icon, iconClass: c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon', label: c.body.split('\n')[0],
         title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: [h('span', { class: `row-where ${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }), acts(c)] }; }) })
@@ -346,7 +346,7 @@ function findingRow(c) {
   const editor = writing && commentEditor({ text: CM.draft[c.id] ?? (reply ? c.resolve_note || '' : ''), placeholder: reply ? 'Your reply (saved as a draft)' : 'How to fix it',
     label: reply ? 'Save reply' : 'Resolve', onSave: done, onCancel: () => { CM.open = null; paintFindings(); }, onInput: (v) => { CM.draft[c.id] = v; } });
   return h('div', { class: 'flex flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 outline-primary focus:outline-2', 'data-finding': c.id, tabindex: -1 },
-    h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}`, onClick: openChip }), h('span', { class: 'ml-auto' }, stateChip(c))),
+    h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}` }), h('span', { class: 'ml-auto' }, stateChip(c))),
     mdOf(c.body),
     c.origin ? originLine(c.origin, ` · ${capital(c.severity || 'minor')}`) : h('div', { class: 'text-body-small text-on-surface-variant', text: `${byName(c.by)} · ${capital(c.severity || 'minor')}` }),
     ...repliesOf(c),
@@ -374,9 +374,9 @@ const commentPlace = (c) => `${c.file.startsWith('doc:') ? tdDoc(c.file.slice(4)
 function showComment(c, how = {}) {
   CM.folded.delete(c.id);
   if (/^(doc|note):/.test(c.file) && !commentsShown(c.file)) showPageComments(c.file, true);
-  if (c.file.startsWith('doc:')) return REFS.open.doc(`${c.file.slice(4)}#L${c.line}`, how);
+  if (c.file.startsWith('doc:')) return openDocAt(`${c.file.slice(4)}#L${c.line}`, how);
   if (c.file.startsWith('note:')) { const [, kind, ...id] = c.file.split(':'); return openNoteItem(kind, id.join(':'), how); }
-  return openFileBeside(c.file, c.line, c.end_line, how);
+  return openFile(c.file, c.line, c.end_line, how);
 }
 function chatComment(x) {
   const c = liveComment(x), last = (c.replies || []).at(-1), at = commentPlace(c);

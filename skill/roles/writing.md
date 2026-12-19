@@ -59,4 +59,11 @@ send_message's text is markdown, and the window renders it. Besides plain senten
 | Word list | add_word: the word and its plain meaning | a term a newcomer could not guess; the window explains it wherever it appears |
 | Link | `doc:<slug>`, `app/reminders.ts:42`, `msg:u12`, `message:m-12`, `diff:<repo>/<path>#a..b@L42`, `review:r2`, `error:err-4`, `terminal:t-3`, `chat:chat1`, a full https:// address | the message mentions something the user may open: one click opens it |
 | Sources | a last line `**Sources**`, then only links the user can open (a commit as its web address), never the facts again | a message or report makes claims from code, documents, web pages, commits, logs or test runs the user may want to check; leave it out when there is nothing to open or the text already links it |
-| Headings, bold, numbered lists, code blocks, quotes | usual markdown | |
+| Italic | `*words*` | a word to stress softly, a title of something, a term on first use |
+| Side line | a line starting `> ` | a quote, an example or an aside that belongs to the line above it |
+| Quiet line | a line starting `-# ` | a note the reader may skip: a caveat, where a number came from |
+| When / Then | a line `When: …`, then a line `Then: …` | a case: what someone does, and what should happen |
+| Title and detail | `**Title**` alone on a line, the detail below it | several short items that each need a name and a sentence |
+| Headings, bold, numbered lists, code blocks | usual markdown | |
+
+The window sets every size and colour; formats only choose the look. Never use HTML or try to make text smaller.

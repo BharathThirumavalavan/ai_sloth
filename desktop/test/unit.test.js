@@ -4,12 +4,23 @@ const { markdown, inline, ansi, onLight, hm, firstChange, refName } = require('.
 
 test('a link chip to a message, comment, chat or record is named in words, never by its id', () => {
   assert.deepEqual(refName('msg', { mine: true, said: 'can you give me the system architecture of the chief of staff' }),
-    { label: 'your message: can you give me the system architecture…', tip: 'Go to your message' });
-  assert.deepEqual(refName('msg', { who: 'Scout', said: 'The build is green' }), { label: 'Scout\'s message: The build is green', tip: 'Go to Scout\'s message' });
-  assert.deepEqual(refName('comment', { said: 'Retry once only' }), { label: 'comment: Retry once only', tip: 'Go to this comment' });
-  assert.deepEqual(refName('chat', { who: 'Scout' }), { label: 'Scout\'s chat', tip: 'Go to Scout\'s chat' });
-  assert.deepEqual(refName('decision'), { label: 'decision', tip: 'Go to this decision' });
-  assert.deepEqual(refName('msg'), { label: 'message', tip: 'Go to this message' });
+    { label: 'your message: can you give me the system architecture…', tip: 'Goes to your message' });
+  assert.deepEqual(refName('msg', { who: 'Scout', said: 'The build is green' }), { label: 'Scout\'s message: The build is green', tip: 'Goes to Scout\'s message' });
+  assert.deepEqual(refName('comment', { said: 'Retry once only' }), { label: 'comment: Retry once only', tip: 'Goes to this comment' });
+  assert.deepEqual(refName('chat', { who: 'Scout' }), { label: 'Scout\'s chat', tip: 'Goes to Scout\'s chat' });
+  assert.deepEqual(refName('decision'), { label: 'decision', tip: 'Goes to this decision' });
+  assert.deepEqual(refName('msg'), { label: 'message', tip: 'Goes to this message' });
+});
+
+test('italic, a quiet line and When / Then lines get their own look; stars that are not italic stay as typed', () => {
+  assert.deepEqual(markdown('It is *only* the side bar')[0], ['p', {}, 'It is ', ['em', {}, 'only'], ' the side bar']);
+  assert.deepEqual(markdown('**bold** and *soft*')[0], ['p', {}, ['strong', {}, 'bold'], ' and ', ['em', {}, 'soft']]);
+  assert.deepEqual(markdown('2*3*4 and a * b * c')[0], ['p', {}, '2*3*4 and a * b * c']);
+  assert.deepEqual(markdown('* one\n* two')[0], ['ul', {}, ['li', {}, 'one'], ['li', {}, 'two']]);
+  assert.deepEqual(markdown('-# Checked on staging only')[0], ['p', { class: 'quiet-line' }, 'Checked on staging only']);
+  assert.deepEqual(markdown('When: you press Send\nThen: it goes at once').slice(0, 2), [
+    ['p', { class: 'state cue' }, ['strong', { class: 'state-label when' }, 'When'], ' ', 'you press Send'],
+    ['p', { class: 'state cue' }, ['strong', { class: 'state-label then' }, 'Then'], ' ', 'it goes at once']]);
 });
 
 test('a status line, a stage strip and a not-checked line each get their own coloured part; plain lines stay plain', () => {
@@ -154,6 +165,7 @@ const Layout = require('../renderer/layout.js');
 
 const keys = (l, id) => Layout.group(l, id).tabs.map((t) => t.key).join();
 const f = (k) => ({ kind: 'file', key: k, path: k });
+const withChat = () => Layout.open(Layout.layoutOf({}), { kind: 'chat', key: 'chat' });
 
 test('the activity strip: the picked icon again folds the side bar, another opens it there', () => {
   const l = Layout.layoutOf({ activity: 'code', sideOpen: true });
@@ -171,7 +183,7 @@ test('Settings is a side bar part over the one picked before it: off gives that 
 test('the Rules part is kept as the side bar\'s part; its rules tab is one in the window and opens again from a saved layout', () => {
   assert.equal(Layout.layoutOf({ activity: 'rules' }).activity, 'rules');
   const tab = { kind: 'rules', key: 'rules' };
-  let l = Layout.open(Layout.layoutOf({}), tab, { group: 'g1' });
+  let l = Layout.open(withChat(), tab, { group: 'g1' });
   l = Layout.split(l, 'g1', 'rules', 'right');
   assert.deepEqual([keys(l, 'g1'), keys(l, 'g2')], ['chat', 'rules'], 'a split moves it, as the settings tab');
   assert.deepEqual(keys(Layout.layoutOf(JSON.parse(JSON.stringify(l))), 'g2'), 'rules');
@@ -180,7 +192,7 @@ test('the Rules part is kept as the side bar\'s part; its rules tab is one in th
 test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the rules page is one in the window', () => {
   assert.equal(Layout.layoutOf({ activity: 'skills' }).activity, 'skills');
   assert.deepEqual(Layout.ACTIVITIES.slice(-2), ['skills', 'settings'], 'the last part of the strip, after Rules; then the gear');
-  let l = Layout.open(Layout.layoutOf({}), { kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' });
+  let l = Layout.open(withChat(), { kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' });
   l = Layout.open(l, { kind: 'rules', key: 'rules' });
   l = Layout.split(l, 'g1', 'rules', 'right');
   const back = Layout.layoutOf(JSON.parse(JSON.stringify(l)));
@@ -205,8 +217,14 @@ test('a search field\'s words become one pattern: plain text as typed, or a regu
   assert.deepEqual([findPattern({ text: '(', regex: true }), findPattern({ text: 'x' }, 'g').flags], [null, 'gi']);
 });
 
+test('a file path opens as a picture, a video or text by its extension, whatever folder or case', () => {
+  const { mediaKind } = require('../renderer/files.js');
+  assert.deepEqual(['shot.png', 'docs/a b.JPG', '/abs/x.jpeg', 'x.gif', 'x.webp', 'x.bmp', 'logo.svg', 'x.avif', 'file:///t/a.png', 'clip.mp4', 'clip.WEBM', 'a.png.txt', 'png', 'x.heic', 'main.js', '']
+    .map(mediaKind), ['image', 'image', 'image', 'image', 'image', 'image', 'image', 'image', 'image', 'video', 'video', null, null, null, null, null]);
+});
+
 test('one tab header: the split is one group; a single tab shows on its own and the group brings the split back; dragging a screen out ends its place in the split', () => {
-  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  let l = Layout.open(withChat(), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right', { moveIt: true });
   assert.deepEqual([l.zoom, Layout.pairOf(l)], [null, { g1: 'chat', g2: 'a' }]);
   l = Layout.tidy(Layout.open(l, f('b')));
@@ -220,107 +238,101 @@ test('one tab header: the split is one group; a single tab shows on its own and 
 });
 
 test('a session\'s tab opens again from a saved layout, with its role', () => {
-  const l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder', extra: 1 });
+  const l = Layout.open(withChat(), { kind: 'session', key: 'session:builder', role: 'builder', extra: 1 });
   assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1),
     [{ kind: 'session', key: 'session:builder', role: 'builder' }]);
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'session', key: 'session:x' }] }] }), 'g1'), '', 'a session tab without its role is dropped');
 });
 
-test('an old layout becomes groups: the chat first, a plain tab; side by side gives a second group', () => {
+test('an old layout becomes one group of its tabs, without a chat tab added', () => {
   const l = Layout.layoutOf({ split: true, splitRatio: 0.3, tabs: [f('a'), f('a'), { kind: 'diff', key: 'd' }], activeTab: 'a', sideOpen: true });
-  assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g1'), keys(l, 'g2'), l.grid.sizes, l.focus, l.panelTab, l.panelOpen], [['g1', 'g2'], 'chat', 'a', [0.3, 0.7], 'g1', 'problems', false]);
+  assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g1'), l.grid, l.focus, l.panelTab, l.panelOpen], [['g1'], 'a', { group: 'g1' }, 'g1', 'problems', false]);
   assert.deepEqual(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'chat', key: 'chat', pinned: true }] }] }).groups[0].tabs, [{ kind: 'chat', key: 'chat' }], 'saved pinned, from when it could not be closed');
-  const plain = Layout.layoutOf({ tabs: [f('a')] });
-  assert.deepEqual([plain.groups.length, keys(plain, 'g1'), plain.grid], [1, 'chat,a', { group: 'g1' }]);
 });
 
-test('the chat opens in a first layout, is there once when a saved layout named it twice, and stays closed when it was closed', () => {
-  assert.equal(keys(Layout.layoutOf({}), 'g1'), 'chat');
+test('a first layout has no chat tab: the window opens it only while a session runs; a saved chat is there once and stays closed when it was closed', () => {
+  const first = Layout.layoutOf({});
+  assert.deepEqual([first.groups.map((g) => [g.id, g.tabs, g.active]), first.grid], [[['g1', [], null]], { group: 'g1' }], 'no session yet: no tab at all');
+  assert.equal(keys(withChat(), 'g1'), 'chat');
   const l = Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }, { id: 'g2', tabs: [{ kind: 'chat', key: 'chat' }, { kind: 'chat', key: 'chat2' }] }] });
   assert.deepEqual([keys(l, 'g1'), keys(l, 'g2')], ['a', 'chat']);
   assert.equal(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }] }), 'g1'), 'a');
-  const none = Layout.layoutOf(JSON.parse(JSON.stringify(Layout.close(Layout.layoutOf({}), 'g1', 'chat'))));
+  const none = Layout.layoutOf(JSON.parse(JSON.stringify(Layout.close(withChat(), 'g1', 'chat'))));
   assert.deepEqual([none.groups.map((g) => [g.id, g.tabs, g.active]), none.grid, none.focus], [[['g1', [], null]], { group: 'g1' }, 'g1'], 'every tab closed: one empty group');
   const again = Layout.open(none, { kind: 'chat', key: 'chat' });
   assert.deepEqual([keys(again, 'g1'), Layout.group(again, 'g1').active], ['chat', 'chat'], 'and the chat opens in it again');
 });
 
-test('temporary tabs: a single click opens the temporary tab, the next click replaces it in its place, a kept open or a click on an open tab keeps or shows it', () => {
-  let l = Layout.layoutOf({});
-  l = Layout.open(l, f('a'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview], ['chat,a', 'a'], '1: a single click opens a temporary tab');
-  l = Layout.open(l, f('b'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b', 'b', 'b'], '2: the next click replaces it in its place');
-  l = Layout.open(l, f('b'));
-  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview], ['chat,b', null], '3: opening the temporary tab kept makes it kept');
-  l = Layout.open(Layout.open(l, f('c'), { preview: true }), f('b'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b,c', 'c', 'b'], '6: a click on a kept tab shows it and leaves the temporary one');
-  l = Layout.open(l, f('c'), { preview: true });
-  assert.equal(Layout.group(l, 'g1').preview, 'c', '6: a click on the temporary tab leaves it temporary');
-  l = Layout.keepOpen(l, 'g1', 'c');
-  assert.equal(Layout.group(l, 'g1').preview, null, '4: keep open');
-  l = Layout.makeTemporary(l, 'g1', 'c');
-  l = Layout.makeTemporary(l, 'g1', 'b');
-  assert.equal(Layout.group(l, 'g1').preview, 'b', 'one temporary tab per pane: the old one becomes kept');
-  assert.equal(Layout.group(Layout.pin(l, 'g1', 'b', true), 'g1').preview, null, 'pinning keeps it');
-  assert.equal(Layout.group(Layout.layoutOf(JSON.parse(JSON.stringify(l))), 'g1').preview, 'b', '11: a restart keeps it temporary');
+const shape = (l) => [l.groups.map((g) => `${g.id}:${g.tabs.map((t) => t.key + (t.temporary ? '~' : '')).join()}>${g.active}`), l.focus];
+const LINK = { from: 'link' }, SIDE = { from: 'side' }, CTRL = { from: 'link', ctrl: true };
+const kept = (l) => l.groups.reduce((acc, g) => g.tabs.reduce((x, t) => Layout.keepOpen(x, g.id, t.key), acc), l);
+
+test('a temporary tab is a mark on the tab: kept with the swap icon, made temporary again, pinned kept; never the chat or a terminal; a restart keeps it', () => {
+  let l = Layout.place(withChat(), f('a'), SIDE);
+  l = Layout.place(Layout.activate(l, 'g1', 'chat'), f('b'), SIDE);
+  assert.deepEqual(shape(l), [['g1:chat,a~,b~>b'], 'g1'], 'two temporary tabs in one pane: the hidden one was not replaced');
+  assert.deepEqual(shape(Layout.keepOpen(l, 'g1', 'b')), [['g1:chat,a~,b>b'], 'g1']);
+  assert.deepEqual(shape(Layout.makeTemporary(Layout.keepOpen(l, 'g1', 'b'), 'g1', 'b')), [['g1:chat,a~,b~>b'], 'g1']);
+  assert.deepEqual(shape(Layout.pin(l, 'g1', 'b', true)), [['g1:b,chat,a~>b'], 'g1'], 'pinning keeps it');
+  assert.deepEqual(shape(Layout.layoutOf(JSON.parse(JSON.stringify(l)))), shape(l), 'a restart keeps it temporary');
   for (const [k, why] of [['chat', 'the chat'], ['shell:t', 'a terminal']]) assert.equal(Layout.canBeTemporary({ kind: k === 'chat' ? 'chat' : 'shell', key: k }), false, why);
   assert.equal(Layout.canBeTemporary({ ...f('x'), pinned: true }), false, 'a pinned tab');
+  assert.equal(Layout.makeTemporary(l, 'g1', 'chat'), l);
 });
 
-test('a click opens beside the chat as the temporary tab; Ctrl+click adds a new kept tab in the background, never replacing the temporary one; an open one stays as it is', () => {
-  const shape = (l) => [l.groups.map((g) => `${g.id}:${g.tabs.map((t) => t.key).join()}${g.preview ? `~${g.preview}` : ''}>${g.active}`), l.focus];
-  const one = Layout.layoutOf({}), click = { preview: true }, ctrl = { preview: true, background: true };
-  let l = Layout.openBeside(one, f('a'), click);
-  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:a~a>a'], 'g2'], 'the chat alone: its pane splits, the item temporary on the right');
-  l = Layout.openBeside(l, f('b'), click);
-  assert.deepEqual(shape(l), [['g1:chat>chat', 'g2:b~b>b'], 'g2'], 'the next click replaces the temporary tab');
-  const kept = Layout.openBeside({ ...l, focus: 'g1' }, f('c'), ctrl);
-  assert.deepEqual(shape(kept), [['g1:chat>chat', 'g2:b,c~b>b'], 'g1'], 'Ctrl+click: a new kept tab, the temporary tab still there and shown, the focus where it was');
-  assert.equal(Layout.openBeside(kept, f('b'), ctrl), kept, 'Ctrl+click on an open tab: nothing changes, no second tab');
-  assert.equal(Layout.openBeside(kept, f('c'), ctrl), kept);
-  assert.deepEqual(shape(Layout.openBeside(one, f('a'), ctrl)), [['g1:chat>chat', 'g2:a>a'], 'g1'], 'Ctrl+click with the chat alone: split, kept, the chat keeps the focus');
+test('link rules: always a new pane, pane 2 right of the chat, pane 3 under pane 2, then new temporary tabs in the bottom-right pane', () => {
+  let l = Layout.place(withChat(), f('a'), LINK);
+  assert.deepEqual([shape(l), l.grid], [[['g1:chat>chat', 'g2:a~>a'], 'g2'], { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }], 'one pane: a new pane on the right');
+  l = Layout.place({ ...l, focus: 'g1' }, f('b'), LINK);
+  assert.deepEqual([shape(l), l.grid], [[['g1:chat>chat', 'g2:a~>a', 'g3:b~>b'], 'g3'],
+    { dir: 'row', kids: [{ group: 'g1' }, { dir: 'col', kids: [{ group: 'g2' }, { group: 'g3' }], sizes: [0.5, 0.5] }], sizes: [0.5, 0.5] }], 'a temporary tab is not replaced: pane 3 stacks under pane 2, pane 1 keeps full height');
+  l = Layout.place({ ...l, focus: 'g2' }, f('c'), LINK);
+  assert.deepEqual([shape(l), l.zoom], [[['g1:chat>chat', 'g2:a~>a', 'g3:b~,c~>c'], 'g3'], null], 'three panes: a new temporary tab in the bottom-right pane, none replaced, all on screen');
+  assert.deepEqual(shape(Layout.place(l, f('a'), LINK)), [['g1:chat>chat', 'g2:a~>a', 'g3:b~,c~>c'], 'g2'], 'a link to an open tab shows it, no second tab');
+});
+
+test('link rules: the page the link is on is never replaced, even when temporary, hidden, or in a stack not on screen', () => {
+  const two = (g1, g2, focus = 'g1') => Layout.layoutOf({ groups: [{ id: 'g1', ...g1 }, { id: 'g2', ...g2 }], grid: { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }, focus });
+  const t = (k, temporary = false) => ({ ...f(k), temporary });
+  const both = { tabs: [t('x', true)], active: 'x' }, other = { tabs: [t('y', true)], active: 'y' };
+  assert.deepEqual(shape(Layout.place(two(both, other, 'g2'), f('n'), LINK)), [['g1:x~>x', 'g2:y~>y', 'g3:n~>n'], 'g3'], 'a link in a temporary tab: that tab stays, a new pane instead');
+  const hidden = two({ tabs: [t('k')], active: 'k' }, { tabs: [t('h', true), t('m')], active: 'm' });
+  assert.deepEqual(shape(Layout.place(hidden, f('n'), LINK)), [['g1:k>k', 'g2:h~,m>m', 'g3:n~>n'], 'g3'], 'rule 4: hidden behind a kept tab: left alone, a new pane instead');
+  const zoomed = { ...two({ tabs: [t('k'), t('z')], active: 'z' }, other), zoom: 'g1', pair: { g1: 'k', g2: 'y' } };
+  assert.deepEqual(shape(Layout.place(zoomed, f('n'), LINK)), [['g1:k,z>k', 'g2:y~>y', 'g3:n~>n'], 'g3'], 'the stack with a temporary tab is not on screen: it stays, a new pane instead');
+});
+
+test('rules 5 and 6: a side bar click opens in the pane you are in and replaces only its temporary tab on screen; Ctrl+click adds a kept tab in the background there; no split', () => {
+  let l = Layout.place(withChat(), f('a'), SIDE);
+  assert.deepEqual(shape(l), [['g1:chat,a~>a'], 'g1'], 'a temporary tab in the pane, no split');
+  l = Layout.place(l, f('b'), SIDE);
+  assert.deepEqual(shape(l), [['g1:chat,b~>b'], 'g1'], 'the temporary tab on screen is replaced');
+  l = Layout.place(l, f('c'), CTRL);
+  assert.deepEqual(shape(l), [['g1:chat,b~,c>b'], 'g1'], 'Ctrl+click: a kept tab in the background, nothing replaced');
+  assert.equal(Layout.place(l, f('c'), CTRL), l, 'Ctrl+click on an open item: no change');
+  const two = Layout.place(withChat(), f('a'), LINK);
+  assert.deepEqual(shape(Layout.place(two, f('s'), SIDE)), [['g1:chat>chat', 'g2:s~>s'], 'g2'], 'the pane you are in, after a link');
+  assert.deepEqual(shape(Layout.place({ ...two, focus: 'g1' }, f('s'), CTRL)), [['g1:chat,s>chat', 'g2:a~>a'], 'g1'], 'Ctrl+click: the pane you are in, even beside a temporary tab');
 });
 
 test('closing a pane closes all its tabs, pinned ones too, and gives its room back', () => {
-  let l = Layout.openBeside(Layout.layoutOf({}), f('a'));
+  let l = Layout.place(withChat(), f('a'));
   l = Layout.pin(Layout.open(l, f('b'), { group: 'g2' }), 'g2', 'b', true);
   const closed = Layout.closeGroup(l, 'g2');
   assert.deepEqual([closed.groups.map((g) => keys(closed, g.id)), closed.grid, closed.focus], [['chat'], { group: 'g1' }, 'g1']);
   assert.equal(Layout.closeGroup(l, 'g9'), l, 'a pane that is not there: no change');
 });
 
-test('temporary tabs in two panes: each pane has its own; a click never touches the other pane', () => {
-  const two = (top, bottom, shown = {}) => Layout.layoutOf({ groups: [
-    { id: 'g1', tabs: [f('t1'), f('t2')], active: shown.g1 || 't1', preview: top },
-    { id: 'g2', tabs: [f('b1'), f('b2')], active: shown.g2 || 'b1', preview: bottom }],
-  grid: { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }, focus: 'g1' });
-  const click = (l) => Layout.open(l, f('new'), { preview: true });
-  const where = (l) => [Layout.groupOf(l, 'new')?.id, keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, Layout.group(l, 'g2').preview];
-  assert.deepEqual(where(click(two('t2', null, { g1: 't2' }))), ['g1', 't1,new', 'b1,b2', 'new', null], 'the pane in focus has one: it is replaced');
-  assert.deepEqual(where(click(two('t2', 'b2', { g1: 't2' }))), ['g1', 't1,new', 'b1,b2', 'new', 'b2'], 'both have one: the focus wins, the other stays temporary');
-  assert.deepEqual(where(click(two(null, 'b2'))), ['g1', 't1,t2,new', 'b1,b2', 'new', 'b2'], '8: only the other pane has one: it stays, the pane in focus gets its own');
-  assert.deepEqual(where(click(two(null, null))), ['g1', 't1,t2,new', 'b1,b2', 'new', null], 'none anywhere: a new temporary tab in the pane in focus');
-  const five = click(two('t2', null));
-  assert.deepEqual([...where(five), Layout.group(five, 'g1').active], ['g1', 't1,new', 'b1,b2', 'new', null, 'new'], 'the temporary tab out of view is replaced and shown');
-});
-
-test('temporary tabs split or dragged into another pane stay temporary there', () => {
-  let l = Layout.open(Layout.open(Layout.layoutOf({}), f('a')), f('b'), { preview: true });
+test('temporary tabs split or dragged into another pane stay temporary there; kept tabs stay kept', () => {
+  let l = Layout.place(Layout.open(withChat(), f('a')), f('b'), SIDE);
   l = Layout.split(l, 'g1', 'b', 'right');
-  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, Layout.group(l, 'g2').preview, l.focus], ['chat,a,b', 'b', 'b', 'b', 'g2'], '9: a split copy stays temporary in both panes');
-  l = Layout.open(l, f('c'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, l.zoom, Layout.pairOf(l)], ['chat,a,b', 'c', 'b', null, { g1: 'b', g2: 'c' }], '8: the new pane cycles its own temporary tab, both panes still side by side');
-  l = Layout.open(Layout.activate(l, 'g1', 'chat'), f('d'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g2').preview], ['chat,a,d', 'c', 'c'], '8: and the first pane cycles its own');
-  l = Layout.move(l, 'd', 'g1', 'g2', Infinity, { quiet: true });
-  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, Layout.group(l, 'g2').preview], ['chat,a', 'c,d', null, 'd'], '9: dragged into a pane with one: it stays temporary there, the old one is kept');
-  l = Layout.move(l, 'a', 'g1', 'g2');
-  assert.equal(Layout.group(l, 'g2').preview, 'd', 'a kept tab dragged over stays kept');
+  assert.deepEqual(shape(l), [['g1:chat,a,b~>b', 'g2:b~>b'], 'g2'], 'a split copy stays temporary in both panes');
+  l = Layout.move(Layout.place(l, f('c'), SIDE), 'a', 'g1', 'g2', Infinity, { quiet: true });
+  assert.deepEqual(shape(l), [['g1:chat,b~>b', 'g2:c~,a>c'], 'g2'], 'a kept tab dragged over stays kept');
 });
 
 test('close: the chat as any tab; the shown tab passes to the one shown before it, else right then left; close others, to the right, saved, all skip pinned', () => {
-  let l = Layout.layoutOf({});
+  let l = withChat();
   for (const k of ['a', 'b', 'c', 'd']) l = Layout.open(l, f(k));
   assert.equal(keys(Layout.close(l, 'g1', 'chat'), 'g1'), 'a,b,c,d');
   assert.equal(Layout.group(Layout.close(Layout.activate(l, 'g1', 'b'), 'g1', 'b'), 'g1').active, 'd');
@@ -338,7 +350,7 @@ test('close: the chat as any tab; the shown tab passes to the one shown before i
 });
 
 test('split right copies a file and moves the chat; three groups at most; an emptied group goes', () => {
-  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  let l = Layout.open(withChat(), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right');
   assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), l.focus, l.grid.dir], ['chat,a', 'a', 'g2', 'row']);
   l = Layout.split(l, 'g1', 'chat', 'down');
@@ -351,7 +363,7 @@ test('split right copies a file and moves the chat; three groups at most; an emp
 });
 
 test('a tab dropped on another group\'s edge makes the new group beside that one; with three groups a group\'s last tab may still move', () => {
-  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  let l = Layout.open(withChat(), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right');
   l = Layout.split(l, 'g1', 'chat', 'down', { moveIt: true, beside: 'g2' });
   assert.deepEqual([Layout.order(l), keys(l, 'g1'), keys(l, 'g3'), l.focus], [['g1', 'g2', 'g3'], 'a', 'chat', 'g3']);
@@ -362,7 +374,7 @@ test('a tab dropped on another group\'s edge makes the new group beside that one
 });
 
 test('drag: a tab onto another group moves there; the chat moves out and its emptied group goes; pinned stay first', () => {
-  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  let l = Layout.open(withChat(), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right');
   l = Layout.move(l, 'chat', 'g1', 'g2', 5);
   assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g2').active], ['a', 'a,chat', 'chat']);
@@ -374,7 +386,7 @@ test('drag: a tab onto another group moves there; the chat moves out and its emp
 });
 
 test('ctrl+tab goes by how recently a tab was shown', () => {
-  let l = Layout.layoutOf({});
+  let l = withChat();
   for (const k of ['a', 'b']) l = Layout.open(l, f(k));
   l = Layout.activate(l, 'g1', 'chat');
   assert.equal(Layout.recent(l), 'b');
@@ -382,7 +394,7 @@ test('ctrl+tab goes by how recently a tab was shown', () => {
 });
 
 test('sash sizes keep every group visible', () => {
-  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  let l = Layout.open(withChat(), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right');
   l = Layout.withSizes(l, [], [0.99, 0.01]);
   assert.ok(l.grid.sizes[1] > 0.1);
@@ -446,7 +458,7 @@ test('web links open in the normal browser, and only http and https ones', () =>
   const web = new RegExp(main.match(/const WEB = \/(.+)\/i;/)[1], 'i');
   assert.deepEqual(['https://x.test/a', 'HTTP://x.test', 'file:///etc/passwd', 'javascript:alert(1)', 'sloth://app/x'].map((u) => web.test(u)), [true, true, false, false, false]);
   assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{ if \(WEB\.test\(url\)\) shell\.openExternal\(url\); return \{ action: 'deny' \}; \}\)/);
-  assert.match(main, /if \(WEB\.test\(link\)\) \{ await shell\.openExternal/);
+  assert.match(main, /if \(WEB\.test\(link\)\) return shell\.openExternal\(link\.split\(\/\\s\/\)\[0\]\)\.then\(\(\) => true, \(\) => false\);/);
 });
 
 test('the session browser opens only http and https: a file address is refused before any window opens', async () => {
@@ -497,7 +509,7 @@ test('every bridge action is one main lets through, or one main calls itself and
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
   const mainOwn = new Set([...source('../main.js').matchAll(/bridge\.call\('(\w+)'/g)].map((m) => m[1]).filter((n) => !allowed().has(n)));
   assert.ok(actions.includes('publish_run'), 'publish_run is a bridge action');
-  assert.deepEqual([...mainOwn].sort(), ['tasks', 'terminal_record']);
+  assert.deepEqual([...mainOwn].sort(), ['media_path', 'tasks', 'terminal_record']);
   assert.deepEqual(actions.filter((n) => !mainOwn.has(n) && !allowed().has(n)), []);
 });
 

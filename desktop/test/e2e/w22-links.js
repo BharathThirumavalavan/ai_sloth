@@ -31,7 +31,7 @@ module.exports = (step, T) => {
     await T.js(`[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.line === '3').click()`);
     await T.until('the file is open beside the chat', `!!document.querySelector('.doc-tab[data-key="file:${FILE}"]') && S.layout.groups.length >= 2`, 15000);
     await T.until('the cursor is on line 3', `${editorOf}?.getPosition().lineNumber === 3`, 10000);
-    assert.deepEqual(await T.js(`const f = Layout.groupOf(S.layout, 'file:${FILE}'), c = Layout.groupOf(S.layout, 'chat'); return [f.id !== c.id, f.preview, c.preview]`), [true, `file:${FILE}`, null], 'not in the chat\'s own group, and temporary there');
+    assert.deepEqual(await T.js(`const f = Layout.groupOf(S.layout, 'file:${FILE}'), c = Layout.groupOf(S.layout, 'chat'); return [f.id !== c.id, !!f.tabs.find((t) => t.key === 'file:${FILE}').temporary]`), [true, true], 'not in the chat\'s own group, and temporary there');
     await T.until('the line is lit, the caret in the editor', `document.querySelectorAll('${LIT}').length === 1 && ${editorOf}.hasTextFocus()`, 3000);
     await T.sleep(2500);
     assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
@@ -52,19 +52,19 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return ${editorOf}.getPosition().lineNumber`), 10);
   });
 
-  step('w22 a ctrl+click opens the file as a new kept tab in the background beside the chat: the temporary tab stays, the shown tabs and the keyboard stay where they were', async () => {
+  step('w22 a ctrl+click opens the file as a new kept tab in the background in the pane you are in: the temporary tab stays, the shown tabs and the keyboard stay where they were', async () => {
     const OTHER = 'review/other.js', MORE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('one more file'))`;
     fs.writeFileSync(path.join(fx.repo, OTHER), 'const other = 1;\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('its link', `!!${MORE}?.querySelector('button.fileref')`, 20000);
-    const shown = `JSON.stringify([S.layout.focus, S.layout.groups.filter((g) => g.tabs.some((t) => t.key !== 'file:${OTHER}')).map((g) => [g.id, g.active, g.preview])])`;
+    const shown = `JSON.stringify([S.layout.focus, S.layout.groups.filter((g) => g.tabs.some((t) => t.key !== 'file:${OTHER}')).map((g) => [g.id, g.active, g.tabs.filter((t) => t.temporary).map((t) => t.key)])])`;
     const before = await T.js(`${MORE}.querySelector('button.fileref').scrollIntoView({ block: 'center' }); msg.focus(); return ${shown}`);
     const [x, y] = await T.js(`const r = ${MORE}.querySelector('button.fileref').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
     T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
-    await T.until('its tab, beside the chat', `!!Layout.groupOf(S.layout, 'file:${OTHER}') && Layout.groupOf(S.layout, 'file:${OTHER}').id !== Layout.groupOf(S.layout, 'chat').id`, 10000);
-    assert.deepEqual(await T.js(`return [${shown}, document.activeElement === msg, Layout.groupOf(S.layout, 'file:${OTHER}').preview !== 'file:${OTHER}']`), [before, true, true],
+    await T.until('its tab, in the pane you are in', `Layout.groupOf(S.layout, 'file:${OTHER}')?.id === S.layout.focus`, 10000);
+    assert.deepEqual(await T.js(`return [${shown}, document.activeElement === msg, !Layout.groupOf(S.layout, 'file:${OTHER}').tabs.find((t) => t.key === 'file:${OTHER}').temporary]`), [before, true, true],
       'a new kept tab; no tab switched, the temporary tab is still there, the message box keeps the keyboard');
     T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
     T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });

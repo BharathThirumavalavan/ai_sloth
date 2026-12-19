@@ -74,10 +74,10 @@ module.exports = (step, T) => {
     await T.until('the message', `!!${NOTE}`, 15000).catch(async (e) => { console.log(await T.js(`return [...document.querySelectorAll('#items .item')].map((i) => i.className + ': ' + i.textContent.slice(0, 80)).join('\\n')`)); throw e; });
     await T.until('the chips', `!!${chip('decision')} && !!${chip('web')}`, 15000);
     assert.deepEqual(await T.js(`return ['decision', 'activity', 'secret', 'web'].map((k) => { const c = ${NOTE}.querySelector('button[data-kind="' + k + '"]'); return [c.textContent, c.dataset.link, c.dataset.tip, /text-(task|fail-icon|on-surface-variant)/.exec(c.className)?.[1]]; })`), [
-      ['gaveldecision', 'decision:d-1', 'Go to this decision', 'task'],
-      ['historyPlan v2', 'activity:a-2', 'Go to this activity', 'task'],
+      ['gaveldecision', 'decision:d-1', 'Shows the decision in the chat\'s Progress', 'task'],
+      ['historyPlan v2', 'activity:a-2', 'Shows the activity in the chat\'s Progress', 'task'],
       ['lockSMTP_TEST_PASSWORD', 'secret:SMTP_TEST_PASSWORD', 'Secret: name only', 'fail-icon'],
-      ['linkstr.joindocs.python.org', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'on-surface-variant']]);
+      ['open_in_newstr.joindocs.python.org', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'Opens docs.python.org in your browser', 'on-surface-variant']]);
     await T.js(`${chip('activity')}.click()`);
     await T.until('the activity chip opens the same card', `!!document.querySelector('[data-opened="activity:a-2"]')`, 5000);
     await T.js(`go('chat'); ${NOTE}.scrollIntoView({ block: 'center' })`);

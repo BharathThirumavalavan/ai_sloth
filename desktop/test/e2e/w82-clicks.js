@@ -6,11 +6,11 @@ module.exports = (step, T) => {
   const press = (sel, how = {}) => T.js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...${JSON.stringify(how)} })); return 1`);
   const rightClick = (sel) => T.js(`const el = document.querySelector(${JSON.stringify(sel)}), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 })); return 1`);
   const menuRows = () => T.js(`return [...document.querySelectorAll('body > [role=menu] [role^=menuitem]')].map((r) => r.textContent)`);
-  const tabs = () => T.js(`return S.layout.groups.map((g) => g.tabs.filter((t) => t.kind !== 'session').map((t) => t.key + (g.preview === t.key ? '~' : '')))`);
+  const tabs = () => T.js(`return S.layout.groups.map((g) => g.tabs.filter((t) => t.kind !== 'session').map((t) => t.key + (t.temporary ? '~' : '')))`);
   const onScreen = (sel) => T.js(`const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return !!r && r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight`);
   const plans = Array.from({ length: 5 }, (_, i) => [`plan-${i + 1}`, `Plan ${i + 1}`, 'plan', `docs/plan-${i + 1}.md`, '', 'agent:builder', `2026-11-2${i + 1}T03:30:00Z`]);
 
-  step('w82 a side bar row opens beside the chat as a temporary tab; the next click replaces it; a double click keeps it; Ctrl+click adds a new kept tab in the background', async () => {
+  step('w82 a side bar row opens in the pane you are in as a temporary tab; the next click replaces it; a double click keeps it; Ctrl+click adds a new kept tab in the background', async () => {
     fs.mkdirSync(DOCS, { recursive: true });
     for (const [slug, title] of plans) fs.writeFileSync(path.join(DOCS, `${slug}.md`), `# ${title}\n\nRetry a failed reminder email three times.\n`);
     fx.taskDb(`INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES ${plans.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`, plans.flat());
@@ -19,22 +19,22 @@ module.exports = (step, T) => {
     await T.sleep(500);
     await T.closeAllTabs();
     await press(ROW('plan-4'));
-    await T.until('Plan 4 opens beside the chat', `S.layout.groups.length === 2 && activeTab()?.key === 'taskdoc:plan-4'`);
-    assert.deepEqual(await tabs(), [['chat'], ['taskdoc:plan-4~']], 'the chat stays in its group; Plan 4 is a temporary tab beside it');
+    await T.until('Plan 4 opens', `activeTab()?.key === 'taskdoc:plan-4'`);
+    assert.deepEqual(await tabs(), [['chat', 'taskdoc:plan-4~']], 'Plan 4 is a temporary tab in the chat\'s pane, no split');
     await press(ROW('plan-3'));
     await T.until('Plan 3 replaces it', `activeTab()?.key === 'taskdoc:plan-3'`);
-    assert.deepEqual(await tabs(), [['chat'], ['taskdoc:plan-3~']], 'the next click replaces the temporary tab in place');
-    await T.shot('w82-1-temporary-beside-chat');
+    assert.deepEqual(await tabs(), [['chat', 'taskdoc:plan-3~']], 'the next click replaces the temporary tab in place');
+    await T.shot('w82-1-temporary-in-pane');
     await T.js(`document.querySelector(${JSON.stringify(ROW('plan-3'))}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return 1`);
-    await T.until('kept', `!Layout.groupOf(S.layout, 'taskdoc:plan-3').preview`);
+    await T.until('kept', `!Layout.group(S.layout, S.layout.focus).tabs.find((t) => t.key === 'taskdoc:plan-3').temporary`);
     await press(ROW('plan-2'));
     await T.until('Plan 2 opens next to the kept one', `activeTab()?.key === 'taskdoc:plan-2'`);
-    assert.deepEqual(await tabs(), [['chat'], ['taskdoc:plan-3', 'taskdoc:plan-2~']], 'a double click kept Plan 3; Plan 2 is the new temporary tab');
+    assert.deepEqual(await tabs(), [['chat', 'taskdoc:plan-3', 'taskdoc:plan-2~']], 'a double click kept Plan 3; Plan 2 is the new temporary tab');
     const focus = await T.js('return S.layout.focus');
     await press(ROW('plan-1'), { ctrlKey: true });
     await T.until('Plan 1 opens', `!!Layout.groupOf(S.layout, 'taskdoc:plan-1')`);
     assert.deepEqual([await tabs(), await T.js(`return [activeTab()?.key, S.layout.focus, document.querySelectorAll('${PLANS} [data-picked]').length]`)],
-      [[['chat'], ['taskdoc:plan-3', 'taskdoc:plan-2~', 'taskdoc:plan-1']], ['taskdoc:plan-2', focus, 1]], 'Ctrl+click with nothing picked adds a new kept tab in the background and picks the row: Plan 2 stays temporary and shown');
+      [[['chat', 'taskdoc:plan-3', 'taskdoc:plan-2~', 'taskdoc:plan-1']], ['taskdoc:plan-2', focus, 1]], 'Ctrl+click with nothing picked adds a new kept tab in the background and picks the row: Plan 2 stays temporary and shown');
   });
 
   step('w82 side lists take Ctrl+click, Shift+click and Ctrl+A; once a row is picked Ctrl+click only picks; the row menu acts on all picked; Open puts them in one tab, with a jump list', async () => {
@@ -46,7 +46,7 @@ module.exports = (step, T) => {
     await press(ROW('plan-3'), { ctrlKey: true });
     await T.until('two picked', `document.querySelectorAll('${PLANS} [data-picked]').length === 2`);
     assert.equal(await T.text(`${PLANS} [data-picked-sum]`), '2 of 5 picked');
-    assert.deepEqual(await tabs(), [['chat'], ['taskdoc:plan-5']], 'the second Ctrl+click picks Plan 3 and opens nothing');
+    assert.deepEqual(await tabs(), [['chat', 'taskdoc:plan-5']], 'the second Ctrl+click picks Plan 3 and opens nothing');
     await press(ROW('plan-1'), { shiftKey: true });
     await T.until('a range', `document.querySelectorAll('${PLANS} [data-picked]').length === 3`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PLANS} [data-picked]')].map((r) => r.dataset.id)`), ['plan-3', 'plan-2', 'plan-1'], 'Shift+click picks from the last picked to here');
@@ -80,7 +80,7 @@ module.exports = (step, T) => {
     await T.until('the folder', `!!document.querySelector('#grp-files .ft-dir[data-path="w82"]')`, 10000);
     await press('#grp-files .ft-dir[data-path="w82"]');
     await T.until('its files', `document.querySelectorAll('#grp-files .ft-file[data-path^="w82/"]').length === 3`);
-    const fileTabs = `S.layout.groups.flatMap((g) => g.tabs.filter((t) => t.key.startsWith('file:w82/')).map((t) => t.key + (g.preview === t.key ? '~' : '')))`;
+    const fileTabs = `S.layout.groups.flatMap((g) => g.tabs.filter((t) => t.key.startsWith('file:w82/')).map((t) => t.key + (t.temporary ? '~' : '')))`;
     await press('#grp-files .ft-file[data-path="w82/a.js"]', { ctrlKey: true });
     await T.until('a.js opens', `!!Layout.groupOf(S.layout, 'file:w82/a.js')`);
     assert.deepEqual(await T.js(`return [S.filesTree.picked(), ${fileTabs}, activeTab()?.key]`), [['w82/a.js'], ['file:w82/a.js'], 'chat'], 'A: a new kept tab in the background, A picked');
@@ -106,9 +106,9 @@ module.exports = (step, T) => {
     await T.closeAllTabs();
     const BTN = '#doc-head [data-action="close-pane"]';
     assert.equal(await T.js(`return !!document.querySelector('${BTN}')`), false, 'one pane: no button');
-    await T.js(`openBeside({ kind: 'taskdoc', key: 'taskdoc:plan-1', slug: 'plan-1' }); return 1`);
+    await T.js(`openClicked({ kind: 'taskdoc', key: 'taskdoc:plan-1', slug: 'plan-1' }); return 1`);
     await T.until('two panes, the button', `S.layout.groups.length === 2 && !!document.querySelector('${BTN}')`);
-    assert.deepEqual([await tabs(), await T.js(`return [...document.querySelectorAll('.egroup')].filter((g) => g.getClientRects().length).length`)], [[['chat'], ['taskdoc:plan-1']], 2], 'both panes on screen');
+    assert.deepEqual([await tabs(), await T.js(`return [...document.querySelectorAll('.egroup')].filter((g) => g.getClientRects().length).length`)], [[['chat'], ['taskdoc:plan-1~']], 2], 'both panes on screen');
     assert.ok(await onScreen(BTN), 'the button sits on screen');
     assert.deepEqual(await T.js(`const b = document.querySelector('${BTN}'), r = b.getBoundingClientRect(), head = document.querySelector('#doc-head').getBoundingClientRect();
       return [b.getAttribute('aria-label'), b.textContent.trim(), r.width >= 24 && r.height >= 24, r.top >= head.top && r.bottom <= head.bottom && r.right <= head.right,
@@ -117,7 +117,7 @@ module.exports = (step, T) => {
     await T.shot('w82-5-pane-close');
     await T.js(`setLayout({ ...S.layout, focus: Layout.groupOf(S.layout, 'chat').id }); return 1`);
     await T.until('the chat\'s pane: no button', `!document.querySelector('${BTN}')`);
-    await T.js(`openBeside({ kind: 'taskdoc', key: 'taskdoc:plan-2', slug: 'plan-2' }); return 1`);
+    await T.js(`setLayout({ ...S.layout, focus: Layout.groupOf(S.layout, 'taskdoc:plan-1').id }); openClicked({ kind: 'taskdoc', key: 'taskdoc:plan-2', slug: 'plan-2' }, { ctrl: true }); return 1`);
     await T.until('Plan 2 in the same pane, the button back', `Layout.groupOf(S.layout, 'taskdoc:plan-2')?.id === Layout.groupOf(S.layout, 'taskdoc:plan-1').id && !!document.querySelector('${BTN}')`);
     await T.click(BTN);
     await T.until('the pane and its tabs are gone', `S.layout.groups.length === 1 && !Layout.groupOf(S.layout, 'taskdoc:plan-1') && !Layout.groupOf(S.layout, 'taskdoc:plan-2')`);
@@ -155,13 +155,13 @@ module.exports = (step, T) => {
     await T.closeAllTabs();
   });
 
-  step('w82 at 1600 px and wider the rail shows a word under each icon; below, icons only', async () => {
+  step('w82 the rail shows icons only, no word under them, even at 1700 px wide', async () => {
     const was = T.win.getContentSize();
     const rail = () => T.js(`const n = document.querySelector('#activity nav'); return [Math.round(n.getBoundingClientRect().width), [...n.querySelectorAll('[data-id]')].filter((b) => !b.hidden).map((b) => b.children[1]?.getClientRects().length ? b.children[1].textContent : null)]`);
     try {
       await T.size(1700, 1000);
-      assert.deepEqual(await rail(), [72, ['Chats', 'Code', 'Search', 'Changes', 'Context', 'Rules', 'Skills']]);
-      await T.shot('w82-7-rail-labels-1700');
+      assert.deepEqual(await rail(), [56, [null, null, null, null, null, null, null]]);
+      await T.shot('w82-7-rail-icons-1700');
       await T.size(1280, 800);
       assert.deepEqual(await rail(), [56, [null, null, null, null, null, null, null]]);
     } finally { await T.size(...was); }

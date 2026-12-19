@@ -106,8 +106,7 @@
   }
 
   function rail({ items = [], active = null, labels = false, onChange } = {}) {
-    const wide = labels === 'wide';
-    const el = h('nav', { class: `flex flex-col items-center gap-2 py-3 font-sans ${wide ? 'w-14 wide:w-18' : 'w-14'}` });
+    const el = h('nav', { class: 'flex w-14 flex-col items-center gap-2 py-3 font-sans' });
     const entries = new Map();
     for (const it of items) {
       const on = it.id === active;
@@ -117,7 +116,7 @@
         layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
-      box, labels && h('span', { class: `${wide ? 'hidden wide:block' : ''} text-label-small`, text: it.name || it.label }));
+      box, labels && h('span', { class: 'text-label-small', text: it.label }));
       if (labels !== true) tooltip(btn, it.label, { side: 'right' });
       btn.addEventListener('click', () => set(it.id));
       entries.set(it.id, { btn, box, pill, glyph, word: btn.children[1] });
@@ -187,18 +186,22 @@
     always: { close: 'inline-flex', tab: 'pr-1' },
   };
 
-  function tabPill({ label, icon: glyph, picture, note, tip, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
+  const PILL_BUTTON = 'state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current';
+  function pillButton(part, label, glyph, cls, run) {
+    const b = h('button', { type: 'button', 'aria-label': label, 'data-part': part, class: `${PILL_BUTTON} ${cls}` }, glyph);
+    tooltip(b, label);
+    b.addEventListener('click', (e) => { e.stopPropagation(); run(); });
+    return b;
+  }
+  function tabPill({ label, icon: glyph, picture, note, tip, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose, onKeep }) {
     const shows = CLOSE_SHOWS[closeShows];
-    const close = h('button', { type: 'button', 'aria-label': closeLabel, 'data-part': 'close',
-      class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
-    icon(closeIcon, { size: closeIcon === 'circle' ? 12 : 14, filled: closeIcon === 'circle' }));
-    tooltip(close, closeLabel);
-    close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
+    const close = pillButton('close', closeLabel, icon(closeIcon, { size: closeIcon === 'circle' ? 12 : 14, filled: closeIcon === 'circle' }), shows.close, onClose);
+    const keep = onKeep && pillButton('keep', 'Temporary: keep this tab', icon('swap_horiz', { size: 14 }), 'inline-flex', onKeep);
     const lead = picture || (glyph && icon(glyph, { size: 16 }));
     const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
       class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-primary-container aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container ${shows.tab}` },
     lead, h('span', { 'data-part': 'label', class: 'max-w-48 truncate', text: label }),
-    note && h('span', { 'data-part': 'note', class: 'text-label-small text-on-surface-variant', text: note }), close);
+    note && h('span', { 'data-part': 'note', class: 'text-label-small text-on-surface-variant', text: note }), keep, close);
     el.addEventListener('keydown', (e) => {
       if (e.target !== el) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } else if (e.key === 'Delete') onClose();
@@ -208,14 +211,14 @@
     return el;
   }
 
-  function editorTab({ label, icon: glyph, picture, note, tip, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
+  function editorTab({ label, icon: glyph, picture, note, tip, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose, onKeep } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
       neighbour?.focus();
       onHide?.();
     };
-    const el = tabPill({ label, icon: glyph, picture, note, tip, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
+    const el = tabPill({ label, icon: glyph, picture, note, tip, active, closeLabel, closeIcon, closeShows, onKeep, onClick: () => onSelect?.(), onClose: onClose || hide });
     return el;
   }
 

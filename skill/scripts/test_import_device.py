@@ -118,5 +118,26 @@ ok("I8b its script is copied into ai_sloth's hooks folder and the command points
    and listed()[("hooks", GUARD_NAME)]["state"] == "imported")
 ok("I7 nothing under ~/.claude was changed by the later imports either", home_print() == before)
 
+PICK = T / "picked"
+write(PICK / "empty" / "README.md", "no skill here\n")
+r = imp.skill_import_folder("t1", G, folder=str(PICK / "empty"))
+ok("I9 a folder with no SKILL.md, in it or one level down, is refused in words",
+   not r["ok"] and r["status"] == "No SKILL.md in empty or in the folders inside it.")
+ok("I9b a path that is not a folder is refused", not imp.skill_import_folder("t1", G, folder=str(PICK / "none"))["ok"])
+write(PICK / "one" / "SKILL.md", "---\nname: one\ndescription: One skill\n---\n")
+write(PICK / "one" / ".env", "SECRET=1\n")
+r = imp.skill_import_folder("t1", G, folder=str(PICK / "one"))
+landed = imp.skills.folder() / imp.skills.OWN / "skills" / "one"
+ok("I10 a folder holding SKILL.md is copied into the user's own skills, without its environment file",
+   r["ok"] and r["imported"] == ["aisloth:one"] and (landed / "SKILL.md").is_file() and not (landed / ".env").exists())
+write(PICK / "many" / "alpha" / "SKILL.md", "---\nname: alpha\ndescription: A\n---\n")
+write(PICK / "many" / "beta" / "SKILL.md", "---\nname: beta\ndescription: B\n---\n")
+r = imp.skill_import_folder("t1", G, folder=str(PICK / "many"))
+ok("I10b a folder of skill folders imports each one and names them",
+   r["ok"] and r["imported"] == ["aisloth:alpha", "aisloth:beta"] and r["status"].startswith("Imported alpha, beta;"))
+write(PICK / "odd" / "Bad Name" / "SKILL.md", "---\nname: x\n---\n")
+r = imp.skill_import_folder("t1", G, folder=str(PICK / "odd"))
+ok("I10c a skill folder whose name is not a skill name is refused and named", not r["ok"] and r["status"].startswith("Bad Name:"))
+
 print(f"test_import_device: {len(passed)} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

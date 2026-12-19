@@ -226,4 +226,25 @@ def import_run(task: str, g: Path, items: list | None = None) -> dict:
     return {"ok": count > 0, "status": status, "items": done, "imported": count}
 
 
-COMMANDS = {"import_list": import_list, "import_run": import_run}
+def skill_folders(root: Path) -> list:
+    if (root / "SKILL.md").is_file():
+        return [root]
+    return sorted(f.parent for f in root.glob("*/SKILL.md"))
+
+
+def skill_import_folder(task: str, g: Path, folder: str = "") -> dict:
+    root = Path(folder).expanduser()
+    if not folder or not root.is_dir():
+        return {"ok": False, "status": f"{folder or 'That'} is not a folder."}
+    found = skill_folders(root)
+    if not found:
+        return {"ok": False, "status": f"No SKILL.md in {root.name} or in the folders inside it."}
+    bad = [d.name for d in found if not skills.NAME.fullmatch(d.name)]
+    if bad:
+        return {"ok": False, "status": f"{', '.join(bad)}: a skill's folder name is small letters, digits and dashes."}
+    done = skills.take(skills.folder(), [d.name for d in found], refresh=True, src={d.name: (d, None) for d in found})
+    names = ", ".join(n.split(":", 1)[1] for n in done["copied"])
+    return {"ok": True, "status": f"Imported {names}; running sessions see them after a restart.", "imported": done["copied"]}
+
+
+COMMANDS = {"import_list": import_list, "import_run": import_run, "skill_import_folder": skill_import_folder}

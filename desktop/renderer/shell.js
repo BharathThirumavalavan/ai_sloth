@@ -100,13 +100,13 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
 
 
 const RAIL = [
-  { id: 'chat', icon: 'forum', name: 'Chats', label: 'Chats: the task\'s sessions (ctrl+alt+i)' },
-  { id: 'code', icon: 'folder_open', name: 'Code', label: 'Code: changes and files' },
-  { id: 'search', icon: 'search', name: 'Search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
-  { id: 'scm', icon: 'fork_right', name: 'Changes', label: 'Source control: changes and commits' },
-  { id: 'notes', icon: 'description', name: 'Context', label: 'Context: the task\'s notes, docs and secrets' },
-  { id: 'rules', icon: 'gavel', name: 'Rules', label: 'Rules: the lint rules, and the guidelines every task follows' },
-  { id: 'skills', icon: 'psychology', name: 'Skills', label: 'Skills: what the team\'s sessions know how to do' },
+  { id: 'chat', icon: 'forum', label: 'Chats: the task\'s sessions (ctrl+alt+i)' },
+  { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
+  { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
+  { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
+  { id: 'notes', icon: 'description', label: 'Context: the task\'s notes, docs and secrets' },
+  { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the guidelines every task follows' },
+  { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
 const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 function paintUser(user) {
@@ -167,21 +167,40 @@ function buildShell() {
     withId(M3.iconButton({ icon: 'right_panel_open', label: 'Progress (ctrl+alt+b)', onClick: () => togglePane() }), 'pane-toggle', { 'aria-pressed': 'false' }));
   $('#win-ctl').replaceChildren(...(TORN ? [withId(M3.iconButton({ icon: 'keep', label: 'Always on top', toggle: true, onClick: () => api.win('top') }), 'win-top')] : []), ...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
     .map(([win, label]) => withId(M3.iconButton({ icon: winGlyph(win), label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
-  const rail = M3.rail({ labels: 'wide', items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
+  const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
   rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');
   $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
   paintUser({ name: '', email: '', about: '' });
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
 
-addEventListener('DOMContentLoaded', buildSideFoot);
-function buildSideFoot() {
-  const tool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
-  const part = (id, place, ...kids) => M3.h('div', { 'data-part': id, class: `flex flex-wrap items-center gap-1 ${place}` }, ...kids);
-  $('#side-foot').replaceChildren(
-    part('code', 'justify-center', M3.floatingToolbar({ label: 'Files', buttons: [tool('note_add', 'New File', 'files-add'), tool('create_new_folder', 'New Folder', 'files-folder'),
-      tool('refresh', 'Refresh', 'files-refresh'), tool('unfold_less', 'Collapse Folders', 'files-collapse')] })),
-    part('skills', 'justify-end', withId(M3.fab({ icon: 'download', label: 'Import from Claude Code', extended: true, onClick: () => Settings.open('import') }), 'skills-import-open')));
+const sideTool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
+const sideBar = (label, buttons, part) => withId(M3.floatingToolbar({ label, buttons }), null, { 'data-part': part });
+function sideMenuTool(icon, label, id, items) {
+  const b = withId(sideTool(icon, label, id, () => M3.menu({ label, items: items() }).open(b, { align: 'end' })), null, { 'aria-haspopup': 'menu' });
+  return b;
+}
+const openFolders = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
+
+addEventListener('DOMContentLoaded', buildSideTools);
+function buildSideTools() {
+  const contextNew = sideMenuTool('add', 'New in Context', 'context-new', () => [
+    { label: 'New doc', icon: 'description', value: 'doc', onClick: () => newDocDialog() },
+    { label: 'New secret', icon: 'key', value: 'secret', onClick: () => openSecretForm() },
+    { label: 'New word', icon: 'spellcheck', value: 'word', onClick: () => startWordAdd(contextNew) }]);
+  $('#chat-tools').replaceWith(sideBar('Sessions', [sideTool('dashboard', 'Sessions board: what each session is working on', 'chat-board', () => openSessions()),
+    sideTool('add', 'Start a session', 'chat-new', () => newChat())]));
+  $('#notepad-tools').replaceWith(sideBar('Guidelines', [sideTool('add', 'New guideline', 'notepad-add', () => togglePadNew(true, true)), Panes.tool('notepads', null, 32)]));
+  $('#side-head').append(
+    sideBar('Explorer', [sideTool('note_add', 'New File', 'files-add'), sideTool('create_new_folder', 'New Folder', 'files-folder'),
+      withId(sideMenuTool('more_vert', 'More actions', 'files-more', () => [
+        { label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', value: 'refresh', onClick: () => Panes.reload('files') },
+        { label: 'Collapse All', icon: 'unfold_less', value: 'collapse', disabled: !openFolders().length, onClick: () => openFolders().reverse().forEach((r) => r.click()) }]),
+      null, { 'data-reloads': 'files' })], 'code'),
+    sideBar('Context', [contextNew], 'notes'),
+    sideBar('Skills', [sideMenuTool('download', 'Import skills', 'skills-import-open', () => [
+      { label: 'From Claude Code', icon: 'terminal', value: 'claude', onClick: () => Settings.open('import') },
+      { label: 'From a folder', icon: 'folder_open', value: 'folder', shortcut: 'SKILL.md', onClick: importSkillFolder }])], 'skills'));
 }
 
 const tasksButton = () => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanban', label: 'Task board', onClick: () => Board.toggle(true) }), 'tasks-open', { 'data-task-area': '' }), 'Task board');
@@ -231,7 +250,7 @@ const Board = (() => {
   function paint() {
     const shown = read.tasks.filter((t) => (archived || !t.archived) && (!mine || t.waiting_for_you > 0) && matches(t));
     const current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
-    const open = (t) => (current.has(t.issue) ? openBeside({ kind: 'issue', key: `issue:${t.issue}`, issue: t.issue }) : follow(t.issue));
+    const open = (t) => (current.has(t.issue) ? openClicked({ kind: 'issue', key: `issue:${t.issue}`, issue: t.issue }) : follow(t.issue));
     const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue), at: t.at, archived: t.archived,
       step: ['chat', 'done'].includes(t.stage) ? null : t.step_name, links: pullRequestChips(t.pull_requests),
       waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', done: t.stage === 'done', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });

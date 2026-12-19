@@ -1,12 +1,28 @@
 'use strict';
 
-const openRecord = (kind) => (id, how) => openAddress(`${kind}:${id}`, how);
-const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, opened: null, read: window.sloth?.address, open: { msg: goToMessage,
-  decision: openRecord('decision'), activity: openRecord('activity'), progress: (id, how) => openChatProgress(how), message: (id) => openMessage(id), diff: (id) => openDiffAt(id),
-  error: openRecord('error'), review: openRecord('review'), user: openRecord('user'), app: openRecord('app'), terminal: (id, how) => openTerminal(id, how),
-  chat: (id) => byHandle('chat', id, (name) => (isSession(name) ? pickChat(name) : status(`There is no chat ${name} in this task.`, 'bad'))),
-  session: (id, how) => byHandle('session', id, (role) => (isSession(role) ? Tabs.open(sessionTab(role)) : openAddress(`session:${role}`, how))),
-  evidence: (id, how) => openChatProgress(how), lint: () => Panel.show('problems') } };
+const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, opened: null, read: window.sloth?.address };
+const hostOf = (url) => (URL.canParse(url) ? new URL(url).host : url);
+const recordRule = (kind, who = `the ${kind}`) => ({ opens: (id, how) => openAddress(`${kind}:${id}`, how), says: () => `Shows ${who} in the chat's Progress` });
+const PROGRESS_RULE = { opens: (id, how) => openChatProgress(how), says: () => 'Opens the chat\'s Progress' };
+const LINK_RULES = {
+  path: { opens: (ref, how) => openPathRef(ref, how), says: (ref) => `Opens ${ref.replace(/:\d+(-\d+)?$/, '').split('/').pop()} in the editor` },
+  web: { opens: (url) => openWeb(url), says: (url) => `Opens ${hostOf(url)} in your browser` },
+  doc: { opens: (id, how) => openDocAt(id, how), says: () => 'Opens the doc in a tab' },
+  comment: { opens: (id, how) => openCommentRef(id, how), says: () => 'Opens the comment where it was left' },
+  msg: { opens: (id) => goToMessage(id), says: (id) => `${linkName('msg', id).tip} in this chat` },
+  message: { opens: (id) => openMessage(id), says: () => 'Goes to the message in its chat' },
+  chat: { opens: (id) => byHandle('chat', id, (name) => (isSession(name) ? pickChat(name) : status(`There is no chat ${name} in this task.`, 'bad'))),
+    says: (id) => linkName('chat', id).tip },
+  session: { opens: (id, how) => byHandle('session', id, (role) => (isSession(role) ? Tabs.open(sessionTab(role)) : openAddress(`session:${role}`, how))),
+    says: () => 'Opens the session' },
+  diff: { opens: (id, how) => openDiffAt(id, how), says: () => 'Opens the change in a diff tab' },
+  terminal: { opens: (id, how) => openTerminal(id, how), says: () => 'Opens the terminal' },
+  decision: recordRule('decision'), activity: recordRule('activity'), error: recordRule('error'), review: recordRule('review'), user: recordRule('user', 'you'),
+  app: recordRule('app', 'ai_sloth'), progress: PROGRESS_RULE, evidence: PROGRESS_RULE,
+  lint: { opens: () => Panel.show('problems'), says: () => 'Opens the Problems panel' },
+  note: { opens: () => status('Notes can\'t be opened here yet', 'bad'), says: () => 'Notes can\'t be opened here yet' },
+  secret: { opens: null, says: () => 'Secret: name only' },
+};
 
 async function readAddress(address) {
   const r = REFS.read ? await REFS.read(address).catch(() => null) : null;
@@ -27,16 +43,17 @@ async function openAddress(address, how = {}) {
   return openChatProgress(how);
 }
 
-const howOpened = (e) => ({ background: !!(e?.ctrlKey || e?.metaKey) });
-function openBeside(tab, how) {
+const howOpened = (e, from = 'link') => ({ from, ctrl: !!(e?.ctrlKey || e?.metaKey) });
+const FROM_SIDE = { from: 'side' };
+function openClicked(tab, how = {}) {
   repaint(tab.key);
-  return setLayout(Layout.openBeside(S.layout, tab, how));
+  return setLayout(Layout.place(S.layout, tab, how));
 }
-function openFileBeside(path, line = null, end = null, how = {}) {
+function openFile(path, line = null, end = null, how = FROM_SIDE) {
   const key = `file:${path}`;
   D.reveal = line && { key, line };
-  openBeside({ kind: 'file', key, path }, how);
-  if (line && !how.background) lightLines(key, line, end || line);
+  openClicked({ kind: 'file', key, path }, how);
+  if (line && !how.ctrl) lightLines(key, line, end || line);
 }
 async function lightLines(key, line, end) {
   REFS.band?.();
@@ -56,21 +73,26 @@ async function lightLines(key, line, end) {
   }
 }
 
-async function openRef(ref, how = {}) {
-  const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
-  if (kind === 'comment') {
-    const c = CM.list.find((x) => x.id === id) || (await readAddress(`comment:${id}`))?.comment?.record;
-    if (!c) return status('This comment is not there any more', 'bad');
-    if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);
-    return showComment(c, how);
-  }
-  if (REFS.open[kind]) return REFS.open[kind](id, how);
-  return status(`${kind === 'note' ? 'Notes' : 'Docs'} can't be opened here yet`, 'bad');
+function openRef(address, how = {}) {
+  const [kind, id] = refParts(address), opens = LINK_RULES[kind]?.opens;
+  return opens ? opens(id, how) : status(`A ${kind} link can't be opened here`, 'bad');
 }
-function openChip({ kind, ref }, e) {
-  if (kind !== 'path') return openRef(`${kind}:${ref}`, howOpened(e));
-  const [, path, line, end] = /^(.*):(\d+)(?:-(\d+))?$/.exec(ref);
-  return openFileBeside(path, Number(line), Number(end) || null, { ...howOpened(e), preview: true });
+M3.openLink = ({ kind, ref }, e) => openRef(`${kind}:${ref}`, howOpened(e));
+M3.linkSays = (kind, ref) => LINK_RULES[kind]?.says(ref);
+
+async function openWeb(url) {
+  const opened = await api.open(url);
+  status(opened ? `Opened ${hostOf(url)} in your browser` : `${hostOf(url)} could not be opened in your browser`, opened ? '' : 'bad');
+}
+function openPathRef(ref, how) {
+  const [, path, line, end] = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(ref);
+  return openFile(path, Number(line) || null, Number(end) || null, how);
+}
+async function openCommentRef(id, how) {
+  const c = CM.list.find((x) => x.id === id) || (await readAddress(`comment:${id}`))?.comment?.record;
+  if (!c) return status('This comment is not there any more', 'bad');
+  if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);
+  return showComment(c, how);
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 const NAMED_BY_ID = new Set(['msg', 'comment', 'note', 'decision', 'activity', 'progress', 'message', 'error', 'review', 'terminal', 'chat', 'session', 'user', 'app', 'evidence']);
@@ -96,14 +118,13 @@ function markRefs() {
   if (paths.length) askExists(paths);
   for (const el of document.querySelectorAll('#items .note-body span.link[data-href^="http"]')) {
     const href = el.dataset.href;
-    el.replaceWith(M3.linkChip({ kind: 'web', ref: href, label: el.textContent, onClick: () => api.open(href) }));
+    el.replaceWith(M3.linkChip({ kind: 'web', ref: href, label: el.textContent }));
   }
 }
 function makeLink(el) {
   const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
-  const label = ref && (el.textContent !== ref ? el.textContent : document.querySelector(`#items [data-activity][data-link="${ref}"]`)?.children[1]?.textContent);
-  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent, label,
-    onClick: (_, e) => (ref ? openRef(ref, howOpened(e)) : openFileBeside(path, Number(line), Number(end) || null, { ...howOpened(e), preview: true })) });
+  const label = !ref || el.textContent !== ref ? el.textContent : document.querySelector(`#items [data-activity][data-link="${ref}"]`)?.children[1]?.textContent;
+  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : `${path}:${line}${end ? `-${end}` : ''}`, label });
   chip.classList.add(el.className);
   Object.assign(chip.dataset, el.dataset);
   el.replaceWith(chip);
@@ -132,10 +153,10 @@ async function openMessage(id) {
   if (S.chatWith !== chat) pickChat(chat);
   return goToMessage(near.msg);
 }
-async function openDiffAt(id) {
+async function openDiffAt(id, how) {
   const d = (await readAddress(`diff:${id}`))?.diff;
   if (!d) return;
-  showDiff({ repo: d.repo, path: d.path, letter: 'M', commit: d.range?.split('..').pop() || null });
+  showDiff({ repo: d.repo, path: d.path, letter: 'M', commit: d.range?.split('..').pop() || null }, how);
   for (let i = 0; i < 40 && (d.line || d.hunk); i++) {
     const ed = S.diff?.path === d.path && D.diffFor?.key === S.diff.key && D.diff.getModifiedEditor(), changes = ed && D.diff.getLineChanges();
     const at = d.hunk ? changes?.[d.hunk - 1]?.modifiedStartLineNumber : ed && d.line;
@@ -161,7 +182,7 @@ function placeWords(ref) {
 function originLine(o, ...more) {
   if (!o) return null;
   const [kind, key] = refParts(o.by || 'app:ai_sloth'), place = o.made_in && refParts(o.made_in);
-  const chip = (k, ref, label) => M3.linkChip({ kind: k, ref, label, quiet: true, onClick: (_, e) => openRef(`${k}:${ref}`, howOpened(e)) });
+  const chip = (k, ref, label) => M3.linkChip({ kind: k, ref, label, quiet: true });
   const where = place ? [' in ', chip(...place, placeWords(o.made_in))] : [];
   return h('div', { class: 'font-sans text-label-small text-on-surface-variant', 'data-origin': '' }, chip(kind, key, { user: 'You', session: 'Agent' }[kind] || 'ai_sloth'),
     ...where, ' · ', !place && kind === 'session' && !o.isPlace ? 'made before origins were kept' : MD.hm(o.at), ...more);

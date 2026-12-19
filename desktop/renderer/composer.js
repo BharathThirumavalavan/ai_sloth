@@ -22,6 +22,7 @@ function placeholder() {
 
 const sendReady = () => { const b = $('#send'); if (b) b.disabled = !S.chatWith || (!msg.value.trim() && !S.attachments.length); };
 function grow() {
+  if (!msg.offsetParent) return sendReady();
   msg.style.height = 'auto';
   msg.style.height = `${Math.min(msg.scrollHeight, 180)}px`;
   sendReady();
