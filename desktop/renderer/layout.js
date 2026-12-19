@@ -163,8 +163,10 @@
     const t = cleanTab({ ...tab, temporary: !ctrl }), here = group(l, l.focus);
     if (ctrl) return addTab(l, here.id, t, false);
     if (from === 'side' || !here.tabs.length) return activeOf(here)?.temporary ? replaceShown(l, here, t) : addTab(l, here.id, t);
+    const others = (l.zoom ? [l.zoom] : order(l)).filter((id) => id !== here.id), temporary = others.filter((id) => activeOf(group(l, id))?.temporary).at(-1);
+    if (temporary) return replaceShown(l, group(l, temporary), t);
     if (l.groups.length < MAX_GROUPS) return newPane(l, t);
-    const last = order(l).at(-1);
+    const last = order(l).filter((id) => id !== here.id).at(-1);
     return addTab(l.zoom ? unzoom(l, last) : l, last, t);
   }
 
