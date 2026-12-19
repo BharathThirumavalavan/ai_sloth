@@ -142,7 +142,7 @@ function chipRow(options, onPick, tips = []) {
   return row;
 }
 const askLine = (title, ...kids) => h('div', { class: 'flex flex-col gap-1.5 py-2 first:pt-0 border-0 border-t border-solid border-outline-variant first:border-t-0' },
-  h('span', { class: 'text-label-large-emphasized text-on-surface', text: title }), ...kids);
+  h('span', { class: 'text-title-medium font-semibold text-on-surface', text: title }), ...kids);
 
 function permDock(p) {
   let scope = null;
@@ -165,7 +165,7 @@ async function answerAsks(list) {
 
 function pushBackDock(c) {
   const b = c.body || {}, opt = (head, cost) => h('div', { class: 'flex flex-1 flex-col gap-0.5 rounded-large bg-surface-container-high px-3 py-2.5' },
-    h('span', { class: 'text-label-large-emphasized text-on-surface', text: head }), h('span', { class: 'text-body-small text-on-surface-variant', text: cost }));
+    h('span', { class: 'text-label-large-emphasized text-on-surface', text: head }), h('span', { class: 'text-body-medium text-on-surface-variant', text: cost }));
   const typed = c.confirm && M3.textField({ placeholder: 'Type "yes, I accept" to keep your way', onInput: (v) => { keep.disabled = v.trim().toLowerCase() !== 'yes, i accept'; } });
   const keep = M3.button({ label: 'Keep my way', variant: 'tonal', size: 32, disabled: !!c.confirm,
     onClick: () => answerAsks([[c.id, 1, typed ? typed.input.value : '']]) });
@@ -182,7 +182,7 @@ function questionsDock(qs) {
     onClick: () => answerAsks(shown.map((q, i) => [q.id, picks[i] + 1])) });
   const about = (q) => (q.about ? [q.about, q.why] : [typeof q.body === 'string' ? q.body : q.body?.reason || q.body?.body]).filter(Boolean);
   return dock({ kind: 'Question', title: 'Questions for you', meta: qs.length > 3 ? `1 to 3 of ${qs.length}` : plural(qs.length, 'question'),
-    body: shown.map((q, i) => askLine(q.title, about(q).map((line) => h('span', { class: 'text-body-small text-on-surface-variant', text: line })),
+    body: shown.map((q, i) => askLine(q.title, about(q).map((line) => h('span', { class: 'max-w-prose text-body-medium text-on-surface-variant', text: line })),
       Array.isArray(q.body?.cases) && caseList(q.body.cases, q.body.show || 4),
       h('div', { class: 'flex flex-wrap items-center gap-2' }, chipRow(q.options, (n) => { picks[i] = n; send.disabled = picks.includes(null); }, q.changes || []),
         M3.button({ label: 'Comment', variant: 'text', size: 28, onClick: () => quoteInChat(q.title, q.id) })))),
@@ -190,9 +190,10 @@ function questionsDock(qs) {
 }
 
 function caseList(cases, show) {
-  const list = h('div', { class: 'flex flex-col gap-1', 'data-cases': '' });
-  const row = (c) => h('div', { class: 'flex flex-col' }, h('span', { class: 'text-body-medium text-on-surface', text: c.title }),
-    h('span', { class: 'font-mono text-label-medium text-on-surface-variant', text: `${c.input} → ${c.expected}` }));
+  const list = h('div', { class: 'flex max-w-prose flex-col gap-3', 'data-cases': '' });
+  const cue = (label, text) => h('span', { class: 'text-body-medium text-on-surface-variant' }, h('span', { class: 'mr-1.5 font-semibold text-primary', text: label }), text);
+  const row = (c) => h('div', { class: 'flex flex-col' }, h('span', { class: 'text-body-medium font-semibold text-on-surface', text: c.title }),
+    cue('When', c.input), cue('Then', c.expected));
   const paint = (all) => list.replaceChildren(...(all ? cases : cases.slice(0, show)).map(row),
     !all && cases.length > show ? M3.button({ label: `${cases.length - show} more`, variant: 'text', size: 28, onClick: () => paint(true) }) : null);
   paint(false);
@@ -215,7 +216,7 @@ function lintDock(c) {
   typed.hidden = true;
   choices.children[other].after(typed);
   send.classList.add('ml-auto');
-  const el = dock({ title: c.title, meta: M3.linkChip({ kind: 'path', ref: b.line ? `${b.path}:${b.line}` : b.path, onClick: (_, e) => openFileBeside(b.path, b.line || null, null, howOpened(e)) }),
+  const el = dock({ title: c.title, meta: M3.linkChip({ kind: 'path', ref: b.line ? `${b.path}:${b.line}` : b.path }),
     body: h('div', { class: 'flex flex-col gap-2' }, finding, why, choices), actions: [send] });
   el.setAttribute('aria-label', c.title);
   el.firstChild.prepend(M3.icon('rule', { size: 20, cls: 'text-warn-icon' }));
@@ -230,7 +231,7 @@ async function decideParked(item, how) {
 
 function parkedDock(items) {
   const shown = items.slice(0, 4);
-  const row = (item) => withId(askLine(item.text, h('span', { class: 'text-body-small text-on-surface-variant', text: `Parked by ${item.by} · ${item.at}` }),
+  const row = (item) => withId(askLine(item.text, h('span', { class: 'text-body-medium text-on-surface-variant', text: `Parked by ${item.by} · ${item.at}` }),
     h('div', { class: 'flex flex-wrap items-center gap-2' },
       M3.button({ label: 'Drop', variant: 'text', size: 28, onClick: () => decideParked(item, 'drop') }),
       M3.button({ label: 'Start a session', variant: 'tonal', size: 28, onClick: () => newChat('', item) }),

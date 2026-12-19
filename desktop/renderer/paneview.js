@@ -82,7 +82,7 @@ const Panes = (() => {
   box.addEventListener('click', () => { if (!moving) drawn = new Map(shown.map((g) => [g, g.offsetHeight])); }, true);
   const loaders = {}, running = new Set();
   const named = (name) => `#side-scroll .group:is([data-group="${name}"], [data-group^="${name}:"])`;
-  const tool = (name, cls) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh' }), null, { class: cls, 'data-refresh': name });
+  const tool = (name, cls, size) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', size }), null, { class: cls, 'data-refresh': name });
   function addTool(g) {
     const name = g.dataset.group.split(':')[0], fold = g.querySelector(':scope > .fold');
     const footed = [...document.querySelectorAll('#side :is([data-refresh]:not(.add), [data-reloads])')].some((b) => loaders[b.dataset.refresh || b.dataset.reloads] === loaders[name]);

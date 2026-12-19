@@ -132,8 +132,8 @@ def plugin_shell(root, to):
             shutil.copy2(f, to / "skills" / f.name)
 
 
-def take(dest, names, refresh=False):
-    src, out, shells = sources(), {"copied": [], "kept": [], "missing": []}, set()
+def take(dest, names, refresh=False, src=None):
+    src, out, shells = src or sources(),{"copied": [], "kept": [], "missing": []}, set()
     for n in dict.fromkeys(names):
         if n not in src:
             out["missing"].append(n)

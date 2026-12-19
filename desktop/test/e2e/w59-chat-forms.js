@@ -205,15 +205,15 @@ module.exports = (step, T) => {
         [...row.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= chat.left && r.right <= chat.right + 1 && r.bottom <= innerHeight; })]`);
     const quiet = await T.js(`const p = document.createElement('span'); p.className = 'text-label-small text-on-surface-variant'; ${ROW}.append(p); const s = getComputedStyle(p), out = [s.fontSize, s.color] + ''; p.remove(); return out`);
     assert.deepEqual(links, ['Sources', quiet, 0, 'row', [['review/sources.js', '2', 'description'], ['review/sources.js', '3', 'description'], ['doc:design-notes', null, 'article'],
-      ['web', null, 'link'], ['web', null, 'commit']], true, true],
+      ['web', null, 'open_in_new'], ['web', null, 'commit']], true, true],
     'a quiet Sources label, no bullets or heading, one row: file lines, a document, a web page and a commit, each a chip with its icon on screen; the plain line stays words');
     await T.shot('w59-sources');
     await zoom(NOTE, 'w59-sources-zoom');
-    const line = await T.js(`const b = ${ROW}.querySelector('button[data-line="2"]'); b.style.textDecorationLine = 'underline'; const s = getComputedStyle(b.querySelector('.truncate'));
-      return [s.textDecorationSkipInk, parseFloat(s.lineHeight) - parseFloat(s.fontSize) >= parseFloat(s.textUnderlineOffset) + 1]`);
-    await zoom(NOTE, 'w59-sources-underline-zoom');
-    await T.js(`${ROW}.querySelector('button[data-line="2"]').style.textDecorationLine = ''`);
-    assert.deepEqual(line, ['none', true], 'a hovered chip is underlined in one unbroken line, through letters that hang below it and inside the chip text box');
+    const [cx, cy] = await T.js(`const r = ${ROW}.querySelector('button[data-line="2"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2].map(Math.round)`);
+    T.wc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
+    await T.sleep(250);
+    assert.equal(await T.js(`return getComputedStyle(${ROW}.querySelector('button[data-line="2"]')).textDecorationLine`), 'none', 'a hovered chip is never underlined');
+    T.wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
     await T.js(`${ROW}.querySelector('button[data-line="3"]').click()`);
     await T.until('the file opens beside the chat', `!!document.querySelector('.doc-tab[data-key="file:review/sources.js"]')`, 15000);
   });

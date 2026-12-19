@@ -44,7 +44,8 @@ module.exports = (step, T) => {
     assert.deepEqual(look, [['Agent', 'rgba(0, 0, 0, 0)', true, true, true, 'none', false], ['chat Build', 'rgba(0, 0, 0, 0)', true, true, true, 'none', false]]);
     const { x, y } = await T.js(`const r = document.querySelector('${LINE} [data-link="${CHAT}"]').getBoundingClientRect(); return { x: Math.round(r.left + 4), y: Math.round(r.top + r.height / 2) }`);
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
-    await T.until('underlined on hover', `getComputedStyle(document.querySelector('${LINE} [data-link="${CHAT}"]')).textDecorationLine === 'underline'`, 5000);
+    const still = `getComputedStyle(document.querySelector('${LINE} [data-link="${CHAT}"]'))`;
+    await T.until('brighter on hover, never underlined', `${still}.color !== ${JSON.stringify(await T.js(`return getComputedStyle(document.querySelector('${LINE}')).color`))} && ${still}.textDecorationLine === 'none'`, 5000);
     await T.shot('w68-10e-origin-quiet');
   });
 };

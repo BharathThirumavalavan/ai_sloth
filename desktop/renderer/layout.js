@@ -7,7 +7,6 @@
   const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
   const wordTab = (t) => (t?.kind === 'noteitem' && t.note === 'words' ? DICTIONARY : t);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';
-  const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;
   const SIDE = { min: 200, max: 560, start: 300 };
   const PANEL = { min: 120, max: 4000, start: 240 };
@@ -16,8 +15,10 @@
   const sideWidth = (w) => Math.round(clamp(w, SIDE.min, SIDE.max, SIDE.start));
   const panelHeight = (h) => Math.round(clamp(h, PANEL.min, PANEL.max, PANEL.start));
   const isTab = (t) => !!t && typeof t.key === 'string' && t.kind in KINDS && KINDS[t.kind].every((k) => typeof t[k] === 'string');
+  const canBeTemporary = (t) => !!t && !t.pinned && t.kind !== 'chat' && t.kind !== 'shell';
   const cleanTab = (t) => Object.fromEntries([...['kind', 'key', ...KINDS[t.kind]].map((k) => [k, t[k]]),
-    ...(MAYBE[t.kind] || []).filter((k) => typeof t[k] === 'string').map((k) => [k, t[k]]), ...(t.pinned && t.kind !== 'chat' ? [['pinned', true]] : [])]);
+    ...(MAYBE[t.kind] || []).filter((k) => typeof t[k] === 'string').map((k) => [k, t[k]]), ...(t.pinned && t.kind !== 'chat' ? [['pinned', true]] : []),
+    ...(t.temporary && canBeTemporary(t) ? [['temporary', true]] : [])]);
 
   const ids = (node) => (node.group ? [node.group] : node.kids.flatMap(ids));
   const even = (n) => Array.from({ length: n }, () => 1 / n);
@@ -61,16 +62,7 @@
 
   function layoutOf(saved, start = {}) {
     const s = { ...start, ...(saved && typeof saved === 'object' ? saved : {}) };
-    let groups = Array.isArray(s.groups) ? s.groups : null;
-    let grid = s.grid;
-    if (!groups) {
-      const old = Array.isArray(s.tabs) ? s.tabs : [];
-      const beside = !!s.split && old.length > 0;
-      groups = beside ? [{ id: 'g1', tabs: [CHAT], active: 'chat' }, { id: 'g2', tabs: old, active: s.activeTab }]
-        : [{ id: 'g1', tabs: [CHAT, ...old], active: 'chat' }];
-      const r = clamp(s.splitRatio, 0.2, 0.8, 0.5);
-      if (beside) grid = { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [r, 1 - r] };
-    }
+    let groups = Array.isArray(s.groups) ? s.groups : [{ id: 'g1', tabs: Array.isArray(s.tabs) ? s.tabs : [], active: s.activeTab }];
     const seen = new Set();
     groups = groups.filter((g) => g && typeof g.id === 'string' && /^g\d$/.test(g.id)).slice(0, MAX_GROUPS).map((g) => {
       const tabs = (Array.isArray(g.tabs) ? g.tabs : []).map(wordTab).filter(isTab).filter((t) => {
@@ -82,9 +74,9 @@
       const keys = tabs.map((t) => t.key);
       const active = /^noteitem:words:/.test(g.active) ? DICTIONARY.key : g.active;
       return { id: g.id, tabs: pinnedFirst(tabs), active: keys.includes(active) ? active : keys[0] ?? null,
-        preview: keys.includes(g.preview) ? g.preview : null, mru: (Array.isArray(g.mru) ? g.mru : []).filter((k) => keys.includes(k)) };
+        mru: (Array.isArray(g.mru) ? g.mru : []).filter((k) => keys.includes(k)) };
     }).filter((g) => g.tabs.length);
-    if (!groups.length) groups = [{ id: 'g1', tabs: [], active: null, preview: null, mru: [] }];
+    if (!groups.length) groups = [{ id: 'g1', tabs: [], active: null, mru: [] }];
     const groupIds = groups.map((g) => g.id), zoom = groupIds.includes(s.zoom) ? s.zoom : null;
     const pair = zoom && s.pair && typeof s.pair === 'object' ? Object.fromEntries(Object.entries(s.pair).filter(([id, k]) => groups.find((g) => g.id === id)?.tabs.some((t) => t.key === k))) : null;
     return tidy({
@@ -97,7 +89,7 @@
       panelHeight: panelHeight(s.panelHeight),
       panelTab: typeof s.panelTab === 'string' && /^[\w:.-]{1,64}$/.test(s.panelTab) ? s.panelTab : 'problems',
       groups,
-      grid: gridOf(grid, groupIds),
+      grid: gridOf(s.grid, groupIds),
       focus: groupIds.includes(s.focus) ? s.focus : groupIds[0],
       zoom,
       pair,
@@ -130,33 +122,51 @@
     return framed(l, { ...putGroup(l, shown(g, key)), focus: id }, id, key);
   }
 
-  function open(l, tab, { group: id = l.focus, preview = false } = {}) {
+  function open(l, tab, { group: id = l.focus } = {}) {
     if (!isTab(tab)) return l;
     const there = SINGLE.has(tab.kind) ? l.groups.find((g) => g.tabs.some((t) => t.kind === tab.kind)) : null;
     if (there) return activate(l, there.id, there.tabs.find((t) => t.kind === tab.kind).key);
     const g = group(l, id) || group(l, l.focus);
-    if (g.tabs.some((t) => t.key === tab.key)) {
-      const kept = !preview && g.preview === tab.key ? { ...g, preview: null } : g;
-      return framed(l, { ...putGroup(l, shown(kept, tab.key)), focus: g.id }, g.id, tab.key);
-    }
-    const t = cleanTab(tab);
-    let tabs = [...g.tabs, t], mru = g.mru, was = l;
-    if (preview && g.preview) {
-      const inPlace = (k) => (k === g.preview ? t.key : k);
-      tabs = g.tabs.map((x) => (x.key === g.preview ? t : x));
-      mru = mru.filter((k) => k !== g.preview);
-      was = { ...l, pair: l.pair && { ...l.pair, [g.id]: inPlace(l.pair[g.id]) }, groups: l.groups.map((x) => (x.id === g.id ? { ...x, active: inPlace(x.active) } : x)) };
-    }
-    return framed(was, { ...putGroup(l, shown({ ...g, tabs: pinnedFirst(tabs), mru, preview: preview ? t.key : g.preview }, t.key)), focus: g.id }, g.id, t.key);
+    const tabs = g.tabs.some((t) => t.key === tab.key) ? g.tabs : pinnedFirst([...g.tabs, cleanTab(tab)]);
+    return framed(l, { ...putGroup(l, shown({ ...g, tabs }, tab.key)), focus: g.id }, g.id, tab.key);
   }
   function renamed(l, from, to) {
     const k = (key) => (key === `file:${from}` || key?.startsWith(`file:${from}/`) ? `file:${to}${key.slice(5 + from.length)}` : key);
-    return { ...l, pair: l.pair && Object.fromEntries(Object.entries(l.pair).map(([id, x]) => [id, k(x)])), groups: l.groups.map((g) => ({ ...g, active: k(g.active), preview: k(g.preview), mru: g.mru.map(k),
+    return { ...l, pair: l.pair && Object.fromEntries(Object.entries(l.pair).map(([id, x]) => [id, k(x)])), groups: l.groups.map((g) => ({ ...g, active: k(g.active), mru: g.mru.map(k),
       tabs: g.tabs.map((t) => (k(t.key) === t.key ? t : { ...t, key: k(t.key), path: k(t.key).slice(5) })) })) };
   }
-  const keepOpen = (l, id, key) => { const g = group(l, id); return g && g.preview === key ? putGroup(l, { ...g, preview: null }) : l; };
-  const canBeTemporary = (t) => !!t && !t.pinned && t.kind !== 'chat' && t.kind !== 'shell';
-  const makeTemporary = (l, id, key) => { const g = group(l, id); return canBeTemporary(g?.tabs.find((t) => t.key === key)) ? putGroup(l, { ...g, preview: key }) : l; };
+  function markTemporary(l, id, key, on) {
+    const g = group(l, id), t = g?.tabs.find((x) => x.key === key);
+    if (!t || !!t.temporary === on || (on && !canBeTemporary(t))) return l;
+    return putGroup(l, { ...g, tabs: g.tabs.map((x) => (x === t ? cleanTab({ ...x, temporary: on }) : x)) });
+  }
+  const keepOpen = (l, id, key) => markTemporary(l, id, key, false);
+  const makeTemporary = (l, id, key) => markTemporary(l, id, key, true);
+
+  const activeOf = (g) => g.tabs.find((t) => t.key === g.active);
+  function replaceShown(l, g, t) {
+    const tabs = g.tabs.map((x) => (x.key === g.active ? t : x));
+    return { ...putGroup(l, shown({ ...g, tabs, mru: g.mru.filter((k) => k !== g.active) }, t.key)), focus: g.id };
+  }
+  function addTab(l, id, t, show = true) {
+    const g = group(l, id), next = { ...g, tabs: pinnedFirst([...g.tabs, t]) };
+    return show ? { ...putGroup(l, shown(next, t.key)), focus: id } : putGroup(l, g.active ? next : shown(next, t.key));
+  }
+  function newPane(was, t) {
+    const l = was.zoom ? unzoom(was) : was, id = freshId(l), alone = l.groups.length === 1, beside = alone ? l.focus : order(l).at(-1);
+    return { ...l, groups: [...l.groups, { id, tabs: [t], active: t.key, mru: [t.key] }], grid: besideInGrid(l.grid, beside, { group: id }, alone ? 'row' : 'col', true), focus: id };
+  }
+  function place(l, tab, { from = 'link', ctrl = false } = {}) {
+    if (!isTab(tab)) return l;
+    const there = groupOf(l, tab.key);
+    if (there) return ctrl ? l : activate(l, there.id, tab.key);
+    const t = cleanTab({ ...tab, temporary: !ctrl }), here = group(l, l.focus);
+    if (ctrl) return addTab(l, here.id, t, false);
+    if (from === 'side' || !here.tabs.length) return activeOf(here)?.temporary ? replaceShown(l, here, t) : addTab(l, here.id, t);
+    if (l.groups.length < MAX_GROUPS) return newPane(l, t);
+    const last = order(l).at(-1);
+    return addTab(l.zoom ? unzoom(l, last) : l, last, t);
+  }
 
   function take(l, id, keys) {
     const g = group(l, id), gone = new Set(keys);
@@ -168,7 +178,7 @@
       active = g.mru.find((k) => tabs.some((t) => t.key === k))
         ?? (g.tabs.slice(at + 1).find((t) => !gone.has(t.key)) || g.tabs.slice(0, at).reverse().find((t) => !gone.has(t.key)))?.key ?? null;
     }
-    const next = { ...g, tabs, active, preview: gone.has(g.preview) ? null : g.preview, mru: g.mru.filter((k) => !gone.has(k)) };
+    const next = { ...g, tabs, active, mru: g.mru.filter((k) => !gone.has(k)) };
     if (tabs.length || l.groups.length === 1) return putGroup(l, next);
     const left = order(l).filter((x) => x !== id), was = order(l).indexOf(id);
     return { ...l, groups: l.groups.filter((x) => x.id !== id), grid: dropFromGrid(l.grid, id), focus: l.focus === id ? left[Math.max(0, was - 1)] : l.focus };
@@ -186,22 +196,22 @@
   function pin(l, id, key, on) {
     const g = group(l, id), t = g?.tabs.find((x) => x.key === key);
     if (!t || key === 'chat') return l;
-    const rest = g.tabs.filter((x) => x.key !== key), moved = on ? { ...t, pinned: true } : (({ pinned, ...x }) => x)(t);
-    return putGroup(l, { ...g, tabs: [...rest.filter((x) => x.pinned), moved, ...rest.filter((x) => !x.pinned)], preview: on && g.preview === key ? null : g.preview });
+    const rest = g.tabs.filter((x) => x.key !== key), moved = cleanTab({ ...t, pinned: on });
+    return putGroup(l, { ...g, tabs: [...rest.filter((x) => x.pinned), moved, ...rest.filter((x) => !x.pinned)] });
   }
 
   function move(l, key, from, to, index = Infinity, { copy = false, quiet = false } = {}) {
     const a = group(l, from), b = group(l, to), t = a?.tabs.find((x) => x.key === key);
     if (!t || !b) return l;
-    const place = (tabs) => {
+    const insert = (tabs) => {
       const pinned = tabs.filter((x) => x.pinned).length, lo = t.pinned ? 0 : pinned, hi = t.pinned ? pinned : tabs.length;
       const at = Math.max(lo, Math.min(hi, index));
       return [...tabs.slice(0, at), t, ...tabs.slice(at)];
     };
-    if (from === to) return putGroup(l, { ...a, tabs: place(a.tabs.filter((x) => x.key !== key)) });
+    if (from === to) return putGroup(l, { ...a, tabs: insert(a.tabs.filter((x) => x.key !== key)) });
     const copying = copy && !MOVES(t.kind);
     if (b.tabs.some((x) => x.key === key)) return quiet ? take(l, from, [key]) : activate(copying ? l : take(l, from, [key]), to, key);
-    const into = { ...b, tabs: place(b.tabs), preview: a.preview === key ? key : b.preview };
+    const into = { ...b, tabs: insert(b.tabs) };
     if (quiet) return take(putGroup(l, into), from, [key]);
     const next = putGroup(l, shown(into, key));
     return { ...(copying ? next : take(next, from, [key])), focus: to };
@@ -218,20 +228,8 @@
     const moving = moveIt || MOVES(t.kind), empties = moving && g.tabs.length === 1;
     if ((empties && beside === id) || l.groups.length - (empties ? 1 : 0) >= MAX_GROUPS) return was;
     const fresh = freshId(l), dir = side === 'right' || side === 'left' ? 'row' : 'col', after = side === 'right' || side === 'down';
-    const next = { ...l, groups: [...l.groups, { id: fresh, tabs: [], active: null, preview: null, mru: [] }], grid: besideInGrid(l.grid, beside, { group: fresh }, dir, after) };
+    const next = { ...l, groups: [...l.groups, { id: fresh, tabs: [], active: null, mru: [] }], grid: besideInGrid(l.grid, beside, { group: fresh }, dir, after) };
     return move(next, key, id, fresh, 0, { copy: !moving });
-  }
-  function openBeside(was, tab, { background = false, preview = false } = {}) {
-    if (background && groupOf(was, tab.key)) return was;
-    const chat = groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id), temporary = preview && !background;
-    let next;
-    if (other || !chat) next = open(was, tab, { ...(other && { group: other.id }), preview: temporary });
-    else {
-      const two = split(open(was, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
-      const fresh = temporary && !chat.tabs.some((t) => t.key === tab.key);
-      next = { ...activate(fresh ? makeTemporary(two, two.focus, tab.key) : two, chat.id, chat.active), focus: two.focus };
-    }
-    return background ? { ...(other ? activate(next, other.id, other.active) : next), focus: was.focus } : next;
   }
 
   const nth = (l, n) => order(l)[n - 1] || null;
@@ -259,7 +257,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeGroup, closeMany, pin, move, ungroup, split, openBeside, pairOf, tidy, recent, withSizes, toModified, revertChange };
+    open, place, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeGroup, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

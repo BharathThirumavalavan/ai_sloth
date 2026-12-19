@@ -87,7 +87,7 @@ function paintDocHead(all) {
   const inPill = (r) => grouped && member(r);
   const rows = all.map((r) => ({ ...r, on: !split ? r.on : inPill(r) ? !l.zoom : l.zoom === r.gid && r.on }));
   const was = HEAD.strip.querySelector('.on')?.getBoundingClientRect(), shown = JSON.stringify(rows.filter((r) => r.on).map((r) => r.t.key));
-  keyed(HEAD.strip, [l.focus, rows.map((r) => [r.gid, r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent, inPill(r)])], () => {
+  keyed(HEAD.strip, [l.focus, rows.map((r) => [r.gid, r.t.key, r.name, r.note, r.cls, r.on, r.dirty, !!r.t.temporary, !!r.t.pinned, r.badge?.textContent, inPill(r)])], () => {
     const pill = rows.filter(inPill);
     return rows.flatMap((r) => (!inPill(r) ? [tabOnStrip(r)] : r === pill[0] ? [tabGroup(pill)] : []));
   });

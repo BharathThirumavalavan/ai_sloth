@@ -25,14 +25,25 @@ const TABS = {
   note: { view: 'pad', page: '#view-pad', glyph: 'sticky_note_2', name: (t) => noteTitle(t.id), title: (t) => noteTitle(t.id), icon: () => Files.iconFor('note.md'), paint: (t) => paintNoteTab(t),
     reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) },
   image: { view: 'image', name: (t) => t.name, title: (t) => t.name, icon: (t) => Files.iconFor(t.name),
-    paint: (t, { host }) => host.replaceChildren(h('div', { class: 'h-full overflow-auto p-4' }, h('img', { class: 'max-w-none', src: t.url, alt: t.name, 'data-image-tab': '' }))) },
+    paint: (t, { host }) => host.replaceChildren(mediaView(t.url, t.name)) },
 };
+const mediaUrl = (file) => `sloth://media/${encodeURIComponent(S.info.issue)}?path=${encodeURIComponent(file)}`;
+function mediaView(src, name, kind = 'image') {
+  const unread = () => shown.replaceWith(h('div', { class: 'empty', text: `${name} could not be shown.` }));
+  const shown = kind === 'video' ? h('video', { class: 'max-w-full', src, controls: true, 'data-image-tab': '', onerror: unread })
+    : h('img', { class: 'max-w-none', src, alt: name, 'data-image-tab': '', onerror: unread });
+  return h('div', { class: 'h-full overflow-auto p-4' }, shown);
+}
+const fileOfTab = (tab) => (tab.kind === 'file' ? tab.path : tab.kind === 'doc' ? tab.href : null);
+const fileMedia = (tab) => !!fileOfTab(tab) && Files.mediaKind(fileOfTab(tab));
+const MEDIA_TABS = Object.fromEntries(['file', 'doc'].map((kind) => [kind, { ...TABS[kind], view: 'image',
+  paint: (t, { host }) => host.replaceChildren(mediaView(mediaUrl(fileOfTab(t)), base(fileOfTab(t)), Files.mediaKind(fileOfTab(t)))) }]));
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
 const AREAS = { chat: 'chat', sessions: 'chat', image: 'chat', session: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
   notes: 'notes', noteitem: 'notes', dictionary: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
   issue: 'task', issues: 'task', newtask: 'task' };
-const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
+const tabKind = (tab) => (fileMedia(tab) ? MEDIA_TABS[tab.kind] : TABS[tab.kind]) || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
 const activeTab = (gid = S.layout?.focus) => { const g = S.layout && Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
 const isDirty = (key) => {
@@ -163,8 +174,7 @@ function tabMenu(gid, key, e) {
     ...(t.kind === 'shell' ? [{ value: 'rename', label: 'Rename', onClick: () => renameShell(t.name) }] : []),
     { value: 'reveal', label: 'Reveal in side bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
     'divider',
-    { value: 'keep', label: 'Keep open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
-    { value: 'temporary', label: 'Make temporary', disabled: lg.preview === key || !Layout.canBeTemporary(t) || isDirty(key), onClick: () => setLayout(Layout.makeTemporary(S.layout, gid, key)) },
+    { value: 'temporary', label: 'Make temporary', disabled: !!t.temporary || !Layout.canBeTemporary(t) || isDirty(key), onClick: () => setLayout(Layout.makeTemporary(S.layout, gid, key)) },
     { value: 'pin', label: t.pinned ? 'Unpin' : 'Pin', disabled: chat, onClick: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
     'divider',
     { value: 'split-right', label: 'Split right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
@@ -299,7 +309,7 @@ function paintTabs() {
   for (const id of Layout.order(l)) {
     const g = G.get(id), lg = Layout.group(l, id);
     if (!g) continue;
-    all.push(...lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key })));
+    all.push(...lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key) })));
     paintActions(g, activeTab(id));
   }
   paintDocHead(all);
@@ -317,15 +327,15 @@ function paintTabs() {
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
 const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, 'data-area': AREAS[t.kind], draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
-function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty, preview }) {
+function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty }) {
   const own = T.picture?.(t), lead = own ? { picture: own } : T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) };
   if (T.hides) return withId(M3.editorTab({ label: name, ...lead, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));
-  const tab = M3.editorTab({ label: name, ...lead, note, tip: T.title(t), active: on,
+  const tab = M3.editorTab({ label: name, ...lead, note, tip: T.title(t), active: on, onKeep: t.temporary ? () => setLayout(Layout.keepOpen(S.layout, gid, t.key)) : null,
     closeLabel: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: dirty ? 'circle' : 'close', closeShows: dirty ? 'always' : 'hover', onClose: () => closeTab(t.key, gid) });
   if (badge) tab.querySelector('[data-part="label"]')?.after(badge);
   const attrs = pillAttrs(t, on, gid);
-  return withId(tab, null, { ...attrs, 'aria-label': t.pinned ? `${name}, pinned` : null, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' ') });
+  return withId(tab, null, { ...attrs, 'aria-label': t.pinned ? `${name}, pinned` : null, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', t.pinned && 'pinned'].filter(Boolean).join(' ') });
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
 const valueOf = (v, tab, gid) => (typeof v === 'function' ? v(tab, gid) : v);
@@ -441,7 +451,6 @@ function openDropped(path, gid, at = Infinity) {
   const was = S.layout, key = fileTab(path).key, l = Layout.move(Layout.open(was, fileTab(path), { group: gid }), key, gid, gid, at);
   setLayout(was.zoom ? l : { ...l, zoom: null, pair: null });
 }
-const openFile = (path, line = null, { preview = true } = {}) => { D.reveal = line && { key: `file:${path}`, line }; return openTab(fileTab(path), { preview }); };
 function keepEdited(key) {
   const next = S.layout.groups.reduce((l, g) => Layout.keepOpen(l, g.id, key), S.layout);
   if (next !== S.layout) setLayout(next);
@@ -730,14 +739,16 @@ function selectPage() {
 }
 
 const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
-async function openLink(href, how = null) {
-  if (!/^https?:\/\//i.test(href) && TEXT_FILE.test(href)) {
+async function openLink(href, how = {}) {
+  if (/^https?:\/\//i.test(href)) return openWeb(href);
+  const key = `doc:${href}`, open = () => openClicked({ kind: 'doc', key, href }, how);
+  if (Files.mediaKind(href)) return open();
+  if (TEXT_FILE.test(href)) {
     const r = await api.call('doc_read', { path: href });
     if (!r.error && !r.binary) {
-      const key = `doc:${href}`;
       drop(key);
       D.open.set(key, { r });
-      return how ? openBeside({ kind: 'doc', key, href }, how) : openTab({ kind: 'doc', key, href });
+      return open();
     }
   }
   if (!await api.open(href)) status(`${href} can't be opened: it is not a file in this task's folder`, 'bad');
@@ -758,11 +769,11 @@ function paintSettingsTab() {
   if (!$('#view-settings').firstChild) Settings.open();
 }
 
-function showDiff({ repo, path, letter, stage = null, commit = null, from = null }, how = {}) {
+function showDiff({ repo, path, letter, stage = null, commit = null, from = null }, how = FROM_SIDE) {
   const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
     ...(stage && { stage }), ...(commit && { commit }), ...(from && { old: from }), ...(letter === 'U' && { untracked: true }) };
   drop(tab.key);
-  return how.background ? openBeside(tab, how) : openTab(tab, { preview: true });
+  return openClicked(tab, how);
 }
 
 function blockButtons() {

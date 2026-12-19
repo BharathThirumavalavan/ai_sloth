@@ -11,15 +11,19 @@ const noteName = (kind, x) => (kind === 'words' ? x.word : x.what);
 const noteItem = (t) => NOTES.lists[t.note]?.find((x) => noteKeyOf(t.note, x) === t.id);
 const noteSub = (...kids) => h('div', { class: 'flex min-h-7 flex-wrap items-center gap-1.5 text-label-medium text-on-surface-variant' }, ...kids);
 const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
+const DECISION_DRAFTS = new Map();
+const decisionKey = (id) => `noteitem:decisions:${id}`;
 
 function openNoteItem(kind, id, how = {}) {
   if (kind === 'words') return openWord(String(id));
-  return openBeside({ kind: 'noteitem', key: `noteitem:${kind}:${id}`, note: kind, id: String(id) }, how);
+  return openClicked({ kind: 'noteitem', key: `noteitem:${kind}:${id}`, note: kind, id: String(id) }, how);
 }
 const openDecisions = (ids) => openStack(ids.map((id) => `decision:${id}`));
 function decisionMenu(e) {
   const row = e.target.closest('[data-id]'), ids = row ? pickedIds(row) : [];
   if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} decisions`, manyItems(ids, { link: (id) => `decision:${id}` }));
+  else if (ids.length) rowMenu(e, row, 'Actions on this decision', [{ value: 'change', label: 'Change', icon: 'edit', onClick: () => { openNoteItem('decisions', ids[0]); editDecision(ids[0], true); } },
+    { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => askDeleteDecision(ids[0]) }]);
 }
 
 async function refreshNotes() {
@@ -47,9 +51,52 @@ function paintNoteItem(t, host) {
   const x = noteItem(t);
   paintNoteKinds();
   if (!x) { host.replaceChildren(h('div', { class: 'empty', text: NOTES.key ? 'This note is not there any more.' : 'Reading the notes…' })); if (!NOTES.key) refreshNotes(); return; }
-  const page = h('article', { class: 'mx-auto box-border flex w-full max-w-180 flex-col gap-4 px-6 py-5 font-sans text-on-surface', 'data-note': t.key }, ...noteRead(x));
+  const d = DECISION_DRAFTS.get(t.id);
+  const page = h('article', { class: 'mx-auto box-border flex w-full max-w-180 flex-col gap-4 px-6 py-5 font-sans text-on-surface', 'data-note': t.key }, ...(d ? decisionForm(t.id, d) : noteRead(x)));
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1', 'data-note-row': '' }, h('div', { class: 'min-h-0 flex-1 overflow-y-auto', 'data-notes-scroll': '' }, page), noteComments(t)));
   markQuotes(page, pageRows(`note:${t.note}:${t.id}`));
+}
+
+function decisionForm(id, d) {
+  const what = M3.textField({ variant: 'heading', label: 'Decided', value: d.what, maxlength: '300', onInput: (v) => { d.what = v; } });
+  const reason = M3.textField({ label: 'Why', value: d.reason, rows: 3, grow: true, maxlength: '1000', onInput: (v) => { d.reason = v; } });
+  what.input.id = 'decision-what';
+  reason.input.id = 'decision-reason';
+  if (d.focus) { d.focus = false; requestAnimationFrame(() => what.input.focus()); }
+  const keys = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); editDecision(id, false); }
+    if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveDecision(id); }
+  };
+  return [h('div', { class: 'flex flex-col gap-4', onkeydown: keys }, what, reason, h('p', { class: 'm-0 text-body-small text-error empty:hidden', role: 'alert', text: d.said }))];
+}
+
+function editDecision(id, on) {
+  const x = noteItem({ note: 'decisions', id });
+  if (on && x) { DECISION_DRAFTS.set(id, { what: x.what, reason: x.reason, said: '', focus: true }); keepEdited(decisionKey(id)); } else DECISION_DRAFTS.delete(id);
+  Tabs.repaint(decisionKey(id));
+}
+
+async function saveDecision(id) {
+  const d = DECISION_DRAFTS.get(id);
+  if (!d) return;
+  const r = await api.call('decision_do', { action: 'change', id, what: d.what, reason: d.reason }).catch(wordCallFailed);
+  if (!r?.ok) { d.said = r?.status || r?.error || 'Not saved.'; Tabs.repaint(decisionKey(id)); return; }
+  DECISION_DRAFTS.delete(id);
+  status(r.status, 'ok');
+  NOTES.key = '';
+  await refreshNotes();
+}
+
+const askDeleteDecision = (id) => confirmDelete(`"${noteItem({ note: 'decisions', id })?.what.slice(0, 40) || id}"`, 'Sessions no longer get it; it is not kept in backups.', () => deleteDecision(id));
+async function deleteDecision(id) {
+  const r = await api.call('decision_do', { action: 'delete', id }).catch(wordCallFailed);
+  if (!r?.ok) { status(`Not deleted: ${r?.status || r?.error}`, 'bad'); return; }
+  DECISION_DRAFTS.delete(id);
+  const at = Layout.groupOf(S.layout, decisionKey(id));
+  if (at) setLayout(Layout.close(S.layout, at.id, decisionKey(id)));
+  status(r.status, 'ok');
+  NOTES.key = '';
+  await refreshNotes();
 }
 
 const noteTabOf = (key) => { const [, note, ...id] = key.split(':'); return { key, note, id: id.join(':') }; };
@@ -74,7 +121,7 @@ function paintCommentList() {
   const rows = CM.list.filter((c) => c.kind !== 'info' && ['resolved', ...CM_SHOWN].includes(c.status)).sort((a, b) => open(b) - open(a) || a.file.localeCompare(b.file) || a.line - b.line);
   const n = rows.filter(open).length;
   foldSum('notes:comments', rows.length ? String(n) : '', true, rows.length);
-  sideList($('#grp-notes-comments'), { label: 'Comments', onPick: (id, it, e) => showComment(CM.list.find((c) => c.id === id), howOpened(e)),
+  sideList($('#grp-notes-comments'), { label: 'Comments', onPick: (id, it, e) => showComment(CM.list.find((c) => c.id === id), howOpened(e, 'side')),
     items: rows.map((c) => ({ id: c.id, label: commentPlace(c), title: splitQuote(c.body).rest.trim(),
       icon: c.file.startsWith('doc:') ? 'description' : c.file.startsWith('note:') ? 'sticky_note_2' : c.side === 'old' ? 'difference' : 'code',
       trailing: h('span', { class: `shrink-0 text-label-small ${open(c) ? 'text-warn-icon' : 'text-on-surface-variant'}`, text: open(c) ? 'open' : 'resolved' }) })) });
@@ -241,7 +288,12 @@ async function deleteWord(w) {
 
 Tabs.register('noteitem', { view: 'notes', glyph: 'sticky_note_2', name: (t) => { const x = noteItem(t); return x ? noteName(t.note, x).slice(0, 40) : noteKind(t.note)?.label || 'Note'; },
   title: (t) => `${noteKind(t.note)?.label}: ${noteItem(t) ? noteName(t.note, noteItem(t)) : t.id}`, icon: (t) => M3.icon(noteKind(t.note)?.icon || 'sticky_note_2', { size: 16 }),
-  paint: (t, { host }) => paintNoteItem(t, host), badge: (t) => saidCount(`note:${t.note}:${t.id}`), reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
+  paint: (t, { host }) => paintNoteItem(t, host), badge: (t) => saidCount(`note:${t.note}:${t.id}`), reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }),
+  dirty: (t) => { const d = DECISION_DRAFTS.get(t.id), x = noteItem(t); return !!d && !!x && (d.what !== x.what || d.reason !== x.reason); } });
+Tabs.action({ id: 'decision-edit-spot', kind: 'noteitem', place: 'edit', when: (t) => t.note === 'decisions' && !!noteItem(t),
+  edit: (t) => ({ id: 'decision', label: 'Change this decision', editing: DECISION_DRAFTS.has(t.id), saveTitle: 'Save (ctrl+s)', onEdit: () => editDecision(t.id, true), onSave: () => saveDecision(t.id),
+    menu: [{ value: 'decision-discard', icon: 'undo', label: 'Discard', shortcut: 'Esc', onClick: () => editDecision(t.id, false) }, 'divider',
+      { value: 'decision-delete', icon: 'delete', label: 'Delete', onClick: () => askDeleteDecision(t.id) }] }) });
 Tabs.register('dictionary', { view: 'notes', glyph: 'spellcheck', name: () => 'Dictionary', title: () => 'Dictionary', icon: () => M3.icon('spellcheck', { size: 16 }),
   paint: (t, { host }) => paintDictionary(host),
   dirty: () => !!(DICT.adding?.word.trim() || DICT.adding?.text.trim()) || [...DICT.drafts].some(([w, d]) => d.text.trim() !== wordOf(w)?.meaning),
@@ -258,7 +310,7 @@ function paintNoteKinds() {
     items: [{ id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', trailing: words ? M3.countBadge({ count: words, role: 'neutral', label: `${words} words` }) : null }] }));
   foldSum('notes:decisions', decisions.length ? `${decisions.length}` : '', true, decisions.length);
   sideList($('#grp-notes-decisions'), { label: 'Decisions', multi: true, selected: on?.kind === 'noteitem' ? on.id : null, onOpen: openDecisions,
-    onPick: (id, it, e) => openNoteItem('decisions', id, { ...howOpened(e), preview: true }),
+    onPick: (id, it, e) => openNoteItem('decisions', id, howOpened(e, 'side')),
     items: decisions.map((x) => ({ id: noteKeyOf('decisions', x), label: noteName('decisions', x), icon: 'check_circle' })) });
 }
 paintNoteKinds();

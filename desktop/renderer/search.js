@@ -28,7 +28,7 @@ function searchPanel() {
     h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
       h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));
   const results = h('div', { class: 'sr-results m-0', 'data-loads': 'results' });
-  $('#side-head').append(h('span', { class: 'part-tools', 'data-part': 'search' }, Panes.tool('results', 'add')));
+  $('#side-head').append(sideBar('Search', [Panes.tool('results', null, 32)], 'search'));
   Panes.reloads('results', runSearch);
   panel.replaceChildren(head, Tree.mount(results, { below: () => head.getBoundingClientRect().bottom }));
   panel.addEventListener('input', (e) => {

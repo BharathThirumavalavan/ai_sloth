@@ -49,6 +49,12 @@ d1 = db.add_decision(G, what="Retry three times", reason="The service drops one 
 d2 = db.add_decision(G, what="No cache", reason="Too soon", advice="Cache the token", by="user")
 ok("B3 decisions get d-1, d-2 and a time; listed oldest first", (d1, d2) == ("d-1", "d-2")
    and [(r["id"], r["advice"]) for r in db.list_decisions(G)] == [("d-1", None), ("d-2", "Cache the token")] and db.list_decisions(G)[0]["at"])
+d3 = db.add_decision(G, what="Nudge at 80%", reason="compacting", by="user")
+changed = db.change_decision(G, d3, "Nudge at 60%", "research")
+after_change = [(r["what"], r["reason"]) for r in db.list_decisions(G) if r["id"] == d3]
+ok("B3b a decision is changed or removed by its id; an unknown id changes nothing",
+   changed and after_change == [("Nudge at 60%", "research")] and db.remove_decision(G, d3) and not db.remove_decision(G, d3)
+   and not db.change_decision(G, "d-99", "x", "y") and [r["id"] for r in db.list_decisions(G)] == ["d-1", "d-2"])
 try:
     db.add_decision(G, what="x", reason="y", by="user", oops=1)
     refused = False

@@ -539,9 +539,9 @@ app.whenReady().then(async () => {
     });
 
     await step('status line: a dim one-line update with its author, time and msg: link, kept apart from the bubbles', async () => {
-      const r = await js(`const opened = [], line = M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)', onLink: (x) => opened.push(x.ref) });
+      const r = await js(`const opened = [], was = M3.openLink, line = M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)' });
         document.body.append(line); const st = getComputedStyle(line), look = [__rgb(st.color), __rgb(st.backgroundColor), st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
-        line.querySelector('[data-kind=msg]').click(); const text = line.textContent; line.remove();
+        M3.openLink = (x) => opened.push(x.ref); line.querySelector('[data-kind=msg]').click(); M3.openLink = was; const text = line.textContent; line.remove();
         const thread = M3.chatThread([M3.messageBubble({ from: 'user', content: 'a' }), M3.statusLine({ author: 'b', text: 'c' })]);
         return [text, look, opened, line.dataset.from, thread.lastElementChild.classList.contains('mt-2'), M3.messageLink('u3').dataset.tip]`);
       assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(183, 203, 200)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);

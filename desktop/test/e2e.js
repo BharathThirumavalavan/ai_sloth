@@ -771,10 +771,10 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   const secret = 'tok-4f9a-NOT-A-REAL-ONE', file = path.join(fx.g, 'credentials', 'ACCESS_TOKEN.keyring');
   const task = path.basename(fs.realpathSync(fx.g));
   await openTab('notes');
-  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*No secrets saved: New, below, adds one\.\s*$/, 'an empty list says how to add one');
+  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*No secrets saved: \+ above adds one\.\s*$/, 'an empty list says how to add one');
   await click('#context-new');
   assert.deepEqual(await js(`return [...document.querySelectorAll('[role=menu][aria-label="New in Context"] [role=menuitem]')].map((r) => [r.dataset.value, r.textContent])`),
-    [['doc', 'descriptionNew doc'], ['secret', 'keyNew secret'], ['word', 'spellcheckNew word']], 'New at Context\'s foot names each kind in full');
+    [['doc', 'descriptionNew doc'], ['secret', 'keyNew secret'], ['word', 'spellcheckNew word']], 'Context\'s + names each kind in full');
   await click('[role=menu][aria-label="New in Context"] [data-value="secret"]');
   await until('the Add a secret dialog opens, the keys in its name', `document.querySelector('dialog[open] h2')?.textContent === 'Add a secret' && document.activeElement?.id === 'secret-name'`);
   assert.deepEqual(await js(`const v = document.querySelector('#secret-value'); return [v.type, v.autocomplete, document.querySelector('#secret-shared [aria-checked=true]')?.dataset.id, document.querySelector('#secret-uses').textContent, [...document.querySelectorAll('dialog[open] .justify-end > button')].map((b) => [b.textContent, b.disabled])]`),
@@ -1002,7 +1002,7 @@ step('the side bar\'s sections scroll under its title band, which stays put at t
   bw.setContentSize(900, 420);
   await until('a short window whose section scrolls', `innerHeight === 420 && ${PANE}.scrollHeight > ${PANE}.clientHeight + 8`);
   const where = `const t = document.querySelector('#side-head').getBoundingClientRect(), s = document.querySelector('#settings-open').getBoundingClientRect(), a = document.querySelector('#activity').getBoundingClientRect(), d = document.querySelector('#side').getBoundingClientRect();
-    return [t.top, s.top, t.height === 35 && s.height > 0, Math.round(t.top - d.top), Math.round(a.bottom - s.bottom), s.bottom <= innerHeight]`;
+    return [t.top, s.top, t.height === 44 && s.height > 0, Math.round(t.top - d.top), Math.round(a.bottom - s.bottom), s.bottom <= innerHeight]`;
   const before = await js(where);
   await js(`window.pane = ${PANE}`);
   await until('more below: the section fades at its bottom', `pane.classList.contains('more')`);

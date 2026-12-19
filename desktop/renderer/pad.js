@@ -144,7 +144,7 @@ function repoSection(check) {
     const el = ruleLine([f.rule, M3.tooltip(h('span', { text: f.what }), f.what), where], 'h-10 cursor-pointer border-0 border-b border-solid border-outline-variant text-body-medium text-on-surface');
     el.dataset.finding = where;
     el.title = `Open ${path} at line ${f.lines[0]}`;
-    el.addEventListener('click', () => openFile(path, f.lines[0], { preview: false }));
+    el.addEventListener('click', (e) => openFile(path, f.lines[0], null, howOpened(e)));
     return el;
   };
   const said = (r) => `${repoName(r)}: ${r.findings.length ? plural(r.findings.length, 'finding') : r.missing.length ? 'not all checked' : 'passed'} in ${plural(r.files, 'file')}`
@@ -475,7 +475,6 @@ async function savePad(e) {
 
 function wirePad() {
   buildPadBox();
-  $('#notepad-add').addEventListener('click', () => togglePadNew(true, true));
   $('#grp-notepads').addEventListener('contextmenu', (e) => {
     const row = e.target.closest('[data-id]'), name = row && globalName(row.dataset.id);
     const html = GP.list?.find((n) => n.name === name)?.kind === 'html';

@@ -33,7 +33,7 @@ module.exports = (step, T) => {
   });
 
   step('w34 Ctrl+1 and Ctrl+2 move the keys between the chat\'s group and the file\'s group beside it', async () => {
-    await T.js(`openFileBeside('app/names.js', 1)`);
+    await T.js(`openFile('app/names.js', 1, null, {})`);
     await T.until('two groups', `S.layout.groups.length >= 2 && S.layout.groups.some((g) => g.active === 'file:app/names.js')`, 10000);
     const [first, second] = await T.js(`return [Layout.nth(S.layout, 1), Layout.nth(S.layout, 2)]`);
     await T.js(`document.activeElement?.blur()`);

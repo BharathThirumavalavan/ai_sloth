@@ -629,7 +629,7 @@ function onScmClick(e) {
   if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
   if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
-  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null }, howOpened(e));
+  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null }, howOpened(e, 'side'));
   return null;
 }
 
@@ -647,7 +647,7 @@ addEventListener('DOMContentLoaded', () => {
   SC.box = withId(M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', onInput: (v) => { SC.message[SC.box.dataset.repo] = v; },
     start: [h('span', { id: 'scm-chip-slot', class: 'flex min-w-0' })], end: [more, h('span', { id: 'scm-action', class: 'flex' })] }), null, { 'data-part': 'scm', 'data-reloads': 'changes', hidden: '' });
   Object.assign(SC.box.input, { id: 'scm-message', onkeydown: (e) => { const r = shownRepo(); if (r && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(r); } } });
-  $('#side-blocks').append(SC.box);
+  $('.group[data-group="changes"]').append(SC.box);
   addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], () => { Statusbar.readPulls(); return scmRefresh(); });
 });

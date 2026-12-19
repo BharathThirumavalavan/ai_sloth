@@ -275,7 +275,7 @@ module.exports = (step, T) => {
     { name: 'notes', open: tab('notes') },
     { name: 'rules', open: tab('rules') },
     { name: 'skills', open: tab('skills') },
-    { name: 'file', open: async () => { await T.openTab('code'); await js(`openFile('app/reminders.js', null, { preview: false })`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
+    { name: 'file', open: async () => { await T.openTab('code'); await js(`openFile('app/reminders.js')`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
     { name: 'diff', open: async () => { await T.openTab('scm'); await rowClick('#grp-changes .scm-file[data-path="app/reminders.js"]'); await T.until('the diff', `!!document.querySelector('.egroup.focus [data-action]')`, 10000); } },
     { name: 'session', open: async () => { await T.openTab('chat'); await js(`showPeek('${T.SESSION}')`); await T.sleep(800); } },
     { name: 'doc', open: async () => { await T.openTab('notes'); await js(`openDoc(TD.docs[0].slug)`); await T.sleep(600); } },
@@ -304,30 +304,29 @@ module.exports = (step, T) => {
     await T.until('the picker closed', `!document.querySelector('dialog[open]')`);
   });
 
-  step('w38 Collapse Folders is disabled and says why while no folder is open, as VS Code\'s, and on once one is, folding it', async () => {
+  step('w38 Explorer ⋮ › Collapse All is off while no folder is open, as VS Code\'s, and on once one is, folding it', async () => {
+    const MENU = '[role=menu][aria-label="More actions"]:not([inert])', ROW = `${MENU} [data-value="collapse"]`;
+    const collapseOff = async () => { await T.click('#files-more'); await T.until('the menu', `!!document.querySelector('${ROW}')`); return js(`return document.querySelector('${ROW}').disabled`); };
     await T.openTab('code');
     await js(`[...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].reverse().forEach((r) => r.click())`);
     await T.until('every folder closed', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
-    const dimmed = () => js(`return getComputedStyle(document.querySelector('#files-collapse')).color`);
-    await T.sleep(400);
-    const off = await dimmed();
-    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await tipOf('#files-collapse')], [true, 'No folder is open: nothing to collapse']);
+    assert.equal(await collapseOff(), true, 'off with no folder open');
+    T.key('Escape');
+    await T.until('the menu shut', `!document.querySelector('${MENU}')`);
     await T.click('#grp-files .ft-dir');
     await T.until('a folder open', `!!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`, 8000);
-    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await tipOf('#files-collapse')], [false, 'Collapse all folders']);
-    await T.sleep(400);
-    assert.notEqual(await dimmed(), off, 'the icon dims while it is off');
-    await T.click('#files-collapse');
+    assert.equal(await collapseOff(), false, 'on with a folder open');
+    await T.click(ROW);
     await T.until('folded again', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
   });
 
   step('w38 Split Right is off with the reason while the chat is its group\'s only tab, and on beside a file', async () => {
     await T.openTab('chat');
-    await js(`setLayout(Layout.layoutOf(null))`);
+    await js(`setLayout(Layout.open(Layout.layoutOf(null), CHAT_TAB))`);
     const split = '#doc-head .group-actions [data-action="split"]';
     await T.until('the chat alone', `Layout.group(S.layout, S.layout.focus)?.tabs.length === 1 && !!document.querySelector(${JSON.stringify(split)})`);
     assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(split)}).disabled`), await tipOf(split)], [true, 'Split Right: Build is the only tab here, so it stays']);
-    await js(`openFile('app/reminders.js', null, { preview: false })`);
+    await js(`openFile('app/reminders.js')`);
     await T.until('a file beside it, Split Right on', `document.querySelector(${JSON.stringify(split)})?.disabled === false`, 10000);
     assert.equal(await tipOf(split), 'Split Right (ctrl+\\)');
     await js(`closeTab('file:app/reminders.js')`);

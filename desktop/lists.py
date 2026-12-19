@@ -19,6 +19,17 @@ def decisions_list(issue: str, g: Path) -> dict:
     return {"ok": True, "decisions": db.list_decisions(g) if has_task_db(g) else []}
 
 
+def decision_do(issue: str, g: Path, action: str, id: str, what: str = "", reason: str = "") -> dict:
+    if action not in ("change", "delete"):
+        return {"ok": False, "status": "A decision is changed or deleted."}
+    if not has_task_db(g):
+        return {"ok": False, "status": "This task has no decisions."}
+    if action == "change" and not (str(what).strip() and str(reason).strip()):
+        return {"ok": False, "status": "Not changed: a decision needs what was decided and why."}
+    done = db.change_decision(g, id, str(what).strip(), str(reason).strip()) if action == "change" else db.remove_decision(g, id)
+    return {"ok": done, "status": ("Changed." if action == "change" else "Deleted.") if done else f"There is no decision {id}."}
+
+
 def token_expiry(value: str) -> float | None:
     parts = value.split(".")
     if len(parts) != 3:
@@ -47,5 +58,5 @@ def secrets_status(issue: str, g: Path) -> dict:
     return {"ok": True, "secrets": [secret_row(n, n in needed, values.get(n, "") if n in saved else None, at) for n in sorted(needed | set(saved))]}
 
 
-COMMANDS = {"decisions_list": decisions_list, "secrets_status": secrets_status,
+COMMANDS = {"decisions_list": decisions_list, "decision_do": decision_do, "secrets_status": secrets_status,
             **lint_settings.COMMANDS, **import_device.COMMANDS, **board.COMMANDS}

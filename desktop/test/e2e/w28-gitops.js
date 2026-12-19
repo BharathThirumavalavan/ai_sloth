@@ -56,7 +56,7 @@ module.exports = (step, T) => {
     await T.openTab('scm');
     await focusWindow();
     await T.until('the repository row and its commit input', `!!document.querySelector('#grp-repos [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-blocks [data-part="scm"] button[aria-label]')].map((b) => b.getAttribute('aria-label'))`), ['More Actions…', 'Commit']);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.group[data-group="changes"] > [data-part="scm"] button[aria-label]')].map((b) => b.getAttribute('aria-label'))`), ['More Actions…', 'Commit']);
     const SUBS = ['Commit', 'Changes', 'Pull, Push', 'Branch', 'Remote', 'Stash', 'Tags', 'Worktrees'];
     await T.click('#scm-more');
     await T.until('the box\'s menu', `!!document.querySelector('${MENU('Git actions on work')}')`);

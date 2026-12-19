@@ -131,12 +131,18 @@ async function makeSkill(name) {
   openSkill(r.made, true);
 }
 
+async function importSkillFolder() {
+  const r = await api.call('skill_import_folder', {});
+  if (r.status || r.error) status(r.status || r.error, r.ok ? 'ok' : 'bad');
+  if (r.ok) refreshSkills();
+}
+
 function openSkill(full, edit = false, how = null) {
   if (SK.open.get(full)?.draft == null || !Layout.groupOf(S.layout, skillKey(full))) { endWriter(SK.open.get(full)); SK.open.set(full, { edit }); }
   const tab = { kind: 'skill', key: skillKey(full), full };
-  return how ? openBeside(tab, how) : Tabs.open(tab);
+  return how ? openClicked(tab, how) : Tabs.open(tab);
 }
-const pickSkill = (full, it, e) => { if (!full.startsWith('source:')) openSkill(full, false, { ...howOpened(e), preview: true }); };
+const pickSkill = (full, it, e) => { if (!full.startsWith('source:')) openSkill(full, false, howOpened(e, 'side')); };
 const openSkills = (ids) => openStack(ids.map((full) => `skill:${full}`));
 function skillMenu(e) {
   const row = e.target.closest('[data-id]'), ids = row && !row.dataset.id.startsWith('source:') ? pickedIds(row) : [];

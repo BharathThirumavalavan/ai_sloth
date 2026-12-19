@@ -261,7 +261,7 @@
       comments: (fn) => { commentsOf = fn; list.querySelectorAll('.ft-row[data-path]').forEach(said); } };
   }
 
-  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote', 'sup']);
+  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'em', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote', 'sup']);
   const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
   function dom(node, each) {
     if (typeof node === 'string') return document.createTextNode(node);
@@ -416,6 +416,9 @@
 
   const named = (cls, shape, word, label) => h('button', { type: 'button', class: cls, title: label || word, 'aria-label': label }, shape && icon(ICONS[shape]), word);
 
+  const MEDIA = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
+  const mediaKind = (name) => Object.keys(MEDIA).find((kind) => MEDIA[kind].test(String(name))) || null;
+
   const previews = (file) => !file.binary && /\.md$/i.test(file.name) && !!root.MD && !!file.text;
 
   function view(container, file, { code, onPreview, mode = 'rendered' } = {}) {
@@ -442,7 +445,7 @@
     try { return new RegExp(wholeWord ? `\\b(?:${src})\\b` : src, matchCase ? flags : `${flags}i`); } catch { return null; }
   }
 
-  const api = { h, link, dom, tree, nameField, view, previews, humanSize, finder, findPattern, iconFor, picture, icon: (name) => icon(ICONS[name]) };
+  const api = { h, link, dom, tree, nameField, view, previews, mediaKind, humanSize, finder, findPattern, iconFor, picture, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);

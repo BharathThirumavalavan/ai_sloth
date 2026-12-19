@@ -9,7 +9,7 @@
   --text: var(--color-on-surface); --body: var(--color-on-surface-variant); --dim: var(--color-on-surface-variant); --dim2: var(--color-on-surface-variant); --faint: var(--color-on-surface-variant);
   --accent: #167d8d; --accent-text: #2ba3b7; --aqua: #b9e4e8; --amber: #d9b25f; --amber-bg: #24211a; --green: #7fbf8f; --red: #e08a7a; --ask-red: #f0998a; --ask-bg: #2a1f1f;
   --side-w: 300px; --ease: cubic-bezier(.2, .7, .2, 1);
-  --title-h: 36px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
+  --title-h: 36px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 44px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
   --card-gap: 4px; --card-r: 8px; --tab-px: 10px; --icon: 16px; --icon-box: 22px;
   --fs: 14px; --fs-small: 13px; --fs-caps: 12px; --lh: 1.5;
   color-scheme: dark;
@@ -60,8 +60,9 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
 #side { width: var(--side-w); flex-shrink: 0; background: var(--side); border: 1px solid var(--line); border-radius: var(--card-r); margin-left: var(--card-gap);
   padding: 0 4px 8px 8px;
   display: flex; flex-direction: column; gap: 0; font-size: var(--fs); overflow: hidden; }
-#side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; margin: 0 -4px 0 -8px; padding: 0 12px;
+#side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; gap: 8px; margin: 0 -4px 0 -8px; padding: 0 8px 0 12px;
   font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); white-space: nowrap; }
+#side-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -8px; padding: 0 4px 0 8px; }
 #side-scroll.settling { overflow-y: hidden; }
 .side-hidden #side { display: none; }
@@ -200,7 +201,10 @@ button.row:hover { background: var(--ask); }
 .note-body table { border-collapse: collapse; }
 .note-body :is(th, td) { padding: 8px 12px; vertical-align: top; border-bottom: 1px solid var(--color-outline-variant); }
 .note-body th { color: var(--color-primary); background: var(--color-surface-container-high); font-weight: 600; }
-.md blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--color-primary); color: var(--color-on-surface-variant); }
+.md blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--color-primary); color: var(--color-on-surface-variant); }
+.md em { font-style: italic; }
+.md p.cue, .md p.quiet-line { color: var(--color-on-surface-variant); }
+.md .state-label.when, .md .state-label.then { color: var(--color-primary); }
 .md .state-label.done { color: var(--color-success-icon); }
 .md .state-label.now { color: var(--color-primary); }
 .md .state-label.next { color: var(--color-on-surface-variant); }
@@ -457,7 +461,6 @@ body[data-sec] #side .current { background: color-mix(in oklab, var(--sec) var(-
   background: transparent; cursor: grab; font-weight: 500; color: color-mix(in oklab, var(--sec-group) 45%, var(--color-on-surface-variant)); }
 .tab-group .tab-half.focus { color: var(--sec-group); font-weight: 700; }
 .tab-group:not(.on) { background: color-mix(in oklab, var(--sec-group) var(--tint-bar), transparent); }.tab-group .tab-half:hover { background: color-mix(in oklab, var(--sec-group) 22%, transparent); }
-.tab-group [data-part="close"] { display: none; }
 .tab-group-line { width: 1px; height: 0.875rem; background: color-mix(in oklab, var(--sec-group) 35%, transparent); }
 #send { width: 40px; height: 40px; border-radius: 14px; }
 
@@ -465,4 +468,4 @@ body[data-sec] #side .current { background: color-mix(in oklab, var(--sec) var(-
 #side .bg-side { background-color: var(--side); }
 #side .tree-row button { height: var(--side-row-h); }
 #side .tree-row button.size-7 { width: var(--side-row-h); }
-#side :is(#side-head, .side-title) button + button { margin-left: 4px; }
+#side :is(#side-head, .side-title) button:not(.floating-toolbar > button) + button { margin-left: 4px; }

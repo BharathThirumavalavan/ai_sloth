@@ -113,6 +113,20 @@ def list_decisions(task_dir):
     return with_task(task_dir, lambda c: rows(c, "SELECT * FROM decisions ORDER BY rowid"))
 
 
+def change_decision(task_dir: Path, decision_id: str, what: str, reason: str) -> bool:
+    def go(c: sqlite3.Connection) -> bool:
+        with c:
+            return c.execute("UPDATE decisions SET what = ?, reason = ? WHERE id = ?", (what, reason, decision_id)).rowcount == 1
+    return with_task(task_dir, go)
+
+
+def remove_decision(task_dir: Path, decision_id: str) -> bool:
+    def go(c: sqlite3.Connection) -> bool:
+        with c:
+            return c.execute("DELETE FROM decisions WHERE id = ?", (decision_id,)).rowcount == 1
+    return with_task(task_dir, go)
+
+
 def need_secrets(task_dir, names):
     found = [(n, now()) for n in names if SECRET_NAME.fullmatch(n)]
 

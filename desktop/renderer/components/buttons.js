@@ -83,7 +83,7 @@
   }
 
   function floatingToolbar({ label, buttons = [] } = {}) {
-    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'floating-toolbar inline-flex items-center gap-0.5 rounded-full bg-primary-container px-1 py-2 shadow-level-3' }, buttons);
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'floating-toolbar inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-0.5' }, buttons);
     onArrows(el, buttons, () => {});
     return el;
   }

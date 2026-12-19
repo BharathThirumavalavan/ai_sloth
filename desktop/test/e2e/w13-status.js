@@ -31,7 +31,7 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W16 a detail answer\'s report opens as a tab beside the chat, its diagram steps and its chart draws', async () => {
+  step('W16 a detail answer\'s report waits in Docs with a badge on Context; opened, its diagram steps and its chart draws', async () => {
     sloth();
     const report = ['## For the human: the retry now covers job updates', '', '## Where it broke: the update step', '```mermaid', 'flowchart LR', '%% step',
       '  ask[The ask] --> plan[Plan]', '%% step', '  plan --> build[Build]', '%% step', '  build --> done[Ready]', '```', '', '## Runs per day: fewer failures', '```mermaid',
@@ -45,8 +45,10 @@ module.exports = (step, T) => {
       text: '**The retry, in detail**\nReport: retry-detail' })}\n`);
     const key = `note:${added.id}`;
     try {
-      await T.until('the report opens beside the chat', `S.layout.groups.length === ${groupsBefore} + 1 && Tabs.active(S.layout.groups.find((g) => !g.tabs.some((t) => t.kind === 'chat')).id)?.key === ${JSON.stringify(key)}`, 10000);
-      assert.equal(await T.js(`return document.querySelector('#view-chat').getClientRects().length > 0`), true, 'the chat stays on screen');
+      await T.until('the report waits: a count on the Context rail item, no tab opened', `TD.waiting.has(${JSON.stringify(key)}) && !!document.querySelector('#activity [data-badge="notes"]').childElementCount`, 10000);
+      assert.equal(await T.js(`return [S.layout.groups.length, Layout.groupOf(S.layout, ${JSON.stringify(key)})]`).then(JSON.stringify), JSON.stringify([groupsBefore, null]), 'nothing opened by itself');
+      await T.js(`openTab({ kind: 'note', key: ${JSON.stringify(key)}, id: ${JSON.stringify(String(added.id))} }); return 1`);
+      await T.until('opened, the badge goes', `!TD.waiting.has(${JSON.stringify(key)}) && !document.querySelector('#activity [data-badge="notes"]').childElementCount`);
       await T.until('the diagram and the chart show as pictures', `[...document.querySelectorAll('#pad-body figure.mermaid img.on')].filter((i) => i.naturalWidth > 0).length === 2`, 20000);
       assert.deepEqual(await T.js(`return [...document.querySelectorAll('#pad-body figure.mermaid')].map((f) => [f.querySelectorAll('img').length, f.querySelector('img.on').src.startsWith('data:image/svg+xml'), f.querySelector('.fig-count')?.textContent ?? null])`),
         [[3, true, '1 of 3'], [1, true, null]], 'a diagram of three frames, then a chart');
@@ -54,7 +56,7 @@ module.exports = (step, T) => {
       assert.equal(await T.text('#pad-body .fig-count'), '2 of 3', 'Next moves to frame 2');
       await shots('w16-report');
       await T.js(`Tabs.close(${JSON.stringify(key)}, S.layout.groups.find((g) => g.tabs.some((t) => t.key === ${JSON.stringify(key)})).id)`);
-      await T.until('closed', `S.layout.groups.length === ${groupsBefore}`);
+      await T.until('closed', `!Layout.groupOf(S.layout, ${JSON.stringify(key)})`);
       await T.sleep(2500);
       assert.equal(await T.js(`return S.layout.groups.some((g) => g.tabs.some((t) => t.key === ${JSON.stringify(key)}))`), false, 'it opened the first time only');
     } finally {

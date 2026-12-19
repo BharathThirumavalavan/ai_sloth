@@ -15,7 +15,8 @@ import progress_items
 import step_files
 
 HELP = """Agent activity in ai_sloth tasks: the progress board and the reminders of background agents.
-Usage: activity.py hook <group> <issue> <session> (the hook's input on stdin)"""
+Usage: activity.py hook <group> <session> (the hook's input on stdin)
+       activity.py close <group> <session> (marks the session's working background agents closed)"""
 
 SEEN = "messages-seen.json"
 WORDS_SEEN = "words-seen.json"
@@ -34,7 +35,7 @@ def reminders(g):
     return R.load(g / "reminders.json", {})
 
 
-def update(g, role, agent, working_on, progress=None, from_message=None, state="working"):
+def update(g, role, agent, working_on, progress=None, from_message=None, state="working", agent_id=None):
     agent, working_on = str(agent), " ".join(str(working_on).split())
     if agent != role and not background(role, agent):
         return False, f"Write rows for {role}, or for {role}/<short-name>: a background agent you started."
@@ -48,7 +49,7 @@ def update(g, role, agent, working_on, progress=None, from_message=None, state="
         return False, f"state is one of {', '.join(STATES)}."
     at = R.now()
     R.record(g, "progress.jsonl", {"at": at, "agent": agent, "parent": None if agent == role else role, "working_on": working_on,
-                                   "progress": progress, "from_message": from_message, "state": state})
+                                   "progress": progress, "from_message": from_message, "state": state, **({"agent_id": agent_id} if agent_id else {})})
     with locked(g):
         rems = reminders(g)
         if agent in rems:
@@ -62,6 +63,46 @@ def update(g, role, agent, working_on, progress=None, from_message=None, state="
 
 def board(g):
     return list({r.get("agent"): r for r in R.jsonl(g / "progress.jsonl")}.values())
+
+
+def close_agents(g, role):
+    for r in board(g):
+        if r.get("parent") == role and r.get("state") == "working":
+            update(g, role, r["agent"], r.get("working_on") or "Background agent", state="closed")
+
+
+def subagent(role, event):
+    """Claude Code's Agent tool and SubagentStop hooks as (state, name, what, agent_id): the one Claude-specific part."""
+    kind, args = event.get("hook_event_name"), event.get("tool_input") or {}
+    if kind == "SubagentStop":
+        return "done", None, None, event.get("agent_id")
+    if event.get("tool_name") not in ("Agent", "Task") or kind not in ("PreToolUse", "PostToolUse", "PostToolUseFailure") or not isinstance(args, dict):
+        return None
+    what = " ".join(str(args.get("description") or args.get("subagent_type") or "Background agent").split())
+    named = re.search(rf"(?<![\w/]){re.escape(role)}/[\w.-]*\w", str(args.get("prompt") or ""))
+    name = named[0] if named else f"{role}/{re.sub(r'[^a-z0-9]+', '-', what.lower()).strip('-')[:40] or 'agent'}"
+    answer = event.get("tool_response") if isinstance(event.get("tool_response"), dict) else {}
+    if kind == "PreToolUse":
+        return "working", name, what, None
+    if kind == "PostToolUseFailure":
+        return "closed", name, what, None
+    # A background agent answers at once with its agentId; SubagentStop closes it later.
+    return ("done" if answer.get("status") == "completed" else "working"), name, what, answer.get("agentId")
+
+
+def track_agents(g, role, event):
+    if event.get("hook_event_name") == "SessionEnd":
+        return close_agents(g, role)
+    got = subagent(role, event)
+    if not got:
+        return
+    state, name, what, aid = got
+    rows = R.jsonl(g / "progress.jsonl")
+    name = name or next((r["agent"] for r in reversed(rows) if aid and r.get("agent_id") == aid and r.get("parent") == role), None)
+    last = {r.get("agent"): r for r in rows}.get(name) or {}
+    if not name or (last.get("state") == state and (not aid or last.get("agent_id") == aid)) or (state == "done" and last.get("state") == "closed"):
+        return
+    update(g, role, name, what or last.get("working_on") or "Background agent", state=state, agent_id=aid)
 
 
 def set_reminder(g, role, agent, every_minutes):
@@ -236,6 +277,7 @@ def word_news(g: Path, role: str) -> str:
 
 
 def hook(g, role, event):
+    track_agents(g, role, event)
     if event.get("hook_event_name") in ("UserPromptSubmit", "Stop"):
         record_messages(g, role, event.get("transcript_path"))
     if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "UserPromptSubmit":
@@ -260,6 +302,9 @@ def main(argv):
         out = hook(Path(argv[1]), argv[2], event if isinstance(event, dict) else {})
         if out:
             print(out)
+        return 0
+    if len(argv) == 3 and argv[0] == "close":
+        close_agents(Path(argv[1]), argv[2])
         return 0
     print(HELP, file=sys.stderr)
     return 2

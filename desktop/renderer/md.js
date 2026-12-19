@@ -3,7 +3,7 @@
   const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress|message|error|review|terminal|chat|session|user|app):[\w-]+|diff:\S+)$/;
   const STATUS_ROLE = { passed: 'success', done: 'success', failed: 'fail', blocked: 'fail', waiting: 'warn', skipped: 'warn' };
   const STATUS = /(?:✅|❌|⏳|⚠️?|✔️?|⛔|➖)\s*([Pp]assed|[Ff]ailed|[Ww]aiting|[Bb]locked|[Dd]one|[Ss]kipped)(?![\w-])/;
-  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source + /|\[\^([^\]\s]+)\]/.source, 'g');
+  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source + /|\[\^([^\]\s]+)\]|(?<![\w*])\*(?![\s*])([^*\n]+?)(?<![\s*])\*(?![\w*])/.source, 'g');
   const FOOTNOTE = /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/;
   let notes = null;
   const FILE_ONLY = /^(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?$/;
@@ -38,6 +38,7 @@
           out.push(['sup', { class: 'fn-ref px-px text-label-small leading-none', 'data-fn-id': `ref-${m[14]}` }, ['fn', { to: `def-${m[14]}` }, String(notes.n.get(m[14]))]]);
         }
       }
+      else if (m[15] !== undefined) out.push(['em', {}, ...inline(m[15])]);
       else {
         out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12] }, m[0]]);
       }
@@ -71,7 +72,8 @@
       ['tbody', {}, ...grid.map((row) => ['tr', {}, ...row.map((c, i) => ['td', align(i), ...cellNodes(c)])])]]];
   }
 
-  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked)(?::\*\*|\*\*:|:)\s+(.+)$/;
+  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then)(?::\*\*|\*\*:|:)\s+(.+)$/;
+  const QUIET = /^-#\s+(.+)$/;
   const STAGE_MARK = /\s*(✅|⏳)️?\s*/;
   const UNCHECKED = /^(?:\*\*)?Not checked\b/i;
 
@@ -88,7 +90,9 @@
 
   function paragraph(text) {
     const state = STATE.exec(text);
-    if (state) return ['p', { class: 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
+    const quiet = QUIET.exec(text);
+    if (quiet) return ['p', { class: 'quiet-line' }, ...inline(quiet[1])];
+    if (state) return ['p', { class: /^(When|Then)$/.test(state[1]) ? 'state cue' : 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
     if (UNCHECKED.test(text)) return ['p', { class: 'unchecked' }, ...inline(text)];
     return stages(text) || ['p', {}, ...inline(text)];
   }
@@ -241,7 +245,7 @@
 
   function refName(kind, { mine = false, who = '', said = '' } = {}) {
     const thing = mine ? 'your message' : `${who ? `${who}'s ` : ''}${kind === 'msg' ? 'message' : kind}`;
-    return { label: said ? `${thing}: ${firstWords(said)}` : thing, tip: `Go to ${mine || who ? thing : `this ${thing}`}` };
+    return { label: said ? `${thing}: ${firstWords(said)}` : thing, tip: `Goes to ${mine || who ? thing : `this ${thing}`}` };
   }
 
   const api = { markdown, inline, ansi, markColour, onLight, hm, firstChange, firstWords, refName, LINK };

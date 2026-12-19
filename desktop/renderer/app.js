@@ -227,6 +227,7 @@ const readTeam = async () => {
   Panes.said('team', r.error);
   if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
   S.team = r;
+  syncChatTab();
   paintTeam();
   paintChats();
   repaintSessions();
@@ -302,8 +303,8 @@ function activityLine(it) {
     onOpen: opens && (() => (lint ? Settings.open('lint') : openAddress(opens))) });
 }
 
-const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/).map((part, i, all) => (i % 3 === 0 ? part
-  : i % 3 === 1 ? M3.linkChip({ kind: 'web', ref: all[i + 1], label: part, onClick: () => api.open(all[i + 1]) }) : null));
+const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/).flatMap((part, i, all) => (i % 3 === 0 ? inline(part, false).map((n) => dom(n))
+  : i % 3 === 1 ? [M3.linkChip({ kind: 'web', ref: all[i + 1], label: part })] : []));
 
 const chatItemTypes = {};
 window.addChatItemType = (type, build) => { chatItemTypes[type] = build; };
@@ -316,12 +317,13 @@ function buildItem(it) {
     const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
       ...rest.split(/(https?:\/\/[^\s<>)\]]+|(?:doc|comment):[\w-]+(?:#L\d+)?|file:[^\s#]+(?:#L\d+(?:-L\d+)?)?)/).map((part, i) => (i % 2 ? pointer(part) : part)).flat(), ticks] });
     bubble.firstChild.classList.add('bubble');
-    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble, noReply) };
+    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble,
+      it.words?.length ? h('div', { class: 'text-label-medium text-on-surface-variant', 'data-meanings': '', text: `Meanings added: ${it.words.join(', ')}` }) : null, noReply) };
   }
   if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
-  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleName), time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
+  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleName), time: hm(it.at), text: `${it.text} msg:${it.reply_to}` })) };
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
@@ -424,25 +426,15 @@ function openReports(firstPaint) {
     if (!firstPaint && !entry) continue;
     prefs.reportOpened = { ...prefs.reportOpened, [key]: true };
     savePrefs();
-    if (!firstPaint) openBesideChat({ kind: 'note', key: `note:${entry.id}`, id: entry.id });
+    if (!firstPaint) waitInDocs(`note:${entry.id}`);
   }
-}
-function openBesideChat(tab) {
-  const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g !== chat);
-  if (!chat) return Tabs.open(tab);
-  if (other) Tabs.open(tab, { group: other.id });
-  else {
-    Tabs.open(tab, { group: chat.id });
-    Tabs.split(chat.id, tab.key, 'right', { moveIt: true });
-  }
-  Tabs.show('chat', chat.id);
 }
 function openShownFiles() {
   const rows = S.st.files_shown || [], seen = prefs.filesShown?.[S.st.issue];
   if (seen === rows.length) return;
   prefs.filesShown = { ...prefs.filesShown, [S.st.issue]: rows.length };
   savePrefs();
-  if (seen !== undefined) for (const e of rows.slice(seen)) openFileBeside(e.path, e.line);
+  if (seen !== undefined) for (const e of rows.slice(seen)) openFile(e.path, e.line, null, {});
 }
 
 function lightUp(el, block = 'center') {
@@ -617,7 +609,16 @@ function sideTab() {
 }
 const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
-const showChat = () => setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB));
+const sessionsRun = () => (S.team?.chats || []).length > 0;
+const withChat = (l) => (sessionsRun() ? Layout.open(l, CHAT_TAB) : l);
+const showChat = () => setLayout(withChat({ ...S.layout, activity: 'chat', sideOpen: true }));
+function syncChatTab() {
+  const ran = S.sessionsRan, running = sessionsRun(), g = Layout.groupOf(S.layout, CHAT_TAB.key);
+  S.sessionsRan = running;
+  if (TORN) return;
+  if (!running && g) setLayout(Layout.close(S.layout, g.id, CHAT_TAB.key));
+  else if (running && !g && (ran === false || (ran === undefined && !S.layout.groups.some((x) => x.tabs.length)))) setLayout(withChat(S.layout));
+}
 
 function paintSideBar() {
   const [tab, shown] = sideTab();
@@ -667,6 +668,7 @@ function applyLayout() {
   S.role = shown?.role ?? null;
   syncTerms();
   markCurrent();
+  paintWaitingDocs();
   if (S.st) paintSideBar();
   readChat();
   const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
@@ -748,6 +750,7 @@ function paintChats() {
   const groups = inGroups(S.team?.chats || []), first = groups[0]?.[2][0]?.name || null;
   if (S.team && !groups.some(([, , rows]) => rows.some((c) => c.name === S.chatWith)) && S.chatWith !== first) { S.chatWith = first; if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); } }
   paintGoalCard();
+  Island.follow();
   if (S.chatNaming) return;
   const why = groups.map(([, , rows]) => rows.map(rowWhy));
   keyed($('#grp-chats'), [S.chatWith, groups, why], () => groups.length > 0 && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
@@ -779,13 +782,13 @@ async function newChat(after, parked = null) {
   const types = await sessionTypes();
   if (!types.length) return status('The session types could not be read.', 'bad');
   let type = null, go = null;
-  const pick = { type: '', model: '', effort: '', code: false, after: after || '' };
+  const pick = { type: '', ...typeDefaults({}), after: after || '' };
   const handoffs = ((await api.call('taskdocs_list', {}))?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
     .sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at)));
   const same = handoffs.find((d) => after && (after === d.path || after.endsWith(`/${d.path}`)));
   if (same) pick.after = same.path;
   const starts = [['', 'Nothing: start clean'], ...(after && !same ? [[after, after.split('/').pop()]] : []), ...handoffs.map((d) => [d.path, `${d.title} · ${hm(d.updated_at || d.at)}`])];
-  const field = (key, label, options, then) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], onChange: (v) => { pick[key] = v; then?.(); } });
+  const field = (key, label, options, then, placeholder) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], placeholder, onChange: (v) => { pick[key] = v; then?.(); } });
   const name = dialogField('chat-new-name', { label: 'Name', maxlength: '40' });
   const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
   const model = field('model', 'Model', STEP_MODELS), effort = field('effort', 'Effort', STEP_EFFORTS);
@@ -801,7 +804,7 @@ async function newChat(after, parked = null) {
     api.call('session_name', { type: asked }).then((r) => { if (pick.type === asked && r?.ok) name.input.placeholder = r.name; });
     go.disabled = false;
     go.setLabel('Start session');
-  });
+  }, 'Pick a type');
   const code = h('div', { class: 'flex items-center gap-3' }, codeSwitch, h('span', { class: 'text-body-large text-on-surface', text: 'May change code' }));
   if (!await askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false,
     content: [(b) => { go = b; return h('div', { class: 'flex flex-col gap-3' }, kind, goal, name, model, effort, code, starts.length > 1 && field('after', 'Start from', starts)); }] })) return null;
@@ -975,7 +978,7 @@ function go(view, { role = null } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
   else if (view === 'peek') openSession(role);
-  else setLayout(Layout.open(S.layout, CHAT_TAB));
+  else setLayout(withChat(S.layout));
   return true;
 }
 const back = () => go('chat');
@@ -1175,14 +1178,7 @@ function wire() {
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  const contextNew = withId(M3.button({ label: 'New', icon: 'add', variant: 'tonal', size: 36, onClick: () => M3.menu({ label: 'New in Context', items: [
-    { label: 'New doc', icon: 'description', value: 'doc', onClick: () => newDocDialog() },
-    { label: 'New secret', icon: 'key', value: 'secret', onClick: () => openSecretForm() },
-    { label: 'New word', icon: 'spellcheck', value: 'word', onClick: () => startWordAdd(contextNew) }] }).open(contextNew) }), 'context-new', { 'aria-haspopup': 'menu' });
-  $('#side-blocks').append(withId(M3.footBlock({ label: 'New in Context', main: contextNew }), null, { 'data-part': 'notes' }));
   $('#working-wave').replaceWith(M3.wavyProgress({ label: 'Working' }));
-  $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'Start a session', onClick: () => newChat() }), 'chat-new'));
-  $('#chat-board').replaceWith(withId(M3.iconButton({ icon: 'dashboard', label: 'Sessions board: what each session is working on', onClick: () => openSessions() }), 'chat-board'));
   $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'), row = e.target.closest('[data-chat]'); if (end) endChat(end.dataset.end); else if (row && !e.target.closest('input')) pickChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('dblclick', (e) => { const row = e.target.closest('[data-chat]'); if (row && e.target.closest('.truncate')) renameChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('keydown', (e) => {
@@ -1196,7 +1192,7 @@ function wire() {
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
   S.filesTree = Files.tree($('#grp-files'), {
-    load: filesLevel, onOpen: (path, e) => openFileBeside(path, null, null, { ...howOpened(e), preview: true }), onOpenMany: openFiles, onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
+    load: filesLevel, onOpen: (path, e) => openFile(path, null, null, howOpened(e, 'side')), onOpenMany: openFiles, onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
   S.filesTree.comments(openUnder);
   api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
@@ -1205,17 +1201,11 @@ function wire() {
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));
   M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, button.crumb, .chip .remove):not(:disabled)');
-  $('#files-refresh').dataset.refresh = 'files';
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);
-  const openDirs = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
-  $('#files-collapse').addEventListener('click', () => openDirs().reverse().forEach((r) => r.click()));
-  const collapseOff = () => { const off = !openDirs().length; $('#files-collapse').disabled = off; $('#files-collapse').dataset.tip = off ? 'No folder is open: nothing to collapse' : 'Collapse all folders'; };
-  new MutationObserver(collapseOff).observe($('#grp-files'), { childList: true, subtree: true, attributeFilter: ['aria-expanded'] });
-  collapseOff();
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]'), note = e.target.closest?.('[data-fn]');
-    if (linked) { e.preventDefault(); openLink(linked.dataset.href, linked.closest('#chat') ? howOpened(e) : null); }
+    if (linked) { e.preventDefault(); openLink(linked.dataset.href, howOpened(e)); }
     else if (term) { const [word, meaning] = S.st.terms[Number(term.dataset.term)]; status([h('b', { text: `${word}: ` }), meaning]); }
     else if (note) { e.preventDefault(); footnote(note); }
   };
@@ -1250,7 +1240,7 @@ async function start() {
     if (S.st) S.rows.forEach((r) => r.head && paintHead(r));
   };
   S.router = Refresh.router({ run: (name) => { ROUTE_RUNS[name](); if (name === 'taskdocs') repaintSessions(); }, shown: () => !document.hidden });
-  api.onChanged((paths) => S.router.changed(paths));
+  api.onChanged((paths) => { S.router.changed(paths); Island.changed(paths); });
   api.onTasksChanged(() => S.router.mark('tasks'));
   api.onTerminalsChanged((t) => S.router.mark(t.status ? 'working' : 'terminals'));
   await refreshState();
