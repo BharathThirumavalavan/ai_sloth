@@ -11,9 +11,11 @@
     "A case is marked passed from reading the code instead of running it"
   ],
   "instruction": [
+    "Before running, check each case names one input and the exact result the user sees; a case whose expected result is 'works' or names an internal call goes back with `push_back`.",
     "Run each agreed case the way a user would: through the real screens (ai_sloth's own browser, the `browser` tool) or the real API (curl in Bash), not by reading the code.",
     "For each case attach evidence with `evidence_add`: the request and response, a screenshot, or the log. Mark it passed or failed.",
-    "A failed case gets a comment on the case (`comment_add`) saying what went in, what came out, and what should have come out.",
+    "A failed case gets a comment on the case (`comment_add`) saying what went in, what came out, and what should have come out, and asks Build for the smallest lower-level test that reproduces it before the fix. After the fix, re-run only that case and that test.",
+    "A case that passes on one run and fails on the next is marked failed with both runs as evidence, rather than re-run until it turns green.",
     "The user tries the cases they choose at the same time; show which cases are waiting for them.",
     "Keep `doing_now` current with the case you are running.",
     "End with `handoff_write`. Not verified lists every case that failed or did not run."

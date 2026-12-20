@@ -301,7 +301,8 @@ def from_lint(g, findings, repo):
         if (rel, f["lines"][0], f["rule"]) in still:
             out.append(still[(rel, f["lines"][0], f["rule"])])
             continue
-        r, why = add(g, "lint", rel, f["lines"][0], f'{f["rule"]} "{f["words"]}": {f["what"]}', end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="minor")
+        said = f'{"Warning, " if f.get("level") != "block" else ""}{f["rule"]} "{f["words"]}": {f["what"]}'
+        r, why = add(g, "lint", rel, f["lines"][0], said, end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="minor")
         out.append(r or {"problem": why, "finding": f})
     return out
 
@@ -313,7 +314,7 @@ def changed(repo):
 
 
 def lint_changed(g, only=None):
-    import rules
+    import rule_gate
     out, missing = [], []
     for repo in cards.folders(g):
         if not (Path(repo) / ".git").exists():
@@ -323,7 +324,7 @@ def lint_changed(g, only=None):
             if not f.is_file() or (only is not None and str(f.resolve().relative_to(cards.work(g))) not in only):
                 continue
             old = subprocess.run(["git", "-C", repo, "show", f"HEAD:{name}"], capture_output=True, text=True)
-            found, miss = rules.lint_findings(repo, name, old.stdout if old.returncode == 0 else "", f.read_text(errors="replace"))
+            found, miss = rule_gate.change_findings(g, repo, name, old.stdout if old.returncode == 0 else "", f.read_text(errors="replace"))
             out += from_lint(g, found, repo)
             missing += [m for m in miss if m not in missing]
     return {"comments": out, "missing": missing}

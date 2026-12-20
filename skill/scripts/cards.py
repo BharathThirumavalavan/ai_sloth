@@ -53,7 +53,7 @@ EXACT = {
     "push": (("repo", "remote", "commit", "branch"), ()),
     "pull-request": (("repo", "base", "head", "title", "body"), ("draft",)),
     "pull-request-edit": (("repo", "number", "title", "body"), ()),
-    "waiver": (("rule", "repo", "path", "text", "why"), ()),
+    "waiver": (("rule", "repo", "reason", "findings", "why"), ()),
     "lint-rule": (("words", "scope", "enforce"), ()),
     "secret-use": (("secrets", "programs", "command"), ()),
 }
@@ -129,9 +129,10 @@ def problems(spec):
             isinstance(a, dict) and a.get("change") and set(a) <= {"change", "why", "also", "repo", "files"} for a in exact.get("areas") or [])):
         p.append('"exact.areas" is a list with one entry per change: {"change": what will be different, "why": why it is needed, '
                  '"also": what else it changes}; "repo" and "files" may say where. Only work still to do: nothing already done.')
-    if kind == "waiver" and not (all(isinstance(exact.get(k), str) for k in EXACT["waiver"][0])
-                                 and not Path(str(exact.get("path"))).is_absolute() and ".." not in Path(str(exact.get("path"))).parts):
-        p.append('"exact" for a waiver is text: "rule" (its id), "repo", "path" (inside the repo, as api/a.py), "text" (the lines word for word), "why".')
+    if kind == "waiver" and not (all(isinstance(exact.get(k), str) for k in ("rule", "repo", "why")) and exact.get("reason") in WAIVER_REASONS
+                                 and isinstance(exact.get("findings"), list) and all(waived_finding(f) for f in exact["findings"])):
+        p.append('"exact" for a waiver: "rule" (its id), "repo", "reason" ("false alarm" or "no way around it"), "findings": every break of '
+                 'that rule to let through, each {"path" (inside the repo, as api/a.py), "text" (the lines word for word)}, and "why".')
     if kind == "lint-rule":
         import rules
         bad = rules.lint_problem(exact)
@@ -141,6 +142,14 @@ def problems(spec):
     if kind == "secret-use" and not all(isinstance(exact.get(k), list) and all(isinstance(x, str) and x for x in exact[k]) for k in ("secrets", "programs")):
         p.append('"exact.secrets" and "exact.programs" are lists of names.')
     return p
+
+
+WAIVER_REASONS = ("false alarm", "no way around it")
+
+
+def waived_finding(f):
+    return isinstance(f, dict) and set(f) == {"path", "text"} and all(isinstance(f[k], str) and f[k] for k in f) \
+        and not Path(f["path"]).is_absolute() and ".." not in Path(f["path"]).parts
 
 
 def whole(v, low=1):
@@ -285,7 +294,9 @@ def mark_used(g, card):
 
 def new(g, spec, replaces=None, by=None):
     import rules
-    bad = problems(spec) or facts(spec, g) or rules.plan_problems(spec)
+    bad = problems(spec) or facts(spec, g)
+    refused, warnings = ([], []) if bad else rules.plan_findings(spec)
+    bad = bad or refused
     if bad:
         return {"problems": bad}
     if SET.for_task(g)["permissions"].get(spec["kind"]) == "deny":
@@ -300,10 +311,11 @@ def new(g, spec, replaces=None, by=None):
         if open_same:
             return {"problems": [f"Card {open_same[0]['id']} ({spec['kind']}) still waits for the user. Change it with --replaces {open_same[0]['id']}, or wait for the answer."]}
         cid, version = f"c{max([int(k[1:]) for k in all_cards] or [0]) + 1}", 1
-    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now(), **({"by": f"agent:{by}"} if by else {})}
+    shown = {"warnings": warnings} if warnings else {}
+    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now(), **({"by": f"agent:{by}"} if by else {}), **shown}
     (g / "cards").mkdir(exist_ok=True)
     (g / "cards" / f"{cid}.v{version}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
-    return {"id": cid, "version": version, "hash": card["hash"], "kind": spec["kind"], "title": spec["title"]}
+    return {"id": cid, "version": version, "hash": card["hash"], "kind": spec["kind"], "title": spec["title"], **shown}
 
 
 def do(g, cid):
@@ -345,9 +357,10 @@ def do(g, cid):
     elif kind == "waiver":
         extra = g / "approach" / "extra.json"
         extra.parent.mkdir(exist_ok=True)
-        disk.save(extra, json.dumps(load(extra, []) + [{"kind": "rule", "rule": e["rule"], "repo": repo_path(g, e["repo"]), "path": e["path"],
-                                                        "text": e["text"], "why": e["why"], "card": cid}], indent=1, ensure_ascii=False) + "\n")
-        done = f"the user waived rule {e['rule']} for exactly these lines of {e['path']}: the same text passes the guard and the checks from now on"
+        disk.save(extra, json.dumps(load(extra, []) + [{"kind": "rule", "rule": e["rule"], "repo": repo_path(g, e["repo"]), "path": f["path"], "text": f["text"],
+                                                        "reason": e["reason"], "why": e["why"], "card": cid} for f in e["findings"]], indent=1, ensure_ascii=False) + "\n")
+        done = (f"the user waived rule {e['rule']} ({e['reason']}) for exactly these {len(e['findings'])} breaks in "
+                f"{', '.join(dict.fromkeys(f['path'] for f in e['findings']))}: the same texts pass the guard and the checks from now on")
     elif kind == "lint-rule":
         import rules
         rid = rules.add_lint_rule(e, f"card {cid} version {card['version']}, {now()}")
@@ -1044,8 +1057,8 @@ def refuse(g, issue, group_sh, tool, ti, cwd, kind=None):
         why = kept(Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")), g) or (code_refusal(g, p, kind) if kind else None)
         if why:
             return why
-        import rules
-        return rules.edit_refusal(g, tool, ti, cwd, kind)
+        import rule_gate
+        return rule_gate.edit_refusal(g, tool, ti, cwd, kind)
     return None
 
 
@@ -1075,8 +1088,9 @@ def main(argv):
         except Exception as e:
             why = (f"The guard could not judge this call ({type(e).__name__}: {e}), so it does not run. Write it more simply (one plain command); "
                    "if it keeps happening, tell the user in a note.")
-        if why:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
+        said = why if isinstance(why, dict) else {"permissionDecision": "deny", "permissionDecisionReason": why} if why else None
+        if said:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **said}}))
         return 0
     if cmd == "permissions":
         print(json.dumps(permission_cards(g), ensure_ascii=False))

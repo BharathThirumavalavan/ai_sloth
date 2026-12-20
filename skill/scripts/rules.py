@@ -26,10 +26,12 @@ HELP = """The user's global notepads (ai_sloth): guidelines for every task and e
 A notepad is one Markdown (.md) or HTML (.html) file in <settings folder>/notepads/ (settings.notepads_dir), named for
 its file and listed A to Z. The first run copies in the shipped ones (skill/notepads/) when that folder is missing.
 Sessions read them with the notepad tool's guidelines and never write them (cards.kept). Any line that ends in a
-`check: <checker> [args] [langs]` tag is also a machine rule; its first word is its id:
+`check: [block] <checker> [args] [langs]` tag is also a machine rule; its first word is its id:
     - C1 A comment is one line at most. `check: comment-lines 1`
-A code rule refuses an edit that breaks it (cards.py gate); a plan rule refuses a Code change approval card (cards.py new).
-A waiver card the user approved lets one exact text through (approach/extra.json, kind "rule").
+Every rule Warns: the edit or card goes through and the session tells the user, grouped by rule. A rule the user set to
+Blocks (the word block in its tag, "level": "block" in Lint rules.json, or the Rules page) refuses an edit that breaks it
+(cards.py gate) or a Code change approval card (cards.py new). A waiver card the user approved, for one rule ("false alarm"
+or "no way around it"), lets its exact texts through (approach/extra.json, kind "rule").
 steps.json in the same folder names the steps each guideline goes to ({"version": 1, "guidelines": {name: [step ids]}});
 a guideline it does not list goes to every step. A session and the change review (step "review") get only theirs.
 
@@ -39,6 +41,7 @@ a guideline it does not list goes to every step. A session and the change review
   rules.py check <name>                     the text on stdin as it would be saved: its rules and problems, nothing written (JSON)
   rules.py save <name> [--format md|html]   the text on stdin: checked, ids added to new rules, written; the old copy kept as <file>.prev
   rules.py show                             every machine rule, the problems and the checkers (JSON)
+  rules.py level <id> block|warn            set one rule (C5, L8) to Blocks or Warns, in its notepad line or Lint rules.json
   rules.py lint <repo> <path>               the text on stdin against Lint rules.json, by the installed linter (JSON:
                                             findings, and what could not be checked: a missing linter only warns)
   rules.py lint-repo <group> [repo]         every lint rule that holds, over each whole task repository (or the one
@@ -251,7 +254,8 @@ def comment_lines(c, r):
     for a, b in runs(said(c.new)):
         size, span = b - a + 1, range(a, b + 1)
         if size > limit and c.added & set(span) and size > max(before.get(c.same.get(i), 0) for i in span):
-            out.append((a, b, "\n".join(c.new[a - 1:b]), f"a {size}-line comment; make it {limit} line{'s' if limit > 1 else ''} or remove it"))
+            fix = f"make it {limit} line{'s' if limit > 1 else ''} or remove it" if limit else "remove it: names carry the meaning"
+            out.append((a, b, "\n".join(c.new[a - 1:b]), f"a {size}-line comment; {fix}"))
     return out
 
 
@@ -350,6 +354,11 @@ CHECKERS = {
     "plan-pattern": ("plan", "pattern", None, None),
 }
 WHEN = {"code": ["before each edit"], "plan": ["when a Code change approval card is issued"]}
+LEVELS = ("block", "warn")
+
+
+def tag_level(tag):
+    return "block" if tag.split(maxsplit=1)[:1] == ["block"] else "warn"
 
 
 def parse_tag(tag):
@@ -357,14 +366,17 @@ def parse_tag(tag):
         words = shlex.split(tag)
     except ValueError:
         raise ValueError("its tag has a quote that never closes")
+    if words[:1] and words[0] in LEVELS:
+        words = words[1:]
     if not words or words[0] not in CHECKERS:
         raise ValueError(f'"{words[0] if words else ""}" is not a checker; the checkers are {", ".join(CHECKERS)}')
     name, rest = words[0], words[1:]
     target, takes, _, reads = CHECKERS[name]
     args = []
     if takes == "number":
-        if not rest or not rest[0].isdigit() or int(rest[0]) < 1:
-            raise ValueError(f"{name} needs a whole number above 0, as in `check: {name} 60`")
+        least = 0 if name == "comment-lines" else 1
+        if not rest or not rest[0].isdigit() or int(rest[0]) < least:
+            raise ValueError(f"{name} needs a whole number of {least} or more, as in `check: {name} 60`")
         args = [int(rest.pop(0))]
     elif takes == "pattern":
         if not rest:
@@ -401,7 +413,7 @@ def parse(pads):
             else:
                 seen[rid] = where
                 rules.append({"id": rid, "notepad": name, "line": n, "words": words, "check": check, "args": args, "langs": langs,
-                              "target": CHECKERS[check][0], "when": WHEN[CHECKERS[check][0]]})
+                              "target": CHECKERS[check][0], "when": WHEN[CHECKERS[check][0]], "level": tag_level(tag)})
     return rules, problems
 
 
@@ -471,69 +483,9 @@ def code_findings(path, old, new, rules):
     out = []
     for r in rules:
         if reads(r, c.ext):
-            out += [{"rule": r["id"], "words": r["words"], "notepad": r["notepad"], "path": path, "lines": [a, b], "text": text, "what": what}
-                    for a, b, text, what in CHECKERS[r["check"]][2](c, r)]
+            out += [{"rule": r["id"], "words": r["words"], "notepad": r["notepad"], "path": path, "lines": [a, b], "text": text, "what": what,
+                     "level": r["level"]} for a, b, text, what in CHECKERS[r["check"]][2](c, r)]
     return out
-
-
-def waived(g, f, extra):
-    same = lambda s: " ".join(str(s).split())
-    return any(isinstance(i, dict) and i.get("kind") == "rule" and i.get("rule") == f["rule"] and i.get("path") == f["path"]
-               and cards.repo_path(g, i.get("repo") or "") == str(f["repo"]) and same(i.get("text", "")) == same(f["text"]) for i in extra)
-
-
-def where(f):
-    a, b = f["lines"]
-    return f"line {a}" if a == b else f"lines {a}-{b}"
-
-
-def applied(old, tool, ti):
-    if tool == "Write":
-        return str(ti.get("content") or "")
-    text = old
-    for e in (ti.get("edits") or []) if tool == "MultiEdit" else [ti]:
-        a, b = str(e.get("old_string") or ""), str(e.get("new_string") or "")
-        if not a and not text:
-            text = b
-        elif not a or a not in text:
-            return None
-        else:
-            text = text.replace(a, b) if e.get("replace_all") else text.replace(a, b, 1)
-    return text
-
-
-def repo_of(g, p):
-    return max((Path(f) for f in cards.folders(g) if cards.inside(p, f)), key=lambda f: len(f.parts), default=cards.work(g))
-
-
-def edit_refusal(g, tool, ti, cwd, kind=None):
-    if tool not in ("Edit", "Write", "MultiEdit") or (kind and kind != "build"):
-        return None
-    p, w = Path(cwd, str(ti.get("file_path") or "")).resolve(), cards.work(g)
-    if not w or not cards.inside(p, w) or cards.inside(p, g):
-        return None
-    try:
-        old = p.read_text() if p.is_file() else ""
-    except (OSError, UnicodeDecodeError):
-        return None
-    new = applied(old, tool, ti)
-    if new is None:
-        return None
-    repo, path = repo_of(g, p), str(p.relative_to(repo_of(g, p)))
-    extra = cards.load(g / "approach" / "extra.json", [])
-    linted, missing = lint_findings(repo, path, old, new)
-    found = [f for f in code_findings(path, old, new, load()[0]) + linted if not waived(g, {**f, "repo": str(repo)}, extra)]
-    if not found:
-        return None
-    lines = [f'- {f["rule"]} "{f["words"]}" ({f["notepad"]}): {f["path"]} {where(f)}, {f["what"]}.'
-             + (f"\n  ```\n  {f['text'].replace(chr(10), chr(10) + '  ')}\n  ```" if f["text"] else "") for f in found[:10]]
-    first = found[0]
-    return ("Not written: this edit breaks the code rules in the user's Guidelines.\n" + "\n".join(lines)
-            + (f"\n...and {len(found) - 10} more." if len(found) > 10 else "")
-            + f"\nIf one is a false alarm, do not work around it: tell the user in the chat that rule {first['rule']} at "
-            f"{first['path']}:{first['lines'][0]} is a false alarm and why, with the lines above word for word. The user decides with a waiver card."
-            + "".join(f"\n(Not checked: {m})" for m in missing))
-
 
 
 LINT_FILE = "Lint rules.json"
@@ -562,6 +514,8 @@ def lint_problem(r):
             return f"rule \"{r['words']}\", {lang}: \"options\" is a list, as the linter takes them after the severity"
         if "plugin" in e and not isinstance(e["plugin"], str):
             return f"rule \"{r['words']}\", {lang}: \"plugin\" is the npm package the rule comes from"
+    if r.get("level", "warn") not in LEVELS:
+        return f"rule \"{r['words']}\": \"level\" is \"block\" or \"warn\""
     scope = r.get("scope", "global")
     if scope != "global" and scope not in FRAMEWORKS:
         return f"rule \"{r['words']}\": \"scope\" is \"global\" or a framework: {', '.join(FRAMEWORKS)}"
@@ -585,7 +539,7 @@ def lint_rules():
     out, problems = [], []
     for r in data.get("rules") or [] if isinstance(data, dict) else []:
         bad = lint_problem(r) or (None if isinstance(r.get("id"), str) and LINT_ID.fullmatch(r["id"]) else "a rule needs an \"id\" like L1")
-        (problems.append(f"{LINT_FILE}: {bad}") if bad else out.append({**r, "scope": r.get("scope", "global")}))
+        (problems.append(f"{LINT_FILE}: {bad}") if bad else out.append({**r, "scope": r.get("scope", "global"), "level": r.get("level", "warn")}))
     return out, problems
 
 
@@ -709,7 +663,8 @@ def lint_finding(by, path, lines, code, a, b, what):
     if not r or not isinstance(a, int):
         return None
     b = b if isinstance(b, int) and b >= a else a
-    return {"rule": r["id"], "words": r["words"], "notepad": LINT_FILE, "path": path, "lines": [a, b], "text": "\n".join(lines[a - 1:b]), "what": f"{code}: {what}"}
+    return {"rule": r["id"], "words": r["words"], "notepad": LINT_FILE, "path": path, "lines": [a, b], "text": "\n".join(lines[a - 1:b]), "what": f"{code}: {what}",
+            "level": r["level"]}
 
 
 def by_name(rules, lang):
@@ -856,12 +811,15 @@ def strings(v, at):
             yield from strings(x, f"{at}[{i}]")
 
 
-def plan_problems(spec):
+def plan_findings(spec):
     kind, e = spec.get("kind"), spec.get("exact") or {}
     if kind != "implement":
-        return []
-    return [f'{r["id"]} "{r["words"]}" ({r["notepad"]}): "{at}" has "{m[0]}".' for r in load()[0] if r["check"] == "plan-pattern"
-            for at, s in strings(e, "exact") for m in [re.search(r["args"][0], s)] if m]
+        return [], []
+    found = [(r["level"], f'{r["id"]} "{r["words"]}" ({r["notepad"]}): "{at}" has "{m[0]}".') for r in load()[0] if r["check"] == "plan-pattern"
+             for at, s in strings(e, "exact") for m in [re.search(r["args"][0], s)] if m]
+    blocks = [t for level, t in found if level == "block"]
+    return blocks + (["Fix it, or, when there is no way around it, tell the user in the chat: they can set the rule to Warns on the Rules page."]
+                     if blocks else []), [t for level, t in found if level != "block"]
 
 
 def save(name, text, fmt=None):
@@ -905,7 +863,31 @@ def save(name, text, fmt=None):
 
 
 def table(rules):
-    return [{k: r[k] for k in ("id", "notepad", "line", "words", "check", "args", "langs", "target", "when")} for r in rules]
+    return [{k: r[k] for k in ("id", "notepad", "line", "words", "check", "args", "langs", "target", "when", "level")} for r in rules]
+
+
+def set_level(rid, level):
+    if level not in LEVELS:
+        return {"problems": [f"A rule's level is block or warn, not {level}."]}
+    if LINT_ID.fullmatch(rid or ""):
+        f = lint_file()
+        with disk.locked(f.parent / ".lock"):
+            data = json.loads(f.read_text()) if f.exists() else {"rules": []}
+            rule = next((r for r in data.get("rules") or [] if isinstance(r, dict) and r.get("id") == rid), None)
+            if rule is None:
+                return {"problems": [f"There is no lint rule {rid}."]}
+            rule["level"] = level
+            disk.save(f, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        return {"saved": rid, "level": level}
+    rule = next((r for r in load()[0] if r["id"] == rid), None)
+    if rule is None:
+        return {"problems": [f"There is no guideline rule {rid}."]}
+    pad = next(p for p in notepads() if p["name"] == rule["notepad"])
+    lines = text_of(pad).splitlines(keepends=True)
+    tag = {"block": "check: block ", "warn": "check: "}[level]
+    lines[rule["line"] - 1] = re.sub(r"check:\s*(?:(?:block|warn)\s+)?(?!.*check:)", tag, lines[rule["line"] - 1], count=1)
+    out = save(pad["name"], "".join(lines), pad["format"])
+    return {"saved": rid, "level": level} if "saved" in out else out
 
 
 def main(argv):
@@ -936,6 +918,8 @@ def main(argv):
         out = {"folder": str(folder()), "rules": table(rules), "problems": problems,
                "checkers": [{"name": k, "target": t, "argument": a, "reads": sorted(f) if f is not None else "any file"} for k, (t, a, _, f) in CHECKERS.items()],
                "lint": {"file": str(lint_file()), "rules": lint, "problems": lint_bad}}
+    elif cmd == "level" and len(argv) == 3:
+        out = set_level(argv[1], argv[2])
     elif cmd == "lint-repo" and len(argv) in (2, 3):
         out = repo_check(Path(argv[1]).resolve(), argv[2] if len(argv) == 3 else None)
     elif cmd == "lint-report" and len(argv) == 2:
@@ -949,7 +933,7 @@ def main(argv):
         print(HELP, file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))
-    return 1 if isinstance(out, dict) and out.get("problems") and cmd in ("save", "read") else 0
+    return 1 if isinstance(out, dict) and out.get("problems") and cmd in ("save", "read", "level") else 0
 
 
 if __name__ == "__main__":

@@ -144,10 +144,11 @@ You MUST complete each phase before proceeding to the next.
 
 **Scientific method:**
 
-1. **Form Single Hypothesis**
-   - State clearly: "I think X is the root cause because Y"
-   - Write it down
-   - Be specific, not vague
+1. **List Ranked Hypotheses**
+   - When more than one cause is plausible, list them ranked, most common first
+   - Each with a prediction: "if X is the cause, changing Y removes the bug"
+   - Show the list in the chat without waiting, then test from the top
+   - "It happened at the same time" is not proof; no fixed count of hypotheses
 
 2. **Test Minimally**
    - Make the SMALLEST possible change to test hypothesis
@@ -156,7 +157,7 @@ You MUST complete each phase before proceeding to the next.
 
 3. **Verify Before Continuing**
    - Did it work? Yes → Phase 4
-   - Didn't work? Form NEW hypothesis
+   - Didn't work? Record it as ruled out and test the next hypothesis
    - DON'T add more fixes on top
 
 4. **When You Don't Know**
@@ -166,6 +167,8 @@ You MUST complete each phase before proceeding to the next.
    - Research more
 
 ### Phase 4: Implementation
+
+In a step that does not change code (Root cause), stop here and hand the proven cause on; Phase 4 belongs to Build.
 
 **Fix the root cause, not the symptom:**
 

@@ -91,6 +91,17 @@ ok("L4 findings in the baseline are saved but not answered",
 APP_FINDINGS.append({"rule": "L2", "path": "b.js", "lines": [1, 1], "text": "x", "what": "semi: Missing semicolon"})
 out = json.loads(lint_run.run(G, "step2")[1])
 ok("L5 a finding new since the baseline is answered", [f["rule"] for f in out["repos"][0]["runs"][0]["new"]] == ["L2"])
+(APP / "c.js").write_text("old()\nkeep()\nlast()\n")
+git(APP, "add", "c.js")
+git(APP, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
+(APP / "c.js").write_text("old()\nkeep()\nchanged()\n")
+APP_FINDINGS.extend([{"rule": "L3", "path": "c.js", "lines": [1, 1], "text": "old()", "what": "x: in a line this step never touched"},
+                     {"rule": "L4", "path": "c.js", "lines": [3, 3], "text": "changed()", "what": "y: in the changed line"}])
+first = json.loads(lint_run.run(G, "step2")[1])["repos"][0]["runs"][0]
+ok("L6 after a build step, a break in a line the change did not touch is not reported; one in the changed line is",
+   [(f["rule"], f["path"]) for f in first["new"]] == [("L2", "b.js"), ("L4", "c.js")])
+ok("L7 the run also says each rule once, with its count, places and level", [(g["rule"], g["count"], g["at"], g["level"]) for g in first["by_rule"]]
+   == [("L2", 1, ["b.js:1"], "warn"), ("L4", 1, ["c.js:3"], "warn")])
 
 ok("S1 a progress call with no slice done runs no lint",
    progress_call("step2", [{"kind": "case", "state": "done"}]) == "")

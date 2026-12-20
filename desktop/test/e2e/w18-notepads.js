@@ -158,15 +158,15 @@ module.exports = (step, T) => {
   step('W18 a waiver card shows the rule, the file, the exact lines and the reason, with Approve and Reject only', async () => {
     fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
     await T.click(CHAT_TAB);
-    const exact = { rule: 'C3', repo: fx.repo, path: 'app/reminders.js', text: "  console.log('reminder sent', job.id);", why: 'The line is in a script run by hand, never in the server.' };
+    const exact = { rule: 'C3', repo: fx.repo, reason: 'false alarm', findings: [{ path: 'app/reminders.js', text: "  console.log('reminder sent', job.id);" }], why: 'The line is in a script run by hand, never in the server.' };
     const spec = { type: 'approval', kind: 'waiver', title: 'Waive C3 in app/reminders.js', why: 'A rule flagged a line the session says is fine', scope: 'main issue',
       what_will_happen: ['The finding is kept as a false alarm: the rule stops flagging these lines'], what_else_changes: [], after_approve_you_will_be_asked: [], exact };
     const parts = `[document.querySelector('#card .title')?.textContent, [...document.querySelectorAll('#card .kv')].map((k) => [k.firstChild.textContent, k.lastChild.textContent]),
       document.querySelector('#card .ap-exact pre')?.textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)]`;
-    const want = [spec.title, [['Rule', 'C3: No debugging output left in.'], ['File', `app/reminders.js in ${fx.repo}`], ['Why it is a false alarm', exact.why]], exact.text, ['Reject', 'Approve']];
+    const want = [spec.title, [['Rule', 'C3: No debugging output left in.'], ['Reason', 'False alarm: the rule is wrong here'], ['Repository', fx.repo], ['Why', exact.why]], exact.findings[0].text, ['Reject', 'Approve']];
     let made = null;
     try { made = T.newCard(spec); } catch (e) {
-      assert.fail(`the engine did not issue the waiver card: skill/scripts/cards.py kind "waiver" with exact {rule, repo, path, text, why} (it said: ${String(e.stdout || e.message).trim()})`);
+      assert.fail(`the engine did not issue the waiver card: skill/scripts/cards.py kind "waiver" with exact {rule, repo, reason, findings, why} (it said: ${String(e.stdout || e.message).trim()})`);
     }
     await T.until('the waiver card is pinned, its rule named with its words', `document.querySelector('#card .title')?.textContent === ${JSON.stringify(spec.title)} && !document.querySelector('#card').hidden
       && document.querySelector('#card .kv')?.lastChild.textContent.startsWith('C3: ')`);

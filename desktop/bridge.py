@@ -771,6 +771,13 @@ def rules_show(issue, g):
     return {**out, "notepads": notepads_list(issue, g)["notepads"]}
 
 
+def rule_level(issue: str, g: Path, rule: str, level: str) -> dict:
+    ok, out = rules_cli("level", str(rule), str(level))
+    if not ok:
+        return {"ok": False, "status": "Not saved: " + " ".join(out.get("problems") or [])}
+    return {"ok": True, "status": f"{rule} now {'blocks' if level == 'block' else 'warns'}."}
+
+
 def lint_repo(issue: str, g: Path, run: bool = False, report: bool = False) -> dict:
     if not run:
         return R.load(g / "lint-repo.json", {}) or {"repos": []}
@@ -1392,7 +1399,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "taskdoc_rename": taskdoc_rename, "taskdoc_remove": taskdoc_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "rule_level": rule_level, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
             "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
             "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "agents_board": agents_board, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,

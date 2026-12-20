@@ -20,11 +20,11 @@ Existing code is not rewritten at once. Each check keeps a list of the breaks th
 |---|---|---|
 | 1 | No comments | Names carry the meaning. No line comments, no block comments, no docstrings, no commented-out code, no TODO notes. A script's help is a string it prints on `--help`. |
 | 2 | No turning a check off | No `eslint-disable`, `noqa`, `type: ignore` or similar. A rule that looks wrong is raised with the user, and the rule is changed, not silenced. |
-| 3 | One idea per function | A function does one thing its name says. 60 lines at most; within the linters' own limits for complexity, nesting and number of parameters. |
+| 3 | One idea per function | A function does one job, which its verb-phrase name says; code that can only be understood together stays in one function. 60 lines at most; within the linters' own limits for complexity, nesting and number of parameters. |
 | 4 | Clear names | A function is a verb phrase (`refreshComments`, `read_handoff`); a value is what it holds (`openTasks`, `step_files`). No abbreviations the user would not say. |
 | 5 | No recursion | A function never calls itself. Walk trees with a loop and a list of what is left to visit. |
 | 6 | No timers or polling | No `setInterval`, no `setTimeout` that starts itself again, no `while True` with `sleep`. Refresh from an event: a file-watcher event, a main-process event, window focus, a button. |
-| 7 | Reuse, never copy | Search for an existing function first, in JavaScript and Python alike. Shared code has one owner; a second copy is a bug. |
+| 7 | Reuse, never copy | Search for an existing function first, in JavaScript and Python alike. Shared code has one owner; a second copy of the same rule is a bug. |
 | 8 | Nothing nobody asked for | No option, wrapper, layer or setting that no one needs today. |
 | 9 | Errors are never swallowed | An error is shown to the user or passed up with what was being done; never an empty `catch` or `except: pass`. |
 | 10 | A change ships with its test | A window part has its `desktop/test/e2e/wNN-<part>.js`; an engine change its `skill/scripts/test_*`. |
@@ -102,7 +102,7 @@ These rules come from the coding-discipline contract, adapted to ai_sloth. Where
 |---|---|---|
 | W12 | Pin today's behaviour first | Find the test that covers the path; if there is none, write one for how it works now and see it pass before changing it. |
 | W13 | Count a repeated rule exactly | When the change is a rule that appears in several places, search the expression itself and list every place. Changing some and not others is the user's call, said out loud. |
-| W14 | Add rather than change | A new function or optional field keeps every caller correct; a changed signature, default or return shape makes every caller a question to check. |
+| W14 | Add rather than change | Add a new function when callers must stay as they are; when you replace one, move every caller and delete it (Code guidelines C23). A changed signature, default or return shape makes every caller a question to check. |
 | W15 | Check callers both ways | Backwards: every place that calls what you changed, how you found them (a search can miss renamed imports), which a test covers. Forwards: everything that now gets new data or a new shape, and what it does with it. |
 | W16 | Deleting a check changes what it kept out | Before removing a filter or guard, write what it was keeping out and confirm from the code that writes the data whether that can happen. |
 

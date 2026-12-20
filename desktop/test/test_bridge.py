@@ -1219,8 +1219,8 @@ bridge.R.SET.CONFIG = REAL_CONFIG
 shown = bridge.call("g", SG, "rules_show", {})
 check("rules_show: the shipped notepads' rules in the test's settings folder, none wrong, and the notepads by file name for their tabs",
       (shown["folder"], shown["problems"], next(r["words"] for r in shown["rules"] if r["id"] == "C1"), [n["name"] for n in shown["notepads"]]),
-      (str(bridge.R.SET.notepads_dir()), [], "A comment is one line at most, a /** */ doc block or a Python docstring too.",
-       ["Code guidelines.md", "Planning guidelines.md", "Prettier guidelines.md", "Session rules.md"]))
+      (str(bridge.R.SET.notepads_dir()), [], "No comments: names carry the meaning. No line or block comments, doc blocks or docstrings. A reason the code cannot show goes into a named constant, a named function or a test's name; a known shortcut, and when to upgrade it, goes into the decision log.",
+       ["Code guidelines.md", "Planning guidelines.md", "Prettier guidelines.md", "Review guidelines.md", "Session rules.md"]))
 
 bridge.R.SET.CONFIG = D / "skillcfg" / "config.json"
 CH = D / "claude-home"
@@ -1245,7 +1245,7 @@ check("skills_list: the bundled skills by their source in sources.json order; ea
       ([b["source"] for b in got["bundled"]], [s["name"] for b in got["bundled"] if b["source"] == "superpowers" for s in b["skills"]], plans["full"], plans["types"],
        bridge.call("g", SG, "skill_read", {"skill": "ai-sloth:writing-plans"})["text"].startswith("---\nname: writing-plans\n"),
        bridge.call("g", SG, "skill_save", {"skill": "ai-sloth:writing-plans", "text": "x"})),
-      (["pstack", "ponytail", "superpowers", "user", "ai_sloth"], ["brainstorming", "executing-plans", "receiving-code-review", "systematic-debugging", "writing-plans"],
+      (["pstack", "ponytail", "superpowers", "mattpocock", "user", "ai_sloth"], ["brainstorming", "executing-plans", "receiving-code-review", "systematic-debugging", "writing-plans"],
        "ai-sloth:writing-plans", [{"name": "Plan", "icon": "checklist"}], True, {"problems": ["There is no skill ai-sloth:writing-plans; make one with new."]}))
 BAD_SKILLS = ("coding-discipline", "aisloth:../x", "../aisloth:coding-discipline", "aisloth:Kick", "-x:y", "", None, ["aisloth:coding-discipline"])
 check("skills: a name that is not <plugin>:<name> is refused by every call before the engine is asked",

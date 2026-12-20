@@ -235,9 +235,11 @@ build_prompt() {
 - Guidelines, the user's rules for every task: $("$PY" "$SKILL/scripts/rules.py" names "$st" 2>/dev/null || echo "none (they could not be read)").
   Read each one in full with mcp__notepad__guidelines (its name) before you plan or write code, and follow them.
   Only the user changes them, in the window; no session writes their folder. A line that ends in a \`check:\` tag is
-  also checked by machine: an edit that breaks a code rule is refused before it is written, and a plan that breaks a
-  plan rule is refused. A false alarm is never worked around: put a waiver card to the user (kind waiver, below)
-  with the refused lines word for word and why the rule is wrong there.
+  also checked by machine, and so are the rules in Lint rules. Every rule Warns: the edit or card goes through and the
+  guard says what it breaks; tell the user in one short line, grouped by rule (its id and words, how many, where), never
+  one message per break. A rule the user set to Blocks refuses the edit or plan. A refusal is never worked around: fix
+  it, or tell the user and put ONE waiver card per rule (kind waiver, below), reason "false alarm" (the rule is wrong
+  here) or "no way around it" (it is right, but this change cannot keep it), with every refused text of that rule.
 - Secrets: the user saves them in the window's Secrets screen; they stay saved through every restart and stop, and
   only the user removes them. Use one only with your tool mcp__notepad__use_secret (names, and a command using
   \$NAME); mcp__notepad__list_secrets gives the names. You never see a value (details further down).
@@ -370,7 +372,7 @@ for a yes is refused.
 | push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |
 | pull-request | "repo", "base" (the branch it goes into), "head" (the pushed branch it comes from, on origin), "title", "body" (the whole description), optional "draft": true |
 | pull-request-edit | "repo", "number" (the open pull request), "title", "body" (the new title and the whole new description) |
-| waiver | "rule" (its id), "repo", "path" (inside the repo), "text" (the lines the rule refused, word for word), "why" (why it is a false alarm) |
+| waiver | "rule" (its id; one card per rule), "repo", "reason" ("false alarm" or "no way around it"), "findings": [{"path" (inside the repo), "text" (the lines the rule refused, word for word)}] (every break of that rule in this change), "why" |
 | lint-rule | "words" (the user's rule as they said it), "scope" ("global", or the framework it is for: react, vue, next, django, fastapi), "enforce": per language it is for, {"javascript": {"linter": "eslint", "rule", "plugin" (its npm package, when not core), "options" (a list)}} or {"python": {"linter": "ruff", "rule" (a code or a list)}} |
 
 The ai_sloth commands, for reference:

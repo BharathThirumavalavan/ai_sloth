@@ -11,13 +11,16 @@
     "The evidence is a guess ('probably the cache')"
   ],
   "instruction": [
-    "Reproduce the bug first: what the user did, what they saw, what they should have seen.",
-    "Follow the symptom back to its cause. Each claim has evidence: a file and line (file:<repo>/<path>#L<n>), a log line, a request and response, or a command and its output. Ask 'why' until the answer is a cause, not another symptom.",
+    "Before any theory, build one command that shows the user's exact symptom (an existing test, a curl, or a throwaway script outside the repo), run it once, and save the command and its output with `evidence_add`. If none can be built, say what was tried and ask.",
+    "Halve the search: read git log and blame for the failing file first. For something that used to work, run `git bisect run <the reproducing command>` in a detached temporary worktree, not the task's worktree. In a chain of parts, check the data at the midpoint.",
+    "When more than one cause is plausible, list them ranked, each with a prediction ('if X is the cause, changing Y removes the bug'), show the list in the chat without waiting, then test the most common first, one change per test. 'It happened at the same time' is not proof.",
+    "Follow the symptom back to its cause. Each claim has evidence: a file and line (file:<repo>/<path>#L<n>), a log line, a request and response, or a command and its output. Ask 'why' until the answer is a cause, not another symptom; a guard or retry is not a cause.",
+    "Record every ruled-out cause with what was tested. Search the code for the same pattern and list every place. If no test can reach the bug where it happens, record that as a finding for Plan.",
     "Explain it to the user in plain words: a numbered story of what happened, then the same with the technical words, each explained the first time. Draw it as a Mermaid diagram when the flow has more than a couple of hops.",
     "Save the explanation as a document (`add_doc`, kind report), with the evidence linked by address.",
     "Write the case that proves the bug with `cases_card`: what goes in, what comes out today, what should come out.",
     "Ask the user in the chat whether the explanation makes sense to them before the step ends; their understanding is the goal, not your certainty.",
-    "End with `handoff_write`. Agreed holds the cause and the case, in the user's words."
+    "End with `handoff_write`. Agreed holds the cause and the case, in the user's words, with the reproducing command, the same-pattern list and any missing-test finding."
   ],
   "skills": ["systematic-debugging", "why", "handoff"],
   "mcp_tools": [],
