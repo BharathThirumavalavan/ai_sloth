@@ -2,7 +2,8 @@
 
 ai_sloth is an Electron window plus a shell engine that runs Claude Code sessions on one task, each started by type
 from the + in Sessions.
-Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.md](DESIGN.md).
+Read [GOALS.md](GOALS.md) first: what ai_sloth is for and the rules every choice is checked against.
+Then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.md](DESIGN.md).
 
 The chat is the main module: every other area serves it. Rank work by its effect on the chat, fix chat problems first
 (over-wordy replies are the main one), and never trade chat space or clarity for another area.
@@ -30,7 +31,7 @@ with a throwaway `CLAUDE_GROUP_CONFIG`. A change ships with its test; a window p
 
 | Rule | In practice |
 |---|---|
-| No comments | Follow [CODING.md](CODING.md): no comments or docstrings at all; names carry the meaning, a script's help is a printed string |
+| A comment is a last resort | Follow [CODING.md](CODING.md): names carry the meaning; at most one line saying why, when the code cannot show it; no docstrings; a script's help is a printed string |
 | Readable, easy to read and write | Short functions, plain names, one idea per function |
 | Reuse, never copy | Search for an existing function first, in JavaScript and Python alike; shared code has one owner |
 | Tailwind's standard scale only | `mx-2`, never `mx-[10px]`; `test/no-arbitrary.test.js` fails on a bracket class |

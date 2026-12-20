@@ -205,5 +205,5 @@ Sizes are estimates from reading the code, not from building it. Not verified: w
 
 - `/home/bharath/Downloads/Working with AI coding tools under deadline pressure.md` (14% report "AI brain fry", 18% in software roles; Yegge's 4 to 5 hours a day is one practitioner's limit)
 - `/home/bharath/.claude/readable/research/readability.md`, `visualization.md`, `charts-and-animation.md`, and `readable/standard.md`, `rules.md`
-- `research-alignment.md`, `direction.md`, `reply-rules.md` (this folder)
+- `research-alignment.md` (this folder), and the 14 Dec direction and reply rules (since replaced by `GOALS.md`)
 - Blind test: `abtest2.json`, `abkey2.json`, `abtest.json`, `abkey.json` in `blind-test/`
