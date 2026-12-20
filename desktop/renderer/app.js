@@ -190,6 +190,7 @@ function status(text, kind = '', action) {
   clearTimeout(statusTimer);
   if (action) Tabs.paint();
   if (said) M3.motion.fadeIn(el);
+  if (said && role === 'fail') Statusbar.remember({ source: 'error', icon: 'error', title: 'Error', text: said });
   if (said && role !== 'fail') statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
 }
 
