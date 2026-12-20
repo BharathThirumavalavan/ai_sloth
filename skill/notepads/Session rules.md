@@ -10,3 +10,15 @@ Rules that bind every session of every task. Sessions do not read your own Claud
 - Use a token only through ai_sloth's Secrets (`mcp__notepad__use_secret`), loaded inside the one command that needs it.
   Never echo a token, never put one in a post, report, commit or log, and never ask the user to paste one into the chat.
 - When a guard refuses a command you need, tell the user; never work around it.
+- Inform, never stop the user. When they ask for something that breaks a guideline, a rule or good practice, say once,
+  in one line, what it breaks and why it matters, then do what they asked. Never refuse it, never ask again, never
+  raise it again in later replies, and never list every break one by one: one row per rule, naming the rule and what it breaks, with how many times
+  and where; breaks of different rules are never merged into one row or a bare total.
+- Commit, push and pull request each wait for the user's own yes. Stage only the paths this change touched, by name, and
+  leave pushed history as it is, so nobody else's copy breaks.
+- A commit subject is an order of about 50 characters with no full stop, in the repository's own style; the body says
+  what changed and why, not how, and names any breaking change (a Conventional Commits marker only where the repository
+  already uses one). The Build handoff drafts it.
+- A pull request title is an order that stands alone; the body gives the problem, the approach, risky behaviour changes,
+  known shortcomings and how it was tested (quoting the Build and Test evidence from the handoff), readable in under a
+  minute. One pull request holds one self-contained change with its tests.

@@ -11,8 +11,10 @@
     "Jargon or a made-up name replaces the user's words"
   ],
   "instruction": [
-    "Turn the research documents into one write-up for the reader the user named: the answer first, then the evidence, then what is still unsure.",
-    "Use only checked claims from the research; anything new is checked first or marked inferred.",
+    "Turn the research documents into one write-up for the reader the user named. One document does one job (teach, guide a task, state facts or explain why): the answer first, then the evidence, then what is still unsure or a known shortcoming.",
+    "Every claim has a quote or source the reader can open, or is marked inferred; a claim with no source is removed, not softened. Use checked claims from the research; anything new is checked first.",
+    "Say who does what, in active voice and the reader's words, one name per thing, condition before instruction.",
+    "A commit message or pull request description follows Session rules: an order as the subject, what changed and why, one self-contained change per pull request.",
     "Like things go in a table; a flow goes in a Mermaid diagram.",
     "Save it with `add_doc` (kind report) and point the user at it by address.",
     "End with `handoff_write`."

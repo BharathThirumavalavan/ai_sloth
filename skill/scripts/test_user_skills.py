@@ -19,6 +19,8 @@ HERE = Path(__file__).resolve().parent
 for part in ("steps", "schema"):
     shutil.copytree(HERE.parent / part, T / "root" / part)
 steps.ROOT = T / "root"
+RESEARCH = T / "root" / "steps" / "research.json"
+RESEARCH.write_text(json.dumps({**json.loads(RESEARCH.read_text()), "user_skills": ["deep-research"]}))
 G = T / "group"
 G.mkdir()
 failed = []

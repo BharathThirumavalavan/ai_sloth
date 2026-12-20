@@ -12,16 +12,16 @@
     "A slice split by layer (all backend, then all frontend) instead of by behaviour"
   ],
   "instruction": [
-    "Read the agreed cases from the handoff. Plan with the code in mind: find what already exists (helpers, patterns, similar features) before proposing anything new.",
+    "Read the agreed cases and size from the handoff. Plan with the code in mind: find what already exists (helpers, patterns, similar features) before proposing anything new. Fit the plan to the agreed size, or ask for a bigger one with `push_back`.",
     "For a bug, plan the fix of the proven root cause, not the symptom; the case that proves the bug is the first case to pass.",
-    "Show the ways with `plan_card`: as many as really differ, each with how it works and what it costs; a recommendation only when you have a real one. In Quest, show ways only when there is a real choice.",
-    "List the files each change touches, by address, and what else each change affects (callers, tests, config).",
-    "In Boss fight, cut slices: each makes at least one case work end to end; slice 1 is the thinnest; split by behaviour, never by layer; each small enough to read in one sitting.",
+    "Show the ways with `plan_card`, as long as the choice is unclear: one way when it is obvious, at least two that differ as a whole when the choice is real, each with how it works and what it costs; a recommendation only when you have a real one. Write each real choice as a D-line on the card and in doc:plan (Planning guidelines P8, P15).",
+    "List the files each change touches, by address, and what else each change affects (callers, tests, config); blast-radius finds the callers a new way moves off the old one.",
+    "In Boss fight, cut slices: each makes at least one case work end to end and carries its own test; slice 1 is the thinnest; split by behaviour, not by layer. Aim for about 100 changed lines per plan step; near 1000 the plan splits it; renames and moves are their own step, and reshaping comes first.",
     "Show the plan in small groups on the card, never everything at once. Save it as doc:plan.",
-    "Every decision goes through `decision_add`; anything you assume is a progress item marked assumed.",
+    "Every decision goes through `decision_add`, with its cost when it is hard to undo; anything you assume is a progress item marked assumed.",
     "End with `handoff_write`. Agreed holds the chosen way, files and slices."
   ],
-  "skills": ["writing-plans", "architect", "how", "ponytail", "principle-subtract-before-you-add", "blast-radius", "handoff"],
+  "skills": ["writing-plans", "architect", "how", "why", "ponytail", "principle-subtract-before-you-add", "principle-model-the-domain", "principle-boundary-discipline", "principle-migrate-callers-then-delete-legacy-apis", "blast-radius", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Bash", "Agent"],
   "app_tools": ["browser","plan_card", "push_back", "progress", "add_word", "decision_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "lint_run","skill_request", "read", "list", "handoff_read", "handoff_write"],

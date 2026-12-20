@@ -87,12 +87,23 @@ function paintRulesTab(host) {
     lintSection(GP.rules?.lint),
     !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Guideline rules' }, M3.header({ title: 'Guideline rules', size: 'medium' }),
       !rules.length ? quietLine('No rules yet: a guideline line that ends in a check: tag is one.')
-        : h('div', { class: 'flex flex-col' }, ruleLine(['Rule', 'What it says', 'Guideline', 'Checker', 'Checks', 'When'], 'h-8 text-label-medium-emphasized text-on-surface-variant'),
+        : h('div', { class: 'flex flex-col' }, ruleLine(['Rule', 'What it says', 'Guideline', 'Checker', 'Checks', 'When', 'Level'], 'h-8 text-label-medium-emphasized text-on-surface-variant'),
           rules.map((r) => withId(ruleLine([r.id, M3.tooltip(h('span', { text: r.words }), r.words), notepad(r),
-            [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')],
+            [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', '), levelChip(r)],
           'h-10 border-0 border-b border-solid border-outline-variant text-body-medium text-on-surface'), null, { 'data-rule': r.id }))))));
 }
-const RULE_COLUMNS = ['w-12 font-mono', 'min-w-0 flex-1', 'w-36', 'w-44 font-mono', 'w-28', 'w-28'];
+const RULE_COLUMNS = ['w-12 font-mono', 'min-w-0 flex-1', 'w-36', 'w-44 font-mono', 'w-28', 'w-28', 'w-32'];
+function levelChip(r) {
+  const pick = async (level) => {
+    const said = await api.call('rule_level', { rule: r.id, level });
+    status(said.status, said.ok ? 'ok' : 'bad');
+    if (said.ok) await refreshGlobals();
+  };
+  const blocks = r.level === 'block';
+  return withId(M3.filterChip({ label: blocks ? 'Blocks' : 'Warns', selected: blocks, menu: () => [
+    { label: 'Blocks', value: 'block', selected: blocks, onClick: () => pick('block') },
+    { label: 'Warns', value: 'warn', selected: !blocks, onClick: () => pick('warn') }] }), null, { 'data-level': r.id });
+}
 const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3 ${cls}` },
   cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} shrink-0 truncate` }, c)));
 function warnBanner(text) {
@@ -105,6 +116,7 @@ function lintSection(lint) {
   const row = (r, lang, e) => {
     const el = M3.ruleRow({ rule: r.words, language: languageName(lang), maps: lintMaps(e) });
     el.dataset.lint = el.title = r.id;
+    el.append(h('span', { class: 'w-32 shrink-0' }, levelChip(r)));
     return el;
   };
   const scopes = [...new Set(rules.map((r) => r.scope || 'global'))].sort((a, b) => (b === 'global') - (a === 'global') || a.localeCompare(b));
@@ -113,7 +125,7 @@ function lintSection(lint) {
   const busy = GP.checking ? [h('span', { class: 'lint-checking text-body-medium text-on-surface-variant', role: 'status', text: 'Checking…' })] : [];
   return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint', size: 'medium', actions: busy }),
     rules.length ? h('div', { class: 'flex flex-col' },
-      h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
+      h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' }), h('span', { class: 'w-32', text: 'Level' })),
       scopes.map(group))
       : quietLine('No lint rules yet: a card asks you before a new one is kept.'),
     S.st ? lintCards().map(rulePinned) : null,

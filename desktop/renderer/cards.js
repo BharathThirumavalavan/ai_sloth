@@ -10,9 +10,17 @@ function filesTable(files) {
   return [h('div', { class: 'table-scroll md' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: plural(files.length, 'file') }), h('th', { text: 'added' }), h('th', { text: 'removed' }))), body)), more];
 }
 
+const WAIVER_REASONS = { 'false alarm': 'False alarm: the rule is wrong here', 'no way around it': 'Real, no way around it' };
+function waivedTable(findings) {
+  const row = (f) => h('tr', {}, h('td', { text: f.path }), h('td', {}, h('pre', { text: f.text })));
+  const body = h('tbody', {}, findings.slice(0, 3).map(row));
+  const more = findings.length > 3 && M3.button({ label: `and ${findings.length - 3} more`, variant: 'text', onClick: () => { body.replaceChildren(...findings.map(row)); more.remove(); } });
+  return [h('div', { class: 'table-scroll md', 'data-waived': String(findings.length) }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: plural(findings.length, 'break') }), h('th', { text: 'The lines, exactly' }))), body)), more];
+}
+
 function exactBlock(c) {
   const e = c.exact || {};
-  if (c.kind === 'waiver') return [kv('Rule', ruleName(e.rule)), kv('File', `${e.path} in ${e.repo}`), boxed('The lines, exactly', e.text), kv('Why it is a false alarm', e.why)];
+  if (c.kind === 'waiver') return [kv('Rule', ruleName(e.rule)), kv('Reason', WAIVER_REASONS[e.reason] || e.reason), kv('Repository', e.repo), waivedTable(e.findings || []), kv('Why', e.why)];
   if (c.kind === 'implement') {
     return [h('div', { class: 'table-scroll md' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', { text: '#' }), h('th', { text: 'What changes' }), h('th', { text: 'Why' }), h('th', { text: 'What else it changes' }))),
@@ -32,6 +40,7 @@ function cardBody(c) {
   return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
     c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null,
     part('Asked next', c.after_approve_you_will_be_asked, 'ul'),
+    part('Warnings: rules it goes against', c.warnings, 'ul'),
     h('div', { class: 'ap-exact' }, exactBlock(c))];
 }
 

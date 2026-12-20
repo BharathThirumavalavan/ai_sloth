@@ -65,12 +65,15 @@ def found(path, new, old="", rule=None):
     return [f for f in rules.code_findings(path, old, new, rules.load()[0]) if rule is None or f["rule"] == rule]
 
 
-ok("N1 the first run copies the four shipped notepads in, A to Z; Lint guidelines is no longer one", [p["name"] for p in rules.notepads()] == ["Code guidelines", "Planning guidelines", "Prettier guidelines", "Session rules"]
+ok("N1 the first run copies the five shipped notepads in, A to Z; Lint guidelines is no longer one", [p["name"] for p in rules.notepads()] == ["Code guidelines", "Planning guidelines", "Prettier guidelines", "Review guidelines", "Session rules"]
    and SET.notepads_dir() == T / "notepads")
+ok("N1b the shipped steps.json sends Review guidelines to the review and build steps only, the rest to every step",
+   rules.step_map() == ({"Review guidelines": ["review", "implement"]}, []) and "Review guidelines" not in [p["name"] for p in rules.for_step("plan")]
+   and "Review guidelines" in [p["name"] for p in rules.for_step("implement")])
 R, P = rules.load()
 ok("N2 the shipped notepads hold six machine rules and no problems; C1 is the user's comment rule", len(R) == 6 and P == []
-   and (R[0]["id"], R[0]["check"], R[0]["args"]) == ("C1", "comment-lines", [1]) and [r["id"] for r in R if r["target"] == "plan"] == ["P3"])
-ok("N3 the notepad's own words stay with the rule", R[0]["words"] == "A comment is one line at most, a /** */ doc block or a Python docstring too." and R[0]["notepad"] == "Code guidelines")
+   and (R[0]["id"], R[0]["check"], R[0]["args"]) == ("C1", "comment-lines", [0]) and [r["id"] for r in R if r["target"] == "plan"] == ["P3"])
+ok("N3 the notepad's own words stay with the rule", R[0]["words"].startswith("No comments: names carry the meaning. No line or block comments, doc blocks or docstrings. ") and R[0]["notepad"] == "Code guidelines")
 ok("N3b what a linter has no rule for stays a checked line, in the files no linter reads",
    [(r["id"], r["langs"]) for r in R if r["id"] in ("C3", "C5", "C6")] == [("C3", ["py"]), ("C5", ["py"]), ("C6", ["py"])])
 _, bad = rules.parse([("x", "md", "- No sleep `check: pattern \"sleep\"`\n- C9 a `check: magic`\n- C8 b `check: pattern \"(\"`\n"
@@ -81,13 +84,13 @@ hr, hp = rules.parse([("h", "html", "<ul><li>C30 No sleep in tests. <code>check:
 ok("N5 an HTML notepad's tagged line is a rule too", hp == [] and hr[0]["id"] == "C30" and hr[0]["langs"] == ["py"] and hr[0]["args"] == ["time\\.sleep\\("])
 s = rules.save("Team", "# Team\n\n- No any in TypeScript. `check: pattern \":\\s*any\\b\" ts,tsx`\n- P20 No step is left to decide. `check: plan-pattern \"\\bTBD\\b\"`\n")
 team = (T / "notepads" / "Team.md").read_text()
-ok("N6 saving a new notepad adds the next free id to a new rule line", s.get("added") == ["C10"] and "- C10 No any in TypeScript." in team)
+ok("N6 saving a new notepad adds the next free id to a new rule line", s.get("added") == ["C31"] and "- C31 No any in TypeScript." in team)
 before = team
 s = rules.save("Team", "- C11 x `check: magic`\n")
 ok("N7 a notepad with a broken rule is not saved and the file is unchanged", "is not a checker" in s["problems"][0] and (T / "notepads" / "Team.md").read_text() == before)
 rules.save("Team", before + "\nA plain line.\n")
 ok("N8 a save keeps the old copy as .prev and the list stays A to Z", (T / "notepads" / "Team.md.prev").read_text() == before
-   and [p["name"] for p in rules.notepads()] == ["Code guidelines", "Planning guidelines", "Prettier guidelines", "Session rules", "Team"])
+   and [p["name"] for p in rules.notepads()] == ["Code guidelines", "Planning guidelines", "Prettier guidelines", "Review guidelines", "Session rules", "Team"])
 for f in ("Session rules.md", ".shipped", "Code guidelines.md"):
     (T / "notepads" / f).rename(T / f)
 older = [p["name"] for p in rules.notepads()]
@@ -102,14 +105,14 @@ pv = subprocess.run([sys.executable, str(HERE / "rules.py"), "check", "Team"], i
 ok("N10 the preview names a duplicate id across notepads and writes nothing", "already used" in json.loads(pv.stdout)["problems"][0]
    and (T / "notepads" / "Team.md").read_text().startswith("# Team"))
 show = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, text=True).stdout)
-ok("N11 show lists every rule with when it is checked", [r["id"] for r in show["rules"]] == ["C1", "C3", "C4", "C5", "C6", "P3", "C10", "P20"]
+ok("N11 show lists every rule with when it is checked", [r["id"] for r in show["rules"]] == ["C1", "C3", "C4", "C5", "C6", "P3", "C31", "P20"]
    and show["rules"][0]["when"] == ["before each edit"])
 
 (T / "notepads" / "Code guidelines.md").write_text("# Code guidelines\n\n" + "".join(f"- {line}\n" for line in (
-    "C1 A comment is one line at most, a /** */ doc block or a Python docstring too. `check: comment-lines 1`",
-    "C2 No TODO, FIXME, XXX or HACK left in code. `check: todo`", "C3 No debugging output left in. `check: debug-print`",
-    "C4 No commented-out code. `check: commented-code`", "C5 A function is 60 lines at most. `check: function-lines 60`",
-    "C6 A file is 1000 lines at most. `check: file-lines 1000`", "C7 Search for an existing function before writing a new one.")))
+    "C1 A comment is one line at most, a /** */ doc block or a Python docstring too. `check: block comment-lines 1`",
+    "C2 No TODO, FIXME, XXX or HACK left in code. `check: block todo`", "C3 No debugging output left in. `check: block debug-print`",
+    "C4 No commented-out code. `check: block commented-code`", "C5 A function is 60 lines at most. `check: block function-lines 60`",
+    "C6 A file is 1000 lines at most. `check: block file-lines 1000`", "C7 Search for an existing function before writing a new one.")))
 def comment(ext, *lines):
     mark = rules.LANGS[ext]["line"]
     return "".join(f"{mark} {l}\n" if mark else f"/* {l} */\n" for l in lines)
@@ -149,12 +152,12 @@ for ext, head, tail in [("py", "def f():\n", "    return 1\n")] + [(e, "function
 for ext in ("py", "md", "txt"):
     ok(f"C6 {ext}: a new 1200-line file breaks, a 900-line one passes", found(f"a.{ext}", "x\n" * 1200, rule="C6") and not found(f"a.{ext}", "x\n" * 900, rule="C6"))
 for ext in ("ts", "tsx"):
-    ok(f"C10 pattern {ext}: ': any' breaks, a typed line passes", found(f"a.{ext}", "let x: any = 1\n", rule="C10") and not found(f"a.{ext}", "let x: number = 1\n", rule="C10"))
-ok("C10 pattern: a file type the rule does not list is not read", not found("a.py", "x: any = 1\n", rule="C10"))
+    ok(f"C31 pattern {ext}: ': any' breaks, a typed line passes", found(f"a.{ext}", "let x: any = 1\n", rule="C31") and not found(f"a.{ext}", "let x: number = 1\n", rule="C31"))
+ok("C31 pattern: a file type the rule does not list is not read", not found("a.py", "x: any = 1\n", rule="C31"))
 
 A = REPO / "api" / "a.py"
 why = edit(A, "VALUE = 1", "# first line\n# second line\nVALUE = 1")
-ok("G1 an edit adding a two-line comment is refused with rule, file and lines", why and "C1" in why and "api/a.py lines 7-8" in why and "is a false alarm and why" in why)
+ok("G1 an edit adding a two-line comment is refused with rule, file and lines", why and "C1" in why and "api/a.py lines 7-8" in why and "no way around it" in why)
 ok("G1 an edit adding a one-line comment is allowed", edit(A, "VALUE = 1", "# only line\nVALUE = 1") is None)
 ok("G2 a line added to an old comment makes it longer: refused", "lines 3-6, a 4-line comment" in (edit(A, "# three note", "# three note\n# four note") or ""))
 ok("G3 one word changed inside an old three-line comment is allowed", edit(A, "# two note", "# two notes") is None)
@@ -179,7 +182,8 @@ ok("G13 no session writes a global notepad, by a file tool or the shell", "a ses
 
 spec = {"type": "approval", "kind": "waiver", "title": "Let one two-line comment through", "why": "The license header must be two lines",
         "scope": "main issue", "what_will_happen": ["These two lines pass rule C1"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
-        "exact": {"rule": "C1", "repo": "app", "path": "api/a.py", "text": "# first line\n# second line", "why": "a license header"}}
+        "exact": {"rule": "C1", "repo": "app", "reason": "no way around it", "findings": [{"path": "api/a.py", "text": "# first line\n# second line"}],
+                  "why": "a license header"}}
 made = cards.new(G, spec)
 card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
 ok("W1 the waiver card waits for the user; nothing passes before", "C1" in (edit(A, "VALUE = 1", "# first line\n# second line\nVALUE = 1") or ""))
@@ -190,24 +194,68 @@ ok("W3 the exact text now passes", edit(A, "VALUE = 1", "# first  line\n# second
 ok("W4 any other text is still refused", "C1" in (edit(A, "VALUE = 1", "# other line\n# second line\nVALUE = 1") or ""))
 ok("W6 a waiver for a rule that is not in the notepads is refused", "no code rule C99" in " ".join(cards.new(G, {**spec, "exact": {**spec["exact"], "rule": "C99"}})["problems"]))
 ok("W7 Approve always never answers a waiver card", "waiver" in cards.NEVER_ALWAYS)
+ok("W8 the no-way-around-it reason is kept with the waiver; a waiver with another reason is not issued",
+   json.loads((G / "approach" / "extra.json").read_text())[0]["reason"] == "no way around it"
+   and any("reason" in p for p in cards.new(G, {**spec, "exact": {**spec["exact"], "reason": "because"}})["problems"]))
 
-plan = rules.plan_problems({"kind": "implement", "exact": {"plan_version": 1, "areas": [{"change": "Reminders move to TBD", "why": "asked"}]}})
-ok("P20 a plan card breaking a plan rule (TBD) is refused, naming the field", plan == ['P20 "No step is left to decide." (Team): "exact.areas[1].change" has "TBD".'])
-(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Reminders move to TBD | asked | none |\n")
-cli = subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True)
-(G / "plan.json").write_text(cli.stdout)
-made = subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json")], capture_output=True, text=True)
-ok("P20 group.sh's own path (cards.py new) refuses that plan's card", made.returncode == 1 and "P20" in made.stdout)
-(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Reminders move to 9am | asked | none |\n")
-(G / "plan.json").write_text(subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True).stdout)
-made = json.loads(subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json")], capture_output=True, text=True).stdout)
-ok("a plan card that keeps the plan rules is issued with no model reading it", "id" in made and not list((G / "cards").glob("*.rules.json")))
+FIVE = "".join(f"# note {i} one\n# note {i} two\nV{i} = {i}\n" for i in range(5))
+why = edit(A, "VALUE = 1", FIVE + "VALUE = 1")
+ok("WG1 five breaks of one Blocks rule are told as one row: the rule, its words, the count, three places and the rest folded",
+   why.count("\n- ") == 1 and 'C1 "A comment is one line at most' in why and "5 breaks, at api/a.py lines 7-8" in why and "and 2 more" in why)
+group = {**spec, "title": "Let five two-line notes through", "exact": {**spec["exact"], "reason": "false alarm", "findings": [
+    {"path": "api/a.py", "text": f"# note {i} one\n# note {i} two"} for i in range(5)]}}
+made = cards.new(G, group)
+card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
+with (G / "card-answers.jsonl").open("a") as answers:
+    answers.write(json.dumps({"id": card["id"], "version": 1, "hash": card["hash"], "choice": "approve", "at": "now"}) + "\n")
+done = cards.do(G, card["id"])
+ok("WG2 one grouped waiver card per rule lets every break of its group through", done[0] and "5 breaks" in done[1] and edit(A, "VALUE = 1", FIVE + "VALUE = 1") is None)
+ok("WG3 and nothing else: another text of the same rule is still held", "C1" in (edit(A, "VALUE = 1", "# new one\n# new two\nVALUE = 1") or ""))
+
+ok("LV1 every shipped rule Warns until the user sets it", all(r["level"] == "warn" for r in R) and all(r["level"] == "warn" for r in rules.lint_rules()[0]))
+said = rules.set_level("C5", "warn")
+pad_text = (T / "notepads" / "Code guidelines.md").read_text()
+warned = edit(L, "    x5 = 5\n", "    x5 = 5\n" + "    y = 1\n" * 5)
+ok("LV2 a rule set to Warns lets the edit through and says what it asks, where, and the fix",
+   said == {"saved": "C5", "level": "warn"} and "`check: function-lines 60`" in pad_text and isinstance(warned, dict)
+   and "C5" in warned["additionalContext"] and "api/long.py line 1" in warned["additionalContext"] and "Warns" in warned["additionalContext"])
+hook = subprocess.run([sys.executable, str(HERE / "cards.py"), "gate", str(G), ISSUE, "group.sh"], capture_output=True, text=True,
+                      input=json.dumps({"tool_name": "Edit", "cwd": str(W), "tool_input": {"file_path": str(L), "old_string": "    x5 = 5\n", "new_string": "    x5 = 5\n" + "    y = 1\n" * 5}}))
+out = json.loads(hook.stdout)["hookSpecificOutput"]
+ok("LV3 the real hook lets a Warns edit run and hands the note to the session", "permissionDecision" not in out and "C5" in out["additionalContext"])
+rules.set_level("C5", "block")
+ok("LV4 set back to Blocks, the tag says block and the edit is held again", "`check: block function-lines 60`" in (T / "notepads" / "Code guidelines.md").read_text()
+   and "C5" in (edit(L, "    x5 = 5\n", "    x5 = 5\n" + "    y = 1\n" * 5) or ""))
+ok("LV5 an unknown rule or level is named back", "problems" in rules.set_level("C99", "warn") and "problems" in rules.set_level("C5", "loud"))
+
+P20 = 'P20 "No step is left to decide." (Team): "exact.areas[1].change" has "TBD".'
+TBD = {"kind": "implement", "exact": {"plan_version": 1, "areas": [{"change": "Reminders move to TBD", "why": "asked"}]}}
+ok("P20 a plan rule that Warns names the field as a warning and holds nothing", rules.plan_findings(TBD) == ([], [P20]))
+
+
+def plan_card(change, *extra):
+    (G / "plan.md").write_text(f"version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| {change} | asked | none |\n")
+    (G / "plan.json").write_text(subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True).stdout)
+    return subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json"), *extra], capture_output=True, text=True)
+
+
+rules.set_level("P20", "block")
+made = plan_card("Reminders move to TBD")
+ok("P20 set to Blocks, group.sh's own path (cards.py new) holds that plan's card and names the way through",
+   made.returncode == 1 and "P20" in made.stdout and "Warns on the Rules page" in made.stdout)
+made = json.loads(plan_card("Reminders move to 9am").stdout)
+ok("a plan card that keeps the plan rules is issued with no model reading it", "id" in made and "warnings" not in made and not list((G / "cards").glob("*.rules.json")))
+rules.set_level("P20", "warn")
+warned = json.loads(plan_card("Reminders move to TBD", "--replaces", made["id"]).stdout)
+ok("P20 set to Warns, the card is issued and carries the warning for the window",
+   warned.get("warnings") == [P20] and json.loads((G / "cards" / f"{warned['id']}.v{warned['version']}.json").read_text())["warnings"] == [P20])
 
 names = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {})
 text = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {"name": "Code guidelines"})
 ok("M1 the notepad tool lists the global notepads and reads one in full", names[0] and "- Planning guidelines" in names[1] and text[0] and "C1 A comment is one line" in text[1])
 ok("M2 the tool has no way to write a global notepad", [t["name"] for t in notepad_mcp.TOOLS][:4] == ["read", "write", "edit", "guidelines"]
    and notepad_mcp.TOOLS[3]["inputSchema"]["properties"].keys() == {"name"})
+(T / "notepads" / "steps.json").unlink(missing_ok=True)
 EVERY = [p["name"] for p in rules.notepads()]
 ok("SM1 a guideline steps.json does not list goes to every step", [p["name"] for p in rules.for_step("plan")] == EVERY and rules.step_map() == ({}, []))
 rules.map_steps("Planning guidelines", ["review"])
@@ -249,11 +297,14 @@ def lint(path, new, old="", bin_dir=NOBIN):
 
 LR, LP = rules.lint_rules()
 ok("K1 the shipped Lint rules.json is copied in whole, the two examples and what Lint guidelines held, and is not listed as a notepad",
-   [(r["id"], r["scope"]) for r in LR] == [("L1", "global"), ("L2", "react")] + [(f"L{n}", "global") for n in range(3, 8)] and LP == []
+   [(r["id"], r["scope"]) for r in LR] == [("L1", "global"), ("L2", "react")] + [(f"L{n}", "global") for n in range(3, 16)] and LP == []
    and (T / "notepads" / "Lint rules.json").exists() and not any(p["name"].startswith("Lint rules") for p in rules.notepads()))
 SHIPPED = json.loads((T / "notepads" / "Lint rules.json").read_text())
-(T / "notepads" / "Lint rules.json").write_text(json.dumps({**SHIPPED, "rules": SHIPPED["rules"][:2]}))
+(T / "notepads" / "Lint rules.json").write_text(json.dumps({**SHIPPED, "rules": [{**r, "level": "block"} for r in SHIPPED["rules"][:2]]}))
 (REPO / "package.json").write_text(json.dumps({"dependencies": {"react": "^18.3.1"}}))
+ok("LV6 a lint rule's level is saved in Lint rules.json; a level that is not block or warn is named",
+   rules.set_level("L2", "warn") == {"saved": "L2", "level": "warn"} and rules.lint_rules()[0][1]["level"] == "warn"
+   and "level" in rules.lint_problem({**SHIPPED["rules"][0], "level": "loud"}))
 LR = rules.lint_rules()[0]
 ok("K2 a broken rule is named: no words, an unknown language, the wrong linter, no rule",
    all(rules.lint_problem(r) for r in ({"enforce": {"python": {"linter": "ruff", "rule": "N806"}}}, {"words": "x", "enforce": {"go": {}}},
@@ -366,9 +417,9 @@ ok("S3 frameworks come from package.json dependencies, pyproject.toml and requir
    == [{"react", "next"}, {"vue"}, {"django"}, {"fastapi"}, {"fastapi"}, set(), set()])
 (T / "notepads" / "Lint rules.json").write_text(json.dumps(SHIPPED))
 ok("S4 a repository gets the global rules of its language and the rules of its frameworks only",
-   [r["id"] for r in rules.rules_for(FW / "web", "javascript")] == ["L1", "L2", "L3", "L4", "L6", "L7"]
-   and [r["id"] for r in rules.rules_for(FW / "vue", "javascript")] == ["L1", "L3", "L4", "L6", "L7"]
-   and [r["id"] for r in rules.rules_for(FW / "dj", "python")] == ["L1", "L3", "L5"])
+   [r["id"] for r in rules.rules_for(FW / "web", "javascript")] == ["L1", "L2", "L3", "L4"] + [f"L{n}" for n in range(6, 16)]
+   and [r["id"] for r in rules.rules_for(FW / "vue", "javascript")] == ["L1", "L3", "L4"] + [f"L{n}" for n in range(6, 16)]
+   and [r["id"] for r in rules.rules_for(FW / "dj", "python")] == ["L1", "L3", "L5", "L9", "L10", "L12", "L13"])
 os.environ["PATH"] = str(NOBIN)
 missing_vue, missing_web = rules.lint_findings(str(FW / "vue"), "a.jsx", "", "x()\n")[1], rules.lint_findings(str(FW / "web"), "a.jsx", "", "x()\n")[1]
 os.environ["PATH"] = real_path
@@ -450,7 +501,7 @@ es_args = Path(f"{ES}.args").read_text().split("\n")
 ok("R1 every finding in the repository counts, not only changed lines, with its file, line and text",
    [(f["rule"], f["path"], f["lines"], f["text"]) for f in whole["findings"]] == [
        ("L4", "web/w.jsx", [1, 1], "console.log(1);"), ("L2", "web/w.jsx", [2, 2], "useEffect(() => go(), []);"), ("L5", "api/a.py", [3, 3], "# one note")]
-   and whole["missing"] == [] and whole["rules"] == ["L1", "L2", "L3", "L4", "L5", "L6", "L7"])
+   and whole["missing"] == [] and whole["rules"] == [f"L{n}" for n in range(1, 16)])
 ok("R2 the linter gets the repository's own files and none it ignores", "web/w.jsx" in es_args and "dist/bundle.js" not in es_args
    and not any(a.startswith("node_modules") for a in es_args) and "--stdin" not in es_args)
 (NOBIN / "git").symlink_to(shutil.which("git"))

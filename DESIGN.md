@@ -11,6 +11,9 @@ from Material 3 Expressive components. The components and their options are in
 - The chat comes first. It is where the user and a session agree on what is happening; every other area (Docs,
   Context, Files, source control, the Tasks board) exists to help that conversation. When a choice trades chat space,
   clarity or speed for another area, the chat wins, and a chat problem is fixed before anything else.
+- Inform, never block. The window and the chat tell the user when something is bad code or a bad implementation, once
+  and grouped, then let them go ahead; a rule stops work only when the user set it to Blocks, and even then a waiver
+  is one click away. Some friction is fine; a flood of cards that makes the user give up is not.
 - Quiet by default: little bold, few borders, one short line per thing; detail opens on a click.
 - Colour says a state: the five status roles (neutral, fail, warn, success, info) and the primary teal (seed `#167D8D`).
 - Show the work, not the workers: the title bar names the task; each session's state shows in Sessions and on the
