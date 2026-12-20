@@ -17,6 +17,7 @@ The working folder and its Git repositories stay yours. ai_sloth keeps the task'
 
 ## Documentation
 
+- [Goals](GOALS.md): what ai_sloth is for, and the chat, prompt, design and code rules every choice is checked against.
 - [Architecture](docs/ARCHITECTURE.md): how chat, sessions, the window and source control fit together.
 - [Storage and record formats](docs/STORAGE.md): where task data lives and the record shapes.
 - [Desktop development](desktop/README.md): Electron modules, commands and tests.

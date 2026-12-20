@@ -1,6 +1,6 @@
 # Coding guidelines for ai_sloth
 
-The rules for every change to ai_sloth's own code, in JavaScript and Python, by people and agents alike. The look is in [DESIGN.md](DESIGN.md) and the components in [desktop/renderer/components/README.md](desktop/renderer/components/README.md); this file says how code is written.
+The rules for every change to ai_sloth's own code, in JavaScript and Python, by people and agents alike. Why they exist is in [GOALS.md](GOALS.md). The look is in [DESIGN.md](DESIGN.md) and the components in [desktop/renderer/components/README.md](desktop/renderer/components/README.md); this file says how code is written.
 
 Each rule is checked by machine where it can be:
 
@@ -18,7 +18,7 @@ Existing code is not rewritten at once. Each check keeps a list of the breaks th
 
 | # | Rule | In practice |
 |---|---|---|
-| 1 | No comments | Names carry the meaning. No line comments, no block comments, no docstrings, no commented-out code, no TODO notes. A script's help is a string it prints on `--help`. |
+| 1 | A comment is a last resort | Names carry the meaning; when a better name or a split removes the need for a comment, do that. The only comment kept is one line saying why the code is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug). No comment saying what the code does, no docstrings, no commented-out code, no TODO notes, never an excuse ("temporary", "one time thing"). A script's help is a string it prints on `--help`. |
 | 2 | No turning a check off | No `eslint-disable`, `noqa`, `type: ignore` or similar. A rule that looks wrong is raised with the user, and the rule is changed, not silenced. |
 | 3 | One idea per function | A function does one job, which its verb-phrase name says; code that can only be understood together stays in one function. 60 lines at most; within the linters' own limits for complexity, nesting and number of parameters. |
 | 4 | Clear names | A function is a verb phrase (`refreshComments`, `read_handoff`); a value is what it holds (`openTasks`, `step_files`). No abbreviations the user would not say. |
@@ -73,7 +73,7 @@ Follow [DESIGN.md](DESIGN.md). Any doubt about how a part should look or behave 
 
 ## 5. How a change is made
 
-These rules come from the coding-discipline contract, adapted to ai_sloth. Where they meet a rule above, the rule above wins (for example: no comments at all, so its comment-length rule does not apply).
+These rules come from the coding-discipline contract, adapted to ai_sloth. Where they meet a rule above, the rule above wins.
 
 ### Never, unless the user asks for that exact step in words
 

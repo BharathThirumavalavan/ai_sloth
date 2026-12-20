@@ -57,9 +57,8 @@ request names a command in its `COMMANDS` list, then sends it to `desktop/bridge
 the task through `skill/scripts/group_read.py` and the other engine scripts.
 
 Messages, comments, Ask in chat and card answers go only to a session. With no session open, the window asks which
-one. The bridge refuses while that session waits at its own question. Otherwise it types the line into the session's
-terminal and appends it to `talk-sent.jsonl`. A plain reply answers that session's oldest open question. Sessions
-answer with notes (`group.sh note`, or the `send_message` tool), which the engine checks and appends to `inbox.jsonl`.
+one. The bridge types the line into the session's terminal and appends it to `talk-sent.jsonl`. A plain reply
+answers that session's oldest open question. Sessions answer with notes (`group.sh note`, or the `send_message` tool), which the engine checks and appends to `inbox.jsonl`.
 
 A session's diagram can open as a whiteboard. Send to session posts the user's edited version back to the session
 whose chat holds it, as the user's message.
@@ -71,6 +70,12 @@ Question answers and approval cards are different actions. A question answer goe
 approval card names one exact action; the bridge records the answer with a hash of the card's content in
 `card-answers.jsonl`, and `group.sh do` runs the approved action once. Only card buttons approve: a typed "yes"
 approves nothing, and the plan card is the one way to approve a plan.
+
+A command the guard counts as risky (a git command that moves a branch or makes a commit outside the card flow, a
+change on GitHub, a write outside the task's folders, a global install) is not refused: the session raises a
+risky-command card with the exact command, the folder, the risk, why the task needs it and how to undo it. Approve
+once lets that exact command run one time in that folder; there is no allow always. Using secrets outside the secret
+tools stays refused.
 
 The main process owns operating-system features: windows, attachment copies, clipboard, external links, secrets,
 terminals and watching the task folder for changes. The renderer gets no Node.js file or process access.
@@ -89,6 +94,10 @@ no action. Sessions reach these through the tool server `skill/scripts/notepad_m
 
 A new session's prompt carries the task's words under "Words". A word added or a meaning changed in the Dictionary
 reaches each running session once, at its next prompt. Submit review sends the review to the session at once.
+
+Every guideline and lint rule warns by default: the edit goes through and the session tells the user once, one row
+per rule, on the changed lines only. A rule refuses an edit only when the user set it to Blocks on the Rules page,
+and a waiver covers every break of that rule at once (`skill/scripts/rules.py`, `skill/scripts/rule_gate.py`).
 
 Lint runs the linters the user installed; ai_sloth never installs one. A linter that is not installed is named in
 Rules › Run a lint check, in the lint report and in Settings › Lint, with the repository it could not check.

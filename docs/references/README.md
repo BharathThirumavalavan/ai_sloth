@@ -1,6 +1,8 @@
-# References: why the chat writes the way it does
+# References: research and measurements behind the chat
 
-Research behind the one-session setup and its reply rules (`skill/roles/solo.md`), December 2026.
+Research and measured reports behind the one-session setup and its reply rules (`skill/roles/writing.md`),
+December 2026. The rules themselves are in [GOALS.md](../../GOALS.md); the lessons drawn from these files are in
+[learnings.md](../learnings.md).
 
 | File | What it holds |
 |---|---|
@@ -11,6 +13,5 @@ Research behind the one-session setup and its reply rules (`skill/roles/solo.md`
 | `charts-and-animation.md` | Which chart answers which question, and when to animate a mechanism (written for HTML pages; copied unchanged) |
 | `research-alignment.md` | Why users and AI agents drift apart (grounding, multi-turn loss, relays) |
 | `evidence-confusion.md` | 45 moments the user was lost, from 112 real sessions, and their causes |
-| `direction.md` | The direction three models voted on (3 of 3 confirmed) |
-| `reply-rules.md` | The reply rules tested in the blind test |
+| `wordiness-measurement-17-dec.md` | Before-and-after count of chat reply length and rule breaks, and the 258,000-token first prompt |
 | `blind-test/` | Both blind test rounds: the reply pairs and the answer keys |

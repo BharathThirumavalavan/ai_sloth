@@ -201,6 +201,6 @@ So the ladder's top step, the HTML page, is the one the agent cannot produce tod
 
 ## Sources read first (not redone)
 
-- `reading-budget.md`, `research-alignment.md`, `direction.md`, `reply-rules.md`, `evidence-confusion.md` (this folder)
+- `reading-budget.md`, `research-alignment.md`, `evidence-confusion.md` (this folder), and the 14 Dec direction and reply rules (since replaced by `GOALS.md`)
 - `readability.md`, `visualization.md`, `charts-and-animation.md` (copied into this folder unchanged from `~/.claude/readable/research/`; written for Linear, Slack and HTML pages, not chat)
 - `skill/roles/solo.md`, `skill/roles/writing.md`, `skill/app/instructions.md`
