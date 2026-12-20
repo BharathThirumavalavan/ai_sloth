@@ -33,9 +33,17 @@ module.exports = (step, T) => {
     await T.until('the panel closed', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
   });
 
-  step('W51 a plain status message stays in the status line only; rail counts are flat Material red with white numbers', async () => {
+  step('W51 a plain status message stays in the status line only, an error also goes to the notification panel; rail counts are flat Material red with white numbers', async () => {
     await T.js(`status('Saved.', 'ok'); return 1`);
     assert.doesNotMatch(await T.js(`return document.querySelector('#sb-messages').getAttribute('aria-label')`), /unread/, 'not in the bell');
+    await T.js(`status('../desktop/README.md can\\'t be opened: it is not a file in this task\\'s folders', 'bad'); return 1`);
+    assert.match(await T.js(`return document.querySelector('#sb-messages').getAttribute('aria-label')`), /1 unread/, 'an error also goes to the bell');
+    await press('#sb-messages', 'the bell');
+    await T.until('the error in the panel, word for word', `document.querySelector('[aria-label="Notifications"][role=region]')?.textContent.includes("README.md can't be opened: it is not a file in this task's folders")`);
+    await T.shot('w51-error-in-panel');
+    await press('#sb-messages', 'the bell again');
+    await T.until('the panel closed', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
+    await T.js(`status(''); return 1`);
     assert.deepEqual(await T.js(`railBadge('scm', M3.countBadge({ count: 9, role: 'attention', label: '9 changes' })); const c = getComputedStyle(document.querySelector('#activity [data-badge="scm"] > span')); return [c.backgroundColor, c.color]`), ['rgb(211, 47, 47)', 'rgb(255, 255, 255)']);
   });
 
