@@ -709,8 +709,8 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             return {"ok": False, "status": "Not recorded: this card changed or was answered already. Look at the card that is on screen now."}
         if choice not in ("approve", "change", "reject"):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
-        if choice == "change" and card["kind"] == "waiver":
-            return {"ok": False, "status": "Not recorded: a waiver card is answered Approve or Reject."}
+        if choice == "change" and card["kind"] in ("waiver", "risky-command"):
+            return {"ok": False, "status": f"Not recorded: a {card['kind']} card is answered Approve or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
         R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,

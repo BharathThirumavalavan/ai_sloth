@@ -717,7 +717,7 @@ const chatOf = (it) => { const n = it.type === 'you' || it.type === 'comment' ? 
 const SESSION_GROUPS = [['needs_you', 'Needs you'], ['review', 'Ready to review'], ['working', 'Working'], ['done', 'Done']];
 const inGroups = (list) => SESSION_GROUPS.map(([id, label]) => [id, label, list.filter((s) => s.group === id)]).filter(([, , rows]) => rows.length);
 const CARD_WORDS = { implement: 'plan card', commit: 'commit card', push: 'push card', 'pull-request': 'pull request card', 'pull-request-edit': 'pull request card',
-  waiver: 'waiver card', 'secret-use': 'secret card', 'lint-rule': 'rule card' };
+  waiver: 'waiver card', 'secret-use': 'secret card', 'lint-rule': 'rule card', 'risky-command': 'risky command card' };
 function waitsFor(c) {
   const mine = (by) => String(by || '').replace(/^agent:/, '') === c.name;
   const card = waitingCards().find((x) => mine(x.by));

@@ -31,7 +31,14 @@ function exactBlock(c) {
   if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
   if (c.kind === 'pull-request') return [kv('Repository', e.repo), kv('From the branch', e.head), kv('Into the branch', e.base), e.draft ? kv('Opened as', 'a draft') : null, boxed('The title, exactly', e.title), boxed('The description, exactly', e.body)];
   if (c.kind === 'pull-request-edit') return [kv('Repository', e.repo), kv('Pull request', `#${e.number}`), boxed('The new title, exactly', e.title), boxed('The new description, exactly', e.body)];
-  if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];  return [];
+  if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];
+  if (c.kind === 'risky-command') {
+    const lost = /cannot be undone/i.test(e.undo || '');
+    return [boxed('Command, exactly', e.command), kv('Folder', e.cwd),
+      h('div', { class: `flex flex-col gap-1.5 rounded-small px-3 py-2 ${lost ? 'bg-error-container text-on-error-container' : 'bg-warn-container text-on-warn-container'}`, 'data-risk': lost ? 'lost' : 'warn' },
+        kv('Risk', e.risk), kv('Why', e.why), kv('Undo', e.undo))];
+  }
+  return [];
 }
 
 function cardBody(c) {
@@ -284,11 +291,13 @@ const cardAct = (label, variant, data, onClick, title) => {
 const cardActs = (...buttons) => h('div', { class: 'ap-buttons flex shrink-0 flex-wrap items-center gap-2' }, buttons);
 const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
 const cardBack = (mode) => cardAct('Back', 'text', {}, mode(null), 'Back to the choices');
+const rejectOrApprove = (c, mode, label) => cardActs(cardAct('Reject', 'text', { step: 'reject' }, mode('reject')), cardAct(label, 'filled', { step: 'approve' }, () => answerCard(c, 'approve')));
 const CARD_STEPS = {
   choose: (c, mode) => cardActs(
     cardAct('Reject', 'text', { step: 'reject' }, mode('reject')), cardAct('Change', 'tonal', { step: 'change' }, mode('change')),
     cardAct('Approve', 'filled', { step: 'approve' }, () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')))),
-  waiver: (c, mode) => cardActs(cardAct('Reject', 'text', { step: 'reject' }, mode('reject')), cardAct('Approve', 'filled', { step: 'approve' }, () => answerCard(c, 'approve'))),
+  waiver: (c, mode) => rejectOrApprove(c, mode, 'Approve'),
+  once: (c, mode) => rejectOrApprove(c, mode, 'Approve once'),
   confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
     cardActs(cardBack(mode), cardAct('Confirm', 'filled', { answer: 'approve' }, () => answerCard(c, 'approve')))],
   change: (c, mode) => [cardInput('What should change? Your words go to the session that made the card, which must show a new version.'),
@@ -321,7 +330,7 @@ function paintCard() {
     if (c.kind === 'lint-rule' && !c.invalid) return rulePinned(c);
     const card = dock({ kind: 'Approval', title: c.title, meta: h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` }),
       body: h('div', { class: 'ap-body' }, cardBody(c)), folded: S.cardFolded === key,
-      actions: [!c.invalid && h('div', { class: 'flex w-full flex-col items-end gap-2' }, CARD_STEPS[S.cardMode || (c.kind === 'waiver' ? 'waiver' : 'choose')](c, cardModeTo))] });
+      actions: [!c.invalid && h('div', { class: 'flex w-full flex-col items-end gap-2' }, CARD_STEPS[S.cardMode || ({ waiver: 'waiver', 'risky-command': 'once' })[c.kind] || 'choose'](c, cardModeTo))] });
     card.querySelector('[aria-expanded]').addEventListener('click', () => { S.cardFolded = S.cardFolded === key ? null : key; });
     if (S.foldMeasured !== key) {
       requestAnimationFrame(() => {
