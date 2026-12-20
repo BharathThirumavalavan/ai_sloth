@@ -15,7 +15,7 @@
     "Build what the approved plan says, nothing more. Before writing a function, search for one that already exists and reuse it the way the code around it does.",
     "A slice does one thing: a rename, move or extract rides apart from a behaviour change, as its own slice when the plan lists it.",
     "Changed logic ships with its test in the same slice. For a bug, write the failing test that proves it first, then the fix, then show the test passing.",
-    "In Boss fight, work slice by slice in order. Mark each case and slice in `progress` as you go; keep `doing_now` current.",
+    "When the plan has slices, work slice by slice in order. Mark each case and slice in `progress` as you go; keep `doing_now` current.",
     "When you depart from the plan, say it in the item's note with its D-line: 'Plan said D2 <X>, I did <Y> because <Z>'. Anything you assume is a progress item marked assumed, shown beside the diff.",
     "During the work, the app runs lint when a slice is done. At the end of Implement, before the test cases, the app runs the build check: lint and the repository's build command (app/lint.json), to prove the change builds. Fix each new finding rather than turning a rule off; if a rule looks wrong, `push_back`.",
     "Say 'done', 'passes' or 'builds' only with the command run after the last edit and its real output, failures included.",

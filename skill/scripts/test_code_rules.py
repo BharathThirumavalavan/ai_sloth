@@ -19,7 +19,10 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 def comment_count(text: str) -> int:
     tokens = tokenize.generate_tokens(io.StringIO(text).readline)
-    return sum(1 for t in tokens if t.type == tokenize.COMMENT and not (t.start[0] == 1 and t.string.startswith("#!")))
+    comments = [t for t in tokens if t.type == tokenize.COMMENT and not (t.start[0] == 1 and t.string.startswith("#!"))]
+    rows = {t.start[0] for t in comments}
+    one_line_why = [t for t in comments if t.line.lstrip().startswith("#") and not {t.start[0] - 1, t.start[0] + 1} & rows]
+    return len(comments) - len(one_line_why)
 
 
 def docstring_count(tree: ast.AST) -> int:
@@ -109,6 +112,8 @@ def check_samples() -> list:
     samples = [
         ("x = 1\n", {}),
         ("x = 1  # why\n# note\n", {"comments": 2}),
+        ("x = 1\n# why: the server needs 30 s to restart\ny = 2\n", {}),
+        ("# one\n# two\nx = 1\n", {"comments": 2}),
         ('"""Module."""\ndef f() -> None:\n    """Doc."""\n', {"docstrings": 2}),
         ("def walk(n):\n    for k in n:\n        walk(k)\n", {"calls-itself": 1}),
         ("class A:\n    def run(self):\n        self.run()\n", {"calls-itself": 1}),

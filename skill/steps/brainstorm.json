@@ -17,7 +17,7 @@
     "Open with one open question about what is going wrong or what the user wants done, with no options.",
     "Then ask in rounds of at most 3 or 4 questions; a question waits until the ones it depends on are settled; give a recommendation only when you have a real one, worded so 'yes' accepts it. Keep asking until nothing that changes the cases is open.",
     "Find facts yourself in the code and documents and ask the user only for decisions; use a helper agent only when the lookup is large.",
-    "In Boss fight, also say in plain words what the product does today in this area (read, don't change), and repeat the feature back to the user in their words.",
+    "For a large change, also say in plain words what the product does today in this area (read, don't change), and repeat the feature back to the user in their words.",
     "Write the cases with `cases_card`: each case says what the user does and what they should see. Every rule of the feature gets at least one case and one failure case (wrong input, no access, nothing found), with the rule named in the case title.",
     "Agree with the user what the work is worth (small, medium or large) and record it with `decision_add`; Plan fits its plan to that size.",
     "List what is out (only things someone could reasonably want) and the unknown parts that could swallow the work. Many open questions: say it is not ready for Plan yet. Many rules: offer to split the task.",
