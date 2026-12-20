@@ -1219,7 +1219,7 @@ bridge.R.SET.CONFIG = REAL_CONFIG
 shown = bridge.call("g", SG, "rules_show", {})
 check("rules_show: the shipped notepads' rules in the test's settings folder, none wrong, and the notepads by file name for their tabs",
       (shown["folder"], shown["problems"], next(r["words"] for r in shown["rules"] if r["id"] == "C1"), [n["name"] for n in shown["notepads"]]),
-      (str(bridge.R.SET.notepads_dir()), [], "No comments: names carry the meaning. No line or block comments, doc blocks or docstrings. A reason the code cannot show goes into a named constant, a named function or a test's name; a known shortcut, and when to upgrade it, goes into the decision log.",
+      (str(bridge.R.SET.notepads_dir()), [], "Names carry the meaning; a comment is a last resort. When a better name or a split removes the need, do that and delete the comment. The only comment kept is one line saying why the code is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug). No comment saying what the code does, no doc blocks or docstrings, no commented-out code, and never an excuse (\"one time thing\", \"temporary\", \"hack for now\"); a known shortcut goes into the decision log.",
        ["Code guidelines.md", "Planning guidelines.md", "Prettier guidelines.md", "Review guidelines.md", "Session rules.md"]))
 
 bridge.R.SET.CONFIG = D / "skillcfg" / "config.json"

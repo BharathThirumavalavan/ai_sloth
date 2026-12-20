@@ -358,12 +358,14 @@ Before applying any general principle, find out what the project already does. L
 `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.cursorrules`, `.editorconfig` and any
 repo-specific conventions file. Those beat everything in Parts 2-6.
 
-## No comments
+## Comments: a last resort
 
-**Write no comments.** Names carry the meaning: no line or block comments, no doc blocks or
-docstrings, no commented-out code, no TODO notes. A *why* the code cannot show goes in the commit
-message or the PR body. A comment you would write is a sign a name or a function split is wrong:
-fix that instead. When editing code that carries comments, do not add to them.
+**Names carry the meaning.** A comment you would write is a sign a name or a function split is
+wrong: fix that and delete the comment. The only comment kept is **one line saying why** the code
+is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug).
+Never a comment saying what the code does, no doc blocks or docstrings, no commented-out code, no
+TODO notes, and never an excuse ("one time thing", "temporary", "hack for now"): a known shortcut
+goes in the decision log or the PR body, not beside the code.
 
 ## Readable, well-structured code
 
