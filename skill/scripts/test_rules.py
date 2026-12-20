@@ -72,8 +72,8 @@ ok("N1b the shipped steps.json sends Review guidelines to the review and build s
    and "Review guidelines" in [p["name"] for p in rules.for_step("implement")])
 R, P = rules.load()
 ok("N2 the shipped notepads hold six machine rules and no problems; C1 is the user's comment rule", len(R) == 6 and P == []
-   and (R[0]["id"], R[0]["check"], R[0]["args"]) == ("C1", "comment-lines", [0]) and [r["id"] for r in R if r["target"] == "plan"] == ["P3"])
-ok("N3 the notepad's own words stay with the rule", R[0]["words"].startswith("No comments: names carry the meaning. No line or block comments, doc blocks or docstrings. ") and R[0]["notepad"] == "Code guidelines")
+   and (R[0]["id"], R[0]["check"], R[0]["args"]) == ("C1", "comment-lines", [1]) and [r["id"] for r in R if r["target"] == "plan"] == ["P3"])
+ok("N3 the notepad's own words stay with the rule", R[0]["words"].startswith("Names carry the meaning; a comment is a last resort. ") and R[0]["notepad"] == "Code guidelines")
 ok("N3b what a linter has no rule for stays a checked line, in the files no linter reads",
    [(r["id"], r["langs"]) for r in R if r["id"] in ("C3", "C5", "C6")] == [("C3", ["py"]), ("C5", ["py"]), ("C6", ["py"])])
 _, bad = rules.parse([("x", "md", "- No sleep `check: pattern \"sleep\"`\n- C9 a `check: magic`\n- C8 b `check: pattern \"(\"`\n"

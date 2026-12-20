@@ -13,7 +13,7 @@ Lint rule goes in after it has run on the installed ESLint and Ruff and the exis
 no-else-return / RET505 (C13), no-nested-ternary (C25), id-length / E741 (C12), no-throw-literal / B904 (C9) and
 S105 / S106 (C22).
 
-- C1 No comments: names carry the meaning. No line or block comments, doc blocks or docstrings. A reason the code cannot show goes into a named constant, a named function or a test's name; a known shortcut, and when to upgrade it, goes into the decision log. `check: comment-lines 0`
+- C1 Names carry the meaning; a comment is a last resort. When a better name or a split removes the need, do that and delete the comment. The only comment kept is one line saying why the code is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug). No comment saying what the code does, no doc blocks or docstrings, no commented-out code, and never an excuse ("one time thing", "temporary", "hack for now"); a known shortcut goes into the decision log. `check: comment-lines 1`
 - C3 No debugging output left in: breakpoint(), pdb, print or console.log used for debugging, or a line that only traces the code's path. A log line that stays is one the plan named (P14). `check: debug-print py`
 - C4 No commented-out code. `check: commented-code cjs,js,jsx,mjs,ts,tsx`
 - C5 A function is 60 lines at most. `check: function-lines 60 py`
