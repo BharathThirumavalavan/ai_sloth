@@ -461,8 +461,8 @@ def helper_new(issue, g, model, effort="medium", type=None, after=None, code=Non
         return {"ok": False, "status": "Not started: a goal is one line of 300 characters at most, for a session with a type."}
     if code not in (None, "on", "off") or (code and not type):
         return {"ok": False, "status": "Not started: may change code is on or off, and only for a session with a type."}
-    if model not in ("opus", "sonnet", "haiku"):
-        return {"ok": False, "status": "Not started: the model is opus, sonnet or haiku."}
+    if model not in ("fable", "opus", "sonnet", "haiku"):
+        return {"ok": False, "status": "Not started: the model is fable, opus, sonnet or haiku."}
     if effort not in ("low", "medium", "high", "xhigh", "max"):
         return {"ok": False, "status": "Not started: the effort is low, medium, high, xhigh or max."}
     if type is not None and not re.fullmatch(r"[a-z][a-z-]*", str(type)):

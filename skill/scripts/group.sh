@@ -872,7 +872,7 @@ case "$cmd" in
     echo "group folder: $G" ;;
 
   helper)
-    use='group.sh helper <issue> new <opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to start from, or ""> [on|off|"": may change code [<the goal in one line>]]] | name <type> | ask <name> "<line>" | handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]'
+    use='group.sh helper <issue> new <fable|opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to start from, or ""> [on|off|"": may change code [<the goal in one line>]]] | name <type> | ask <name> "<line>" | handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]'
     sloth || die "helper: sessions are for tasks started with ai_sloth"
     sub="${1:-}" name="${2:-}"
     [ "$sub" = new ] || [ "$sub" = name ] || is_helper "$name" || die "helper: this task has no session named '$name'"
@@ -882,7 +882,7 @@ case "$cmd" in
         "$PY" "$SKILL/scripts/steps.py" field "$name" name >/dev/null || die "helper: there is no session type '$name'"
         session_name "" "$name" ;;
       new)
-        case "$name" in opus|sonnet|haiku) ;; *) die "helper: the model is opus, sonnet or haiku (got '$name')" ;; esac
+        case "$name" in fable|opus|sonnet|haiku) ;; *) die "helper: the model is fable, opus, sonnet or haiku (got '$name')" ;; esac
         effort="${3:-medium}"
         case "$effort" in low|medium|high|xhigh|max) ;; *) die "helper: the effort is low, medium, high, xhigh or max (got '$effort')" ;; esac
         type="${4:-}" after="${5:-}" code="${6:-}" goal="$(tr -s '[:space:]' ' ' <<<"${7:-}" | sed 's/^ //; s/ $//')"
