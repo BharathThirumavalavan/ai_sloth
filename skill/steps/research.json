@@ -11,13 +11,12 @@
     "The question drifts away from what was agreed in Brainstorm"
   ],
   "instruction": [
-    "Answer the questions agreed in Brainstorm (in Speedrun, agree them with the user in the chat first).",
+    "Answer the questions agreed in Brainstorm; with no Brainstorm, agree them with the user in the chat first.",
     "Start with short, broad searches, then narrow. Size the effort: one fact takes a few searches and no helper; a comparison takes one helper per option, each given its objective, output format, sources to use and limits.",
     "Take each claim from the source that owns it (official page, paper, the code), not a page about it; when the question is about the code, the code is the source (the how skill).",
     "Where sources disagree, show both with their sources. 'Not found' is a valid answer, written with exactly what was searched.",
     "Check every claim with the dehallucination check before it goes into a document: supported, corrected, or marked inferred.",
     "Save findings as a document (`add_doc`, kind report), each claim with its source link and the words from that source that support it; a claim with no supporting words is removed or marked inferred.",
-    "In Speedrun there is no Write-up step: finish the write-up here as well.",
     "End with `handoff_write`. Not verified lists every claim marked inferred."
   ],
   "skills": ["dehallucination-check", "how", "handoff"],

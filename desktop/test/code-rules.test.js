@@ -17,7 +17,13 @@ const NAMED_FUNCTION = /function\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\s*=\s*(?:asy
 
 const SEARCH_LOOK = /icon:\s*['"]search['"]|placeholder:\s*['"`](Search|Find)/;
 
+const ONE_LINE_WHY = /^\s*\/\/(?!.*\s\/\/\s)/;
+
 const countLines = (text, rx) => text.split('\n').filter((line) => rx.test(line)).length;
+const countComments = (text) => {
+  const lines = text.split('\n'), comment = (i) => i >= 0 && i < lines.length && COMMENT.test(lines[i]);
+  return lines.filter((line, i) => comment(i) && !(ONE_LINE_WHY.test(line) && !comment(i - 1) && !comment(i + 1))).length;
+};
 const countEach = (text, rx) => (text.match(new RegExp(rx.source, 'g')) || []).length;
 const searchesAsTextField = (text) => text.split('\n').filter((line) => line.includes('textField(') && SEARCH_LOOK.test(line.slice(line.indexOf('textField(')))).length;
 
@@ -48,7 +54,7 @@ function countsFor(file, text) {
   const css = file.endsWith('.css');
   const inComponents = file.startsWith('components/');
   return {
-    comments: countLines(text, COMMENT),
+    comments: countComments(text),
     'set-interval': countLines(text, /\bsetInterval\s*\(/),
     'calls-itself': css ? 0 : functionsCallingThemselves(text),
     'hand-made-control': inComponents || css ? 0 : countEach(text, HAND_MADE),
@@ -90,6 +96,8 @@ if (process.argv.includes('--baseline')) {
   test('each check finds what it should and passes clean code', () => {
     assert.deepEqual(countsFor('a.js', 'const a = 1;\nconst b = 2;'), { comments: 0, 'set-interval': 0, 'calls-itself': 0, 'hand-made-control': 0, 'colour-outside-theme': 0, 'font-outside-theme': 0 });
     assert.equal(countsFor('a.js', '// note\nconst a = 1; // why').comments, 2);
+    assert.equal(countsFor('a.js', 'const a = 1;\n// why: the server needs 30 s to restart\nconst b = 2;').comments, 0);
+    assert.equal(countsFor('a.js', '// one\n// two\nconst a = 1;').comments, 2);
     assert.equal(countsFor('a.js', 'fetch("http://x");').comments, 0);
     assert.equal(countsFor('a.js', 'setInterval(f, 1000);')['set-interval'], 1);
     assert.equal(countsFor('a.js', 'function walk(n) {\n  n.kids.forEach((k) => walk(k));\n}')['calls-itself'], 1);

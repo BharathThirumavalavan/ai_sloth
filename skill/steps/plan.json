@@ -16,7 +16,7 @@
     "For a bug, plan the fix of the proven root cause, not the symptom; the case that proves the bug is the first case to pass.",
     "Show the ways with `plan_card`, as long as the choice is unclear: one way when it is obvious, at least two that differ as a whole when the choice is real, each with how it works and what it costs; a recommendation only when you have a real one. Write each real choice as a D-line on the card and in doc:plan (Planning guidelines P8, P15).",
     "List the files each change touches, by address, and what else each change affects (callers, tests, config); blast-radius finds the callers a new way moves off the old one.",
-    "In Boss fight, cut slices: each makes at least one case work end to end and carries its own test; slice 1 is the thinnest; split by behaviour, not by layer. Aim for about 100 changed lines per plan step; near 1000 the plan splits it; renames and moves are their own step, and reshaping comes first.",
+    "For a large change, cut slices: each makes at least one case work end to end and carries its own test; slice 1 is the thinnest; split by behaviour, not by layer. Aim for about 100 changed lines per plan step; near 1000 the plan splits it; renames and moves are their own step, and reshaping comes first.",
     "Show the plan in small groups on the card, never everything at once. Save it as doc:plan.",
     "Every decision goes through `decision_add`, with its cost when it is hard to undo; anything you assume is a progress item marked assumed.",
     "End with `handoff_write`. Agreed holds the chosen way, files and slices."
@@ -30,7 +30,7 @@
   "may_change_code": false,
   "checks": [],
   "done_when": [
-    "The user approved a way, the files and (in Boss fight) the slices",
+    "The user approved a way, the files and any slices",
     "Every agreed case is covered by a slice or by the one diff",
     "Every file to change is listed with what else it affects"
   ]
