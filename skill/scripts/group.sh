@@ -246,12 +246,12 @@ build_prompt() {
 - Terminals the user sees too: mcp__notepad__open_terminal (name, command) opens a tab in the window's panel; mcp__notepad__close_terminal ends it.
 - After a restart you keep your history: read $G/notes/$role.md, then carry on.
 - Git (the guard enforces it): one task, one branch. Never make another branch or change to one (git branch <name>,
-  checkout -b or <branch>, switch, worktree add); if one is needed, tell the user in a note. Free to use: status, diff,
-  log, show and old commits, add, restore, stash, cherry-pick, rebase and pull --rebase. Never merge: rebase instead.
+  checkout -b or <branch>, switch, worktree add) unless the task needs it: then raise a risky-command card. Free to use:
+  status, diff, log, show and old commits, add, restore, stash, cherry-pick, rebase and pull --rebase. Prefer rebase to merge.
   A commit, a push and a pull request each run only for an approval card the user approved: nothing reaches GitHub
   without the user's yes. Git runs only in your folder's repositories.
 - Nothing outside the task's folders, the group folder and the temp folder is changed (the guard enforces it). When
-  something elsewhere needs changing, tell the user in a note and give the exact command for them to run.
+  something elsewhere needs changing, raise a risky-command card with the exact command (see Approval cards).
 - A picture goes with a note (\`group.sh note\`): a markdown table in the text, \`--with <spec.json>\` (a flow diagram,
   bar or line chart), \`--mermaid <file>\` or \`--image <file>\` (a screenshot).
 
@@ -340,12 +340,15 @@ for a yes is refused.
   - Approve: run \`$SKILL/scripts/group.sh do $issue c<n>\`, typed exactly so, as a command of its own. It makes the
     commit, the push or the pull request itself, or records the plan as agreed (the code opens for it).
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
-- A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
-  (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
-  and every GitHub command (\`gh\`) that does more than read. Reading, \`git fetch\`, staging, stashing and changing
-  branch run as usual. A commit, a push, and opening a pull request or changing its title and description run only
-  through \`group.sh do\`; the others (merge, close, comment, review) have no card, so say what is
-  needed in a note and the user does it.
+- A guard stops, from the shell, every git command that can create a commit, move a branch or change a remote
+  (commit, push, merge, pull, revert, a reset to another commit, deleting or forcing a branch, changing branch),
+  every GitHub command (\`gh\`) that does more than read, a write outside the task's folders, a global install and a
+  post to GitHub, Slack or Linear. Reading, \`git fetch\`, staging, stashing, cherry-pick and rebase run as usual. A
+  commit, a push, and opening a pull request or changing its title and description run only through \`group.sh do\`.
+- Any other command the guard calls risky is a risky-command card, never a workaround: \`exact\` holds the command
+  word for word, the folder it runs in, what can go wrong, why the task needs it and how to undo it. Once the user
+  approves, run that command exactly as written, in that folder; it passes once, and running it again needs a new card.
+  Secrets (environment files, credentials, saved tokens) stay refused: no card opens them.
 - The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
   Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
@@ -373,6 +376,7 @@ for a yes is refused.
 | pull-request | "repo", "base" (the branch it goes into), "head" (the pushed branch it comes from, on origin), "title", "body" (the whole description), optional "draft": true |
 | pull-request-edit | "repo", "number" (the open pull request), "title", "body" (the new title and the whole new description) |
 | waiver | "rule" (its id; one card per rule), "repo", "reason" ("false alarm" or "no way around it"), "findings": [{"path" (inside the repo), "text" (the lines the rule refused, word for word)}] (every break of that rule in this change), "why" |
+| risky-command | "command" (word for word, as you will run it), "cwd" (the full path of the folder it runs in), "risk" (what can go wrong, in plain words: "moves the branch back 3 commits; they stay only in the reflog for about 90 days"), "why" (why the task needs it), "undo" (how to undo it, or "cannot be undone"); approved for one run only |
 | lint-rule | "words" (the user's rule as they said it), "scope" ("global", or the framework it is for: react, vue, next, django, fastapi), "enforce": per language it is for, {"javascript": {"linter": "eslint", "rule", "plugin" (its npm package, when not core), "options" (a list)}} or {"python": {"linter": "ruff", "rule" (a code or a list)}} |
 
 The ai_sloth commands, for reference:

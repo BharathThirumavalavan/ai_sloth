@@ -13,6 +13,7 @@ T = Path(tempfile.mkdtemp())
 os.environ["SHARED_SPACE_ROOT"] = str(T / "spaces")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import cards
 import db
 import note_words
 import notepad_mcp
@@ -164,6 +165,40 @@ ok("every card tool is offered", {"push_back", "skill_request", "add_word"} <= {
 
 r = subprocess.run([sys.executable, str(HERE / "notepad_mcp.py"), "answer", "t-1", "a1", "1"], capture_output=True, text=True)
 ok("the answer command says an answered card", r.returncode == 1 and "already answered" in r.stdout)
+
+RG = T / "spaces" / "t-2"
+RG.mkdir()
+(RG / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(T / "work")}}))
+gate = lambda command, cwd=REPO: cards.refuse(RG, "t-2", "group.sh", "Bash", {"command": command}, str(cwd))
+RESET = "git reset --hard HEAD~1"
+
+
+def risky_card(command, by="window", **exact):
+    spec = {"type": "approval", "kind": "risky-command", "title": "Move the branch back one commit", "why": "The last commit was a mistake",
+            "scope": "main issue", "what_will_happen": ["The command runs once"],
+            "exact": {"command": command, "cwd": str(REPO), "risk": "moves the branch back 1 commit; it stays only in the reflog for about 90 days",
+                      "why": "the last commit is wrong", "undo": "git reset --hard ORIG_HEAD", **exact}}
+    made = cards.new(RG, spec)
+    with (RG / "card-answers.jsonl").open("a") as f:
+        f.write(json.dumps({"id": made["id"], "version": made["version"], "hash": made["hash"], "choice": "approve", "by": by, "at": "now"}) + "\n")
+    return made
+
+
+ok("a reset to a commit names the risky-command card, never 'the user does it'", "raise a risky-command card" in (gate(RESET) or "") and "themselves" not in gate(RESET))
+ok("a risky-command card with no undo is refused, naming the fields", any('"undo"' in p for p in cards.new(RG, {"type": "approval", "kind": "risky-command", "title": "t", "why": "w",
+   "scope": "main issue", "what_will_happen": ["x"], "exact": {"command": RESET, "cwd": str(REPO), "risk": "r", "why": "w"}})["problems"]))
+made = risky_card(RESET)
+ok("an approved card lets nothing else through: another command, or the same in another folder",
+   gate("git reset --hard HEAD~2") is not None and gate(RESET, T / "work") is not None)
+ok("the approved command runs once, exactly as written", gate(RESET) is None)
+ok("and is used up: the same command again needs a new card", gate(RESET) is not None
+   and next(c for c in cards.listing(RG) if c["id"] == made["id"] and c["version"] == made["version"])["state"] == "used")
+risky_card("cat .env")
+ok("secrets stay refused even with an approved card", gate("cat .env") == cards.ENV_WHY)
+risky_card("git commit -m x")
+ok("a commit still needs its own commit card", "A commit or a push runs only for a card" in (gate("git commit -m x") or ""))
+risky_card(RESET, by="always")
+ok("Approve always never answers a risky-command card", "risky-command" in cards.NEVER_ALWAYS and gate(RESET) is not None)
 
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

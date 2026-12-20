@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 HELP = """Approval cards (ai_sloth groups): the one way a session asks the user's yes, and the one way that yes becomes an action.
 
-A card names ONE exact action (start building a plan version, a commit, a push, a pull request).
+A card names ONE exact action (start building a plan version, a commit, a push, a pull request, a risky command).
 The user answers it in the ai_sloth window; the action then runs only for exactly what the card showed.
+A risky-command card lets that exact command, in that folder, through the guard once; the next run needs a new card.
 
   cards.py new <group> <spec.json> [--replaces c<n>] [--by <session>]
                                                        validate, check against the real state, save; prints {id, version, hash}
@@ -56,8 +57,9 @@ EXACT = {
     "waiver": (("rule", "repo", "reason", "findings", "why"), ()),
     "lint-rule": (("words", "scope", "enforce"), ()),
     "secret-use": (("secrets", "programs", "command"), ()),
+    "risky-command": (("command", "cwd", "risk", "why", "undo"), ()),
 }
-NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use")
+NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use", "risky-command")
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
@@ -141,6 +143,9 @@ def problems(spec):
                      f'{{"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps"}}}}}}.')
     if kind == "secret-use" and not all(isinstance(exact.get(k), list) and all(isinstance(x, str) and x for x in exact[k]) for k in ("secrets", "programs")):
         p.append('"exact.secrets" and "exact.programs" are lists of names.')
+    if kind == "risky-command" and not all(isinstance(exact.get(k), str) for k in EXACT[kind][0]):
+        p.append('"exact" for a risky command: "command" (word for word), "cwd" (the folder it runs in), "risk" (what can go wrong), '
+                 '"why" (why the task needs it) and "undo" (how to undo it, or "cannot be undone"), each as text.')
     return p
 
 
@@ -219,6 +224,8 @@ def facts(spec, g):
         code, out = github(g, e["repo"], "GET", f"/{e['number']}")
         state = ("merged" if out.get("merged_at") else str(out.get("state"))) if code == 200 else out.get("message") or f"GitHub said {code}"
         return [] if state == "open" else [f"Pull request {e['number']} is not open in this repository ({state})."]
+    if kind == "risky-command":
+        return [] if Path(e["cwd"]).is_absolute() and Path(e["cwd"]).is_dir() else [f'"exact.cwd" must be the full path of the folder the command runs in; {e["cwd"]} is not one.']
     return []
 
 
@@ -287,9 +294,11 @@ PLAN_CLOSED = ("No code changes before the user approves the Code change approva
                "group.sh plan, wait for their Approve, then run group.sh do.")
 
 
-def mark_used(g, card):
+def record_done(g, card, done):
     with open(g / "card-used.jsonl", "a") as fh:
         fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now()}) + "\n")
+    with open(g / "decisions.md", "a") as fh:
+        fh.write(f"- {now()} [coordinator] card {card['id']} version {card['version']} ({card['kind']}) done: {done}\n")
 
 
 def new(g, spec, replaces=None, by=None):
@@ -368,9 +377,7 @@ def do(g, cid):
         done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: edits in {where} are checked against it from now on"
     else:
         return True, f"Card {cid} is approved; the guard lets exactly its action through once."
-    mark_used(g, card)
-    with open(g / "decisions.md", "a") as fh:
-        fh.write(f"- {now()} [coordinator] card {cid} version {card['version']} ({kind}) done: {done}\n")
+    record_done(g, card, done)
     return True, done
 
 
@@ -954,7 +961,6 @@ def inside(p, folder):
 
 VIEW_ONLY = ("This session's type does not change the project's code. Put the change in your plan or handoff; a Build session "
              "makes it after the user approves its Code change approval card.")
-OUTSIDE_WHY = "A session changes nothing outside the task's own folders, the group folder and the temp folder."
 
 
 def owned(g, p):
@@ -962,14 +968,18 @@ def owned(g, p):
     return any(inside(p, f) for f in [*cwds, g, tempfile.gettempdir(), "/tmp", "/dev"])
 
 
+def risky(what):
+    return (f"This command is risky ({what}). To run it, raise a risky-command card with the exact command, what the risk is, "
+            "why the task needs it and how to undo it; once the user approves, run it exactly as written.")
+
+
 def outside_why(g):
-    return (f"{OUTSIDE_WHY} This task's folders: {work(g)} and {g}. If something elsewhere needs changing, tell the user in a note "
-            "with the exact command for them to run.")
+    return risky(f"it changes something outside this task's folder {work(g)}, its group folder {g} and the temp folder")
 
 
-def code_refusal(g, p, kind):
+def code_refusal(g, p, kind, cleared=False):
     w, p = work(g), Path(p).resolve()
-    if w and not owned(g, p):
+    if w and not owned(g, p) and not cleared:
         return outside_why(g)
     if not w or not inside(p, w) or inside(p, g):
         return None
@@ -978,7 +988,7 @@ def code_refusal(g, p, kind):
     return None if plan_approved(g) else PLAN_CLOSED
 
 
-def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
+def shell_refusal(c, how, cwd, g, kind=None, loaded=False, cleared=False):
     every = commands(c)
     if "secrets.sh" in c and any(program(x["w"])[0] in ("source", ".") for x in every):
         return SECRET_WHY
@@ -992,9 +1002,9 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
             continue
         why = secret_refusal(cmd, name, rest, cwd, g, loaded) \
             or env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g) \
-            or (write_refusal(cmd, name, rest, cwd, lambda p: code_refusal(g, p, kind)) if kind else None)
-        if not why and kind and name in ("npm", "pnpm", "yarn") and {"-g", "--global"} & set(rest):
-            why = outside_why(g)
+            or (write_refusal(cmd, name, rest, cwd, lambda p: code_refusal(g, p, kind, cleared)) if kind else None)
+        if not why and kind and not cleared and name in ("npm", "pnpm", "yarn") and {"-g", "--global"} & set(rest):
+            why = risky("it installs a package for the whole machine, outside this task's folders")
         if why:
             return why
         first = len(cmd["w"]) - len(rest) - 1
@@ -1006,28 +1016,31 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
             sure = i == first or bool(not cmd["nested"] and re.fullmatch(r"[A-Za-z][\w.-]*", name) and all(re.fullmatch(r"-.*|[A-Za-z_]\w*=.*|\d+\w?", x) for x in cmd["w"][first + 1:i]))
             at = next((str(Path(cwd or ".", v)) for k, v in zip(after, after[1:]) if k == "-C"), cwd)
             act = git_acts(after, at) if tool == "git" and (sure or git_sub(after)[0] in GIT_ACTS or "alias." in " ".join(after)) else None
-            if tool == "git" and sure and kind and at and git_sub(after)[0] not in GIT_READS and not owned(g, at):
+            if tool == "git" and sure and kind and at and git_sub(after)[0] not in GIT_READS and not owned(g, at) and not cleared:
                 return outside_why(g) + quoted
             if act in ("commit", "push"):
                 return f"A commit or a push runs only for a card the user approved. {how}{quoted}"
-            if act == ONE_BRANCH:
-                return ("One task, one branch: a session never makes another branch or changes to one (git branch <name>, checkout -b or "
-                        "<branch>, switch, worktree add). Stay on the branch the task is on. If another branch is needed, tell the user in a "
-                        "note; they decide. To put a file back use `git checkout -- <file>` or `git restore <file>`." + quoted)
-            if act:
-                return (f"`git {act}` can create a commit, move a branch or change a remote, and no approval card covers it, so it cannot be done from this session. "
-                        "Tell the user in a note; they do it themselves. Reading (status, log, diff, show, fetch), changes to the working files and the "
-                        "staging area (add, restore, stash, checkout -- <file>, reset with no commit named), cherry-pick, rebase and pull --rebase run "
-                        "as before; merge is never used, rebase instead"
-                        + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
+            if act == ONE_BRANCH and not cleared:
+                return (risky("one task, one branch: it makes another branch or changes to one") + " To put a file back, `git checkout -- <file>` "
+                        "or `git restore <file>` needs no card." + quoted)
+            if act and act != ONE_BRANCH and not cleared:
+                return (risky(f"`git {act}` can create a commit, move a branch or change a remote") + " Reading, changes to the working files and "
+                        "the staging area (add, restore, stash, checkout -- <file>, reset with no commit named), cherry-pick, rebase and pull --rebase "
+                        "need no card" + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
             if tool == "gh" and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
-                return ("Only GitHub commands that read run from this session: view, list, status, diff, checks, watch, search, and `gh api` with GET and no body. "
-                        "Opening a pull request, or changing its title and description, runs only for a card the user approved "
-                        f"(kind pull-request or pull-request-edit): {how} Merging, closing, a comment, a review or any other change to GitHub has no "
-                        f"approval card, so it cannot be done from here: tell the user in a note; they do it themselves.{quoted}")
-    if re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
-        return f"Posting to GitHub, Slack or Linear never goes through the shell; GitHub changes go through a card the user approved. {how}"
+                if [a for a in after if not a.startswith("-")][:2] in (["pr", "create"], ["pr", "edit"]):
+                    return ("Opening a pull request, or changing its title and description, runs only for a card the user approved "
+                            f"(kind pull-request or pull-request-edit): {how}{quoted}")
+                if not cleared:
+                    return risky("it changes something on GitHub: a merge, a close, a comment, a review or the like") + quoted
+    if not cleared and re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
+        return risky("it may post to GitHub, Slack or Linear")
     return None
+
+
+def risky_card(g, command, cwd):
+    return next((c for c in listing(g) if c.get("kind") == "risky-command" and c["state"] == "approved" and c["newest"]
+                 and c["exact"]["command"].strip() == command.strip() and Path(c["exact"]["cwd"]).resolve() == Path(cwd).resolve()), None)
 
 
 def refuse(g, issue, group_sh, tool, ti, cwd, kind=None):
@@ -1047,7 +1060,11 @@ def refuse(g, issue, group_sh, tool, ti, cwd, kind=None):
         c = str(ti.get("command", ""))
         if re.fullmatch(rf"\s*{re.escape(group_sh)} do {re.escape(issue)} c\d+\s*", c):
             return None
-        return shell_refusal(c, how, cwd, g, kind)
+        card = risky_card(g, c, cwd)
+        why = shell_refusal(c, how, cwd, g, kind, cleared=bool(card))
+        if card and not why:
+            record_done(g, card, f"ran `{c}` in {cwd}, once")
+        return why
     if tool.endswith("__use_secret"):
         return shell_refusal(str(ti.get("command", "")), how, cwd, g, kind, loaded=True)
     if tool.endswith("__open_terminal"):
