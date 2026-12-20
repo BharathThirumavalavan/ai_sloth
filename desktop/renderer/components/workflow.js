@@ -196,16 +196,18 @@
     errors: 'bg-fail-container text-label-small-emphasized text-on-fail-container',
   };
   const barItem = (name, label, kids, look, onClick) => h('button', { type: 'button', 'aria-label': label, 'data-item': name, onclick: () => onClick?.(name),
-    class: `state-layer m-0 inline-flex h-5 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` }, kids);
+    class: `state-layer m-0 inline-flex h-5 max-w-md shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` },
+  [kids].flat().map((k) => (typeof k === 'string' ? h('span', { class: 'min-w-0 truncate', title: k, text: k }) : k)));
 
-  function statusBar({ mode, folder, step, branch, board, session, week, errors, onClick } = {}) {
+  function statusBar({ mode, folder, step, branch, more = 0, board, session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
       mode && item('mode', `Mode: ${mode}`, mode, 'mode'),
       folder && item('folder', `Folder: ${folder}`, folder),
       step && item('step', `Current step: ${step}`, step),
-      branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), branch]),
+      [branch || []].flat().map((b, i) => item(i ? `branch-${i}` : 'branch', `Branch: ${b}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: b, text: b })])),
+      more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
       board && item('board', `Task board: ${board}`, [icon('view_kanban', { size: 14 }), board], 'link'),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
@@ -423,11 +425,10 @@
     const look = STEP[state], opens = !!onOpen && state !== 'off' && !app;
     const glyph = app ? 'cloud_upload' : look.glyph;
     const el = h(opens ? 'button' : 'div', { type: opens ? 'button' : null, 'data-step-state': state, onclick: opens ? () => onOpen() : null,
-      class: `group/step relative m-0 flex w-full items-center gap-2.5 rounded-medium border-0 px-2 py-0.5 text-left font-sans ${opens ? 'state-layer cursor-pointer' : ''} ${state === 'now' ? 'bg-primary/12' : 'bg-transparent'}` },
+      class: `relative m-0 flex w-full items-center gap-2.5 rounded-medium border-0 px-2 py-0.5 text-left font-sans ${opens ? 'state-layer cursor-pointer' : ''} ${state === 'now' ? 'bg-primary/12' : 'bg-transparent'}` },
     h('span', { class: `relative z-10 box-border flex size-5.5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${look.dot}` }, glyph ? icon(glyph, { size: 14 }) : String(n ?? '')),
     h('span', { class: `min-w-0 flex-1 truncate text-label-large ${state === 'now' ? 'text-label-large-emphasized text-primary' : state === 'off' ? 'text-outline' : 'text-on-surface'}`, text: name }),
-    h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: status ?? (app ? 'by the app' : look.status) }),
-    opens && icon('open_in_new', { size: 16, cls: 'text-on-surface-variant opacity-0 transition-opacity duration-150 ease-effects-fast group-hover/step:opacity-100 group-focus-visible/step:opacity-100' }));
+    h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: status ?? (app ? 'by the app' : look.status) }));
     tooltip(el, app ? 'Done by the app: no terminal' : state === 'off' ? 'Not started: no terminal yet' : 'Open its Claude Code session');
     return opens ? pressMorph(el, 20) : el;
   }
@@ -461,23 +462,57 @@
     words && h('span', { class: 'truncate', text: words }));
   }
 
-  function messageList({ items = [], more = 4, onClear } = {}) {
-    const rowFor = ({ role = 'info', icon: glyph, text, time, onClick, onClose }) => h('div', { class: 'group flex items-center gap-1 rounded-medium' },
-      h('button', { type: 'button', onclick: onClick, class: 'state-layer m-0 flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-medium border-0 bg-transparent py-1 pl-2 pr-1 text-left font-sans' },
-        h('span', { class: `flex size-6 shrink-0 items-center justify-center rounded-full ${STATUS_ROLES[role].box}` }, icon(glyph || STATUS_ROLES[role].glyph, { size: 14 })),
-        h('span', { class: 'min-w-0 flex-1 truncate text-body-medium text-on-surface', text }),
-        time && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: time })),
-      onClose && h('span', { class: 'opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100' },
-        iconButton({ icon: 'close', label: 'Close', onClick: () => onClose() })));
-    const rows = h('div', { class: 'flex flex-col gap-0.5' }, items.slice(0, more).map(rowFor));
-    const rest = items.length - more;
-    const moreBtn = rest > 0 && button({ label: `${rest} more`, variant: 'text', size: 28, onClick: () => { rows.append(...items.slice(more).map(rowFor)); moreBtn.remove(); } });
-    if (moreBtn) moreBtn.classList.add('self-center');
-    return h('div', { role: 'region', 'aria-label': 'Messages', class: 'box-border flex w-85 flex-col gap-0.5 rounded-large-increased bg-surface-container-high p-2.5 font-sans shadow-level-2' },
-      h('div', { class: 'flex min-h-8 items-center pb-1 pl-2' }, h('h3', { class: 'm-0 flex-1 text-title-small-emphasized text-on-surface', text: 'Messages' }),
-        items.length > 0 && onClear && button({ label: 'Clear all', variant: 'text', size: 28, onClick: () => onClear() })),
-      items.length ? rows : h('span', { class: 'px-2 py-1.5 text-body-medium text-on-surface-variant', text: 'No messages' }), moreBtn);
+  const ago = (at) => {
+    const m = Math.round((Date.now() - at) / 60000);
+    if (m < 1) return 'now';
+    if (m < 60) return `${m}m`;
+    if (m < 1440) return `${Math.round(m / 60)}h`;
+    return m < 2880 ? 'Yesterday' : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  };
+
+  function noticeCard({ icon: glyph = 'notifications', title, text, at, buttons = [], onButton, onClick, onClose, closeLabel = 'Dismiss', count = 1, expanded, onExpand, full, shape = 'rounded-large' }) {
+    const close = onClose && iconButton({ icon: 'close', label: closeLabel, onClick: () => onClose() });
+    if (close) close.classList.add('opacity-0', 'group-hover/card:opacity-100', 'group-focus-within/card:opacity-100');
+    const corner = (count > 1 || close) && h('span', { class: 'absolute right-2 top-2 flex items-center gap-0.5' },
+      count > 1 && countBadge({ count, role: 'secondary', label: `${count} notifications` }),
+      count > 1 && onExpand && iconButton({ icon: expanded ? 'expand_less' : 'expand_more', label: expanded ? 'Fold them' : 'Show each of them', onClick: () => onExpand() }), close);
+    return h('div', { class: `group/card relative flex gap-3 bg-surface-container-high px-4 py-3 font-sans ${shape}` },
+      h('span', { class: 'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary' }, icon(glyph, { size: 14 })),
+      h('div', { class: 'flex min-w-0 flex-1 flex-col gap-0.5' },
+        h('button', { type: 'button', onclick: onClick, class: 'm-0 flex min-w-0 cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 pr-16 text-left font-sans' },
+          h('span', { class: 'flex min-w-0 items-center gap-1' }, h('span', { class: 'min-w-0 truncate text-label-large text-on-surface', text: title }),
+            at && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', title: new Date(at).toLocaleString(), text: `· ${ago(at)}` })),
+          text && h('span', { class: `text-body-medium text-on-surface-variant ${full ? 'line-clamp-6' : 'line-clamp-2'}`, text })),
+        buttons.length > 0 && h('div', { class: '-ml-3 flex gap-1 pt-1' }, buttons.slice(0, 2).map((label, i) => button({ label, variant: 'text', size: 28, onClick: () => onButton?.(i) })))),
+      corner);
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, barItem, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup, dockCard, stepRow, stepRail, decisionRow, segmentBar, messageList, runningGlyph });
+  const GROUP_SHOWN = 5;
+  const shapeAt = (i, n) => (n === 1 ? 'rounded-large' : i === 0 ? 'rounded-t-large rounded-b-extra-small' : i === n - 1 ? 'rounded-b-large rounded-t-extra-small' : 'rounded-extra-small');
+
+  function noticeList({ items = [], onClear } = {}) {
+    const open = new Set(), all = new Set();
+    const body = h('div', { class: 'flex min-h-0 flex-col gap-2 overflow-y-auto', tabindex: '-1' }), wraps = new Map();
+    const repaint = (key) => { paint(); (wraps.get(key)?.querySelector('[aria-label="Fold them"], [aria-label="Show each of them"]') || body).focus({ preventScroll: true }); };
+    const groupEl = ([key, list]) => {
+      const opened = open.has(key), shown = opened ? list.slice(0, all.has(key) ? list.length : GROUP_SHOWN) : list.slice(0, 1);
+      const cards = shown.map((it, i) => noticeCard({ ...it, full: opened, shape: shapeAt(i, shown.length),
+        ...(i === 0 && { count: list.length, expanded: opened, onExpand: () => { if (opened) open.delete(key); else open.add(key); repaint(key); } }),
+        ...(i === 0 && !opened && list.length > 1 && { closeLabel: `Dismiss these ${list.length}`, onClose: () => list.forEach((x) => x.onClose?.()) }) }));
+      const rest = opened && list.length > shown.length && button({ label: `Show all ${list.length}`, variant: 'text', size: 28, onClick: () => { all.add(key); repaint(key); } });
+      wraps.set(key, h('div', { class: 'flex flex-col gap-0.5' }, cards, rest));
+      return wraps.get(key);
+    };
+    const groups = () => [...items.reduce((m, it) => m.set(it.source || it.title, [...(m.get(it.source || it.title) || []), it]), new Map())];
+    const empty = h('div', { class: 'flex flex-col items-center gap-2 p-8 text-on-surface-variant' }, icon('notifications_off', { size: 32 }), h('span', { class: 'text-body-medium', text: 'No notifications' }));
+    const paint = () => body.replaceChildren(...(items.length ? groups().map(groupEl) : [empty]));
+    paint();
+    const clear = items.length > 0 && onClear && button({ label: 'Clear all', variant: 'tonal', size: 32, onClick: () => onClear() });
+    if (clear) clear.classList.add('self-center');
+    return h('div', { role: 'region', 'aria-label': 'Notifications', style: { maxHeight: '70vh' }, class: 'box-border flex w-90 flex-col gap-2 rounded-extra-large bg-surface-container p-2 font-sans shadow-level-3' },
+      h('div', { class: 'flex min-h-10 items-center pl-3' }, h('h3', { class: 'm-0 flex-1 text-title-small text-on-surface', text: 'Notifications' })),
+      body, clear);
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, barItem, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup, dockCard, stepRow, stepRail, decisionRow, segmentBar, noticeCard, noticeList, runningGlyph });
 })(window);

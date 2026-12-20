@@ -25,7 +25,7 @@ function paintRulesSide() {
   sideList($('#grp-notepads'), { label: 'Guidelines', selected: S.view === 'rules' ? 'lint' : S.view === 'pad' ? S.padId : null,
     onPick: (id) => { if (id === 'lint') return openRules(); GP.shown = null; showPad(id); },
     items: [...pads, lintRow].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
-    empty: GP.list ? h('div', { class: 'quiet pad-none', title: GP.folder, text: 'No guidelines yet.' }) : null });
+    empty: GP.list ? h('div', { class: 'side-empty', title: GP.folder, text: 'No guidelines yet.' }) : null });
 }
 
 const lintCards = () => waitingCards().filter((c) => c.kind === 'lint-rule' && !c.invalid);
@@ -134,7 +134,7 @@ function repoSection(check) {
       r.findings.length > 200 ? quietLine(`…and ${r.findings.length - 200} more.`) : null)));
 }
 const repoName = (r) => r.repo.split('/').pop();
-const CHECKING = M3.progressCircle({ label: 'Checking' });
+const CHECKING = M3.loadingIndicator({ size: 24, label: 'Checking' });
 Tabs.action({ id: 'lint-repo', kind: 'rules', place: 'float', group: 'check', order: 10, icon: () => (GP.checking ? CHECKING : 'fact_check'), when: () => !!GP.rules?.lint, disabled: () => GP.checking || !S.st, run: checkWholeRepo,
   title: () => (GP.checking ? 'Checking…' : 'Run a lint check: every lint rule over all files of each repository of this task, not only the changed lines') });
 Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'The lint rules and every rule of the guidelines', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });

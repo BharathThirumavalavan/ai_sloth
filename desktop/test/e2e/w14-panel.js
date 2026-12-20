@@ -3,7 +3,7 @@ module.exports = (step, T) => {
   const attach = (text) => fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), text);
   const rows = `(document.querySelector('#peek-term')?.contentWindow.termText?.() || '')`;
   const ctrlJ = async () => { await T.js('msg.focus()'); T.key('j', ['control']); };
-  const tabOf = (role) => `.egroup [data-key="session:${role}"]`;
+  const tabOf = (role) => `#doc-head [data-key="session:${role}"]`;
 
   step('W14 ctrl+j opens and shuts the panel, which holds no session; a Team row opens that session\'s live terminal as a tab in the chat\'s group, filling the window; what is typed there goes to that session only', async () => {
     await T.until('the team', `!!document.querySelector('#grp-team .card[data-role="builder"]')`, 15000);
@@ -48,7 +48,7 @@ module.exports = (step, T) => {
     await T.click('#panel-add');
     await T.until('a second one: Terminal 2, shown', `${on}?.dataset.panel === 'term:terminal-2' && ${name} === 'Terminal 2'`, 8000);
     await T.shot('w14-terminals');
-    await T.click('#shell-kill');
+    await T.click('[data-close="term:terminal-2"]');
     await T.until('Kill the terminal: its tab gone', `!document.querySelector('[data-panel="term:terminal-2"]')`);
     await T.until('the shell is ended in the pty host', async () => JSON.stringify(fx.calls().at(-1)) === JSON.stringify(['rm', `${fx.issue}-terminal-2`]));
     await T.js(`Panel.unregister('term:terminal-1'); return syncShells()`);
@@ -123,30 +123,30 @@ module.exports = (step, T) => {
 
   step('W14 a terminal\'s panel tab dragged onto the editor strip becomes an editor tab there: live, it takes input, keeps its name, can be pinned; closing that tab ends it', async () => {
     attach('A DRAGGED SHELL\r\n');
-    const frame = `document.querySelector('iframe[data-term="terminal-1"]')`, text = `(${frame}?.contentWindow.termText?.() || '')`, tab = `document.querySelector('.egroup [data-key="shell:terminal-1"]')`;
+    const frame = `document.querySelector('iframe[data-term="terminal-1"]')`, text = `(${frame}?.contentWindow.termText?.() || '')`, tab = `document.querySelector('#doc-head [data-key="shell:terminal-1"]')`;
     await T.js('Panel.toggle(true)');
     await T.click('#panel-add');
     await T.until('a live terminal in the panel', `Panel.shown() === 'term:terminal-1' && ${text}.includes('A DRAGGED SHELL')`, 15000);
     const n = await T.js('return Layout.group(S.layout, S.layout.focus).tabs.length');
-    await T.js(`const from = document.querySelector('#panel-tabs [data-panel="term:terminal-1"]'), strip = document.querySelector('.egroup.focus .tab-bar > :first-child'), r = strip.getBoundingClientRect(), dt = new DataTransfer();
+    await T.js(`const from = document.querySelector('#panel-tabs [data-panel="term:terminal-1"]'), strip = document.querySelector('#doc-head .doc-tabs'), r = strip.getBoundingClientRect(), dt = new DataTransfer();
       const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.right - 2, clientY: r.top + r.height / 2 };
       from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
       strip.dispatchEvent(new DragEvent('dragover', at));
       strip.dispatchEvent(new DragEvent('drop', at));
       from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));`);
-    await T.until('an editor tab in the focused group, shown, named as before; gone from the panel', `${tab}?.closest('.egroup.focus') && activeTab()?.key === 'shell:terminal-1' && ${tab}.querySelector('[data-part=label]').textContent === 'Terminal'
+    await T.until('an editor tab in the focused group, shown, named as before; gone from the panel', `${tab}?.dataset.from === S.layout.focus && activeTab()?.key === 'shell:terminal-1' && ${tab}.querySelector('[data-part=label]').textContent === 'Terminal'
       && Layout.group(S.layout, S.layout.focus).tabs.length === ${n + 1} && !document.querySelector('#panel-tabs [data-panel="term:terminal-1"]')`, 8000);
     await T.until('its terminal live in the editor group', `!!${frame}?.closest('.egroup.focus') && !${frame}.hidden && ${text}.includes('A DRAGGED SHELL')`, 15000);
     await T.js(`${frame}.contentWindow.onTermInput('pwd\\r')`);
     await T.until('what is typed reaches the shell', `${text}.includes('got:pwd')`, 8000);
     await T.shot('terminal-dragged');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action)`), ['split', 'shell-rename', 'tabs'], 'its strip: Split, Rename the terminal, the tab list');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#doc-head [data-action]')].map((b) => b.dataset.action)`), ['split', 'shell-rename', 'tabs'], 'its strip: Split, Rename the terminal, the tab list');
     await T.js(`setLayout(Layout.pin(S.layout, S.layout.focus, 'shell:terminal-1', true))`);
     await T.until('pinned, first on the strip', `${tab}.classList.contains('pinned') && Layout.group(S.layout, S.layout.focus).tabs[0].key === 'shell:terminal-1'`);
     await T.js(`return syncShells()`);
     assert.equal(await T.js(`return !document.querySelector('#panel-tabs [data-panel="term:terminal-1"]') && !!${tab}`), true, 'the pty host\'s list keeps it in the editor, not back in the panel');
     await T.js(`setLayout(Layout.pin(S.layout, S.layout.focus, 'shell:terminal-1', false))`);
-    await T.click('.egroup [data-key="shell:terminal-1"] [data-part=close]');
+    await T.click('#doc-head [data-key="shell:terminal-1"] [data-part=close]');
     await T.until('its × closes the tab and ends the shell in the pty host', async () => !(await T.js(`return !!${tab}`)) && JSON.stringify(fx.calls().at(-1)) === JSON.stringify(['rm', `${fx.issue}-terminal-1`]));
     await T.js('Panel.toggle(false)');
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
@@ -232,7 +232,7 @@ module.exports = (step, T) => {
     attach('A PLAIN SHELL\r\n');
     const before = await T.js('return S.layout'), gid = before.focus;
     const shells = (g) => `(Layout.group(S.layout, '${g}')?.tabs || []).filter((t) => t.kind === 'shell').map((t) => t.name)`;
-    assert.equal(await T.js(`return !!document.querySelector('.egroup.focus [data-action="new-terminal"]')`), false, 'no + on the strip');
+    assert.equal(await T.js(`return !!document.querySelector(':is(#doc-head, .egroup.focus) [data-action="new-terminal"]')`), false, 'no + on the strip');
     await T.js(`setLayout({ ...S.layout, groups: S.layout.groups.map((g) => g.id === '${gid}' ? { ...g, tabs: [], active: null, preview: null, mru: [] } : g) })`);
     await T.until('the empty group shows no tab and no button', `[...document.querySelectorAll('.egroup[data-group="${gid}"] .tab-bar [role=tab], .egroup[data-group="${gid}"] .tab-bar [data-action]')].length === 0`);
     await T.js(`openShell(undefined, '${gid}'); return 1`);

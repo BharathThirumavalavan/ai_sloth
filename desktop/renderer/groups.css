@@ -40,13 +40,14 @@
 .egroup { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg);
   border: 1px solid var(--line); border-radius: var(--card-r); overflow: hidden; }
 .tab-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); }
+#doc-head { border: 1px solid var(--line); border-radius: var(--card-r); margin-bottom: var(--card-gap); }
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
-.egroup:not(.focus) .doc-tabs > [aria-selected="true"] { background: var(--color-surface-container-highest); color: var(--color-on-surface); }
+.doc-tab [data-part="label"] { max-width: 15ch; }
 .doc-tab.preview [data-part="label"] { font-style: italic; }
 .doc-tab.pinned { padding: 0 6px; }
 .doc-tab.pinned :is([data-part="label"], [data-part="note"]), .doc-tab.pinned:not(.dirty) [data-part="close"] { display: none; }
-.doc-tabs > .drop-before { box-shadow: -2px 0 0 var(--accent); }
-.doc-tabs > .drop-after { box-shadow: 2px 0 0 var(--accent); }
+.doc-tabs .drop-before { box-shadow: -2px 0 0 var(--accent); }
+.doc-tabs .drop-after { box-shadow: 2px 0 0 var(--accent); }
 .group-actions { display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0; }
 .group-actions > button { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9999px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
 .group-actions > button:hover:not(:disabled) { background: var(--tint); color: var(--text); }

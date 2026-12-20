@@ -96,15 +96,14 @@ const Panes = (() => {
     const load = loaders[name], same = Object.keys(loaders).filter((n) => loaders[n] === load);
     if (!load || running.has(load)) return;
     running.add(load);
-    const spin = (on) => same.forEach((n) => document.querySelectorAll(`[data-refresh="${n}"]`).forEach((b) => { b.classList.toggle('spinning', on); b.ariaBusy = String(on); }));
-    spin(true);
+    const work = Promise.all([Promise.resolve().then(load), new Promise((done) => setTimeout(done, 400))]);
+    same.forEach((n) => document.querySelectorAll(`[data-refresh="${n}"]`).forEach((b) => M3.busyWhile(b, work.catch(() => {}))));
     try {
-      await Promise.all([load(), new Promise((done) => setTimeout(done, 400))]);
+      await work;
     } catch (e) {
       said(same, String(e?.message || e));
     } finally {
       running.delete(load);
-      spin(false);
     }
   }
   function said(names, error) {

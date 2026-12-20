@@ -8,10 +8,10 @@ module.exports = (step, T) => {
     await T.js(`return Settings.open('team')`); // waits for its go('settings'), so the chat tab click below is the last word
     await T.until('the settings page', `!document.querySelector('#view-settings').hidden`);
     await T.js(`showChat()`);
-    await T.click('.egroup.focus .doc-tabs [data-key="chat"]');
-    await T.until('the chat in front', `S.view === 'chat' && document.querySelectorAll('.egroup.focus .doc-tab').length >= 2`);
+    await T.click('#doc-head .doc-tabs [data-key="chat"]');
+    await T.until('the chat in front', `S.view === 'chat' && document.querySelectorAll('#doc-head .doc-tab').length >= 2`);
   };
-  const switchTab = `const strip = document.querySelector('.egroup.focus .doc-tabs');
+  const switchTab = `const strip = document.querySelector('#doc-head .doc-tabs');
     strip.querySelector('[data-key="settings"]').click();
     const on = strip.querySelector('.on'), ghost = strip.querySelector('[data-slide]'), page = document.querySelector('#view-settings');
     const at = ghost && [parseFloat(ghost.style.left) + strip.getBoundingClientRect().left - strip.scrollLeft, on.getBoundingClientRect().left, parseFloat(ghost.style.width), on.getBoundingClientRect().width].map(Math.round);
@@ -28,7 +28,7 @@ module.exports = (step, T) => {
     assert.equal(r.at[2], r.at[3], 'and at its width');
     assert.equal(r.fill, 'transparent', 'the tab\'s own fill waits for the slide');
     assert.ok(r.fading, 'the page fades in');
-    await T.until('the slide over, the tab filled again', `(() => { const on = document.querySelector('.egroup.focus .doc-tabs .on'); return !document.querySelector('[data-slide]') && on.style.backgroundColor === '' && getComputedStyle(on).backgroundColor !== 'rgba(0, 0, 0, 0)'; })()`, 2000);
+    await T.until('the slide over, the tab filled again', `(() => { const on = document.querySelector('#doc-head .doc-tabs .on'); return !document.querySelector('[data-slide]') && on.style.backgroundColor === '' && getComputedStyle(on).backgroundColor !== 'rgba(0, 0, 0, 0)'; })()`, 2000);
   });
 
   step('W40 a side bar row picked is selected at once and the highlight slides to it', async () => {

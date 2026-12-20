@@ -23,13 +23,13 @@
   }
 
   const GIT_WORDS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict', ignored: 'Ignored by git' };
-  function tree(container, { load, onOpen, onLocked, onMenu, onMove, onFoldersChange }) {
+  function tree(container, { load, onOpen, onLocked, onMenu, onMove, onRename }) {
     const open = new Set();
     const loaded = new WeakSet();
     const listed = new Map();
     let current = null;
     let changes = 0;
-    let refreshing = null, queued = null;
+    let refreshing = null, queued = null, rowsBusy = null, renaming = false, missed = false;
     const list = h('div', { class: 'ft' });
 
     function note(text, depth, extra) {
@@ -78,7 +78,6 @@
         if (want === open.has(entry.path)) return;
         changes++;
         if (want) open.add(entry.path); else open.delete(entry.path);
-        onFoldersChange?.([...open]);
         el.setAttribute('aria-expanded', String(want));
         el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, want));
         if (want && !loaded.has(kids)) await fill(kids, entry.path, depth + 1);
@@ -110,7 +109,10 @@
       }
     }
 
-    async function refreshRows(paths) {
+    function refreshRows(paths) {
+      return (rowsBusy = Promise.resolve(rowsBusy).catch(() => {}).then(() => fillRows(paths)));
+    }
+    async function fillRows(paths) {
       const parents = [...new Set(paths.map((p) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''))]
         .filter((p) => listed.has(p)).sort((a, b) => a.split('/').length - b.split('/').length);
       const targets = parents.filter((p, i) => !parents.slice(0, i).some((up) => p.startsWith(`${up}/`)));
@@ -121,6 +123,7 @@
     }
 
     function refresh(paths) {
+      if (renaming) { missed = true; return Promise.resolve(); }
       if (Array.isArray(paths)) return refreshRows(paths);
       if (refreshing) return (queued ||= refreshing.catch(() => {}).then(() => { queued = null; return refresh(); }));
       refreshing = (async () => {
@@ -167,11 +170,50 @@
     list.addEventListener('drop', (e) => { const r = into(e); light(null); if (r) { e.preventDefault(); onMove(dragged.dataset.path, r.dataset.path); } });
     list.addEventListener('dragend', () => { dragged?.classList.remove('opacity-38'); dragged = null; light(null); });
 
+    async function rename(path, run) {
+      renaming = true;
+      await Promise.all([refreshing, rowsBusy].map((p) => Promise.resolve(p).catch(() => {})));
+      const el = [...list.querySelectorAll('.ft-row')].find((r) => r.dataset.path === path);
+      if (!el) { renaming = false; return; }
+      const name = leaf({ name: path }), dir = el.classList.contains('ft-dir'), dot = name.lastIndexOf('.');
+      const field = root.M3.textField({ label: `Rename ${name}`, value: name, variant: 'inline' }), input = field.input;
+      input.classList.add('ft-rename');
+      const said = h('div', { class: 'ft-rename-error mx-2 rounded-extra-small bg-error-container px-2 py-1 text-body-small text-on-error-container', role: 'alert', hidden: true });
+      const box = Tree.row(h('div', { class: 'ft-row ft-renaming' }, iconFor(name, dir, el.getAttribute('aria-expanded') === 'true'), field), el.style.getPropertyValue('--depth'));
+      let done = false;
+      const end = () => { done = true; renaming = false; box.remove(); said.remove(); el.hidden = false; if (missed) { missed = false; refresh(); } };
+      const commit = async () => {
+        const to = input.value.trim();
+        if (done) return;
+        if (!to || to === name) return end();
+        done = true;
+        const r = await run(path.slice(0, path.length - name.length) + to);
+        if (!r?.error) return end();
+        done = false;
+        Object.assign(said, { hidden: false, textContent: r.error });
+        input.focus();
+      };
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        if (e.key === 'Escape') { e.preventDefault(); end(); el.focus(); }
+      });
+      input.addEventListener('blur', () => { if (said.hidden) commit(); });
+      el.before(box);
+      box.after(said);
+      el.hidden = true;
+      input.focus();
+      input.setSelectionRange(0, dir || dot <= 0 ? name.length : dot);
+    }
+    list.addEventListener('keydown', (e) => {
+      const r = e.key === 'F2' && e.target.closest('.ft-row:not(.ft-locked)');
+      if (r && onRename) { e.preventDefault(); onRename(r.dataset.path); }
+    });
+
     list.append(note('…', 0));
     container.replaceChildren(Tree.mount(list));
     refresh();
-    onFoldersChange?.([...open]);
-    return { refresh, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); } };
+    return { refresh, rename, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); } };
   }
 
   const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure']);

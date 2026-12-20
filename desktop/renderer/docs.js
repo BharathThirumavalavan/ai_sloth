@@ -135,6 +135,7 @@ function tabMenu(gid, key, e) {
     { value: 'copy-path', label: 'Copy path', disabled: !path, onClick: () => copy(path) },
     { value: 'copy-rel', label: 'Copy relative path', disabled: !path, onClick: () => copy(T.rel(t)) },
     'divider',
+    ...(t.kind === 'shell' ? [{ value: 'rename', label: 'Rename', onClick: () => renameShell(t.name) }] : []),
     { value: 'reveal', label: 'Reveal in side bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
     'divider',
     { value: 'keep', label: 'Keep open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
@@ -153,7 +154,7 @@ function tabList(gid, button) {
 function groupOnPage(id) {
   let g = G.get(id);
   if (g) return g;
-  const strip = h('div', { class: 'doc-tabs', role: 'tablist', 'aria-label': 'Open tabs' }), actions = h('span', { class: 'group-actions' });
+  const actions = h('span', { class: 'group-actions' });
   const crumbs = h('div', { class: 'crumbs', 'aria-label': 'Where this file is', hidden: true }), body = h('div', { class: 'group-body' });
   const groups = h('div', { class: 'flex items-center gap-3' });
   const fab = h('div', { class: 'contents' });
@@ -161,8 +162,8 @@ function groupOnPage(id) {
   const centre = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2' });
   const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, centre, float);
   body.append(over);
-  g = { id, strip, actions, float, groups, fab, centre, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
-    el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, h('div', { class: 'tab-bar' }, strip, actions), crumbs, body) };
+  g = { id, actions, float, groups, fab, centre, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
+    el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, crumbs, body) };
   G.set(id, g);
   wireGroup(g);
   return g;
@@ -197,6 +198,11 @@ function paintGrid() {
   };
   root.firstElementChild.style.flex = '';
   size(l.grid, root.firstElementChild);
+  const zoomed = l.zoom && G.get(l.zoom).el;
+  for (const el of root.querySelectorAll('.gsplit, .egroup, .sash')) {
+    el.style.display = zoomed && !el.contains(zoomed) ? 'none' : '';
+    if (zoomed && el.contains(zoomed)) el.style.flex = '1 1 0';
+  }
 }
 function sash(path, i, dir) {
   const row = dir === 'row';
@@ -257,22 +263,15 @@ function showPage(g, tab, owner) {
 }
 
 function paintTabs() {
-  const l = S.layout, rows = [];
+  const l = S.layout, all = [];
   for (const id of Layout.order(l)) {
     const g = G.get(id), lg = Layout.group(l, id);
     if (!g) continue;
-    const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
-    const was = g.shownTab !== lg.active && g.strip.querySelector('.on')?.getBoundingClientRect();
-    keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent])], () => tabs.map(tabOnStrip));
-    if (g.shownTab !== lg.active) {
-      g.shownTab = lg.active;
-      const on = g.strip.querySelector('.on');
-      on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      M3.motion.highlight(was, on);
-    }
+    all.push(...lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key })));
     paintActions(g, activeTab(id));
-    rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
+  paintDocHead(all);
+  const rows = all.filter((r) => r.t.kind !== 'chat');
   paintFacts();
   foldSum('editors', rows.length ? `${rows.length} open` : '', true);
   const wasRow = $('#grp-editors .current'), wasAt = wasRow?.getBoundingClientRect();
@@ -281,18 +280,18 @@ function paintTabs() {
     role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name min-w-0 shrink truncate', text: name }),
   h('span', { class: 'ed-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: t.kind === 'note' ? 'docs' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }),
   withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
-    : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
+    : h('div', { class: 'side-empty', text: 'No open editors.' })));
   const nowRow = $('#grp-editors .current');
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
-const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
+const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty, preview }) {
-  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
+  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));
   const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, tip: T.title(t), active: on,
     closeLabel: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: dirty ? 'circle' : 'close', closeShows: dirty ? 'always' : 'hover', onClose: () => closeTab(t.key, gid) });
   if (badge) tab.querySelector('[data-part="label"]')?.after(badge);
-  const attrs = pillAttrs(t, on);
+  const attrs = pillAttrs(t, on, gid);
   return withId(tab, null, { ...attrs, 'aria-label': t.pinned ? `${name}, pinned` : null, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' ') });
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
@@ -367,44 +366,12 @@ function wireGroup(g) {
     e.stopPropagation();
     save(false, g.id);
   }, true);
-  g.strip.addEventListener('click', (e) => {
-    const tab = e.target.closest('[data-key]');
-    if (tab) showTab(tab.dataset.key, g.id);
-  });
-  g.strip.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-key]'); if (t) setLayout(Layout.keepOpen(S.layout, g.id, t.dataset.key)); });
-  g.strip.addEventListener('auxclick', (e) => { const t = e.target.closest('[data-key]'); if (e.button === 1 && t) { e.preventDefault(); closeTab(t.dataset.key, g.id); } });
-  g.strip.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, g.id); } });
-  g.strip.addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-key]'); if (t) { e.preventDefault(); tabMenu(g.id, t.dataset.key, e); } });
-  g.strip.addEventListener('wheel', (e) => { if (!e.deltaX) g.strip.scrollLeft += e.deltaY; }, { passive: true });
   for (const el of [g.actions, g.float, g.centre]) el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-action]'), tab = activeTab(g.id);
     const a = b && ACTIONS.find((x) => x.id === b.dataset.action);
     if (a && (tab || a.empty)) a.run(tab, g.id, b);
   });
   g.crumbs.addEventListener('click', (e) => { const b = e.target.closest('[data-reveal]'); if (b) revealInFiles(b.dataset.reveal); });
-  g.strip.addEventListener('dragstart', (e) => {
-    const t = e.target.closest?.('[data-key]');
-    if (!t) return;
-    D.drag = { key: t.dataset.key, from: g.id };
-    if (e.dataTransfer) { e.dataTransfer.setData('text/plain', t.dataset.key); e.dataTransfer.effectAllowed = 'copyMove'; }
-    document.body.classList.add('tab-dragging');
-  });
-  g.strip.addEventListener('dragover', (e) => {
-    if (!D.drag) return;
-    e.preventDefault();
-    clearDrop();
-    const tabs = [...g.strip.querySelectorAll(':scope > [role=tab]')], at = tabs.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
-    (at < 0 ? tabs.at(-1) : tabs[at])?.classList.add(at < 0 ? 'drop-after' : 'drop-before');
-    D.drag.at = at < 0 ? tabs.length : at;
-  });
-  g.strip.addEventListener('drop', (e) => {
-    if (!D.drag) return;
-    e.preventDefault();
-    const { key, from, at = Infinity, shell } = D.drag, was = Layout.group(S.layout, g.id).tabs.findIndex((t) => t.key === key);
-    endDrag();
-    if (shell) return shellToEditor(shell, g.id, at);
-    setLayout(Layout.move(S.layout, key, from, g.id, from === g.id && was < at ? at - 1 : at, { copy: e.ctrlKey }));
-  });
   g.body.addEventListener('dragover', (e) => {
     if (!D.drag || D.drag.shell) return;
     e.preventDefault();
@@ -442,6 +409,7 @@ function codeEditor(g, monaco) {
   g.codeEl = h('div', { class: 'code-host' });
   g.code = monaco.editor.create(g.codeEl, { ...Editor.OPTIONS, readOnly: true, glyphMargin: true });
   Editor.endMark(g.code, 'End of file');
+  g.code.onDidAttemptReadOnlyEdit(() => status('This file can only be read here.'));
   watchComments(g.code, () => (g.codeKey?.startsWith('file:') ? { names: [g.codeKey.slice(5)], side: 'new' } : null));
   return g.code;
 }
@@ -451,7 +419,7 @@ async function mountCode(g, body, tab, rt) {
   if (!rt.model) {
     rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
     rt.saved = rt.model.getAlternativeVersionId();
-    rt.model.onDidChangeContent(() => { keepEdited(tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
+    rt.model.onDidChangeContent(() => { if (!rt.syncing) keepEdited(rt.key || tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
   }
   const ed = codeEditor(g, monaco);
   if (g.codeFor && g.codeFor !== rt && g.codeFor.model && !g.codeFor.model.isDisposed()) g.viewStates[g.codeKey] = ed.saveViewState();
@@ -491,10 +459,11 @@ function filePage(g, draw) {
   theFilePage();
   paintTabs();
 }
+const ENCODINGS = { 'utf-8-sig': 'UTF-8 with BOM', 'utf-16-le': 'UTF-16 LE', 'utf-16-be': 'UTF-16 BE', cp1252: 'Windows 1252', 'latin-1': 'Latin-1' };
 function paintFacts() {
   const tab = activeTab(), rt = tab && D.open.get(tab.key), r = tab && viewOf(tab) === 'file' && rt?.r, d = tab?.kind === 'diff' && rt?.data;
   const lines = r && plural(r.lines, 'line');
-  const text = r && !r.error ? [Files.humanSize(r.size), !r.binary && (r.truncated ? `the first ${lines} shown` : lines), r.env ? 'environment file, never shown to a session' : !rt.editable && 'read only'].filter(Boolean).join(' · ')
+  const text = r && !r.error ? [Files.humanSize(r.size), !r.binary && (r.truncated ? `the first ${lines} shown` : lines), ENCODINGS[r.encoding], r.eol, r.env ? 'environment file, never shown to a session' : !rt.editable && 'read only'].filter(Boolean).join(' · ')
     : d && !d.error && !d.binary ? `+${d.add} −${d.rem}` : '';
   const el = $('#sb-file-facts');
   el.textContent = text;
@@ -518,7 +487,7 @@ async function paintFileTab(tab, { group }) {
   if (tab.kind === 'file' && !tab.path) return paintNamer(g);
   let rt = D.open.get(tab.key);
   if (!rt) D.open.set(tab.key, rt = { r: null });
-  if (!rt.r) await (rt.reading = rt.reading || readTab(tab).then((got) => { Object.assign(rt, got); }));
+  if (!rt.r) await (rt.reading = rt.reading || M3.loadingOver(g.body, readTab(tab).then((got) => { Object.assign(rt, got); })));
   if (!shows() || !rt.r) return null;
   const r = rt.r;
   return filePage(g, () => {
@@ -573,6 +542,35 @@ async function reloadFile(tab, rt) {
   return paintTabs();
 }
 
+async function diskChanged(paths) {
+  const hit = new Set(paths);
+  for (const [key, rt] of D.open) {
+    if (!key.startsWith('file:') || !hit.has(key.slice(5)) || !rt.editable || !rt.model || rt.model.isDisposed()) continue;
+    const r = await api.call('files_read', { path: key.slice(5), raw: true });
+    if (r.hash && r.hash === rt.hash) continue;
+    if (r.error) { tellFoot(rt, 'This file is no longer on disk.', true); continue; }
+    if (isDirty(key)) { tellFoot(rt, 'The file changed on disk. Reload it, or keep yours?', true, true); continue; }
+    const m = rt.model;
+    rt.syncing = true;
+    m.pushEditOperations([], [{ range: m.getFullModelRange(), text: r.text }], () => null);
+    rt.syncing = false;
+    Object.assign(rt, { r, hash: r.hash, saved: m.getAlternativeVersionId() });
+    tellFoot(rt, '');
+  }
+  paintTabs();
+}
+async function refreshDiffs() {
+  for (const t of S.layout.groups.flatMap((g) => g.tabs)) {
+    const rt = t.kind === 'diff' && !t.commit && D.open.get(t.key);
+    if (!rt?.models) continue;
+    const r = await api.call('diff', { repo: t.repo, path: t.path, letter: t.letter, stage: t.stage ?? null, commit: null, old: t.old ?? null });
+    if (r.error || (r.before === rt.data?.before && r.after === rt.data?.after)) continue;
+    rt.data = r;
+    for (const [side, text] of [['original', r.before], ['modified', r.after]]) if (rt.models[side].getValue() !== text) rt.models[side].setValue(text);
+    if (S.diff?.key === t.key) { S.diff.data = r; paintDiffHead(); }
+  }
+}
+
 const NEW_FILE = { kind: 'file', key: 'file:', path: '' };
 function newFile(start = '') {
   D.newStart = start;
@@ -604,16 +602,18 @@ function closeUnder(path) {
 const cancelButton = (dialog) => M3.button({ label: 'Cancel', variant: 'text', onClick: () => dialog().closeDialog() });
 
 async function moveFile(path, to) {
-  const busy = unsaved(path);
-  if (busy) return { error: busy };
   const r = await api.call('files_move', { path, to });
   if (r.error) return r;
-  const wasOpen = filesUnder(path).some(([, key]) => key === `file:${path}`);
-  closeUnder(path);
-  if (wasOpen) openFile(r.path);
+  for (const key of new Set(filesUnder(path).map(([, k]) => k))) {
+    const rt = D.open.get(key), next = `${r.path}${key.slice(5 + path.length)}`;
+    D.open.delete(key);
+    if (rt) D.open.set(`file:${next}`, Object.assign(rt, { key: `file:${next}` }, rt.r && { r: { ...rt.r, path: next } }));
+  }
+  setLayout(Layout.renamed(S.layout, path, r.path));
   S.filesTree.refresh();
   return r;
 }
+const renameFile = (path) => S.filesTree.rename(path, (to) => moveFile(path, to));
 const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
 
 const textField = (label, value = '', attrs = {}) => h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': label, ...attrs,
@@ -673,7 +673,7 @@ function fileMenu(path, folder, row) {
     { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(`${S.st?.cwd || ''}/${path}`) },
     { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
     'divider',
-    { label: 'Rename', icon: 'edit', onClick: () => askName('Rename', path, 'Rename', (to) => moveFile(path, to)) },
+    { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
     { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
   ] }).open(row);
 }
@@ -727,9 +727,9 @@ function paintSettingsTab() {
   if (!$('#view-settings').firstChild) Settings.open();
 }
 
-function showDiff({ repo, path, letter, stage = null, commit = null }) {
+function showDiff({ repo, path, letter, stage = null, commit = null, from = null }) {
   const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
-    ...(stage && { stage }), ...(commit && { commit }), ...(letter === 'U' && { untracked: true }) };
+    ...(stage && { stage }), ...(commit && { commit }), ...(from && { old: from }), ...(letter === 'U' && { untracked: true }) };
   drop(tab.key);
   return openTab(tab, { preview: true });
 }
@@ -771,7 +771,10 @@ function diffEditor(monaco) {
   D.diff = monaco.editor.createDiffEditor(D.diffEl, { ...Editor.OPTIONS, readOnly: true, originalEditable: false, renderSideBySide: prefs.split,
     useInlineViewWhenSpaceIsLimited: false, glyphMargin: true, wordWrap: 'on', diffWordWrap: 'on', hideUnchangedRegions: { enabled: true },
     renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, renderIndicators: false, minimap: { enabled: false }, ignoreTrimWhitespace: false });
-  for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) wireComments(monaco, ed, before);
+  for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) {
+    wireComments(monaco, ed, before);
+    ed.onDidAttemptReadOnlyEdit(() => status('A change can only be read here: open the file to edit it.'));
+  }
   blockButtons();
   Editor.endMark(D.diff.getModifiedEditor(), 'No more changes');
   Editor.endMark(D.diff.getOriginalEditor(), '');
@@ -803,7 +806,7 @@ async function paintDiffTab(tab) {
   paintDiffHead();
   if (!rt) {
     D.open.set(tab.key, rt = {});
-    const r = await api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null });
+    const r = await M3.loadingOver($('#diff-body'), api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null, old: tab.old ?? null }));
     rt.data = r.error ? { error: r.error } : r;
   }
   if (S.diff.key !== tab.key || !rt.data) return;
@@ -814,7 +817,7 @@ async function paintDiffTab(tab) {
     body.replaceChildren(h('div', { class: 'empty', text: d.error ? `Could not read this change: ${d.error}` : d.binary ? 'A binary file: its change cannot be shown.' : 'No change in this file against the last commit.' }));
     return;
   }
-  if (!body.querySelector('.code-host')) body.replaceChildren(h('div', { class: 'empty', text: 'Reading the change…' }));
+  if (!body.querySelector('.code-host')) body.replaceChildren(M3.loadingBlock('Reading the change…'));
   const monaco = await Editor.load();
   if (S.diff.key !== tab.key || !D.open.has(tab.key)) return;
   const ed = diffEditor(monaco);

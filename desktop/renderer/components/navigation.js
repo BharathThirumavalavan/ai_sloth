@@ -33,7 +33,7 @@
       const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
         'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
         class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
-        style: { paddingLeft: `${(tree && !it.folder ? 30 : 12) + (it.depth || 0) * 16}px` } },
+        style: { paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
       layer, chevron, it.icon && icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }),
       h('span', { class: 'min-w-0 flex-1 truncate', text: it.label }), it.trailing);
       rows.set(it.id, { row, pill, chevron, it });

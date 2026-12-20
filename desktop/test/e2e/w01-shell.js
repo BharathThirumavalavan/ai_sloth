@@ -3,10 +3,11 @@ const { clipboard } = require('electron');
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const MENU = '[role=menu][aria-label^="The tab "]';
-  const TAB = '.doc-tab', FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])', CHAT = '.egroup [data-key="chat"]';
+  const TAB = '.doc-tab', FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])', CHAT = '#doc-head [data-key="chat"]';
   const row = (p) => `#grp-files [data-path="${p}"]`;
-  const groups = () => T.js(`return [...document.querySelectorAll('.egroup')].map((g) => [...g.querySelectorAll('[role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent
-    + ['on', 'preview', 'pinned', 'dirty'].map((c, i) => (t.classList.contains(c) ? '*~^!'[i] : '')).join('')).join(' '))`);
+  const groups = () => T.js(`return Layout.order(S.layout).map((id) => Layout.group(S.layout, id)).map((g) => g.tabs.map((x) => document.querySelector('#doc-head [data-from="' + g.id + '"][data-key="' + CSS.escape(x.key) + '"]')).map((t, i) => t.querySelector('[data-part=label]').textContent
+    + (g.tabs[i].key === g.active ? '*' : '') + ['preview', 'pinned', 'dirty'].map((c, n) => (t.classList.contains(c) ? '~^!'[n] : '')).join('')).join(' '))`);
+  const tabIn = (n) => `[...document.querySelectorAll('#doc-head [data-from="' + Layout.order(S.layout)[${n}] + '"]')]`;
   const groupsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await groups()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the groups are ${JSON.stringify(await groups())}`); });
   const open = async (p, keep = true) => {
     const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : null;
@@ -16,7 +17,7 @@ module.exports = (step, T) => {
     }
     await T.until(`${p} is listed`, `!!document.querySelector('${row(p)}')`);
     await T.js(`const r = document.querySelector('${row(p)}'); r.click(); ${keep ? 'r.dispatchEvent(new MouseEvent(\'dblclick\', { bubbles: true }));' : ''}`);
-    await T.until(`${p} is the tab shown`, `document.querySelector('.egroup.focus .doc-tab.on')?.dataset.key === 'file:${p}'`);
+    await T.until(`${p} is the tab shown`, `Tabs.active()?.key === 'file:${p}'`);
   };
   const fresh = async () => {
     await T.closeStart();
@@ -32,7 +33,7 @@ module.exports = (step, T) => {
     }
   };
   const menuOn = async (name, group = 0) => {
-    await T.js(`const t = [...document.querySelectorAll('.egroup')[${group}].querySelectorAll('[role=tab]')].find((x) => x.querySelector('[data-part=label]').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
+    await T.js(`const t = ${tabIn(group)}.find((x) => x.querySelector('[data-part=label]').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
       t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 }))`);
     await T.until(`the menu of ${name}`, `!!document.querySelector('${MENU}')`);
   };
@@ -96,14 +97,14 @@ module.exports = (step, T) => {
     T.key('F1');
     await T.until('the Help tab, from F1', `Tabs.active()?.kind === 'help'`);
     await T.js(`closeTab('help')`);
-    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`),
+    assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`),
       ['chat', true, 'Close Chat (ctrl+w)', '1', 'true', 'forum']);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity nav [data-id]')].filter((b) => !b.hidden).slice(0, 2).map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
       [['chat', 'Chats', 'forum'], ['code', 'Code', 'folder_open']], 'Chats is the first sidebar tab, above Explorer');
     T.key('w', ['control']);
     await groupsAre('ctrl+w closes the chat', ['']);
     assert.deepEqual(await T.js(`const g = document.querySelector('.egroup'), v = g.querySelector('.view-none');
-      return [document.querySelectorAll('.egroup').length, [...g.querySelectorAll('.tab-bar [role=tab], .tab-bar [data-action]')].map((b) => b.dataset.action || 'tab'), v.getClientRects().length > 0, [...v.children].map((r) => r.textContent), S.view, document.querySelector('#view-chat').getClientRects().length]`),
+      return [document.querySelectorAll('.egroup').length, [...document.querySelectorAll('#doc-head [role=tab], #doc-head [data-action]')].map((b) => b.dataset.action || 'tab'), v.getClientRects().length > 0, [...v.children].map((r) => r.textContent), S.view, document.querySelector('#view-chat').getClientRects().length]`),
     [1, [], true, ['Show Chatctrl+alt+i', 'Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Search in filesctrl+shift+f', 'Toggle the terminalctrl+`'], 'none', 0], 'no tabs and no chat, only the new terminal +: the keys that open something');
     assert.equal(await T.js(`return document.querySelector('#activity [data-id="code"]').getAttribute('aria-current')`), 'page', 'the side bar stays on its part');
     await shots('w01-no-tabs');
@@ -112,7 +113,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [S.layout.activity, S.layout.sideOpen, document.querySelector('#view-chat').getClientRects().length > 0, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
       ['chat', true, true, ['steps']], 'and its sidebar menu shows the steps; a task with step sessions has no Team group');
     await T.shot('w01-chat-part');
-    await T.click('.egroup [data-key="chat"] [data-part=close]');
+    await T.click('#doc-head [data-key="chat"] [data-part=close]');
     await groupsAre('its × closes it', ['']);
     await T.click('#activity [data-id="chat"]');
     await groupsAre('Chat again, its menu already shown: the chat is back', ['Chat*']);
@@ -137,7 +138,7 @@ module.exports = (step, T) => {
     await open('app/names.js', false);
     await groupsAre('a new preview tab beside the kept one', ['Chat reminders.js names.js*~']);
     await T.until('the breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
-    assert.deepEqual([(await box('.egroup .crumbs')).height, Math.round((await box('.egroup .crumbs')).top - (await box('.egroup .tab-bar')).bottom), (await css('.egroup .crumbs', 'fontSize'))[0]], [22, 0, '13px']);
+    assert.deepEqual([(await box('.egroup .crumbs')).height, Math.round((await box('.egroup .crumbs')).top - (await box('.egroup')).top), (await css('.egroup .crumbs', 'fontSize'))[0]], [22, 1, '13px']);
     await T.click(row('app'));
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
     await T.click('.egroup .crumbs [data-reveal="app"]');
@@ -181,20 +182,23 @@ module.exports = (step, T) => {
     remove(['GUIDE.md']);
   });
 
-  step('W3 two or more files side by side: Split Right and Split Down put a tab in a new group with its own editor, a dragged tab lands in a strip, in a group or on its edge under a teal mark, three groups at most', async () => {
+  step('W3 two or more files side by side: Split Right and Split Down put a tab in a new screen beside it, one grouped tab in the one header; a file opened then shows on its own until the group is clicked; a dragged tab lands on a screen or its edge under a teal mark, three screens at most', async () => {
+    const shownViews = `[...document.querySelectorAll('.egroup')].filter((g) => g.getClientRects().length).length`;
     await fresh();
     await open('app/names.js');
-    await T.click('.egroup.focus [data-action="split"]');
+    await T.click('#doc-head [data-action="split"]');
     await groupsAre('Split Right copies the file into a second group', ['Chat names.js*', 'names.js*']);
     await open('app/reminders.js');
     await groupsAre('a file opens in the group that has the keys', ['Chat names.js*', 'names.js reminders.js*']);
-    await T.until('both files on screen', `JSON.stringify([...document.querySelectorAll('.egroup')].map((g) => [g.querySelector('.crumbs').textContent, [...g.querySelectorAll('.view-file .monaco-editor')].filter((e) => e.getClientRects().length).length,
-      /job\\.assignments/.test(g.querySelector('.view-file .view-lines')?.textContent || ''), /buildReminder/.test(g.querySelector('.view-file .view-lines')?.textContent || '')]))
-      === ${JSON.stringify(JSON.stringify([['app›names.js', 1, true, false], ['app›reminders.js', 1, false, true]]))}`, 15000);
+    assert.equal(await T.js(`return ${shownViews}`), 1, 'and shows on its own, full width');
+    await T.click('#doc-head .tab-half[data-key="file:app/names.js"]');
+    await groupsAre('the grouped tab brings the split back as it was', ['Chat names.js*', 'names.js* reminders.js']);
+    await T.until('both files on screen', `JSON.stringify([...document.querySelectorAll('.egroup')].map((g) => [g.querySelector('.crumbs').textContent, [...g.querySelectorAll('.view-file .monaco-editor')].filter((e) => e.getClientRects().length).length]))
+      === ${JSON.stringify(JSON.stringify([['app›names.js', 1], ['app›names.js', 1]]))}`, 15000);
     const [a, b, sash] = [await box('.egroup:nth-of-type(1)'), await box('.gsplit > .egroup:last-child'), await box('#groups .sash')];
     assert.deepEqual([Math.round(b.left - a.right), Math.round(sash.width), Math.abs(a.width - b.width) <= 2, Math.round(a.top - b.top)], [4, 4, true, 0], 'side by side, a 4px sash in the gap, half each');
     await pick('reminders.js', 'Split down', 1);
-    await groupsAre('three groups', ['Chat names.js*', 'names.js reminders.js*', 'reminders.js*']);
+    await groupsAre('three groups', ['Chat names.js*', 'names.js* reminders.js', 'reminders.js*']);
     const [g2, g3] = await T.js(`return [...document.querySelectorAll('.egroup')].slice(1).map((g) => { const r = g.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.bottom)]; })`);
     assert.deepEqual([g3[0] - g2[0], g3[1] - g2[2]], [0, 4], 'the third is under the second, 4px apart');
     T.key('\\', ['control']);
@@ -204,31 +208,28 @@ module.exports = (step, T) => {
       T.key(String(n), ['control']);
       await T.until(`ctrl+${n}: group ${n} has the keys`, `[...document.querySelectorAll('.egroup')].findIndex((g) => g.classList.contains('focus')) === ${n - 1}`);
     }
-    assert.deepEqual(await T.js(`const fill = (g) => getComputedStyle(g.querySelector('.doc-tab.on')).backgroundColor, all = [...document.querySelectorAll('.egroup')]; return all.map((g) => fill(g) === fill(all[1]))`), [false, true, false], 'only the group with the keys has the primary-container pill');
-    await T.click(CHAT);
+    assert.deepEqual(await T.js(`return [document.querySelectorAll('#doc-head .tab-group').length, document.querySelector('#doc-head .tab-half.focus')?.dataset.from === S.layout.focus, ${shownViews}]`), [1, true, 3], 'one grouped tab for the three screens; the one with the keys is lit');
     await T.js(`if (!S.layout.panelOpen) Panel.toggle(true)`);
-    await T.until('the chat beside two files, over the panel', `document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('.egroup .view-file')].filter((v) => v.getClientRects().length).length === 2 && !document.querySelector('#panel').hidden`);
     await shots('w03-groups');
     await T.js(`Panel.toggle(false)`);
-    await T.click('.egroup .doc-tab[data-key="file:app/names.js"]');
-    await T.js(`document.querySelectorAll('.egroup')[2].querySelector('.doc-tab [data-part=close]').click()`);
-    await groupsAre('a group goes with its last tab', ['Chat names.js*', 'names.js reminders.js*']);
-    assert.deepEqual(await drag('.egroup [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
-    await groupsAre('the chat moved to a new group on that edge', ['names.js*', 'names.js reminders.js*', 'Chat*']);
-    assert.deepEqual(await T.js(`return [document.querySelector('.drop-overlay'), document.body.classList.contains('tab-dragging'), document.querySelector('#view-chat').getClientRects().length > 0]`), [null, false, true], 'the mark goes with the drop; the chat shows in its new group');
-    assert.deepEqual((await drag('.egroup:last-child [data-key="chat"]', '.egroup .doc-tabs [role=tab]', 0.1, 0.5))[0], 'strip');
-    await groupsAre('the chat in the first group again, its own group gone', ['Chat* names.js', 'names.js reminders.js*']);
-    assert.deepEqual(await drag('.gsplit > .egroup:last-child .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', TEAL]);
-    await groupsAre('moved into the first group', ['Chat names.js reminders.js*', 'names.js*']);
-    assert.deepEqual((await drag('.egroup .doc-tab[data-key="file:app/reminders.js"]', '.gsplit > .egroup:last-child .group-body', 0.5, 0.5, true))[0], 'centre');
-    await groupsAre('copied into the second group', ['Chat names.js reminders.js*', 'names.js reminders.js*']);
-    await T.js(`const s = document.querySelector('.egroup .doc-tabs'), t = s.querySelector('[data-key="file:app/reminders.js"]'), to = s.querySelector('[data-key="file:app/names.js"]'), r = to.getBoundingClientRect(), dt = new DataTransfer();
+    await T.js(`closeTab('file:app/reminders.js', Layout.order(S.layout)[2])`);
+    await groupsAre('a group goes with its last tab', ['Chat names.js*', 'names.js* reminders.js']);
+    assert.deepEqual(await drag('#doc-head [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
+    await groupsAre('the chat moved to a new screen on that edge', ['names.js*', 'names.js* reminders.js', 'Chat*']);
+    assert.deepEqual(await T.js(`return [document.querySelector('.drop-overlay'), document.body.classList.contains('tab-dragging'), document.querySelector('#view-chat').getClientRects().length > 0]`), [null, false, true], 'the mark goes with the drop; the chat shows in its new screen');
+    assert.deepEqual((await drag('#doc-head .tab-half[data-key="chat"]', '#doc-head .doc-tabs', 0.99, 0.5))[0], 'strip');
+    await groupsAre('dragged out of the grouped tab: the chat joins the first screen, its own screen gone', ['names.js* Chat', 'names.js* reminders.js']);
+    assert.deepEqual(await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', TEAL]);
+    await groupsAre('moved into the first screen', ['names.js Chat reminders.js*', 'names.js*']);
+    assert.deepEqual((await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.gsplit > .egroup:last-child .group-body', 0.5, 0.5, true))[0], 'centre');
+    await groupsAre('copied into the second screen', ['names.js Chat reminders.js*', 'names.js reminders.js*']);
+    await T.js(`const s = document.querySelector('#doc-head .doc-tabs'), g = Layout.order(S.layout)[0], t = s.querySelector('[data-key="chat"]'), to = s.querySelector('[data-from="' + g + '"][data-key="file:app/names.js"]'), r = to.getBoundingClientRect(), dt = new DataTransfer();
       const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 4, clientY: r.top + 10 };
       t.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); to.dispatchEvent(new DragEvent('dragover', at)); to.dispatchEvent(new DragEvent('drop', at))`);
-    await groupsAre('reordered in its strip', ['Chat reminders.js* names.js', 'names.js reminders.js*']);
+    await groupsAre('reordered in the header', ['Chat names.js reminders.js*', 'names.js reminders.js*']);
     await T.js(`location.reload()`);
     await T.until('the window back with both groups', `typeof S !== 'undefined' && !!S.st && document.querySelectorAll('.egroup').length === 2`, 20000);
-    await groupsAre('as they were left', ['Chat reminders.js* names.js', 'names.js reminders.js*']);
+    await groupsAre('as they were left', ['Chat names.js reminders.js*', 'names.js reminders.js*']);
     await fresh();
   });
 
@@ -309,8 +310,11 @@ module.exports = (step, T) => {
     assert.deepEqual(await menuOff(), ['Keep open', 'Split right', 'Split down'], 'with three groups there is no room for another');
     T.key('Escape');
     await T.until('closed', `!document.querySelector('${MENU}')`);
-    await T.js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-tab').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))`);
-    await groupsAre('the middle click closed it, and its group', ['a.txt names.js*', 'names.js*']);
+    await T.js(`${tabIn(1)}[0].dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))`);
+    await T.sleep(200);
+    await groupsAre('a middle click closes not a tab of the grouped tab', ['a.txt names.js*', 'a.txt*', 'names.js*']);
+    await pick('a.txt', 'Close', 1);
+    await groupsAre('its menu\'s Close closes it, and its screen', ['a.txt names.js*', 'names.js*']);
     await fresh();
     remove(names);
   });
@@ -319,7 +323,7 @@ module.exports = (step, T) => {
     write({ 'a.txt': 'a\n', 'b.txt': 'b\n' });
     await fresh();
     for (const n of ['a.txt', 'b.txt']) await open(n);
-    const more = '.egroup.focus .group-actions [data-action="tabs"]', LIST = '[role=menu][aria-label="Open tabs"]';
+    const more = '#doc-head .group-actions [data-action="tabs"]', LIST = '[role=menu][aria-label="Open tabs"]';
     await T.click(more);
     await T.until('the list', `!!document.querySelector('${LIST}')`);
     await T.until('the list in place', `!document.querySelector('${LIST}').getAnimations().length`);
@@ -336,7 +340,7 @@ module.exports = (step, T) => {
   step('W10 the parts are cards: the side bar, each editor group and the panel 4px apart and from the window\'s edges, 8px corners, a 1px line, the window\'s darker colour between them; the activity strip and the bars lie flat', async () => {
     await fresh();
     await open('app/names.js');
-    await T.click('.egroup.focus [data-action="split"]');
+    await T.click('#doc-head [data-action="split"]');
     await T.js(`Panel.toggle(true)`);
     await T.until('two groups over the panel', `document.querySelectorAll('.egroup').length === 2 && !document.querySelector('#panel').hidden`);
     const SCREEN = 'oklch(0.164405 0.00513452 219.773)', LINE = 'oklch(0.285405 0.00513452 219.773)', SIDE = 'oklch(0.224405 0.00513452 219.773)', BG = 'rgb(17, 20, 21)', NONE = 'rgba(0, 0, 0, 0)';

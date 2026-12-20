@@ -3,7 +3,7 @@ module.exports = (step, T) => {
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
   const MENU_ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const ACT = (id) => `.egroup.focus .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
-  const TAB = '.egroup.focus .doc-tab.on';
+  const TAB = '#doc-head .doc-tab.on';
   const PAGE = '.egroup.focus .view-skill';
   const REVIEW = '---\nname: review-notes\ndescription: Read the task\'s notes before a review.\n---\n# Review notes\n\nRead the notes first.\n';
   const WHEN = 'Sessions get changes when they restart.';

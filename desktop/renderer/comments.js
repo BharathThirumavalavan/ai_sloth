@@ -57,7 +57,7 @@ function paintScmComments() {
     items: rows.map((c) => { const [kind, icon] = CM_KINDS[c.kind] || [capital(c.kind || 'comment'), 'comment'];
       return { id: c.id, icon, iconClass: c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon', label: c.body.split('\n')[0],
         title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: h('span', { class: `${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }) }; }) })
-    : h('div', { class: 'quiet pad-none', text: 'No comments.' })));
+    : h('div', { class: 'side-empty', text: 'No comments.' })));
 }
 
 const mineOn = (info) => {

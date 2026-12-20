@@ -23,7 +23,7 @@ function skillSection(p) {
       M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }),
         h('span', { class: 'fold-name', text: p.plugin, title: own ? `Your own skills: ${p.folder}` : p.folder }), h('span', { class: 'fold-sum' }))),
       own ? M3.tooltip(M3.pressMorph(h('button', { class: 'add', 'data-skill-new': true, 'aria-label': 'New skill' }, Files.icon('plus'))), 'New skill of your own') : null),
-    h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list' })));
+    h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'No skills here.' })));
 }
 
 function namingRow() {
@@ -56,7 +56,7 @@ function paintSkills() {
     problems.map((p) => h('div', { class: 'quiet rule-problems', text: p })),
     on.map((b) => h('div', { class: 'skill-row mx-2 flex h-7 items-center gap-2 px-3 font-sans text-label-large text-on-surface-variant', 'data-builtin': b.name, title: `${b.name}: turned on by ${byPreset(b.by).join(' · ')}. Read only` },
       M3.icon('bolt', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: b.name }), skillRoles(b.by.length))),
-    SK.list && !on.length && !problems.length ? h('div', { class: 'quiet pad-none', text: 'None is on: a preset turns one on by naming it.' }) : null]);
+    SK.list && !on.length && !problems.length ? h('div', { class: 'side-empty', text: 'None is on: a preset turns one on by naming it.' }) : null]);
   skillExtras();
   paintSkillLists();
   if (S.st) paintSideBar();
@@ -72,7 +72,7 @@ function paintSkillLists() {
     keyed(inner, [p.skills, naming, shown], () => [naming ? namingRow() : null,
       p.skills.length ? M3.list({ label: p.plugin, selected: shown, onSelect: (full) => openSkill(full),
         items: p.skills.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', title: s.description ? `${s.full}: ${s.description}` : s.full, trailing: s.roles ? skillRoles(s.roles) : null })) })
-        : naming ? null : h('div', { class: 'quiet pad-none', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
+        : naming ? null : h('div', { class: 'side-empty', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
   }
   filterSkills();
 }

@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+import importlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+D = Path(tempfile.mkdtemp(prefix="sloth-scm-", dir=os.environ.get("SLOTH_TEST_TMP")))
+os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D), CLAUDE_GROUP_CONFIG=str(D / "config.json"),
+                  GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
+                  GIT_COMMITTER_EMAIL="t@example.com", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="commit.gpgsign",
+                  GIT_CONFIG_VALUE_0="false")
+sys.path.insert(0, str(HERE.parent))
+bridge = importlib.import_module("bridge")
+results = Counter()
+
+
+def check(name: str, got: object, want: object) -> None:
+    results["passed" if got == want else "failed"] += 1
+    print(f"ok   {name}" if got == want else f"FAIL {name}\n     got  {got!r}\n     want {want!r}")
+
+
+def ggit(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def new_repo(name: str, files: dict) -> tuple[Path, Path]:
+    repo, group = D / name / "repo", D / f"sloth-{name}"
+    repo.mkdir(parents=True)
+    group.mkdir()
+    (group / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(repo)}}))
+    ggit(repo, "init", "-q", "-b", "main")
+    for path, text in files.items():
+        (repo / path).write_text(text)
+    if files:
+        ggit(repo, "add", ".")
+        ggit(repo, "commit", "-q", "-m", "start")
+    return repo, group
+
+
+def caller(repo: Path, group: Path) -> Callable[..., dict]:
+    return lambda cmd, **a: bridge.call("g", group, cmd, {"repo": str(repo), **a})
+
+
+def groups(group: Path) -> dict:
+    view = bridge.scm("g", group)["repos"][0]
+    return {k: [f["letter"] + " " + f["path"] for f in view[k]] for k in ("staged", "files")}
+
+
+def team_counts(repo: Path) -> dict:
+    rows = bridge.SCM.team_changes(str(repo), bridge.SCM.changes_of(str(repo)))
+    return {row[0]: row[2] for row in rows if row[1] == "U"}
+
+
+LOCK, LG = new_repo("lock", {"keep.txt": "k\n"})
+lock = caller(LOCK, LG)
+for n in range(6):
+    (LOCK / f"f{n}.txt").write_text(f"{n}\n")
+with ThreadPoolExecutor(6) as pool:
+    staged = list(pool.map(lambda n: lock("scm_stage", paths=[f"f{n}.txt"]), range(6)))
+check("six stage calls at once all succeed: git calls that write wait their turn per repository",
+      ([s["ok"] for s in staged], groups(LG)["staged"]), ([True] * 6, [f"A f{n}.txt" for n in range(6)]))
+
+KEYS, KG = new_repo("keys", {"a.txt": "a\n"})
+keys = caller(KEYS, KG)
+for path in (".npmrc", "server.pem", "prod.tfvars", "node_modules/dep.js"):
+    (KEYS / path).parent.mkdir(exist_ok=True)
+    (KEYS / path).write_text("token\n")
+(KEYS / "outside").symlink_to(D)
+check("Source Control lists everything git status lists: key-like names, node_modules, a link leading outside",
+      groups(KG)["files"], ["U .npmrc", "U node_modules/dep.js", "U outside", "U prod.tfvars", "U server.pem"])
+check("Commit All takes them all", (keys("scm_commit", message="all")["ok"], ggit(KEYS, "status", "--porcelain")),
+      (True, ""))
+hidden = bridge.diff("g", KG, str(KEYS), ".npmrc", "A", stage="changes")
+check("a key-like file's diff shows no content", hidden["error"].startswith("Content hidden: .npmrc"), True)
+
+CON, CG = new_repo("conflict", {"c1.txt": "base\n", "c2.txt": "base\n"})
+con = caller(CON, CG)
+ggit(CON, "checkout", "-q", "-b", "theirs")
+for path in ("c1.txt", "c2.txt"):
+    (CON / path).write_text("theirs\n")
+ggit(CON, "commit", "-q", "-am", "theirs")
+ggit(CON, "checkout", "-q", "main")
+for path in ("c1.txt", "c2.txt"):
+    (CON / path).write_text("ours\n")
+ggit(CON, "commit", "-q", "-am", "ours")
+subprocess.run(["git", "-C", str(CON), "merge", "-q", "theirs"], capture_output=True, check=False)
+conflict_diff = bridge.diff("g", CG, str(CON), "c1.txt", "M", stage="changes")
+check("a conflicted file is listed as C; its diff is the file with its markers against HEAD (ours), not all added",
+      (groups(CG)["files"], conflict_diff["before"], "<<<<<<< HEAD" in conflict_diff["after"], conflict_diff["add"]),
+      (["C c1.txt", "C c2.txt"], "ours\n", True, 4))
+refused = con("scm_stage", paths=["c1.txt"])
+check("staging a file that still holds conflict markers is refused in words, unless forced",
+      (refused["ok"], refused.get("need"), "conflict markers" in refused["status"],
+       con("scm_stage", paths=["c1.txt"], force=True)["ok"]),
+      (False, "force", True, True))
+check("discard on an unmerged file restores it from HEAD",
+      (con("scm_discard", paths=["c2.txt"])["ok"], (CON / "c2.txt").read_text(), groups(CG)),
+      (True, "ours\n", {"staged": ["M c1.txt"], "files": []}))
+check("Abort Merge ends the merge; with none in progress it is refused",
+      (con("scm_merge_abort")["ok"], bridge.scm("g", CG)["repos"][0]["state"], con("scm_merge_abort")["status"]),
+      (True, "", "Not aborted: no merge is in progress."))
+
+UNBORN, UG = new_repo("unborn", {})
+(UNBORN / "first.txt").write_text("1\n")
+unborn = caller(UNBORN, UG)
+unborn("scm_stage", paths=["first.txt"])
+check("unstage in a repository with no commits yet works (git rm --cached)",
+      (unborn("scm_unstage", paths=["first.txt"])["ok"], groups(UG)),
+      (True, {"staged": [], "files": ["U first.txt"]}))
+
+CO, COG = new_repo("checkout", {"f.txt": "main\n", "g.txt": "g\n"})
+co = caller(CO, COG)
+ggit(CO, "checkout", "-q", "-b", "other")
+(CO / "f.txt").write_text("other\n")
+ggit(CO, "commit", "-q", "-am", "other")
+ggit(CO, "checkout", "-q", "main")
+(CO / "g.txt").write_text("g changed\n")
+carried = co("scm_checkout", branch="other")
+co("scm_checkout", branch="main")
+(CO / "f.txt").write_text("main changed\n")
+blocked = co("scm_checkout", branch="other")
+check("checkout: git decides; a change it can carry goes along, one it would overwrite gets the Stash offer",
+      (carried["ok"], (CO / "g.txt").read_text(), blocked["ok"], blocked.get("dirty"),
+       "Stash them" in blocked["status"], ggit(CO, "branch", "--show-current")),
+      (True, "g changed\n", False, True, True, "main"))
+
+ODD, OG = new_repo("odd", {"a.txt": "a\n"})
+odd = caller(ODD, OG)
+latin = os.fsdecode(b"lat\xe9.txt")
+(ODD / latin).write_text("x\n")
+listed = groups(OG)["files"]
+check("a file name that is not UTF-8 is listed by its own bytes, then staged and unstaged",
+      (listed, odd("scm_stage", paths=[latin])["ok"], groups(OG)["staged"], odd("scm_unstage", paths=[latin])["ok"]),
+      ([f"U {latin}"], True, [f"A {latin}"], True))
+check("the same file is discarded, and the bridge's JSON carries its name both ways",
+      (json.loads(json.dumps(latin)) == latin, odd("scm_discard", paths=[latin])["ok"], (ODD / latin).exists()),
+      (True, True, False))
+(ODD / "ro").mkdir()
+(ODD / "ro" / "stuck.txt").write_text("s\n")
+(ODD / "loose.txt").write_text("l\n")
+(ODD / "ro").chmod(0o555)
+try:
+    partial = odd("scm_discard", paths=["ro/stuck.txt", "loose.txt"])
+    check("discard of untracked files does all it can, then names the ones that failed",
+          (partial["ok"], "ro/stuck.txt" in partial["status"], (ODD / "loose.txt").exists(),
+           (ODD / "ro" / "stuck.txt").exists()),
+          (False, True, False, True))
+finally:
+    (ODD / "ro").chmod(0o755)
+
+(ODD / "bin.dat").write_bytes(b"\0" * 10)
+(ODD / "big.txt").write_text("x\n" * 200_000)
+(ODD / "small.txt").write_text("1\n2\n")
+counts = team_counts(ODD)
+check("team changes count lines of small untracked text files only; a binary or a big one is ?",
+      (counts["small.txt"], counts["bin.dat"], counts["big.txt"]), ("2", "?", "?"))
+bridge.SCM.UNTRACKED_COUNTED = 0
+check("team changes stop counting after the first untracked files, so thousands of them stay fast",
+      set(team_counts(ODD).values()), {"?"})
+
+print(f"\n{results['passed']} passed, {results['failed']} failed")
+sys.exit(1 if results["failed"] else 0)

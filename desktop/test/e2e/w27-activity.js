@@ -130,7 +130,7 @@ module.exports = (step, T) => {
       await T.openTab('code');
       const unread = await T.js(`return S.unread || 0`);
       builderNote('The retry is built');
-      await T.until('the status bar names the builder', `document.querySelector('#status').textContent.startsWith('New from the builder: ') && S.unread === ${unread + 1}`, 10000);
+      await T.until('the bell counts it, not the status line', `/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label')) && !document.querySelector('#status').textContent.startsWith('New from') && S.unread === ${unread + 1}`, 10000);
       assert.equal(asked.length, 1, 'one notice');
       assert.match(asked[0][0], /: new from the builder$/);
       await T.js(`document.hasFocus = () => false`);

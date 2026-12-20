@@ -63,7 +63,7 @@ function paintHelpParts(side, body) {
 
 async function paintHelp(host) {
   if (!HELP.pages) {
-    host.replaceChildren(h('div', { class: 'empty', text: 'Reading the help pages…' }));
+    host.replaceChildren(M3.loadingBlock('Reading the help pages…'));
     const r = await api.call('help_pages', {}).catch((e) => ({ error: e.message }));
     HELP.pages = r?.ok ? r.pages || [] : [];
     HELP.said = r?.ok ? '' : r?.error || 'The help pages could not be read.';

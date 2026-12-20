@@ -366,7 +366,7 @@ def team(issue, g, cached_git=False):
     if repos:
         changes = []
         for repo in repos:
-            current = SCM.changes_from_status(repo, SCM.status_raw(repo, refresh=not cached_git))
+            current = SCM.changes_from_status(SCM.status_raw(repo, refresh=not cached_git))
             files = SCM.team_changes(repo, current)
             if files is not None:
                 changes.append((repo, files))
@@ -465,7 +465,7 @@ def scm_worktree_remove(issue, g, repo, path, force=False):
 
 def blob(repo, spec):
     try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", repo, "cat-file", "blob", spec], capture_output=True, timeout=5)
+        r = subprocess.run(["git", "--no-optional-locks", "-C", repo, "cat-file", "blob", spec], capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -486,27 +486,53 @@ def as_text(data):
 DIFF_LETTER = {"M": "M", "A": "A", "D": "D", "R": "M", "U": "A", "C": "M"}
 
 
-def diff(issue, g, repo, path, letter="M", stage=None, commit=None):
+Sides = tuple[str | None, bytes | None, bytes | None]
+
+
+def working_sides(repo: str, path: str) -> Sides:
+    before, after = blob(repo, f":{path}"), disk(repo, path)
+    if before is None and (ours := blob(repo, f":2:{path}")) is not None:
+        return R.git(repo, SCM.LITERAL, "diff", "HEAD", "--", path), ours, after
+    if before is None:
+        return R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1)), before, after
+    return R.git(repo, SCM.LITERAL, "diff", "--", path), before, after
+
+
+def stage_sides(repo: str, path: str, side: str, stage: str, found: tuple | None) -> Sides:
+    if found:
+        text = R.git(repo, SCM.LITERAL, "diff", "-M", found[1], found[0], "--", side, path)
+        return text, blob(repo, f"{found[1]}:{side}"), blob(repo, f"{found[0]}:{path}")
+    if stage == "staged":
+        text = R.git(repo, SCM.LITERAL, "diff", "--cached", "-M", "--", side, path)
+        return text, blob(repo, f"HEAD:{side}"), blob(repo, f":{path}")
+    return working_sides(repo, path)
+
+
+def hidden_from_diff(repo: str, *paths: str) -> dict | None:
+    try:
+        for p in paths:
+            FT.locate(repo, p)
+    except FT.Locked:
+        return {"error": f"Content hidden: {paths[0]} is not shown because {FT.LOCKED_WHY}."}
+    except ValueError as e:
+        return {"error": str(e)}
+    return None
+
+
+def diff(issue, g, repo, path, letter="M", stage=None, commit=None, old: str | None = None):
     if repo not in repos_of(g):
         return {"error": "not one of this group's repositories"}
     if letter not in DIFF_LETTER:
         return {"error": "not a kind of change this window knows"}
-    if stage not in (None, "staged", "changes"):
+    if stage not in (None, "staged", "changes") or not (old is None or isinstance(old, str)):
         return {"error": "not a part of the Source Control view this window knows"}
-    try:
-        FT.locate(repo, path)
-    except ValueError as e:
-        return {"error": str(e)}
-    if commit is not None:
-        found = SCM.commit_of(repo, commit)
-        if not found:
-            return {"error": "not a commit of this repository"}
-        text, before, after = R.git(repo, SCM.LITERAL, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
-    elif stage == "staged":
-        text, before, after = R.git(repo, SCM.LITERAL, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
-    elif stage == "changes":
-        before, after = blob(repo, f":{path}"), disk(repo, path)
-        text = R.git(repo, SCM.LITERAL, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
+    if refused := hidden_from_diff(repo, path, old or path):
+        return refused
+    found = None
+    if commit is not None and not (found := SCM.commit_of(repo, commit)):
+        return {"error": "not a commit of this repository"}
+    if found or stage:
+        text, before, after = stage_sides(repo, path, old or path, stage, found)
     else:
         text, before, after = R.file_diff(repo, path, DIFF_LETTER[letter]), blob(repo, f"HEAD:{path}"), disk(repo, path)
     rows = R.diff_lines(text or "")

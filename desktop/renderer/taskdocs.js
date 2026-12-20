@@ -30,7 +30,7 @@ function paintTaskDocs() {
   keyed($('#grp-taskdocs'), [TD.docs, TD.naming, shown], () => [TD.naming ? docNaming() : null,
     TD.docs.length ? M3.list({ label: 'Docs', selected: shown, onSelect: (slug) => openDoc(slug), items: TD.docs.map((d) => ({ id: d.slug, label: d.title, icon: 'description',
       title: `${d.title}${d.summary ? `: ${d.summary}` : ''}`, trailing: h('span', { class: dim, text: `${tdWho(d.updated_by || d.by)} · ${tdWhen(d.updated_at || d.at)}` }) })) })
-      : TD.naming ? null : h('div', { class: 'quiet pad-none', text: 'None yet: + makes one.' })]);
+      : TD.naming ? null : h('div', { class: 'side-empty', text: 'None yet: + makes one.' })]);
 }
 
 function docNaming() {
@@ -82,7 +82,7 @@ async function paintDocTab(t, host) {
   paintTaskDocs();
   const s = TD.open.get(t.slug) || TD.open.set(t.slug, { edit: false, draft: null, said: '' }).get(t.slug);
   if (s.text == null) {
-    host.replaceChildren(h('div', { class: 'empty', text: 'Reading the doc…' }));
+    host.replaceChildren(M3.loadingBlock('Reading the doc…'));
     const r = await api.call('taskdoc_read', { slug: t.slug });
     if (!r?.ok) { host.replaceChildren(h('div', { class: 'empty', text: r?.error || 'That doc is not there.' })); return; }
     s.text = r.text;

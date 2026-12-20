@@ -22,7 +22,7 @@ module.exports = (step, T) => {
   const MD = path.join(fx.repo, 'w37-guide.md');
 
   step('W37 the top bar holds only Split Right and the open tabs, on the chat and on a note', async () => {
-    await T.click('.egroup [data-key="chat"]');
+    await T.click('#doc-head [data-key="chat"]');
     assert.deepEqual(await topBar(), ['split', 'tabs'], 'the chat');
     await openNote();
     assert.deepEqual(await topBar(), ['split', 'tabs'], 'a note');
@@ -163,7 +163,7 @@ module.exports = (step, T) => {
     assert.equal(await T.text('#view-file .fv-find-count'), '1 of 1');
     T.key('Escape');
     T.key('Escape');
-    await T.click('.egroup [data-key="chat"]');
+    await T.click('#doc-head [data-key="chat"]');
     await T.until('the chat', `document.querySelector('#view-chat').getClientRects().length > 0`);
     await T.js(`document.activeElement?.blur()`);
     T.key('f', ['control']);

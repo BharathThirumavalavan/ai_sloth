@@ -39,6 +39,7 @@ def put(path, data):
     path.write_bytes(data if isinstance(data, bytes) else data.encode())
 
 
+REAL_LIMIT, filetree.LIMIT = filetree.LIMIT, filetree.PREVIEW
 SECRET = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
 BIG_LINE = "line {:05d} " + "x" * 388 + "\n"
 big = "".join(BIG_LINE.format(i) for i in range(3000))
@@ -64,13 +65,15 @@ file = lambda name, size: {"name": name, "path": name, "dir": False, "size": siz
 
 TOP = filetree.entries(ROOT)
 LOCKED = [e for e in TOP if e.get("locked")]
-check("top level: a key file or .ssh is named as locked, with nothing of it read; .git and node_modules are left out",
+check("top level: a key file or .ssh is named as locked, nothing of it read; .git left out, node_modules listed",
       ({".ssh", "server.pem"} <= {e["name"] for e in LOCKED}, "credentials" in {e["name"] for e in LOCKED}, {e["size"] for e in LOCKED},
-       [e["name"] for e in TOP if e["name"] in (".git", "node_modules")]), (True, False, {None}, []))
-check("top level: folders first, names sorted without regard to case, outside links left out; environment files and credentials are the user's to open",
+       [e["name"] for e in TOP if e["name"] in (".git", "node_modules")]), (True, False, {None}, ["node_modules"]))
+check("top level: folders first, sorted without regard to case; node_modules dimmed, links leading out marked outside",
       [e for e in TOP if not e.get("locked")], [
-          folder("A_dir"), folder("b_dir"), folder("credentials"), file(".env", 6), file(".env.example", 6), file(".env.local", 6), file("alpha.txt", 8),
-          file("beta.md", 8), file("big.log", 1_200_000), file("data.bin", 7), file("in_link.txt", 8), file("plain_name.txt", 6), file("Zeta.txt", 1)])
+          folder("A_dir"), folder("b_dir"), folder("credentials"), {**folder("node_modules"), "git": "ignored"},
+          {**folder("out_dir"), "outside": True}, file(".env", 6), file(".env.example", 6), file(".env.local", 6),
+          file("alpha.txt", 8), file("beta.md", 8), file("big.log", 1_200_000), file("data.bin", 7), file("in_link.txt", 8),
+          {**file("out_link.txt", None), "outside": True}, file("plain_name.txt", 6), file("Zeta.txt", 1)])
 check("one level only: a sub-folder's own files are not in its parent's list",
       filetree.entries(ROOT, "b_dir"), [
           {"name": "deep", "path": "b_dir/deep", "dir": True, "size": None},
@@ -79,18 +82,18 @@ check("a sub-folder two levels down", filetree.entries(ROOT, "b_dir/deep"),
       [{"name": "x.txt", "path": "b_dir/deep/x.txt", "dir": False, "size": 1}])
 
 check("a text file comes whole", filetree.read(ROOT, "alpha.txt"),
-      {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2})
+      {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "encoding": "utf-8", "truncated": False, "text": "one\ntwo\n", "lines": 2, "eol": "LF"})
 check("a file in a sub-folder", filetree.read(ROOT, "b_dir/inner.txt"),
-      {"path": "b_dir/inner.txt", "name": "inner.txt", "size": 5, "binary": False, "truncated": False, "text": "inner", "lines": 1})
+      {"path": "b_dir/inner.txt", "name": "inner.txt", "size": 5, "binary": False, "encoding": "utf-8", "truncated": False, "text": "inner", "lines": 1, "eol": "LF"})
 check("a link that stays inside the folder is read", filetree.read(ROOT, "in_link.txt")["text"], "one\ntwo\n")
 check(".env.example is allowed", filetree.read(ROOT, ".env.example")["text"], "NAME=\n")
 check("a binary file", filetree.read(ROOT, "data.bin"),
-      {"path": "data.bin", "name": "data.bin", "size": 7, "binary": True, "truncated": False, "text": "", "lines": 0})
+      {"path": "data.bin", "name": "data.bin", "size": 7, "binary": True, "encoding": "", "truncated": False, "text": "", "lines": 0})
 
 got = filetree.read(ROOT, "big.log")
 check("over the limit: the first 2000 lines", got["text"] == "".join(BIG_LINE.format(i) for i in range(2000)), True)
 check("over the limit: the rest of the answer", {k: v for k, v in got.items() if k != "text"},
-      {"path": "big.log", "name": "big.log", "size": 1_200_000, "binary": False, "truncated": True, "lines": 2000})
+      {"path": "big.log", "name": "big.log", "size": 1_200_000, "binary": False, "encoding": "utf-8", "truncated": True, "lines": 2000, "eol": "LF"})
 got = filetree.read(ROOT, "A_dir/edge.txt")
 check("exactly at the limit: whole", (got["size"], got["truncated"], got["lines"], len(got["text"])),
       (1_048_576, False, 524_288, 1_048_576))
@@ -126,8 +129,10 @@ check("a credentials folder lists and opens for the user, as it is, marked priva
       ([{"name": "fake.txt", "path": "credentials/fake.txt", "dir": False, "size": 4}], ("FAKE", True, None)))
 refused("listing .ssh", lambda: filetree.entries(ROOT, ".ssh"), f".ssh is not shown: {SECRET}.")
 refused("reading inside .git", lambda: filetree.read(ROOT, ".git/HEAD"), ".git/HEAD is not shown: .git folders are left out.")
-refused("listing node_modules", lambda: filetree.entries(ROOT, "node_modules"),
-        "node_modules is not shown: node_modules folders are left out.")
+check("node_modules lists when it is opened", filetree.entries(ROOT, "node_modules"),
+      [{"name": "pkg", "path": "node_modules/pkg", "dir": True, "size": None}])
+check("compact folders never reach into node_modules",
+      [e["name"] for e in filetree.entries(ROOT, compact=True) if e["name"].startswith("node")], ["node_modules"])
 refused("a file that is not there", lambda: filetree.read(ROOT, "nope.txt"), "nope.txt does not exist.")
 refused("a folder read as a file", lambda: filetree.read(ROOT, "b_dir"), "b_dir is not a file that can be shown.")
 refused("a pipe is never opened", lambda: filetree.read(ROOT, "pipe"), "pipe is not a file that can be shown.")
@@ -165,7 +170,7 @@ for name in ("secrets.sample", "credentials.template.json"):
 run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "filetree.py"), *args], capture_output=True, text=True)
 done = run("read", str(ROOT), "alpha.txt")
 check("command line: read", (done.returncode, json.loads(done.stdout)),
-      (0, {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2}))
+      (0, {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "encoding": "utf-8", "truncated": False, "text": "one\ntwo\n", "lines": 2, "eol": "LF"}))
 done = run("entries", str(ROOT), "b_dir/deep")
 check("command line: entries", (done.returncode, json.loads(done.stdout)),
       (0, [{"name": "x.txt", "path": "b_dir/deep/x.txt", "dir": False, "size": 1}]))
@@ -178,8 +183,28 @@ check("raw: the text as it is on disk, nothing masked, with the hash of its byte
       (raw["text"].startswith('api_key: "abcdef1234567890"'), "hidden" in raw, raw["hash"] == filetree.digest((ROOT / "settings.yml").read_bytes())), (True, False, True))
 for name, why in (("data.bin", "a binary file"), ("big.log", "over 1 MB")):
     refused(f"raw: {why} is not opened for editing", lambda: filetree.read(ROOT, name, raw=True), f"{name} is {why}, so it cannot be edited here.")
-put(ROOT / "latin.txt", b"caf\xe9\n")
-refused("raw: a file that is not UTF-8 is not opened for editing", lambda: filetree.read(ROOT, "latin.txt", raw=True), "latin.txt is not UTF-8 text, so it cannot be edited here.")
+put(ROOT / "latin.txt", b"caf\xe9\r\nna\xefve\r\n")
+latin = filetree.read(ROOT, "latin.txt", raw=True)
+filetree.write(ROOT, "latin.txt", latin["text"].replace("caf\xe9", "th\xe9"), latin["hash"], D / "backups-enc")
+check("raw: text that is not UTF-8 opens editable as cp1252 and saves back in it, its line ends kept",
+      ((latin["text"], latin["encoding"], latin["eol"]), (ROOT / "latin.txt").read_bytes()),
+      (("caf\xe9\r\nna\xefve\r\n", "cp1252", "CRLF"), b"th\xe9\r\nna\xefve\r\n"))
+latin_hash = filetree.read(ROOT, "latin.txt", raw=True)["hash"]
+refused("write: a character the file's encoding cannot hold is refused, the file kept",
+        lambda: filetree.write(ROOT, "latin.txt", "中\n", latin_hash, D / "backups-enc"),
+        "latin.txt is cp1252 text, which cannot hold '中', so it was not saved.")
+for name, encoding in (("bom8.txt", "utf-8"), ("le16.txt", "utf-16-le"), ("be16.txt", "utf-16-be")):
+    put(ROOT / name, "﻿hi\n".encode(encoding))
+    got = filetree.read(ROOT, name, raw=True)
+    filetree.write(ROOT, name, "hi there\n", got["hash"], D / "backups-enc")
+    check(f"a byte order mark is read, not binary, and written back with the text: {encoding}",
+          (got["binary"], got["encoding"].removesuffix("-sig"), got["text"], (ROOT / name).read_bytes()),
+          (False, encoding, "hi\n", "﻿hi there\n".encode(encoding)))
+put(ROOT / "mixed.txt", b"a\nb\nc\r\n")
+mixed = filetree.read(ROOT, "mixed.txt", raw=True)
+filetree.write(ROOT, "mixed.txt", "a\nb\nc\nd\n", mixed["hash"], D / "backups-enc")
+check("line ends: a mixed file says so, and saves with its main ending, not all CRLF",
+      (mixed["eol"], (ROOT / "mixed.txt").read_bytes()), ("mixed", b"a\nb\nc\nd\n"))
 
 env = filetree.read(ROOT, ".env", raw=True)
 os.chmod(ROOT / ".env", 0o640)
@@ -357,7 +382,11 @@ check("git: untracked U, staged A, folders take their strongest change, ignored,
 check("git: one level down, the letters of its own names", marks("src"), {"deep": "M", "kept.txt": None, "new.txt": "U", "run.log": "ignored"})
 check("git: inside an ignored folder everything is ignored; inside an untracked one, untracked",
       (marks(".venv"), marks(".venv/lib"), marks("fresh")), ({"lib": "ignored"}, {"x.py": "ignored"}, {"one.txt": "U"}))
-check("git: outside a repository, no word at all", any("git" in e for e in filetree.entries(ROOT)), False)
+check("git: outside a repository, no word at all but node_modules dimmed",
+      [e["name"] for e in filetree.entries(ROOT) if "git" in e], ["node_modules"])
+filetree.LIMIT = REAL_LIMIT
+check("a file of a few megabytes opens editable in full; the limit is 50 MB",
+      (filetree.read(ROOT, "big.log", raw=True)["lines"], REAL_LIMIT), (3000, 50 * 1024 * 1024))
 
 shutil.rmtree(D)
 print(f"{passed} passed, {failed} failed")
