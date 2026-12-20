@@ -259,10 +259,9 @@ function screenLines(lines) {
   });
 }
 
-const MODELS = ['opus', 'sonnet', 'haiku'];
 function resumeCard(role, model) {
-  const known = MODELS.find((x) => model?.includes(x));
-  const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...MODELS.map((x) => [x, capital(x)])] });
+  const known = STEP_MODELS.map(([id]) => id).find((x) => model?.includes(x));
+  const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...STEP_MODELS] });
   const resume = async () => {
     status(`Resuming ${roleName(role)}…`);
     say(await api.restartSession(role, pick.value || null));

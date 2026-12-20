@@ -583,7 +583,7 @@ function handlers() {
   });
   handle('session:restart', async (e, role, model, effort) => {
     const ctx = ctxOf(e);
-    if (!ctx || !sessionsIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))
+    if (!ctx || !sessionsIn(ctx.folder).includes(role) || (model != null && !['fable', 'opus', 'sonnet', 'haiku'].includes(model))
       || (effort != null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort))) {
       return { ok: false, status: 'Not restarted: this window does not know that session, model or effort.' };
     }
