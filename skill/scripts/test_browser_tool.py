@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
 import json
 import os
-import socket
+import shutil
+import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 
 import browser_tool
 import db
 import notepad_mcp
 import steps
+import system
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
+WINDOW = """const [address, reply] = process.argv.slice(1);
+const server = require('net').createServer((c) => {
+  let asked = '';
+  c.on('data', (part) => {
+    asked += part;
+    if (!asked.endsWith('\\n')) return;
+    process.stdout.write(asked);
+    c.end(reply + '\\n');
+    server.close();
+  });
+});
+server.listen(address, () => console.log('up'));
+setTimeout(() => process.exit(1), 60000).unref();"""
 failed = []
 passed = []
 
@@ -22,21 +36,12 @@ def ok(name: str, cond: bool) -> None:
     print(f"{'ok  ' if cond else 'FAIL'} {name}")
 
 
-def fake_window(where: Path, reply: dict, heard: list) -> threading.Thread:
-    where.unlink(missing_ok=True)
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(str(where))
-    server.listen(1)
-
-    def answer_once() -> None:
-        conn, _ = server.accept()
-        with conn:
-            heard.append(json.loads(conn.makefile("r", encoding="utf-8").readline()))
-            conn.sendall((json.dumps(reply) + "\n").encode())
-        server.close()
-    worker = threading.Thread(target=answer_once)
-    worker.start()
-    return worker
+def ask_fake_window(reply: dict, request: dict) -> tuple:
+    command = [shutil.which("node"), "-e", WINDOW, system.browser_address(T), json.dumps(reply)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="utf-8") as window:
+        window.stdout.readline()
+        said = browser_tool.run(T, request)
+        return said, window.stdout.read()
 
 
 ok("B1 an unknown action is refused before the window is asked",
@@ -46,15 +51,10 @@ ok("B2 open, click and type need a target; type needs its text",
 good, said = browser_tool.run(T, {"action": "read"})
 ok("B3 with no window open for the task, the session is told to ask the user",
    not good and "window is not open" in said)
-heard = []
-worker = fake_window(T / "browser.sock", {"ok": True, "text": "Clicked Greet."}, heard)
-reply = browser_tool.run(T, {"action": "click", "target": "Greet", "extra": "dropped"})
-worker.join()
+reply, heard = ask_fake_window({"ok": True, "text": "Clicked Greet."}, {"action": "click", "target": "Greet", "extra": "dropped"})
 ok("B4 the request goes to the task's window as one line and its answer comes back",
-   reply == (True, "Clicked Greet.") and heard == [{"action": "click", "target": "Greet"}])
-worker = fake_window(T / "browser.sock", {"ok": False, "text": "Nothing on x matches y."}, [])
-reply = browser_tool.run(T, {"action": "click", "target": "y"})
-worker.join()
+   reply == (True, "Clicked Greet.") and [json.loads(line) for line in heard.splitlines()] == [{"action": "click", "target": "Greet"}])
+reply, _ = ask_fake_window({"ok": False, "text": "Nothing on x matches y."}, {"action": "click", "target": "y"})
 ok("B5 the window's refusal is passed on as an error", reply == (False, "Nothing on x matches y."))
 
 os.environ["SHARED_SPACE_ROOT"] = str(T)

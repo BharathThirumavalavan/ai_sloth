@@ -7,15 +7,17 @@ import tempfile
 import time
 from pathlib import Path
 
-T = Path(tempfile.mkdtemp())
-(T / "hc").write_text('#!/bin/sh\n[ "$1" = send ] && printf \'%s\\t%s\\n\' "$2" "$3" >>"$0.sent"\n')
-(T / "hc").chmod(0o755)
-os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), CLAUDE_GROUP_REPLY_LIMIT="2")
+from stand_in_program import stand_in_program
+
+T = Path(tempfile.mkdtemp()).resolve()
+HC = stand_in_program(T / "hc", '#!/bin/sh\n[ "$1" = send ] && printf \'%s\\t%s\\n\' "$2" "$3" >>"$0.sent"\n')
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(HC), CLAUDE_GROUP_REPLY_LIMIT="2")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import activity as A
 import db
 import group_read as R
+import system
 
 passed, failed = 0, []
 
@@ -76,7 +78,7 @@ ok("P0 a progress_update from the message answers it in the chat: it reads as re
 (G / "notes").mkdir(exist_ok=True)
 (G / "group.json").write_text(json.dumps({"front": "ai_sloth", "agents": {"chat1": {"helper": True, "step": "normal"}}, "cwd": {"coordinator": str(T)}}))
 before = [m["id"] for m in R.messages(G)]
-r = subprocess.run([str(HERE / "group.sh"), "note", G.name, "chat1", "info", "Shall I commit the retry fix?"], capture_output=True, text=True)
+r = subprocess.run(system.script_command(HERE / "group.py", "note", G.name, "chat1", "info", "Shall I commit the retry fix?"), capture_output=True, encoding="utf-8")
 ok("P0b a refused note (a yes asked in words, not on an approval card) never reaches the chat, so it gets no id",
    r.returncode != 0 and R.jsonl(G / "notes" / "refused.jsonl")[-1]["text"] == "Shall I commit the retry fix?" and [m["id"] for m in R.messages(G)] == before)
 ok("P0c from_message names a message in the chat or nothing: an id not in the chat is refused",

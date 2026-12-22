@@ -60,7 +60,7 @@ ok("I1 import_list gives four groups, every item new, nothing ticked by the back
    and not any("ticked" in i for i in items.values()))
 ok("I1b each item says where it came from and what it is in one line",
    items[("skills", "tidy")]["about"] == "Keep the code tidy"
-   and items[("subagents", "reviewer")]["from"].endswith("agents/reviewer.md")
+   and Path(items[("subagents", "reviewer")]["from"]) == HOME / "agents" / "reviewer.md"
    and items[("servers", "tracker")]["about"] == "npx")
 ok("I1d a server's arguments, address login and query never show, and a broken entry is skipped",
    items[("servers", "web")]["about"] == "https://mcp.example.com" and ("servers", "broken") not in items

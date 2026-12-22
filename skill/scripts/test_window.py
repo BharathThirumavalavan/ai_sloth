@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import comments
 import notepad_mcp
+import system
 import window
 
 passed, failed = 0, []
@@ -206,16 +207,23 @@ for leak in ("echo $API_TOKEN", "printenv", "env", "source secrets.sh && " + CUR
     got = call("chat1", "use_secret", names=["API_TOKEN"], command=leak)
     ok(f"S10 the guard judges use_secret's command: refused, {leak}", not got[0] and "never shown to a session" in got[1])
     ok(f"S10 the hook refuses it too: {leak}", "never shown to a session" in (cards.refuse(G, G.name, "group.sh", "mcp__notepad__use_secret", {"command": leak}, str(W)) or ""))
-for direct in (f"source {G}/secrets.sh && {CURL}", f". {G}/secrets.sh; curl -s http://x/", f"gpg -d {G}/credentials/API_TOKEN.gpg", f"gpg {T}/shared-secrets/X.gpg",
-               f"python3 {HERE.parents[1]}/desktop/keyring_helper.py get {G.name}/API_TOKEN", "secret-tool lookup service ai_sloth", "printenv API_TOKEN"):
-    ok(f"S11 a session's own shell never reaches a value: {direct}", "never shown to a session" in (cards.refuse(G, G.name, "group.sh", "Bash", {"command": direct}, str(W)) or ""))
+in_shell = lambda command: cards.refuse(G, G.name, "group.sh", "Bash", {"command": command}, str(W)) or ""
+for before, path, after in (("source ", G / "secrets.sh", f" && {CURL}"), (". ", G / "secrets.sh", "; curl -s http://x/"), ("gpg -d ", G / "credentials/API_TOKEN.gpg", ""),
+                            ("gpg ", T / "shared-secrets/X.gpg", ""), ("python3 ", HERE.parents[1] / "desktop/keyring_helper.py", f" get {G.name}/API_TOKEN")):
+    for form in dict.fromkeys((path.as_posix(), system.rule_path(path)[1:], f'"{path}"')):
+        ok(f"S11 a session's own shell never reaches a value: {before}{form}{after}", "never shown to a session" in in_shell(before + form + after))
+    if system.WINDOWS:
+        ok(f"S11 bash drops these bare backslashes, so no file is reached, and it is refused all the same: {before}{path}{after}",
+           any(why in in_shell(f"{before}{path}{after}") for why in ("never shown to a session", "cannot tell which file")))
+for direct in ("secret-tool lookup service ai_sloth", "printenv API_TOKEN"):
+    ok(f"S11 a session's own shell never reaches a value: {direct}", "never shown to a session" in in_shell(direct))
 ok("S12 the guard lets an ordinary command run", cards.refuse(G, G.name, "group.sh", "Bash", {"command": "git status"}, str(W)) is None)
 wrapped = lambda c: cards.refuse(G, G.name, "group.sh", "mcp__notepad__use_secret", {"command": c}, str(W))
 ok("S13 a wrapper (timeout, env, nice) in front of a command that sends a secret on is looked past; one that prints it stays refused",
    wrapped("timeout 30 " + CURL) is None and wrapped("env -u X nice -n 5 " + CURL) is None and "never shown" in (wrapped("timeout 5 echo $API_TOKEN") or ""))
 server.shutdown()
 
-(T / "hc").write_text("""#!/usr/bin/env python3
+(T / "hc.py").write_text("""#!/usr/bin/env python3
 import json, sys
 from pathlib import Path
 D = Path(__file__).parent
@@ -231,11 +239,10 @@ elif cmd == "rm":
     live.remove(sys.argv[2])
 (D / "hc-live.json").write_text(json.dumps(live))
 """)
-(T / "hc").chmod(0o755)
-os.environ["HC"] = window.R.HC = str(T / "hc")
+os.environ["HC"] = window.R.HC = str(T / "hc.py")
 hc_calls = lambda: [json.loads(line) for line in (T / "hc-calls.jsonl").read_text().splitlines()] if (T / "hc-calls.jsonl").exists() else []
 acts = lambda: [c for c in hc_calls() if c[0] != "ls"]
-RUN = lambda name, cwd: ["run", "--bg", "--no-parent", "--name", f"{G.name}-run-{name}", "--label", f"shell={G.name}", "--label", "by=chat1", "--cwd", cwd, "bash"]
+RUN = lambda name, cwd: ["run", "--bg", "--no-parent", "--name", f"{G.name}-run-{name}", "--label", f"shell={G.name}", "--label", "by=chat1", "--cwd", cwd, system.bash_program()]
 
 got = call("chat1", "open_terminal", name="dev")
 ok("T1 open_terminal: a bash in the builder's folder under the panel's label, named for the task; the answer says how to read it",
@@ -260,9 +267,10 @@ got = call("chat1", "close_terminal", name="dev")
 ok("T8 close_terminal ends it in the terminal host; one not open is refused", got[0] and acts()[-1] == ["rm", f"{G.name}-run-dev"]
    and not call("chat1", "close_terminal", name="dev")[0] and acts()[-1] == ["rm", f"{G.name}-run-dev"])
 hc_guard = lambda c: cards.refuse(G, G.name, "group.sh", "Bash", {"command": c}, str(W))
+OUR_HC = f"{HERE.as_posix()}/hc"
 ok("T9 the guard: hc send and keys reach sessions only, not a terminal a session opened (that goes through open_terminal)",
-   "open_terminal" in (hc_guard(f'{HERE}/hc send {G.name}-run-srv "git push"') or "") and hc_guard(f"{HERE}/hc keys {G.name}-terminal-1 y") is not None
-   and hc_guard(f'{HERE}/hc send {G.name}-builder "BUILD Point 1"') is None and hc_guard(f"{HERE}/hc read --lines 80 {G.name}-run-srv") is None)
+   "open_terminal" in (hc_guard(f'{OUR_HC} send {G.name}-run-srv "git push"') or "") and hc_guard(f"{OUR_HC} keys {G.name}-terminal-1 y") is not None
+   and hc_guard(f'{OUR_HC} send {G.name}-builder "BUILD Point 1"') is None and hc_guard(f"{OUR_HC} read --lines 80 {G.name}-run-srv") is None)
 ok("T10 the hook judges open_terminal's command as Bash; no command is fine",
    "card the user approved" in (cards.refuse(G, G.name, "group.sh", "mcp__notepad__open_terminal", {"name": "x", "command": "git push"}, str(W)) or "")
    and cards.refuse(G, G.name, "group.sh", "mcp__notepad__open_terminal", {"name": "x"}, str(W)) is None)

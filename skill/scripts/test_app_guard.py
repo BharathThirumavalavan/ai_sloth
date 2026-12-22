@@ -376,7 +376,7 @@ def check_pull_request() -> None:
     origin = T / "github.com/o/r.git"
     origin.mkdir(parents=True)
     git(origin, "init", "-q", "--bare")
-    git(REPO, "remote", "add", "origin", str(origin))
+    git(REPO, "remote", "add", "origin", system.shell_path(origin))
     git(REPO, "push", "-q", "origin", "HEAD:refs/heads/fix-names")
     title = "Name the booked technician in reminders"
     body = "Reminders now name the booked technician.\n\n- one case\n- two cases"

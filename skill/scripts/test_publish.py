@@ -9,8 +9,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import publish as P
+import system
 
-T = Path(tempfile.mkdtemp(prefix="sloth-publish-"))
+T = Path(tempfile.mkdtemp(prefix="sloth-publish-")).resolve()
 passed, failed = 0, []
 TOKEN = "ghp_test_value_never_shown_1234"
 
@@ -60,7 +61,7 @@ g.mkdir()
 
 c = P.card(g)
 r = c["repos"][0] if c["repos"] else {}
-ok("card: one row per repository of the task folder", len(c["repos"]) == 1 and r["repo"] == str(repo))
+ok("card: one row per repository of the task folder", len(c["repos"]) == 1 and r["repo"] == system.shell_path(repo))
 ok("card: branch, base from origin/HEAD, GitHub remote", (r["branch"], r["base"], r["remote"]) == ("2215", "main", "acme/app"))
 
 sh(repo, "commit", "-q", "-am", "Export button from the last commit")

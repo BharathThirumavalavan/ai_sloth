@@ -141,6 +141,14 @@ def frame(message: dict) -> bytes:
     return (json.dumps(message) + "\n").encode()
 
 
+def screen_size() -> os.terminal_size:
+    # isatty cannot tell: on Windows output sent nowhere calls itself a screen.
+    try:
+        return os.get_terminal_size()
+    except OSError:
+        return os.terminal_size((120, 40))
+
+
 def attach(name, history):
     tty_in = sys.stdin.isatty()
     cols, rows = os.get_terminal_size() if tty_in else (120, 40)
@@ -286,7 +294,7 @@ def main(argv):
         app_paths.prepare()
         name = (o.get("name") or [f"t{int(time.time() * 1000) % 100000}"])[0]
         labels = dict(l.split("=", 1) for l in o.get("label", []) if "=" in l)
-        size = os.get_terminal_size() if sys.stdout.isatty() else os.terminal_size((120, 40))
+        size = screen_size()
         r = ask({"cmd": "run", "name": name, "argv": rest, "cwd": (o.get("cwd") or [os.getcwd()])[0],
                  "env": dict(os.environ), "labels": labels, "cols": size.columns, "rows": size.lines}, start=True)
         if o.get("bg") or not r or not r.get("ok"):

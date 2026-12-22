@@ -195,7 +195,8 @@ def run_set(repo: Path, lint_set: str, args: list) -> tuple:
     program = shutil.which(args[0])
     if not program:
         return [], [rules.not_installed([Path(args[0]).name], repo)]
-    out = subprocess.run([program, *args[1:]], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", timeout=TIMEOUT, check=False)
+    # Without a JavaScript entry the .cmd is started: its arguments come from the user's own settings, never the repository.
+    out = subprocess.run([*(rules.without_cmd(program) or [program]), *args[1:]], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", timeout=TIMEOUT, check=False)
     lacking = out.returncode and (NO_PROGRAM.search(out.stderr) or NO_MODULE.search(out.stdout + "\n" + out.stderr))
     if lacking:
         return [], [rules.not_installed([lacking[lacking.lastindex]], repo, fully=lacking.re is NO_MODULE)]
@@ -214,7 +215,7 @@ def lint_commands(repo: Path) -> list:
 def repository(repo: Path) -> tuple:
     found, missing = [], []
     for command in lint_commands(repo):
-        got, why = run_set(repo, "repository", shlex.split(command))
+        got, why = run_set(repo, "repository", shlex.split(command.replace("\\", r"\\") if system.WINDOWS else command))
         found, missing = found + got, missing + why
     return found, missing
 
@@ -223,8 +224,8 @@ def yours_args(framework: str) -> list:
     if framework == "react":
         eslint = folder("react") / "node_modules" / ".bin" / "eslint"
         return [str(eslint), "--config", str(runs_file("react")), "--format", "json", "."]
-    tool = folder("python") / ("Scripts/ruff.exe" if system.WINDOWS else "bin/ruff")
-    ruff = str(tool) if tool.exists() else "ruff"
+    tool = folder("python") / ("Scripts" if system.WINDOWS else "bin") / "ruff"
+    ruff = str(tool) if shutil.which(tool) else "ruff"
     return [ruff, "check", *ruff_args(load_yours("python")), "--output-format", "json", "."]
 
 
