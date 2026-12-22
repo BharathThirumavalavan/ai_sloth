@@ -267,7 +267,7 @@
   section('composer-box', 'Composer box',
     row(cell('empty, nothing to push', h('div', { class: 'w-72' }, M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', end: commitEnd(true) }))),
       cell('typed, one to push', h('div', { class: 'w-72' }, M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', value: 'Fix side bar foot layout',
-        start: [M3.assistChip({ label: 'Push 1↑', icon: 'cloud_upload' })], end: commitEnd(false) })))));
+        start: [h('span', { class: 'flex py-1' }, M3.assistChip({ label: 'Push 1↑', icon: 'cloud_upload' }))], end: commitEnd(false) })))));
   section('avatar', 'Avatar (MaterialShapes)',
     row(cell('cookie 32', M3.avatar({ initials: 'AS', label: 'Account' })), cell('cookie 40', M3.avatar({ initials: 'AS', size: 40 })),
       cell('sunny badge', h('span', { class: 'relative flex size-7 items-center justify-center text-primary-container' },

@@ -14,6 +14,12 @@
 .tree-row > .ft-icon { width: 16px; height: 16px; flex-shrink: 0; }
 .tree-sticky { position: absolute; left: 0; right: 0; z-index: 3; background: var(--side); display: flex; flex-direction: column; }
 .tree-sticky:empty { display: none; }
+#grp-repos:has(> .scm-repo) { display: grid; grid-template-columns: minmax(min(5.5rem, 42%), 1fr) minmax(21%, max-content) minmax(1.75rem, max-content) auto; column-gap: 2px; }
+#grp-repos > .scm-repo { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+#grp-repos :is(.scm-branch, .scm-sync, .scm-publish, .scm-more) { grid-row: 1; justify-content: flex-start; }
+#grp-repos :is(.scm-branch, .scm-sync) { gap: 4px; padding-inline: 4px; }
+#grp-repos .scm-branch { grid-column: 2; } #grp-repos :is(.scm-sync, .scm-publish) { grid-column: 3; } #grp-repos .scm-more { grid-column: 4; }
+#grp-repos > .scm-repo > :has(> .scm-repo-error) { grid-column: 1 / -1; }
 .tree-sticky::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; box-shadow: #00000066 0 6px 6px -6px inset; }
 
 .ft-dir[data-git] .ft-git::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }

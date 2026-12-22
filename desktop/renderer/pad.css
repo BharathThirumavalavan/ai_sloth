@@ -1,4 +1,4 @@
-#view-pad:has(#pad-box:not([hidden])) > .fv-float, #view-pad:has(.pad-html) > .fv-float { display: none; }
+#view-pad:has(.pad-html) > .fv-float { display: none; }
 
 .rule-problems { color: var(--amber); }
 .view-rules { overflow: auto; }

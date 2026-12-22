@@ -92,6 +92,7 @@ section.group.is-folded > .pane-body { display: none; }
 section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > .add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
 .side-title > .add > .scm-acts { display: flex; }
 section.group:not(.first) { padding-top: 12px; }
+#side-scroll > .group[data-group="comments"] { margin: auto -4px 0 -8px; padding: 6px 4px 0 8px; border-top: 1px solid var(--line); }
 section.group:not(.solo) > .side-title > .add { position: absolute; right: 8px; }
 section.group:not(.solo) > .side-title:has(> [data-refresh]) > .add:not([data-refresh]) { right: calc(8px + var(--side-act) + 4px); }
 section.group:not(.solo) > .side-title:has(> [data-refresh]) > .add[data-filter] { right: calc(8px + 2 * (var(--side-act) + 4px)); }
@@ -184,7 +185,9 @@ button.row:hover { background: var(--ask); }
 @keyframes item-in { from { opacity: 0; transform: translateY(6px); } }
 .head { display: flex; align-items: baseline; gap: 8px; border-radius: 6px; }
 .head .dot { display: none; }
-.head .title { font-weight: 600; max-width: 680px; }
+.head .title { font-weight: 700; max-width: 680px; }
+.head .title.plain { font-size: 16px; line-height: 26px; font-weight: 500; max-width: 70ch; }
+.head:has(.title.plain) + .note-body:not(:empty) { margin-top: 8px; }
 .head .meta { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
 .head.lit { animation: ring 1.6s var(--ease); }
 .note-body { color: var(--text); font-size: 16px; line-height: 26px; font-weight: 500; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -196,7 +199,7 @@ button.row:hover { background: var(--ask); }
 .md li::marker { color: var(--dim); }
 .md strong { color: var(--text); font-weight: 700; }
 .md h4 { font-size: var(--fs-small); font-weight: 600; color: var(--color-primary); }
-.note-body > h4 { margin-top: 12px; font-size: var(--text-label-large); line-height: var(--text-label-large--line-height); font-weight: var(--text-label-large--font-weight); color: var(--color-on-surface-variant); }
+.note-body > h4 { margin-top: 12px; font-size: var(--text-title-medium); line-height: var(--text-title-medium--line-height); font-weight: 700; color: var(--color-on-surface); }
 .note-body > h4:first-child { margin-top: 4px; }
 .note-body table { border-collapse: collapse; }
 .note-body :is(th, td) { padding: 8px 12px; vertical-align: top; border-bottom: 1px solid var(--color-outline-variant); }

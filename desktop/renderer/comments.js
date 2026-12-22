@@ -72,14 +72,18 @@ const commentsOn = (file) => CM.list.filter((c) => CM_SHOWN.includes(c.status) &
 const reviewsOpen = () => CM.list.filter((c) => c.kind === 'review' && CM_SHOWN.includes(c.status) && !c.file.startsWith('doc:')).length;
 function paintScmComments() {
   const rows = shownComments(), dim = 'shrink-0 text-label-small text-on-surface-variant';
+  const dot = (c) => Unread.isNew(c) && M3.countBadge({ role: 'unread', label: 'Not viewed yet' });
   foldSum('comments', rows.length ? plural(rows.length, 'comment') : '', true, rows.length);
+  const name = $('.group[data-group="comments"] .fold-name');
+  name.parentElement.querySelector('.unread-dot')?.remove();
+  name.after(rows.map(dot).find(Boolean) || '');
   const acts = (c) => c.kind !== 'info' && h('span', { class: 'row-acts -my-1 -mr-2 flex shrink-0' },
     M3.iconButton({ icon: 'check', label: 'Resolve', size: 28, onClick: (e) => { e.stopPropagation(); resolveComments([c]); } }),
     M3.iconButton({ icon: 'close', label: 'Close comment', size: 28, onClick: (e) => { e.stopPropagation(); closeComments([c]); } }));
-  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', multi: true, onPick: pickedSum, onSelect: (id, it, e) => openRef(`comment:${id}`, howOpened(e, 'side')),
+  keyed($('#grp-comments'), [rows, rows.map(Unread.isNew)], () => (rows.length ? M3.list({ label: 'Comments', multi: true, onPick: pickedSum, onSelect: (id, it, e) => openRef(`comment:${id}`, howOpened(e, 'side')),
     items: rows.map((c) => { const [kind, icon] = CM_KINDS[c.kind] || [capital(c.kind || 'comment'), 'comment'];
       return { id: c.id, icon, iconClass: c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon', label: c.body.split('\n')[0],
-        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: [h('span', { class: `row-where ${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }), acts(c)] }; }) })
+        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: [dot(c), h('span', { class: `row-where ${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }), acts(c)] }; }) })
     : h('div', { class: 'side-empty', text: 'No comments.' })));
 }
 
@@ -152,6 +156,7 @@ async function act(id, action, extra = {}) {
   const r = await api.call('comment_do', { id, action, ...(to ? { to } : {}), ...extra });
   if (!r?.ok) { status(r?.error || 'That did not work.', 'bad'); return false; }
   if (r.told) status(r.told, 'ok');
+  Unread.opened(id);
   CM.key = '';
   await refreshComments();
   return true;
@@ -204,9 +209,10 @@ function boxAt(anchor, box, attrs, opts) {
 }
 async function tellSession(to, line, said) {
   const r = await sendLine(line, to);
-  if (!r?.ok) return status(`Not sent: ${r?.error || r?.status || 'it was refused.'}`, 'bad');
+  if (!r?.ok) { status(`Not sent: ${r?.error || r?.status || 'it was refused.'}`, 'bad'); return false; }
   status(said, 'ok', { action: 'Show in chat', ms: 8000, onAction: () => pickChat(to) });
-  return refreshState(true);
+  await refreshState(true);
+  return true;
 }
 async function keepComment(args, to, where) {
   const r = await api.call('comment_add', { ...args, kind: 'review', side: args.side || 'new', to });
@@ -372,6 +378,7 @@ async function submitFindings(verdict) {
 const liveComment = (x) => ({ ...x, ...CM.list.find((k) => k.id === x.id) });
 const commentPlace = (c) => `${c.file.startsWith('doc:') ? tdDoc(c.file.slice(4))?.title || c.file.slice(4) : c.file.startsWith('note:') ? noteLabel(c.file) : c.file.split('/').pop()}:${c.line}`;
 function showComment(c, how = {}) {
+  Unread.opened(c.id);
   CM.folded.delete(c.id);
   if (/^(doc|note):/.test(c.file) && !commentsShown(c.file)) showPageComments(c.file, true);
   if (c.file.startsWith('doc:')) return openDocAt(`${c.file.slice(4)}#L${c.line}`, how);

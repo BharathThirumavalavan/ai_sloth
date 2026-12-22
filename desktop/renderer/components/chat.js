@@ -143,10 +143,10 @@
 
   function composerBox({ label, placeholder, value = '', onInput, start = [], end = [] } = {}) {
     const input = h('textarea', { rows: '1', placeholder, 'aria-label': label, oninput: () => onInput?.(input.value),
-      class: 'field-sizing-content m-0 max-h-35 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant' });
+      class: 'field-sizing-content mx-0 my-px max-h-35 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant placeholder-shown:truncate' });
     input.value = value;
-    const el = h('div', { role: 'group', 'aria-label': label, class: 'box-border flex flex-col gap-2 rounded-extra-large bg-surface-container-high p-3 font-sans outline-primary/40 transition duration-150 ease-effects-fast focus-within:bg-surface-container-highest focus-within:outline-1' },
-      input, h('div', { class: 'flex min-w-0 items-center gap-1' }, h('div', { class: 'flex min-w-0 flex-1 items-center gap-1' }, start), end));
+    const el = h('div', { role: 'group', 'aria-label': label, class: 'box-border flex flex-col rounded-large bg-surface-container-high p-1 pl-2 font-sans outline-primary/40 transition duration-150 ease-effects-fast focus-within:bg-surface-container-highest focus-within:outline-1' },
+      h('div', { class: 'flex min-w-0 items-end gap-1' }, input, end), h('div', { class: 'flex min-w-0 items-center gap-1' }, start));
     el.input = input;
     return el;
   }
@@ -158,7 +158,7 @@
   }
 
   function countBadge({ count, role = 'fail', label } = {}) {
-    const look = { error: 'bg-error text-on-error', secondary: 'bg-secondary-container text-on-secondary-container', attention: 'bg-attention text-on-attention' }[role] || STATUS_ROLES[role].box;
+    const look = { error: 'bg-error text-on-error', secondary: 'bg-secondary-container text-on-secondary-container', attention: 'bg-attention text-on-attention', unread: 'unread-dot', running: 'running-ring' }[role] || STATUS_ROLES[role].box;
     if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${look}` });
     return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small ${look}`,
       text: count > 999 ? '999+' : String(count) });

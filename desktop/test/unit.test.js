@@ -298,6 +298,17 @@ test('link rules: a new pane right of the chat, its temporary tab replaced, a ke
   assert.deepEqual(shape(Layout.place(l, f('b'), LINK)), [['g1:chat>chat', 'g2:b>b', 'g3:e,f~>f'], 'g2'], 'a link to an open tab shows it, no second tab');
 });
 
+test('Ask in chat opens the chat as a link does: a chat hidden behind the page moves to the right, one in another pane is shown there, and the page stays on screen', () => {
+  const chat = { kind: 'chat', key: 'chat' }, page = Layout.keepOpen(Layout.place(withChat(), f('a'), SIDE), 'g1', 'a');
+  const moved = Layout.placeBeside(page, chat);
+  assert.deepEqual([shape(moved), moved.grid], [[['g1:a>a', 'g2:chat>chat'], 'g2'], { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }], 'moved to a new pane on the right');
+  assert.deepEqual(shape(Layout.placeBeside({ ...moved, focus: 'g1' }, chat)), [['g1:a>a', 'g2:chat>chat'], 'g2'], 'already beside: shown there');
+  assert.deepEqual(shape(Layout.placeBeside(Layout.close(page, 'g1', 'chat'), chat)), [['g1:a>a', 'g2:chat>chat'], 'g2'], 'not open: opened on the right');
+  const beside = { ...Layout.place({ ...page, focus: 'g1' }, f('b'), LINK), focus: 'g1' };
+  assert.deepEqual(shape(Layout.placeBeside(beside, chat)), [['g1:a>a', 'g2:chat>chat'], 'g2'], 'a temporary tab on the right is replaced');
+  assert.deepEqual(shape(Layout.placeBeside(withChat(), chat)), [['g1:chat>chat'], 'g1'], 'asked from the chat: nothing moves');
+});
+
 test('link rules: the other pane\'s temporary tab is replaced, never the page the link is on, nor one hidden or not on screen', () => {
   const two = (g1, g2, focus = 'g1') => Layout.layoutOf({ groups: [{ id: 'g1', ...g1 }, { id: 'g2', ...g2 }], grid: { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }, focus });
   const t = (k, temporary = false) => ({ ...f(k), temporary });

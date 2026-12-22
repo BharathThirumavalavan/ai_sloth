@@ -224,7 +224,7 @@
     if (!el.matches(':popover-open')) el.showPopover();
   }
   function tooltipEl(text) {
-    return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
+    return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 break-words rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }
   function tooltip(target, text, { side = 'below' } = {}) {
     const wired = 'tip' in target.dataset;

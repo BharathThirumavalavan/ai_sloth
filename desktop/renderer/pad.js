@@ -335,16 +335,23 @@ function padTip(id) {
   return e ? `${e.title}\n${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}` : noteTitle(id);
 }
 const padName = (id) => (globalName(id) ? globalTitle(globalName(id)) : noteTitle(id));
-Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => (padWriting() && activeTab()?.key === t.key ? (GP.making ? 'New guideline' : 'New note') : padName(t.id)), title: (t) => padTip(t.id),
+Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => padName(t.id), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
-const padWriting = () => !$('#pad-box').hidden;
-const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
+const padActs = () => { const e = padShown(); return !!e && e.id !== 'words'; };
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
-Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: () => padActs() || padWriting(),
-  disabled: () => { const e = padShown(); return !padWriting() && !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
-  edit: () => ({ id: 'note', label: 'Edit this guideline', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => editPad(padShown().id), onSave: () => $('#pad-box').requestSubmit(),
-    menu: [{ value: 'note-discard', icon: 'undo', label: 'Discard', shortcut: 'Esc', onClick: () => togglePadNew(false) }] }) });
+Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: padActs,
+  disabled: () => { const e = padShown(); return !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
+  edit: () => ({ id: 'note', label: 'Edit this guideline', editing: false, onEdit: () => editPad(padShown().id) }) });
+
+const PAD_NEW = 'note-new', newPadName = (t) => (t.id === 'guideline' ? 'New guideline' : 'New note');
+const newPadTyped = () => !!S.padText && !!($('#pad-new-title').value.trim() || S.padText.value.trim() || S.padFiles.length);
+Tabs.register(PAD_NEW, { view: 'pad-new', page: '#view-pad-new', glyph: 'note_add', name: newPadName, title: newPadName, icon: () => Files.iconFor('note.md'),
+  paint: (t) => { if (!S.padText) startPadNew(t.id === 'guideline'); }, dirty: newPadTyped, save: () => savePad(),
+  reveal: (t) => setLayout({ ...S.layout, activity: t.id === 'guideline' ? 'rules' : 'notes', sideOpen: true }) });
+Tabs.action({ id: 'note-new-spot', kind: PAD_NEW, place: 'edit',
+  edit: () => ({ id: 'note', label: 'Edit this guideline', editing: true, saveTitle: 'Save (ctrl+s)', onSave: () => savePad(),
+    menu: [{ value: 'note-discard', icon: 'undo', label: 'Discard', onClick: () => togglePadNew(false) }] }) });
 
 const editPad = (id) => openTab({ kind: 'note-edit', key: `note-edit:${id}`, id });
 async function readPadEdit(t) {
@@ -411,14 +418,18 @@ async function pinNote(at) {
 }
 
 function togglePadNew(show, makeGlobal = false) {
-  if (show && S.view !== 'pad') go('pad');
-  $('#pad-box').hidden = !show;
-  $('#pad-body').hidden = show;
-  GP.making = show && makeGlobal;
+  const at = Layout.groupOf(S.layout, PAD_NEW);
+  if (show && at) { showTab(PAD_NEW, at.id); return; }
   S.padText?.dispose();
   S.padText = null;
-  paintPadView();
+  if (at) setLayout(Layout.close(S.layout, at.id, PAD_NEW));
   if (!show) return;
+  openTab({ kind: PAD_NEW, key: PAD_NEW, id: makeGlobal ? 'guideline' : 'note' });
+  if (makeGlobal) $('#pad-new-title').focus();
+}
+
+function startPadNew(makeGlobal) {
+  GP.making = makeGlobal;
   const title = $('#pad-new-title'), named = GP.making ? 'Name: letters, digits, spaces, - and _' : 'Title (optional)';
   $('#pad-new-kind').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
@@ -429,13 +440,12 @@ function togglePadNew(show, makeGlobal = false) {
   title.value = '';
   S.padText = Editor.writer($('#pad-new-text'), '', { label: 'Text', focus: !GP.making,
     placeholder: GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.' : 'Write or paste anything here: text, markdown, pictures, files.',
-    onChange: () => $('#pad-new-text').dispatchEvent(new Event('input')), onSave: () => $('#pad-box').requestSubmit(), onRevert: () => togglePadNew(false) });
+    onChange: () => $('#pad-new-text').dispatchEvent(new Event('input')), onSave: () => savePad(), onRevert: () => Tabs.close(PAD_NEW) });
   $('#pad-error').textContent = '';
   S.padFiles = [];
   paintPadFiles();
   GP.newSteps = [];
   paintNewUsed();
-  if (GP.making) title.focus();
 }
 
 function paintPadFiles() {
@@ -465,8 +475,7 @@ async function padTakeFiles(files) {
   paintPadFiles();
 }
 
-async function savePad(e) {
-  e.preventDefault();
+async function savePad() {
   const title = $('#pad-new-title').value, text = S.padText.value, made = GP.making, steps = GP.newSteps;
   const r = made ? await api.call('notepad_new', { name: `${title.trim()}.${$('#pad-new-kind').value}`, text })
     : await api.call('pad_add', { title, text, files: S.padFiles.map(({ path: p, name: n, kind }) => ({ path: p, name: n, kind })) });
@@ -481,8 +490,8 @@ async function savePad(e) {
     showPad(GLOBAL + r.name);
     return;
   }
-  S.padId = r.id;
   await refreshState(true);
+  showPad(r.id);
 }
 
 function wirePad() {
@@ -494,14 +503,15 @@ function wirePad() {
       { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => askRemovePad(row.dataset.id) }].filter(Boolean));
   });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);
-  $('#pad-box').addEventListener('submit', savePad);
+  $('#pad-box').addEventListener('submit', (e) => { e.preventDefault(); savePad(); });
   $('#pad-new-title').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
   let checking = 0;
   const check = async () => {
+    Tabs.paint();
     const name = GP.making && `${$('#pad-new-title').value.trim()}.${$('#pad-new-kind').value}`;
     if (!name) return;
     const asked = ++checking, r = await api.call('notepad_check', { name, text: S.padText?.value ?? '' });
-    if (asked === checking && !$('#pad-box').hidden) $('#pad-error').textContent = (r.problems || []).join(' ');
+    if (asked === checking && S.padText) $('#pad-error').textContent = (r.problems || []).join(' ');
   };
   let wait;
   for (const el of [$('#pad-new-text'), $('#pad-new-title')]) el.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(check, 400); });

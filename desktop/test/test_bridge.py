@@ -321,6 +321,10 @@ check("a card stored with if_no_answer shows it as what happens with no answer; 
 check("a free-form message's first line is its title, whatever its style; the rest is its body",
       [(i["title"], i["body"]) for i in st["items"] if i["type"] == "note" and i["at"] == ASKED_NOTE["at"]],
       [("The link works in emails; one question for you, on the card below.", "")])
+check("only a first line written as a heading (#, or bold as a whole), or a message with no first line of words, shows as a heading",
+      [bridge.R.opens_with_heading(t) for t in ("Still waiting for your next message.", "**Two** things changed.\nMore.", "**a** and **b**", "#1 is fixed",
+                                                "## Result\nMore.", "**All tests pass**\nMore.", "| a | b |", "")],
+      [False, False, False, False, True, True, True, True])
 check("a numbered list stays one list, so it counts 1, 2, 3 and not 1, 1, 1",
       bridge.blocks("Three questions:\n1. One?\n2. Two?\n3) Three?\nThe end."), "Three questions:\n\n1. One?\n2. Two?\n3) Three?\n\nThe end.")
 (D / "calls.jsonl").unlink(missing_ok=True)
@@ -601,7 +605,8 @@ check("scm: the branch, the main checkout of a worktree, the commits ahead of it
       bridge.call("g", SG, "scm", {}),
       {"repos": [{"repo": str(SR), "name": "repo", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "main": "", "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
-                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "deploy.pem", "letter": "U"}, {"path": "new.txt", "letter": "U"}]}]})
+                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "deploy.pem", "letter": "U"}, {"path": "new.txt", "letter": "U"}]}],
+       "touched": max(p.lstat().st_ctime for p in [SR, *(SR / n for n in ("renamed.txt", "staged.txt", "mod.txt", "deploy.pem", "new.txt"))])})
 sgit("branch", "-q", "--unset-upstream")
 (SR / ".git").chmod(0)
 try:
