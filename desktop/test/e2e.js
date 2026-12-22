@@ -2163,6 +2163,7 @@ app.whenReady().then(async () => {
   const failures = [], keepGoing = !!process.env.E2E_ALL;
   try {
     const { win } = await firstWindow(windows);
+    console.log(`window ${win.getContentSize()}, screen ${Object.values(require('electron').screen.getPrimaryDisplay().workAreaSize)}`);
     wc = win.webContents;
     wc.on('console-message', (e) => (e.level >= 2 || e.level === 'warning' || e.level === 'error') && console.log(`  [page] ${e.message}`));
     ({ js, until, text, click, type, key, shot } = driver(wc, SHOTS));
