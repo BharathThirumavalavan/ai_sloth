@@ -13,19 +13,18 @@
     const rule = () => h('span', { class: 'isl-rule' });
     const badge = h('span', { class: 'isl-badge' }), kind = h('span', { class: 'isl-kind' }), said = h('span', { class: 'isl-said' });
     const title = h('span', { class: 'isl-title' }), hint = h('span', { class: 'isl-hint' }), chev = icon('expand_more', { size: 20, cls: 'isl-chev' });
-    const number = h('span', { class: 'isl-n' });
-    const spin = h('span', { class: 'isl-spin' }, progressCircle({ size: 24, label: 'Agents working' }), number), idle = icon('check', { size: 20, cls: 'isl-idle' });
-    const goal = h('span', { class: 'isl-goal' });
-    const head = h('button', { type: 'button', class: 'isl-head', 'aria-expanded': 'false', onclick: () => setOpen(!open) },
+    const spin = h('span', { class: 'isl-spin' }, progressCircle({ size: 18, label: 'Agents working' })), idle = h('span', { class: 'isl-idle', 'aria-hidden': 'true' });
+    const word = h('span', { class: 'isl-word' }), goal = h('span', { class: 'isl-goal' });
+    const head = h('button', { type: 'button', class: 'isl-head state-layer', 'aria-expanded': 'false', onclick: () => setOpen(!open) },
       h('span', { class: 'isl-shine', 'aria-hidden': 'true' }),
       fold('isl-toast', badge, h('span', { class: 'isl-two' }, kind, said), rule()),
-      fold('isl-a', title, rule()), spin, idle, fold('isl-b', hint), goal, fold('isl-c', chev));
+      fold('isl-a', title, rule()), spin, idle, word, fold('isl-b', hint), goal, chev);
     const body = h('div', { class: 'isl-body', role: 'region', 'aria-label': label, hidden: true });
     const surface = h('div', { class: 'isl' }, head, body);
     const live = h('span', { class: 'isl-sr', 'aria-live': 'polite' });
     const el = h('div', { class: 'isl-dock font-sans', 'data-island': '' }, surface, live);
 
-    const paintLabel = () => head.setAttribute('aria-label', `${state.title}. ${state.working} working. ${state.checks ? `${state.checks[0]} of ${state.checks[1]} goal checks done. ` : ''}${open ? 'Close' : 'Open'} details`);
+    const paintLabel = () => head.setAttribute('aria-label', `${state.title}. ${word.textContent}. ${state.checks ? `${state.checks[0]} of ${state.checks[1]} goal checks done. ` : ''}${open ? 'Close' : 'Open'} details`);
     const outside = (e) => { if (!el.contains(e.target)) setOpen(false); };
     function setOpen(on) {
       open = on;
@@ -42,7 +41,7 @@
       state = s;
       title.textContent = s.title;
       hint.textContent = s.hint;
-      number.textContent = String(s.working);
+      word.textContent = s.word;
       spin.hidden = !s.working;
       idle.hidden = !!s.working;
       goal.replaceChildren(icon('flag', { size: 16, filled: true }), s.checks ? `${s.checks[0]}/${s.checks[1]}` : '');
