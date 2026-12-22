@@ -13,6 +13,7 @@ async function scmRefresh(refresh = true) {
   if (asked !== SC.asked) return;
   Panes.said(['repos', 'changes'], r.error);
   SC.repos = r.error ? { error: r.error } : r.repos;
+  SC.touched = r.touched;
   for (const repo of r.repos || []) useTemplate(repo);
   paintScm();
   if (refresh) dispatchEvent(new Event('sloth:scm-updated'));
@@ -519,8 +520,8 @@ const plainChip = (icon, label, onClick) => {
 
 function repoRow(repo, shown, depth = 0) {
   const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
-    M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: shown ? 'text-primary' : 'text-on-surface-variant' }),
-    h('span', { class: 'flex min-w-8 flex-auto items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 truncate', text: repo.name }), beside), ...rest), depth, null, false);
+    h('span', { class: 'flex min-w-8 flex-auto items-center gap-1 overflow-hidden' }, M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: `shrink-0 ${shown ? 'text-primary' : 'text-on-surface-variant'}` }),
+      h('span', { class: 'scm-repo-name min-w-0 truncate', text: repo.name }), beside), ...rest), depth, null, false);
   if (repo.error) return row(`${repo.repo} · ${repo.error}`, h('span', { class: 'scm-repo-error min-w-0 flex-1 truncate text-label-small text-error', text: repo.error }));
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published', rebasing = repo.state === 'rebase';
   const label = h('span', { class: 'scm-branch-name min-w-0 truncate', text: `${repo.branch}${dirty ? '*' : ''}${rebasing ? ' (Rebasing)' : ''}` });
@@ -528,9 +529,9 @@ function repoRow(repo, shown, depth = 0) {
   branch.classList.replace('shrink-0', 'shrink');
   return row(`${repo.repo} · ${repo.branch} · ${sync}`, null,
   h('span', { class: 'contents' },
-    rowChip(branch, 'scm-branch min-w-20 max-w-32 shrink-3 overflow-hidden', `${repo.branch}: Checkout to…`),
+    rowChip(branch, 'scm-branch max-w-32 overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
-      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync shrink-0', `Sync Changes: ${sync}`)
+      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync overflow-hidden whitespace-nowrap', `Sync Changes: ${sync}`)
       : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish shrink-0' }))),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
     withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo })));
@@ -571,8 +572,7 @@ function commitMenu(repo, anchor) {
 
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
-  const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length + r.staged.length, 0) : 0;
-  railBadge('scm', all && M3.countBadge({ count: all, role: 'attention', label: plural(all, 'change') }));
+  Unread.paint();
   const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     const said = commentsOn(diffRel({ repo: repo.repo, path: f.path }));
@@ -645,9 +645,9 @@ addEventListener('DOMContentLoaded', () => {
   }
   const more = withId(M3.iconButton({ icon: 'more_vert', label: 'More Actions…', size: 32, onClick: (e) => { const r = shownRepo(); if (r) commitMenu(r, e.currentTarget); } }), 'scm-more', { 'aria-haspopup': 'menu' });
   SC.box = withId(M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', onInput: (v) => { SC.message[SC.box.dataset.repo] = v; },
-    start: [h('span', { id: 'scm-chip-slot', class: 'flex min-w-0' })], end: [more, h('span', { id: 'scm-action', class: 'flex' })] }), null, { 'data-part': 'scm', 'data-reloads': 'changes', hidden: '' });
+    start: [h('span', { id: 'scm-chip-slot', class: 'flex min-w-0 py-1 empty:hidden' })], end: [more, h('span', { id: 'scm-action', class: 'flex' })] }), null, { 'data-part': 'scm', 'data-reloads': 'changes', hidden: '' });
   Object.assign(SC.box.input, { id: 'scm-message', onkeydown: (e) => { const r = shownRepo(); if (r && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(r); } } });
-  $('.group[data-group="changes"]').append(SC.box);
+  $('.group[data-group="changes"] > .fold-body').before(SC.box);
   addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], () => { Statusbar.readPulls(); return scmRefresh(); });
 });

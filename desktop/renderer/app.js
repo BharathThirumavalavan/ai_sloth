@@ -330,7 +330,7 @@ function buildItem(it) {
     return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
   }
   const badge = withId(M3.statusBadge({ role: 'neutral', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
-  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title text-title-large text-on-surface' }, badge, ...titleParts(it.title)), h('span', { class: 'meta' }),
+  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: `title text-on-surface ${it.heading ? 'text-title-large' : 'plain'}` }, badge, ...titleParts(it.title)), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
   const slot = h('div', { class: 'answer' });
   return { head, slot, el: h('div', { class: 'item note', 'data-at': it.at || null, 'data-from': it.from || null },
@@ -501,8 +501,8 @@ function newMessages(items) {
 }
 const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
 const paintChatBadge = () => {
-  railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'attention', label: `${S.unread} new in the chat` })
-    : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
+  if (S.unread) Unread.railDot('chat', `${S.unread} new in the chat`, S.unread);
+  else railBadge('chat', S.working && M3.countBadge({ role: 'running', label: 'a session is running' }));
   if (S.layout) paintTabs();
 };
 
@@ -613,6 +613,7 @@ const CHAT_TAB = { kind: 'chat', key: 'chat' };
 const sessionsRun = () => (S.team?.chats || []).length > 0;
 const withChat = (l) => (sessionsRun() ? Layout.open(l, CHAT_TAB) : l);
 const showChat = () => setLayout(withChat({ ...S.layout, activity: 'chat', sideOpen: true }));
+const showChatBeside = () => sessionsRun() && setLayout(Layout.placeBeside(S.layout, CHAT_TAB));
 function syncChatTab() {
   const ran = S.sessionsRan, running = sessionsRun(), g = Layout.groupOf(S.layout, CHAT_TAB.key);
   S.sessionsRan = running;
@@ -672,6 +673,7 @@ function applyLayout() {
   paintWaitingDocs();
   if (S.st) paintSideBar();
   readChat();
+  Unread.paint();
   const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
@@ -771,11 +773,11 @@ function renameChat(name) {
   row.after(ask.said);
   ask.start();
 }
-function pickChat(name) {
+function pickChat(name, show = showChat) {
   S.chatWith = name;
   paintChats();
   if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); }
-  showChat();
+  show();
 }
 const typeDefaults = (type) => ({ model: STEP_MODELS.map(([id]) => id).find((id) => String(type.model || '').includes(id)) || 'sonnet',
   effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code });
@@ -1133,7 +1135,7 @@ function onKey(e) {
   if (bound && !over && bound[3]() !== false) return e.preventDefault();
   if (e.key === 'Escape') {
     if (!$('#task-quick').hidden) toggleTaskQuick(false);
-    else if (!$('#pad-box').hidden && S.view === 'pad') togglePadNew(false);
+    else if (S.view === 'pad-new') Tabs.close(PAD_NEW);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else return null;

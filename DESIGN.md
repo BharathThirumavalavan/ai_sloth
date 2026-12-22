@@ -74,8 +74,8 @@ Every word in the window is easy to read: in the chat, on doc and report pages, 
    right end of the title row; nothing sits at the foot or floats over the list. Explorer: New file, New folder and ⋮
    (Refresh, Collapse All). Context: one + whose menu names New doc, New secret and New word. Skills: one Import whose
    menu names From Claude Code and From a folder. Source control has no title-row buttons: its composer box
-   (`M3.composerBox`: the message, a Push, Sync or Publish chip only when there is something to send, ⋮ for every
-   other git action, a round ✓ Commit) sits right under the Changes list it commits, before Comments.
+   (`M3.composerBox`: one slim line with the message, ⋮ for every other git action and a round ✓ Commit; under it a
+   Push, Sync or Publish chip only when there is something to send) sits right under the Changes heading, above the files.
 6. The status bar's left is the task's state, its right the active tab's facts.
 7. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
 
@@ -90,6 +90,7 @@ set, `Layout.place` in `desktop/renderer/layout.js`.
 | A side bar row (Files, Docs, Notes, Skills, Context, Rules, Source control, search results, Problems) | A temporary tab in the pane you are in, replacing its temporary tab only when that is on screen; no split |
 | Ctrl/Cmd+click anywhere (no rows picked) | A kept tab in the background, in the pane you are in; an open item is not opened twice |
 | A link to a message, a web link | Jumps to the message in the chat; opens the browser |
+| Ask in chat, outside the chat | The chat, as a link opens. A chat tab hidden in the pane you are in moves to the pane a link would use, so the page you asked from stays on screen |
 
 A temporary tab shows `swap_horiz` on its tab; a click keeps it and the icon goes. Kept tabs show no icon. The chat tab
 is never temporary, and it is open only while a session runs. Plans and reports a session writes do not open by
@@ -110,7 +111,9 @@ folder. In short:
 4. Dialogs are `M3.dialog`, things that open beside a control are `M3.popover` or `M3.menu`, never `window.confirm` or a
    hand-made overlay; scroll bars follow the shared rule in `app.css`; nothing scrolls inside a card.
 5. Something that needs you shows a chip and a badge, never an outline: a "Waiting for you" chip on the item and a count
-   badge on the button or rail icon that leads to it; no coloured edge, tint or outline.
+   badge on the button or rail icon that leads to it; no coloured edge, tint or outline. Something new in Chats or
+   Source Control is a dot in that icon's own colour: it blinks for 10 seconds, then stays until the panel is opened.
+   A hollow ring on the Chats icon means a session is running.
 6. Fields keep their own width: a one-line field is 480 px, a several-line field stops at the reading width; neither
    stretches across a wide card.
 7. Each control names the one thing it runs; several related runs are named items in a menu (Open pull request sits in

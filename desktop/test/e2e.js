@@ -406,11 +406,9 @@ step('the side bar: Source Control\'s changes as a tree with their status letter
   assert.deepEqual(await js(`const look = (cls) => { const s = Object.assign(document.createElement('span'), { className: cls }); document.querySelector('#grp-changes').append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c; };
     return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).backgroundColor === look(r.dataset.letter === 'M' ? 'bg-secondary-container' : 'bg-primary-container')])`),
     [['app/names.js · Untracked', 'U', true], ['app/reminders.js · Modified', 'M', true]], 'each letter in a round badge, M in the secondary container and U in the primary one, its word in the tooltip');
-  assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
-  assert.deepEqual(await js(`const b = document.querySelector('#activity [data-badge="scm"] [role=status]').getBoundingClientRect(), i = document.querySelector('#activity [data-id="scm"] .icon').getBoundingClientRect();
-    const sizes = [...document.querySelectorAll('#grp-changes .scm-letter, .group[data-group="changes"] [role=status]')].map((x) => Math.round(x.getBoundingClientRect().height));
-    return [Math.round(b.height), b.left > i.left + i.width / 2 - 1 && b.left < i.right, b.top < i.top && b.bottom > i.top, getComputedStyle(document.querySelector('#activity [data-badge="scm"] [role=status]')).fontWeight, [...new Set(sizes)]]`),
-  [16, true, true, '500', [16]], 'M3\'s small count badge: 16px high, on the icon\'s top-right corner; the rows\' counts and letters the same 16px');
+  assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').childElementCount`), 0, 'the Source Control icon has nothing unread while its panel is open');
+  assert.deepEqual(await js(`return [...new Set([...document.querySelectorAll('#grp-changes .scm-letter, .group[data-group="changes"] [role=status]')].map((x) => Math.round(x.getBoundingClientRect().height)))]`),
+    [16], 'the rows\' counts and letters are 16px');
   assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side .group:not(.off, .tab-off) .fold-name')].map((n) => n.textContent)]`), ['Source Control', ['Repositories', 'Changes']], 'Source Control named once, by the side bar\'s title (E13); its sections Repositories, Changes and Graph, as VS Code\'s');
   const sum = () => js(`const f = document.querySelector('.group[data-group="changes"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
   const said = await js(`return document.querySelector('.group[data-group="changes"] .fold-sum').textContent`);
@@ -1526,7 +1524,6 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
     await js(`dispatchEvent(new Event('focus'))`);
     const rows = rowWords(':is(#grp-repos, #grp-changes)'), repoLine = `${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master*`;
     await until('the staged file in Staged Changes above the others', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)}`, 10000);
-    assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '3');
     await shot('scm-tree');
     const viewAs = async (label) => {
       await click('#scm-more');
@@ -2119,13 +2116,13 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await until('back, on Chat', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'chat' && document.querySelector('#activity [data-id="chat"]').getAttribute('aria-current') === 'page'`);
   assert.ok(!/Where the task is|What changed, and the files/.test(await text('#side')), 'no description lines');
   states({ [SESSION]: 'working' });
-  await until('the Chats icon\'s dot', `document.querySelector('#activity [data-badge="chat"]').children.length === 1`, 10000);
+  await until('the Chats icon\'s hollow ring', `!!document.querySelector('#activity [data-badge="chat"] > .running-ring')`, 10000);
   const extra = Array.from({ length: 8 }, (_, i) => path.join(fx.repo, 'app', `extra-${i}.js`));
   for (const f of extra) fs.writeFileSync(f, 'export {};\n');
   try {
     await openTab('scm');
     await js(`dispatchEvent(new Event('focus'))`);
-    await until('all 10 files', `document.querySelectorAll('#grp-changes .scm-file').length === 10 && document.querySelector('#activity [data-badge=\"scm\"]').textContent === '10'`, 15000);
+    await until('all 10 files', `document.querySelectorAll('#grp-changes .scm-file').length === 10`, 15000);
     assert.equal(await js(`return !!document.querySelector('#grp-changes .show-all')`), false);
     await shot('scm-many-changes');
   } finally { for (const f of extra) fs.rmSync(f, { force: true }); }
@@ -2135,17 +2132,17 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await openTab('chat');
 });
 
-step('a session\'s message while another part is shown: the Chats icon counts it, the status bar says it with a way to the chat, and opening the chat clears the count', async () => {
+step('a session\'s message while another part is shown: the Chats icon has a dot, the status bar says it with a way to the chat, and opening the chat clears the dot', async () => {
   await openTab('code');
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: SESSION, kind: 'info', by: 'test', text: '**The build is green**\nAll checks pass.' })}\n`);
-  await until('the Chats icon counts it and the bell has it unread', `document.querySelector('#activity [data-badge="chat"]').textContent === '1' && /unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`, 10000);
+  await until('the Chats icon has its dot and the bell has it unread', `document.querySelector('#activity [data-badge="chat"] > .unread-dot')?.getAttribute('aria-label') === '1 new in the chat' &&/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`, 10000);
   assert.equal(await js(`return !!document.querySelector('#snackbar')`), false, 'no toast');
   await shot('chat-new-message');
   await click('#sb-messages');
   await until('the panel lists it as a card, the bell read', `[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].some((b) => b.textContent.includes('The build is green')) && !/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`);
   await shot('notifications-panel');
   await js(`[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].find((b) => b.textContent.includes('The build is green')).click()`);
-  await until('the chat in front, on Chats, the count gone, the panel closed', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === '' && !document.querySelector('[aria-label="Notifications"][role=region]')`);
+  await until('the chat in front, on Chats, the dot gone, the panel closed', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && !document.querySelector('#activity [data-badge="chat"] > .unread-dot') &&!document.querySelector('[aria-label="Notifications"][role=region]')`);
   await shot('chat-new-message-opened');
 });
 

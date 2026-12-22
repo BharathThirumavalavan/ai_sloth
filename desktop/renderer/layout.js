@@ -1,9 +1,9 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
-  const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
+  const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], 'note-new': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
     sessions: [], newtask: [], issue: ['issue'], issues: [], comments: [], noteitem: ['note', 'id'], image: ['url', 'name'], dictionary: [], stack: ['items'], board: [] };
   const MAYBE = { diff: ['stage', 'commit', 'old'], settings: ['page'] };
-  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'dictionary', 'board']);
+  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'dictionary', 'board', 'note-new']);
   const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
   const wordTab = (t) => (t?.kind === 'noteitem' && t.note === 'words' ? DICTIONARY : t);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';
@@ -185,6 +185,10 @@
     const left = order(l).filter((x) => x !== id), was = order(l).indexOf(id);
     return { ...l, groups: l.groups.filter((x) => x.id !== id), grid: dropFromGrid(l.grid, id), focus: l.focus === id ? left[Math.max(0, was - 1)] : l.focus };
   }
+  function placeBeside(l, tab) {
+    const here = group(l, l.focus), covered = here.active !== tab.key && here.tabs.some((t) => t.key === tab.key);
+    return place(covered ? take(l, here.id, [tab.key]) : l, tab);
+  }
   const close = (l, id, key) => take(l, id, [key]);
   const closeGroup = (l, id) => take(l, id, group(l, id)?.tabs.map((t) => t.key) || []);
   function closeMany(l, id, which, key, isDirty = () => false) {
@@ -259,7 +263,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, place, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeGroup, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
+    open, place, placeBeside, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeGroup, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

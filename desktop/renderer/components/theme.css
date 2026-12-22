@@ -333,7 +333,14 @@
 @keyframes m3-turn { to { rotate: 360deg; } }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
+.unread-dot { width: 8px; height: 8px; background: var(--sec); }
+.running-ring { width: 8px; height: 8px; box-sizing: border-box; border: 2px solid var(--color-success-icon); background: var(--color-surface); }
+[data-badge] > .unread-dot { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--color-surface); }
+.unread-dot.blinks { animation: unread-blink 1s ease-in-out 10; }
+@keyframes unread-blink { 50% { opacity: .25; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .unread-dot.blinks { animation: none; }
   .icon, .state-layer, .state-layer::before, .split-button > button { transition: none; }
   .m3-ripple { display: none; }
   .m3-wave, .m3-turn, .empty::before { animation: none; }

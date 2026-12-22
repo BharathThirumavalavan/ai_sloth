@@ -30,7 +30,7 @@ module.exports = (step, T) => {
       (await T.wc.capturePage({ x: Math.max(0, r[0] - 8), y: Math.max(0, r[1] - 8), width: r[2] + 16, height: r[3] + 16 })).toPNG());
     const seen = await T.js(`const n = document.querySelector('${STEP}'), b = n.querySelector('.note-body'), lab = getComputedStyle(b.querySelector('h4')), td = getComputedStyle(b.querySelector('td')), li = getComputedStyle(b.querySelector('li'));
       const probe = document.createElement('span');
-      probe.className = 'text-label-large text-on-surface-variant'; b.append(probe); const role = getComputedStyle(probe), want = [role.fontSize, role.color]; probe.remove();
+      probe.className = 'text-title-medium text-on-surface'; b.append(probe); const role = getComputedStyle(probe), want = [role.fontSize, role.color]; probe.remove();
       return { title: n.querySelector('.head .title').textContent, labels: [...b.querySelectorAll('h4')].map((x) => x.textContent),
         label: [lab.fontSize, lab.color], want, header: !!b.querySelector('thead th'),
         pad: [parseFloat(td.paddingTop), parseFloat(td.paddingLeft)], wraps: td.whiteSpace, lineHeight: parseFloat(li.lineHeight) / parseFloat(li.fontSize),
@@ -40,7 +40,8 @@ module.exports = (step, T) => {
     assert.deepEqual(seen.headline, [true, true, 4], 'the title is larger than the body, title-large in on-surface, 4 px above the body');
     assert.equal(seen.title, TITLE, 'the title is the headline alone');
     assert.deepEqual(seen.labels, ['What happened:', 'What I need from you:']);
-    assert.deepEqual(seen.label, seen.want, 'section labels are label-large in on-surface-variant');
+    assert.deepEqual(seen.label, seen.want, 'section headings are title-medium in on-surface');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${STEP} .note-body h4')).fontWeight`), '700', 'and bold');
     assert.ok(seen.header && seen.pad[0] >= 8 && seen.pad[1] >= 12 && seen.wraps !== 'nowrap', `a header row, padded cells that wrap: ${JSON.stringify(seen)}`);
     assert.ok(seen.lineHeight >= 1.4, `body lines have room: ${seen.lineHeight}`);
     assert.deepEqual(await T.js(`const n = document.querySelector('${STEP}'); return [n.querySelectorAll('.note-body [hidden]').length, [...n.querySelectorAll('button')].filter((b) => /^Show/.test(b.textContent)).length]`), [0, 0],
@@ -48,5 +49,20 @@ module.exports = (step, T) => {
     const [table, body, chat] = await T.boxes([`${STEP} .note-body table`, `${STEP} .note-body`, '#chat']);
     assert.ok(table && table[0] >= body[0] - 1 && table[2] <= body[2] + 1 && table[2] <= chat[2], `the table sits inside the note and the chat column: ${table} in ${body}, chat ${chat}`);
     assert.equal(await T.js(`return ${PLAIN_NOTE}.querySelectorAll('.note-body h4').length`), 0, 'a note with nothing to ask has no section label');
+  });
+
+  step('W57 a plain first line looks like the rest of the reply; only a first line written as a heading is large and bold', async () => {
+    const at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    send(T.SESSION, 'Still waiting for your next message.\nNothing has come in since my last update.', at);
+    send(T.SESSION, '## Three files changed\nThe tests pass.', at);
+    const note = (words) => `[...document.querySelectorAll('#items .item.note')].find((x) => x.textContent.includes('${words}'))`;
+    await T.until('both replies in the chat', `!!${note('Still waiting')} && !!${note('Three files changed')}`, 15000);
+    const look = (words) => T.js(`const n = ${note(words)}; return ['.head .title', '.note-body p'].map((s) => { const c = getComputedStyle(n.querySelector(s)); return [c.fontSize, c.lineHeight, c.fontWeight, c.color].join(' '); })`);
+    const [first, rest] = await look('Still waiting');
+    assert.equal(first, rest, 'same size, line height, weight and colour');
+    assert.match((await look('Three files changed'))[0], /^20px 28px 700 /, 'a heading stays large and bold');
+    await T.js(`${note('Three files changed')}.scrollIntoView({ block: 'end' })`);
+    await T.sleep(300);
+    await T.shot('w57-plain-first-line');
   });
 };

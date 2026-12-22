@@ -158,9 +158,11 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
         body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())
         if "What I need from you" not in body:
             body = re.sub(r"^\s*\**What happened:\**[ \t]*\n", "", body)
+        q = next((i + 1 for i, a in enumerate(asks) if a is x), 0)
         items.append({"type": "note", "at": x["at"], "msg": msg, "from": x.get("from"), "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
+                      "heading": bool(q) or R.opens_with_heading(x.get("text", "")),
                       "mermaid": x["mermaid"] if isinstance(x.get("mermaid"), str) else None,
-                      "q": next((i + 1 for i, a in enumerate(asks) if a is x), 0),
+                      "q": q,
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None, "re": x.get("re"),
                       "report": x.get("report"), "files": x.get("files") or [], "form": x.get("form"),
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
@@ -319,7 +321,7 @@ def scm(issue, g, refresh=True):
         views = list(pool.map(SCM.view, repos))
     if repos and all(v.get("error") for v in views):
         return {"error": " ".join(v["error"] for v in views)}
-    return {"repos": views}
+    return {"repos": views, "touched": SCM.last_touched(views)}
 
 
 def task_folders(g):

@@ -7,7 +7,7 @@
 #layout-ctl { display: flex; gap: 4px; }
 
 #side-head > [data-part] { display: none; }
-.group[data-group="changes"] > [data-part="scm"] { margin: 4px 4px 8px 0; }
+.group[data-group="changes"] > [data-part="scm"] { margin: 4px 8px; }
 #side:has(.group[data-group="files"]:not(.off, .tab-off)) #side-head > [data-part="code"],
 #side:has(.group[data-group="search"]:not(.off, .tab-off)) #side-head > [data-part="search"],
 #side:has(.group[data-group="taskdocs"]:not(.off, .tab-off)) #side-head > [data-part="notes"],

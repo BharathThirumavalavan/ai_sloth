@@ -51,7 +51,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.click(ACT('note-edit'));
     const ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, dirty = `document.querySelector('.doc-tab[data-key="note-edit:${NOTE.id}"]').classList.contains('dirty')`;
-    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:${NOTE.id}' && document.querySelector('#pad-box').hidden && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
+    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:${NOTE.id}' && !document.querySelector('#pad-box').offsetParent && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
     assert.deepEqual(await menu(), ['note-save:filled', 'note-more:standard'], 'the editor tab\'s spot: a filled Save and a ⋮');
     assert.deepEqual(await filled(), ['note-save'], 'Save is the only filled button');
     await T.click(ACT('note-more'));

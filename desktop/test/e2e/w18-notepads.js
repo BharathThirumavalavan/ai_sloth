@@ -71,7 +71,7 @@ module.exports = (step, T) => {
     await T.click(ACT('note-edit'));
     const KEY = 'note-edit:global:Planning guidelines.md', ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, SAID = `document.querySelector('.egroup.focus .fv-foot .fv-said-line')?.textContent`;
     await T.until('an editor tab holds the file\'s text', `activeTab()?.key === ${JSON.stringify(KEY)} && ${ED}?.getValue() === ${JSON.stringify(PLANNING)}`, 10000);
-    assert.deepEqual(await T.js(`return [document.querySelector('#pad-box').hidden, document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant, document.querySelector('.doc-tab.on [data-part=label]').textContent]`),
+    assert.deepEqual(await T.js(`return [!document.querySelector('#pad-box').offsetParent,document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant, document.querySelector('.doc-tab.on [data-part=label]').textContent]`),
       [true, 'filled', 'Planning guidelines'], 'no box: the text alone in the editor, Save filled, the tab named after the notepad');
     assert.deepEqual(await T.js(`const t = ${ED}, d = t.getDomNode(), title = d.closest('.fv').querySelector('.title-line input');
       return [d.querySelectorAll('.line-numbers').length > 0, !!d.querySelector('.minimap')?.offsetWidth, t.getModel().getLanguageId(), title?.value, title?.readOnly, getComputedStyle(title).fontSize]`),
@@ -91,7 +91,7 @@ module.exports = (step, T) => {
 
   step('W18 a new notepad from the + of Notepads: a name that is a path is refused, a good one is made and opened', async () => {
     await T.click('#notepad-add');
-    await T.until('the box asks for a name and a kind', `!document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-title' && !!document.querySelector('#pad-new-kind').offsetParent`);
+    await T.until('the box asks for a name and a kind', `!!document.querySelector('#pad-box').offsetParent && document.activeElement.id === 'pad-new-title' && !!document.querySelector('#pad-new-kind').offsetParent`);
     assert.equal(await T.js(`return document.querySelector('#pad-new-title').getAttribute('aria-label')`), 'Name: letters, digits, spaces, - and _');
     await T.js(`document.querySelector('#pad-new-title').value = '../escape'; ${T.writer('#pad-new-text')}.setValue('# Out'); return 1`);
     await T.click(ACT('note-save'));

@@ -186,9 +186,7 @@ module.exports = (step, T) => {
     await T.click(`[role=menu] [data-value="${T.SESSION}"]`);
     await T.until('picked, the box still open', `document.querySelector('${ASK} [data-goes-to]')?.value === '${T.SESSION}' && !document.querySelector('${ASK} .rv-ok').disabled`);
     await T.js(`document.querySelector('${ASK} .rv-ok').click(); return 1`);
-    // the fake task can't reach a real session; a sent one says so with Show in chat
-    await T.until('the box closes, you stay in the file, and it says where it went', `!document.querySelector('${ASK}') && activeTab()?.key === 'file:${FILE}' && /Sent: you can see it in the chat.*Show in chat|Not sent/.test(document.querySelector('#status')?.textContent || '')`, 15000);
-    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && !!e.getDomNode().offsetParent); ed.setSelection(new monaco.Range(4, 1, 5, 1)); startComment(ed); return 1`);
+    await T.until('the box closes and it says it was sent', `!document.querySelector('${ASK}') && /Sent: you can see it in the chat/.test(document.querySelector('#status')?.textContent || '')`, 15000);    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && !!e.getDomNode().offsetParent); ed.setSelection(new monaco.Range(4, 1, 5, 1)); startComment(ed); return 1`);
     await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
     assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.monaco-editor .rv-edit .rv-btns button')].map((b) => b.textContent.trim()).slice(-2)`), ['Cancel', 'Pick a session'], 'Cancel, and the main button saying what is missing');

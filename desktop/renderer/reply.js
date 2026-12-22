@@ -20,11 +20,12 @@ REPLY.take = () => REPLY.quote;
 REPLY.clear = () => { REPLY.quote = null; paintStrip(); };
 REPLY.ask = (text, at = null) => {
   REPLY.quote = { text: String(text).trim().slice(0, REPLY.QUOTE_MAX), at };
-  if (!msg.getClientRects().length) go('chat');
+  if (!msg.getClientRects().length) showChatBeside();
   paintStrip();
   getSelection().removeAllRanges();
-  requestAnimationFrame(() => requestAnimationFrame(() => { msg.focus(); msg.scrollIntoView({ block: 'nearest' }); }));
+  focusMessageBox();
 };
+const focusMessageBox = () => requestAnimationFrame(() => requestAnimationFrame(() => { msg.focus(); msg.scrollIntoView({ block: 'nearest' }); }));
 
 const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body, #pad-body .pad-text, .view-taskdoc .fv-md, .view-notes [data-note]';
 const READ_ROOTS = '#items, .fv-md, .file-body, #pad-body, [data-task-area], .cm-card, .rv-held';
@@ -46,7 +47,12 @@ function selectionPill(actions, anchor, box, key) {
 function askInline(anchor, box, address, text) {
   const quote = (address ? `${address}\n${text}` : text).slice(0, REPLY.QUOTE_MAX);
   boxAt(anchor, box, { 'data-ask-box': '' }, { head: quoteHead(address || 'The selection', text), label: 'Ask', placeholder: 'Your question', to: REPLY.lastAsk || null,
-    onSave: (q, to) => { REPLY.lastAsk = to; return tellSession(to, `${quoteBlock(quote)}\n${q}`, 'Sent: you can see it in the chat.'); } });
+    onSave: async (q, to) => {
+      REPLY.lastAsk = to;
+      if (!await tellSession(to, `${quoteBlock(quote)}\n${q}`, 'Sent: you can see it in the chat.')) return;
+      pickChat(to, showChatBeside);
+      focusMessageBox();
+    } });
 }
 function showPill(range, item) {
   const text = String(getSelection()).trim(), at = item.dataset.at || null, box = range.getBoundingClientRect(), target = commentTarget(range), inChat = !!item.closest('#chat');

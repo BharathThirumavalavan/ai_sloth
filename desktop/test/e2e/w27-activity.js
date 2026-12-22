@@ -131,9 +131,9 @@ module.exports = (step, T) => {
       await T.js(`document.hasFocus = () => false`);
       await T.openTab('chat');
       builderNote('The retry tests pass');
-      await T.until('the chat in front of an unfocused window still counts', `S.unread === ${unread + 2} && document.querySelector('#activity [data-badge="chat"]').textContent === '${unread + 2}'`, 10000);
+      await T.until('the chat in front of an unfocused window still counts', `S.unread === ${unread + 2} && document.querySelector('#activity [data-badge="chat"] > .unread-dot')?.getAttribute('aria-label') === '${unread + 2} new in the chat'`, 10000);
       await T.js(`document.hasFocus = () => true; dispatchEvent(new Event('focus'))`);
-      await T.until('the focus clears the count', `!S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === ''`, 3000);
+      await T.until('the focus clears the count', `!S.unread && !document.querySelector('#activity [data-badge="chat"] > .unread-dot')`, 3000);
     } finally {
       T.wc.ipc.removeHandler('notify');
       await T.js(`delete document.hasFocus`);

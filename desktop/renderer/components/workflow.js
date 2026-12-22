@@ -55,12 +55,12 @@
   const pullState = (p) => (p.state ? p.state[0].toUpperCase() + p.state.slice(1) : '');
   const pullWords = (p) => [`#${p.number} ${p.title || ''}`.trim(), pullState(p)].filter(Boolean).join(' · ');
 
-  function statusBar({ folder, branch, more = 0, pulls = [], session, week, errors, onClick } = {}) {
+  function statusBar({ folder, folderPath = folder, branch, more = 0, pulls = [], session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     const [pull] = pulls;
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
-      folder && item('folder', `Folder: ${folder}`, folder),
+      folder && tooltip(item('folder', `Folder: ${folderPath}`, h('span', { class: 'min-w-0 truncate', text: folder })), folderPath),
       [branch || []].flat().map((b, i) => item(i ? `branch-${i}` : 'branch', `Branch: ${b}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: b, text: b })])),
       more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
       pulls.length === 1 && item('pulls', `Pull request ${pullWords(pull)}: open it`, [icon('merge', { size: 14 }), [`#${pull.number}`, pullState(pull)].filter(Boolean).join(' ')], 'link'),

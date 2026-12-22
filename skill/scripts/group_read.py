@@ -342,6 +342,11 @@ def note_heading(note, task):
     return title, body
 
 
+def opens_with_heading(text):
+    first = str(text).strip().partition("\n")[0].strip()
+    return bool(re.match(r"#{1,6}\s|\*\*[^*]+\*\*$|\||```|\+\+\+", first)) or not first
+
+
 NO_CHOICES = {"type": "text", "choices": []}
 
 

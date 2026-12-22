@@ -41,7 +41,7 @@ const MEDIA_TABS = Object.fromEntries(['file', 'doc'].map((kind) => [kind, { ...
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
 const AREAS = { chat: 'chat', sessions: 'chat', image: 'chat', session: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
-  notes: 'notes', noteitem: 'notes', dictionary: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
+  notes: 'notes', noteitem: 'notes', dictionary: 'notes', note: 'notes', 'note-edit': 'notes', 'note-new': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
   issue: 'task', issues: 'task', newtask: 'task' };
 const tabKind = (tab) => (fileMedia(tab) ? MEDIA_TABS[tab.kind] : TABS[tab.kind]) || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
@@ -570,6 +570,7 @@ function saveFoot(tab, rt, gid) {
 const tellFoot = (rt, ...said) => Object.values(rt.foots || {}).forEach((f) => f.tell(...said));
 async function save(force = false, gid = S.layout.focus) {
   const tab = activeTab(gid), rt = tab && D.open.get(tab.key), own = tab && tabKind(tab).write;
+  if (tab && tabKind(tab).save) return tabKind(tab).save(tab);
   if (viewOf(tab) !== 'file' || !rt?.editable || !rt.model) return;
   let version = rt.model.getAlternativeVersionId();
   const text = rt.model.getValue(monaco.editor.EndOfLinePreference.LF);

@@ -114,6 +114,19 @@ def changes_from_status(raw: str | None) -> dict | None:
     return out
 
 
+def last_touched(views: list[dict]) -> float:
+    return max((touched_at(Path(v["repo"]) / f["path"]) for v in views for f in v["staged"] + v["files"]), default=0)
+
+
+def touched_at(path: Path) -> float:
+    for p in (path, path.parent):  # a deleted file leaves its time on its folder
+        try:
+            return p.lstat().st_ctime
+        except OSError:
+            continue
+    return 0
+
+
 def branch_info(raw: str) -> dict:
     heads = itertools.takewhile(lambda rec: rec.startswith("# "), raw.split("\0"))
     return dict(rec[2:].split(" ", 1) for rec in heads if " " in rec[2:])

@@ -73,10 +73,10 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W80 Source control: the commit box sits right under the Changes list, before Comments; its ⋮ opens downward', async () => {
-    const footed = async () => {
-      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('.group[data-group="changes"] > [data-part="scm"]'), l = r('.group[data-group="changes"] > .fold-body'), g = r('#side-scroll .group[data-group="comments"]');
-        return [b.top >= l.bottom - 1 && b.top - l.bottom < 12, b.bottom <= g.top]`), [true, true], 'the commit box starts under the Changes list and ends above Comments');
+  step('W80 Source control: the commit box is one slim line right under the Changes heading, above the files; its ⋮ opens downward', async () => {
+    const placed = async () => {
+      assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('.group[data-group="changes"] > [data-part="scm"]'), l = r('.group[data-group="changes"] > .fold-body'), t = r('.group[data-group="changes"] > .side-title');
+        return [b.top >= t.bottom && b.top - t.bottom < 12, b.bottom <= l.top && l.top - b.bottom < 12]`), [true, true], 'the commit box starts under the Changes heading and ends above the files');
     };
     await T.openTab('scm');
     await T.until('the ✓ in the commit box', `!!document.querySelector('.group[data-group="changes"] > [data-part="scm"] #scm-commit-button')`, 15000);
@@ -89,9 +89,10 @@ module.exports = (step, T) => {
       await T.size(w, w === 1000 ? 700 : 900);
       await T.js(`setLayout({ ...S.layout, sideWidth: ${side} })`);
       await T.openTab('scm');
-      await footed();
+      await placed();
       await ahead(0);
       await T.until('no chip with nothing to push', `!document.querySelector('#scm-chip')`);
+      assert.equal(await T.js(`return document.querySelector('.group[data-group="changes"] > [data-part="scm"]').offsetHeight`), 40, 'empty: one 40 px line');
       for (const id of ['scm-message', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
       if (side === 280 && w === 1400) await T.shot('foot-scm-empty');
       await ahead(1);
@@ -100,8 +101,8 @@ module.exports = (step, T) => {
       for (const id of ['scm-message', 'scm-chip', 'scm-more', 'scm-commit-button']) await inside(`#${id}`);
       assert.deepEqual(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('.group[data-group="changes"] > [data-part="scm"]'), m = r('#scm-message'), c = r('#scm-commit-button'), x = r('#scm-more'), p = r('#scm-chip');
         const mid = (q) => Math.round(q.top + q.height / 2);
-        return [Math.round(c.width), Math.round(c.height), Math.round(b.right - c.right), c.top >= m.bottom, x.right <= c.left, p.right <= x.left, new Set([c, x, p].map(mid)).size]`),
-      [32, 32, 12, true, true, true, 1], `${w} px, side bar ${side}: the message, then the Push chip, ⋮ and a 32 px ✓ 12 px in, on one row`);
+        return [Math.round(c.width), Math.round(c.height), Math.round(b.right - c.right), Math.round(c.bottom - m.bottom), m.right <= x.left, x.right <= c.left, mid(c) === mid(x), p.top >= c.bottom && p.bottom <= b.bottom]`),
+      [32, 32, 4, 1, true, true, true, true], `${w} px, side bar ${side}: ⋮ and a 32 px ✓ on the message's last line, the Push chip under them`);
       if (side === 280 && w === 1400) {
         await T.shot('top-scm');
         await openMenu('#scm-more', `Git actions on ${await T.js(`return shownRepo().name`)}`);
