@@ -37,16 +37,20 @@ jobs:
       - name: Build the Python
         run: uv run --no-project --python 3.12 desktop/tools/build_python.py
       - name: Engine tests
+        timeout-minutes: 10
         run: uv run --no-project --python 3.12 desktop/tools/run_engine_tests.py
       - name: Window unit tests
         if: ${{ !cancelled() }}
+        timeout-minutes: 10
         working-directory: desktop
         run: npm run test:unit
       - name: Window component tests
         if: ${{ !cancelled() }}
+        timeout-minutes: 5
         working-directory: desktop
         run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} npm run test:components
       - name: Hidden window tests
         if: ${{ !cancelled() }}
+        timeout-minutes: 30
         working-directory: desktop
         run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} npm run test:all

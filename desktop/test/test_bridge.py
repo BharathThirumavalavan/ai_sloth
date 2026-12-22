@@ -8,9 +8,14 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
+
+import portable
 
 HERE = Path(__file__).resolve().parent
-D = Path(tempfile.mkdtemp(prefix="sloth-bridge-", dir=os.environ.get("SLOTH_TEST_TMP")))
+D = Path(tempfile.mkdtemp(prefix="sloth-bridge-", dir=os.environ.get("SLOTH_TEST_TMP"))).resolve()
+portable.limit_run()
+portable.leave_out_git_settings()
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
 os.environ["CLAUDE_GROUP_CONFIG"] = str(D / "config" / "config.json")
 os.environ["AI_SLOTH_BACKUPS"] = str(D / "backups")
@@ -128,7 +133,7 @@ check("a line with no session to go to is refused: nothing is typed or kept",
 got = bridge.state("sloth-g", G)
 check("an ai_sloth task is named without its prefix; the window state has no chain fields",
       ([got[k] for k in ("brand", "name", "cwd")], [k for k in ("stage", "stages", "stage_at", "stage_when", "agent_sign", "plan", "plans", "steps") if k in got]),
-      (["ai_sloth", "g", str(D)], []))
+      (["ai_sloth", "g", bridge.slashed(D)], []))
 
 W = D / "work"
 for name, change in (("backend", True), ("frontend", False)):
@@ -137,31 +142,33 @@ for name, change in (("backend", True), ("frontend", False)):
     git = lambda *a: subprocess.run(["git", "-C", str(r), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *a],
                                     check=True, capture_output=True)
     git("init", "-q")
-    (r / "a.txt").write_text("one\n")
+    (r / "a.txt").write_bytes(b"one\n")
     git("add", ".")
     git("commit", "-q", "-m", "start")
     if change:
-        (r / "a.txt").write_text("one\ntwo\n")
+        (r / "a.txt").write_bytes(b"one\ntwo\n")
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W)}}))
 screen("chat1", INPUT_BOX, "idle")
 check("the folder the task was started in: a repository with changes shows, one with none is left out",
-      bridge.team("g", G)["changes"], [("repo", "backend", 1), ("file", str(W / "backend"), "a.txt", "M", "1", "0", 0)])
-(W / "backend" / "a.txt").write_text("one\n")
+      bridge.team("g", G)["changes"], [("repo", "backend", 1), ("file", bridge.slashed(W / "backend"), "a.txt", "M", "1", "0", 0)])
+(W / "backend" / "a.txt").write_bytes(b"one\n")
 screen("chat1", INPUT_BOX, "working")
 check("no repository has changes: an empty list, not the repositories' names", bridge.team("g", G)["changes"], [])
-B = str(W / "backend")
-(D / "outside.txt").write_text("private line\n")
-(W / "backend" / "a.txt").write_text("one\ntwo\n")
-(W / "backend" / "settings.yml").write_text("name: reminders\npassword: abcdefgh#TAIL\n")
-(W / "backend" / "deploy.pem").write_text("not a real key\n")
-os.symlink(D / "outside.txt", W / "backend" / "link.txt")
+B = bridge.slashed(W / "backend")
+(D / "outside.txt").write_bytes(b"private line\n")
+(W / "backend" / "a.txt").write_bytes(b"one\ntwo\n")
+(W / "backend" / "settings.yml").write_bytes(b"name: reminders\npassword: abcdefgh#TAIL\n")
+(W / "backend" / "deploy.pem").write_bytes(b"not a real key\n")
+WAYS_OUT = [("a path that leads outside the repository", "../../outside.txt"), ("a full path outside it", str(D / "outside.txt")), ("a link that leads outside it", "link.txt")]
+if not portable.link(D / "outside.txt", W / "backend" / "link.txt"):
+    portable.skip(f"diff: {WAYS_OUT.pop()[0]} is refused", "this Windows account may not make links to files")
 check("a changed file's diff", (lambda r: (r["one"], r["add"], r["rem"]))(bridge.diff("g", G, B, "a.txt")), ([(1, " ", "one", 1), (2, "+", "two", 2)], 1, 0))
-(W / "backend" / "a.txt").write_text("zero\none\n")
+(W / "backend" / "a.txt").write_bytes(b"zero\none\n")
 check("diff: an unchanged line below an added one cites its new number", bridge.diff("g", G, B, "a.txt")["one"], [(1, "+", "zero", 1), (1, " ", "one", 2)])
-(W / "backend" / "a.txt").write_text("zero\n")
+(W / "backend" / "a.txt").write_bytes(b"zero\n")
 check("diff: a removed line cites its old number", bridge.diff("g", G, B, "a.txt")["one"], [(1, "-", "one", 1), (1, "+", "zero", 1)])
-(W / "backend" / "a.txt").write_text("one\ntwo\n")
-for name, path in (("a path that leads outside the repository", "../../outside.txt"), ("a full path outside it", str(D / "outside.txt")), ("a link that leads outside it", "link.txt")):
+(W / "backend" / "a.txt").write_bytes(b"one\ntwo\n")
+for name, path in WAYS_OUT:
     check(f"diff: {name} is refused in words, as a new file too", bridge.diff("g", G, B, path, "A"), {"error": f"{path} is outside this folder, so it is not shown."})
     check(f"diff: {name} is not read by the terminal app's reader either", bridge.R.file_diff(B, path, "A"), "")
 check("diff: a letter that is not a kind of change is refused", bridge.diff("g", G, B, "a.txt", "--output=x"), {"error": "not a kind of change this window knows"})
@@ -184,7 +191,7 @@ check("a folder that holds no repository: no Changes list at all", bridge.team("
 S = D / "sloth-t"
 S.mkdir()
 (S / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
-(S / "plan.md").write_text("version: 1\nwritten: 2026-11-18T10:00:00Z\n---\n**What I understood:** x\n")
+(S / "plan.md").write_bytes(b"version: 1\nwritten: 2026-11-18T10:00:00Z\n---\n**What I understood:** x\n")
 (D / "states.json").write_text(json.dumps({"coordinator": "idle"}))
 (D / "sloth-t-coordinator.screen").write_text(INPUT_BOX)
 (D / "calls.jsonl").unlink(missing_ok=True)
@@ -259,7 +266,7 @@ check("an old ask-each-time reads as ask, and the user's own Approve works for i
 (V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"push": "deny"}}}))
 check("a kind the task's permissions deny cannot be asked for at all", bridge.C.new(V, message("four")),
       {"problems": ["This task's permissions deny every push card (the user's settings). It cannot be asked for here: tell the user in a note."]})
-(V / "v.json").write_text("{not json")
+(V / "v.json").write_bytes(b"{not json")
 check("permissions that cannot be read allow nothing by themselves: every kind asks", set(bridge.state("sloth-v", V)["permissions"].values()), {"ask"})
 (V / "v.json").unlink()
 
@@ -363,7 +370,9 @@ check("with no title the first line of the text is the title; with nothing at al
       ("Saved in the task documents: Run the tests.", False))
 
 def session_writes(i):
-    return subprocess.run([str(bridge.SKILL / "scripts" / "group.sh"), "pad", "sloth-t", "chat1", f"From a session {i}", "x"], capture_output=True,
+    scripts = bridge.SKILL / "scripts"
+    group = bridge.system.script_command(scripts / "group.py") if bridge.system.WINDOWS else [str(scripts / "group.sh")]
+    return subprocess.run([*group, "pad", "sloth-t", "chat1", f"From a session {i}", "x"], capture_output=True, timeout=120,
                           text=True, env={**os.environ, "SHARED_SPACE_ROOT": str(D)}).stdout.split()[-1]
 
 
@@ -442,14 +451,14 @@ check("a note's picture reaches the window; one that cannot be drawn does not; a
 W, F = D / "files-work", D / "sloth-files"
 (W / "app").mkdir(parents=True)
 F.mkdir()
-(W / "app" / "a.txt").write_text("one\ntwo\n")
-(W / "deploy.pem").write_text("not a real key\n")
+(W / "app" / "a.txt").write_bytes(b"one\ntwo\n")
+(W / "deploy.pem").write_bytes(b"not a real key\n")
 (F / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W)}}))
 check("the tree's top level lists the folder, and marks a key file private",
       [(e["name"], e["dir"], e.get("private", False)) for e in bridge.files_list("sloth-files", F)["entries"]], [("app", True, False), ("deploy.pem", False, True)])
 check("one level down", [(e["path"], e["size"]) for e in bridge.files_list("sloth-files", F, "app")["entries"]], [("app/a.txt", 8)])
 (W / "src" / "lib" / "deep").mkdir(parents=True)
-(W / "src" / "lib" / "deep" / "x.txt").write_text("x\n")
+(W / "src" / "lib" / "deep" / "x.txt").write_bytes(b"x\n")
 (W / "keys" / ".ssh").mkdir(parents=True)
 check("compact folders: a folder holding only one folder is one entry, its inner path; not into a private one; off as asked",
       [[(e["name"], e["path"]) for e in bridge.files_list("sloth-files", F, compact=c)["entries"] if e["dir"]] for c in (True, False)],
@@ -460,8 +469,8 @@ check("a chat link is a link only for a file that is there: a key file too, for 
       bridge.files_exist("sloth-files", F, ["app/a.txt", "app", "app/none.txt", "deploy.pem", "../sloth-files/group.json", "", 7])["exist"],
       {"app/a.txt": True, "app": False, "app/none.txt": False, "deploy.pem": True, "../sloth-files/group.json": False})
 (W / "src" / "deep").mkdir(parents=True)
-(W / "src" / "deep" / "tool-context.ts").write_text("x\n")
-(W / "src" / "deep" / "a.txt").write_text("x\n")
+(W / "src" / "deep" / "tool-context.ts").write_bytes(b"x\n")
+(W / "src" / "deep" / "a.txt").write_bytes(b"x\n")
 check("a bare name or a path tail is found when one file ends that way; two files with that name are not guessed",
       (lambda r: (r["exist"], r["found"]))(bridge.files_exist("sloth-files", F, ["tool-context.ts", "deep/tool-context.ts", "a.txt", "nope.ts"])),
       ({"tool-context.ts": True, "deep/tool-context.ts": True, "a.txt": False, "nope.ts": False},
@@ -471,7 +480,7 @@ check("a path outside the folder is refused in words",bridge.files_read("sloth-f
       {"error": "../sloth-files/group.json is outside this folder, so it is not shown."})
 check("a key file opens for the user, private", (lambda r: (r["text"], r.get("private")))(bridge.files_read("sloth-files", F, "deploy.pem")), ("not a real key\n", True))
 os.environ["AI_SLOTH_BACKUPS"] = str(D / "backups")
-(W / ".env").write_text("FAKE_NAME=made-up\n")
+(W / ".env").write_bytes(b"FAKE_NAME=made-up\n")
 raw = bridge.files_read("sloth-files", F, ".env", raw=True)
 check("an environment file opens raw for the editor, marked as one", (raw["text"], raw["env"], len(raw["hash"])), ("FAKE_NAME=made-up\n", True, 64))
 check("a save writes the file and keeps the old one as the backup",
@@ -488,11 +497,11 @@ check("New Folder, then a file moved into it", (bridge.files_new("sloth-files", 
 check("a move never leaves the task's folder", bridge.files_move("sloth-files", F, "app/old", "../old"), {"error": "Name the folder with a path inside this folder, like app/settings.yml."})
 check("Delete moves it to the backups", (bridge.files_delete("sloth-files", F, "app/old")["path"], (W / "app/old").exists(), any((D / "backups/sloth-files/deleted").rglob("new.yml"))), ("app/old", False, True))
 (F / "reports").mkdir()
-(F / "reports" / "summary.md").write_text("# Summary\nAll six cases pass.\n")
+(F / "reports" / "summary.md").write_bytes(b"# Summary\nAll six cases pass.\n")
 check("a report a note links to is read from the task's notes folder, by a short or a full path",
-      [bridge.doc_read("sloth-files", F, p).get("text") for p in ("reports/summary.md", f"file://{F}/reports/summary.md")], ["# Summary\nAll six cases pass.\n"] * 2)
+      [bridge.doc_read("sloth-files", F, p).get("text") for p in ("reports/summary.md", (F / "reports/summary.md").as_uri())], ["# Summary\nAll six cases pass.\n"] * 2)
 check("a report the team wrote takes suggestions, by a short or a full path",
-      [bridge.doc_read("sloth-files", F, p).get("report") for p in ("reports/summary.md", f"file://{F}/reports/summary.md")], [True, True])
+      [bridge.doc_read("sloth-files", F, p).get("report") for p in ("reports/summary.md", (F / "reports/summary.md").as_uri())], [True, True])
 check("a linked file of the folder the team works in is found too, and takes no suggestions",
       (lambda r: (r.get("text"), r.get("report")))(bridge.doc_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", False))
 check("a link that leads outside both folders is refused in words", bridge.doc_read("sloth-files", F, "/etc/hostname"),
@@ -502,9 +511,9 @@ check("a link that leads outside both folders is refused in words", bridge.doc_r
 (W / "credentials").mkdir(exist_ok=True)
 (W / "credentials" / "id.png").write_bytes(b"\x89PNG")
 check("a picture is found in the task's folder by a short or a full path, never outside it or in a private folder",
-      [bridge.media_path("sloth-files", F, p).get("path") for p in ("pics/logo.png", f"file://{W}/pics/logo.png", "../../etc/x.png", "credentials/id.png", "pics/none.png")],
-      [str((W / "pics" / "logo.png").resolve())] * 2 + [None] * 3)
-(F / "group.json").write_text("{}")
+      [bridge.media_path("sloth-files", F, p).get("path") for p in ("pics/logo.png", (W / "pics/logo.png").as_uri(), "../../etc/x.png", "credentials/id.png", "pics/none.png")],
+      [bridge.slashed((W / "pics" / "logo.png").resolve())] * 2 + [None] * 3)
+(F / "group.json").write_bytes(b"{}")
 check("a task without a folder says so", bridge.files_list("sloth-files", F), {"error": "This task has no folder to show."})
 
 stamp = bridge.R.files_stamp(F)
@@ -567,102 +576,96 @@ check("permission cards: the hook's answer to Claude Code", (bridge.C.permission
 
 SR = D / "scm" / "repo"
 SR.mkdir(parents=True)
-sgit = lambda *a: subprocess.run(["git", "-C", str(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],
+sgit = lambda *a: subprocess.run(["git", "-C", bridge.slashed(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],
                                  check=True, capture_output=True, text=True).stdout.strip()
 sgit("init", "-q", "-b", "main")
 for name, text in {"keep.txt": "k\n", "mod.txt": "one\n", "old.txt": "old\n", "gone.txt": "bye\n", "staged.txt": "s1\n", "a.txt": "alpha\nbeta\ngamma\n"}.items():
-    (SR / name).write_text(text)
+    (SR / name).write_text(text, newline="\n")
 (SR / "bin.dat").write_bytes(b"\0\1")
 sgit("add", ".")
 sgit("commit", "-q", "-m", "start")
 ROOT_C = sgit("rev-parse", "HEAD")
 sgit("checkout", "-q", "-b", "feature")
-(SR / "side.txt").write_text("side\n")
+(SR / "side.txt").write_bytes(b"side\n")
 sgit("add", ".")
 sgit("commit", "-q", "-m", "side")
 sgit("checkout", "-q", "main")
-(SR / "keep.txt").write_text("k\nmore\n")
+(SR / "keep.txt").write_bytes(b"k\nmore\n")
 sgit("mv", "a.txt", "b.txt")
 sgit("commit", "-q", "-am", "main work")
 WORK = sgit("rev-parse", "HEAD")
 sgit("merge", "-q", "--no-ff", "-m", "merge feature", "feature")
 sgit("tag", "v1")
 MERGE = sgit("rev-parse", "HEAD")
-(SR / "staged.txt").write_text("s1\ns2\n")
+(SR / "staged.txt").write_bytes(b"s1\ns2\n")
 sgit("add", "staged.txt")
-(SR / "staged.txt").write_text("s1\ns2\ns3\n")
-(SR / "mod.txt").write_text("one\ntwo\n")
-(SR / "new.txt").write_text("new\n")
-(SR / "deploy.pem").write_text("not a real key\n")
+(SR / "staged.txt").write_bytes(b"s1\ns2\ns3\n")
+(SR / "mod.txt").write_bytes(b"one\ntwo\n")
+(SR / "new.txt").write_bytes(b"new\n")
+(SR / "deploy.pem").write_bytes(b"not a real key\n")
 sgit("mv", "old.txt", "renamed.txt")
 (SR / "gone.txt").unlink()
 SG = D / "sloth-scm"
 SG.mkdir()
-(SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(SR)}}))
+(SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": bridge.slashed(SR)}}))
 check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"][0][k] for k in ("ahead", "behind")], [0, 0])
 sgit("branch", "-q", "-u", "feature")
 check("scm: the branch, the main checkout of a worktree, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is listed too",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "main": "", "ahead": 2, "behind": 0,
+      {"repos": [{"repo": bridge.slashed(SR), "name": "repo", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "main": "", "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "deploy.pem", "letter": "U"}, {"path": "new.txt", "letter": "U"}]}],
        "touched": max(p.lstat().st_ctime for p in [SR, *(SR / n for n in ("renamed.txt", "staged.txt", "mod.txt", "deploy.pem", "new.txt"))])})
 sgit("branch", "-q", "--unset-upstream")
-(SR / ".git").chmod(0)
-try:
+with portable.unreadable(SR):
     check("scm: a repository git cannot read is an error, not a repository left out", bridge.scm("g", SG), {"error": "git cannot read repo."})
-finally:
-    (SR / ".git").chmod(0o755)
 TWO = D / "scm-two"
 for name in ("good", "bad"):
     subprocess.run(["git", "init", "-q", str(TWO / name)], check=True)
-(TWO / "good" / "x.txt").write_text("x\n")
+(TWO / "good" / "x.txt").write_bytes(b"x\n")
 TG = D / "sloth-scm-two"
 TG.mkdir()
 (TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(TWO)}}))
-(TWO / "bad" / ".git").chmod(0)
-try:
+with portable.unreadable(TWO / "bad"):
     two = bridge.call("g", TG, "scm", {})["repos"]
     check("scm: one repository git cannot read is its own row with the error; the others still show",
           [(r["name"], r.get("error"), [f["path"] for f in r["files"]]) for r in two], [("bad", "git cannot read bad.", []), ("good", None, ["x.txt"])])
-finally:
-    (TWO / "bad" / ".git").chmod(0o755)
 for inner in ("throwaway/front", "credentials/hidden", ".cache/hidden", "good/sub"):
     subprocess.run(["git", "init", "-q", str(TWO / inner)], check=True)
 check("scm: a repository one folder down shows; credentials, hidden folders and folders inside a repository are not searched; Publish still looks one level only",
       ([r["name"] for r in bridge.call("g", TG, "scm", {})["repos"]], [p.name for p in bridge.R.repositories(TWO)]), (["bad", "good", "front"], ["bad", "good"]))
 check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
-      [bridge.SCM.commit_files(str(SR), c)["files"] for c in (MERGE, WORK[:7])],
+      [bridge.SCM.commit_files(bridge.slashed(SR), c)["files"] for c in (MERGE, WORK[:7])],
       [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])
 check("commit_files: a first commit against nothing",
-      [f["letter"] + " " + f["path"] for f in bridge.SCM.commit_files(str(SR), ROOT_C)["files"]],
+      [f["letter"] + " " + f["path"] for f in bridge.SCM.commit_files(bridge.slashed(SR), ROOT_C)["files"]],
       ["A a.txt", "A bin.dat", "A gone.txt", "A keep.txt", "A mod.txt", "A old.txt", "A staged.txt"])
 check("commit_files: only a 4 to 40 digit hash of a commit there",
-      [bridge.SCM.commit_files(str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
+      [bridge.SCM.commit_files(bridge.slashed(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
 sides = lambda r: (r["before"], r["after"], r["add"], r["rem"], r["binary"])
 check("diff: HEAD against the disk, as before, now with the whole file on each side",
-      sides(bridge.diff("g", SG, str(SR), "staged.txt")), ("s1\n", "s1\ns2\ns3\n", 2, 0, False))
-check("diff: staged is HEAD against the index", sides(bridge.diff("g", SG, str(SR), "staged.txt", stage="staged")), ("s1\n", "s1\ns2\n", 1, 0, False))
-check("diff: changes is the index against the disk", sides(bridge.diff("g", SG, str(SR), "staged.txt", stage="changes")), ("s1\ns2\n", "s1\ns2\ns3\n", 1, 0, False))
+      sides(bridge.diff("g", SG, bridge.slashed(SR), "staged.txt")), ("s1\n", "s1\ns2\ns3\n", 2, 0, False))
+check("diff: staged is HEAD against the index", sides(bridge.diff("g", SG, bridge.slashed(SR), "staged.txt", stage="staged")), ("s1\n", "s1\ns2\n", 1, 0, False))
+check("diff: changes is the index against the disk", sides(bridge.diff("g", SG, bridge.slashed(SR), "staged.txt", stage="changes")), ("s1\ns2\n", "s1\ns2\ns3\n", 1, 0, False))
 check("diff: an untracked file against nothing; a deleted one against nothing after",
-      [sides(bridge.diff("g", SG, str(SR), "new.txt", "U", stage="changes")), sides(bridge.diff("g", SG, str(SR), "gone.txt", "D", stage="changes"))],
+      [sides(bridge.diff("g", SG, bridge.slashed(SR), "new.txt", "U", stage="changes")), sides(bridge.diff("g", SG, bridge.slashed(SR), "gone.txt", "D", stage="changes"))],
       [("", "new\n", 1, 0, False), ("bye\n", "", 0, 1, False)])
-check("diff: a staged rename's new name against HEAD", sides(bridge.diff("g", SG, str(SR), "renamed.txt", "R", stage="staged")), ("", "old\n", 1, 0, False))
+check("diff: a staged rename's new name against HEAD", sides(bridge.diff("g", SG, bridge.slashed(SR), "renamed.txt", "R", stage="staged")), ("", "old\n", 1, 0, False))
 check("diff: a staged rename given its old name compares HEAD's old file, so nothing shows as new",
-      sides(bridge.diff("g", SG, str(SR), "renamed.txt", "R", stage="staged", old="old.txt")),
+      sides(bridge.diff("g", SG, bridge.slashed(SR), "renamed.txt", "R", stage="staged", old="old.txt")),
       ("old\n", "old\n", 0, 0, False))
 check("diff: a rename in a commit given its old name compares the old file",
-      sides(bridge.diff("g", SG, str(SR), "b.txt", "R", commit=WORK, old="a.txt")),
+      sides(bridge.diff("g", SG, bridge.slashed(SR), "b.txt", "R", commit=WORK, old="a.txt")),
       ("alpha\nbeta\ngamma\n", "alpha\nbeta\ngamma\n", 0, 0, False))
 check("diff: a commit against its first parent; a first commit against nothing",
-      [sides(bridge.diff("g", SG, str(SR), "keep.txt", commit=WORK)), sides(bridge.diff("g", SG, str(SR), "mod.txt", "A", commit=ROOT_C))],
+      [sides(bridge.diff("g", SG, bridge.slashed(SR), "keep.txt", commit=WORK)), sides(bridge.diff("g", SG, bridge.slashed(SR), "mod.txt", "A", commit=ROOT_C))],
       [("k\n", "k\nmore\n", 1, 0, False), ("", "one\n", 1, 0, False)])
-check("diff: a binary file gives no text on either side", sides(bridge.diff("g", SG, str(SR), "bin.dat", "A", commit=ROOT_C)), ("", "", 0, 0, True))
-check("diff: the old fields are all still there", sorted(bridge.diff("g", SG, str(SR), "mod.txt")),
+check("diff: a binary file gives no text on either side", sides(bridge.diff("g", SG, bridge.slashed(SR), "bin.dat", "A", commit=ROOT_C)), ("", "", 0, 0, True))
+check("diff: the old fields are all still there", sorted(bridge.diff("g", SG, bridge.slashed(SR), "mod.txt")),
       ["add", "after", "before", "binary", "left", "one", "rem", "right"])
 check("diff: what is not a part, a commit, or a file the page shows is refused",
-      [bridge.diff("g", SG, str(SR), "mod.txt", stage="all"), bridge.diff("g", SG, str(SR), "mod.txt", commit="HEAD~1"),
-       "error" in bridge.diff("g", SG, str(SR), "deploy.pem", "U", stage="changes")],
+      [bridge.diff("g", SG, bridge.slashed(SR), "mod.txt", stage="all"), bridge.diff("g", SG, bridge.slashed(SR), "mod.txt", commit="HEAD~1"),
+       "error" in bridge.diff("g", SG, bridge.slashed(SR), "deploy.pem", "U", stage="changes")],
       [{"error": "not a part of the Source Control view this window knows"}, {"error": "not a commit of this repository"}, False])
 check("search and replace reach the task's folder through the bridge",
       (bridge.call("g", SG, "search", {"query": "s3"})["results"], bridge.call("g", SG, "replace", {"path": "mod.txt", "query": "two", "replacement": "2"}),
@@ -677,7 +680,7 @@ ggit = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], check=True,
 GO.mkdir()
 ggit(GO, "init", "-q", "--bare", "-b", "main", str(BARE))
 ggit(GO, "clone", "-q", str(BARE), str(MINE))
-(MINE / "a.txt").write_text("a\n")
+(MINE / "a.txt").write_bytes(b"a\n")
 ggit(MINE, "add", ".")
 ggit(MINE, "commit", "-q", "-m", "start")
 ggit(MINE, "push", "-q", "-u", "origin", "main")
@@ -701,9 +704,9 @@ check("git actions: only a repository of the task", bridge.call("g", GG, "scm_pu
 check("commit: an empty message and nothing changed are refused with a reason",
       [act("scm_commit", message=" ")["status"], act("scm_commit", message="nothing")["status"]],
       ["Not committed: write a message first.", "Not committed: nothing has changed."])
-(MINE / "b.txt").write_text("b\n")
-(MINE / "a.txt").write_text("a2\n")
-(MINE / "deploy.pem").write_text("not a real key\n")
+(MINE / "b.txt").write_bytes(b"b\n")
+(MINE / "a.txt").write_bytes(b"a2\n")
+(MINE / "deploy.pem").write_bytes(b"not a real key\n")
 check("commit: every change the view shows, with the message; a key-like file only after the user's yes",
       (act("scm_commit", message="add b")["need"], act("scm_commit", message="add b", force=True), ggit(MINE, "log", "-1", "--format=%s"), ggit(MINE, "status", "--porcelain")),
       ("force", {"ok": True, "status": "mine: committed."}, "add b", ""))
@@ -717,7 +720,7 @@ check("fetch with prune and from every remote: a branch deleted on the remote go
 check("pull is a plain git pull, here a fast-forward; an unknown way is refused", (act("scm_pull")["ok"], ggit(MINE, "log", "-1", "--format=%s"), act("scm_pull", how="octopus")),
       (True, "from-other", {"error": "not a way of pulling this window knows"}))
 other_commits("other-2")
-(MINE / "a.txt").write_text("a3\n")
+(MINE / "a.txt").write_bytes(b"a3\n")
 act("scm_commit", message="mine-2")
 rejected = act("scm_push")
 check("push the remote refuses for its new commits: it fails with git's own message and offers nothing", (rejected["ok"], "need" in rejected, "rejected" in rejected["said"]), (False, False, True))
@@ -744,14 +747,14 @@ act("scm_fetch")
 check("branches: the one checked out, local ones then remote ones, no origin/HEAD",
       act("scm_branches"), {"current": "feature/x", "branches": [{"name": "feature/x", "remote": False}, {"name": "main", "remote": False},
                                                                 {"name": "origin/feature/x", "remote": True}, {"name": "origin/main", "remote": True}, {"name": "origin/side", "remote": True}], "tags": []})
-(MINE / "a.txt").write_text("wip\n")
+(MINE / "a.txt").write_bytes(b"wip\n")
 check("checkout: an unknown branch is refused; over changes git can carry, git checks out and the changes stay",
       (act("scm_checkout", branch="--orphan"), act("scm_checkout", branch="main")["ok"], (MINE / "a.txt").read_text(), act("scm_checkout", branch="feature/x")["ok"]),
       ({"ok": False, "status": "Not checked out: the repository has no such branch."}, True, "wip\n", True))
 check("stash with a message; listed by hash, newest first", (act("scm_stash", message="wip")["ok"], [s["subject"] for s in act("scm_stashes")["stashes"]]), (True, ["On feature/x: wip"]))
 check("checkout of a remote branch makes a local branch that tracks it",
       (act("scm_checkout", branch="origin/side")["status"], ggit(MINE, "rev-parse", "--abbrev-ref", "@{upstream}")), ("mine: checked out side.", "origin/side"))
-(MINE / "u.txt").write_text("untracked\n")
+(MINE / "u.txt").write_bytes(b"untracked\n")
 check("stash: an untracked file alone is nothing to stash, unless untracked files are included",
       (act("scm_stash")["status"], act("scm_stash", untracked=True)["ok"], (MINE / "u.txt").exists()), ("mine: nothing to stash.", True, False))
 first, wip = act("scm_stashes")["stashes"]
@@ -771,23 +774,23 @@ check("a failure's next step follows what git said: a missing remote",
 WB, WM, WO, SB = GO / "w.git", GO / "w", GO / "w-other", GO / "second.git"
 ggit(GO, "init", "-q", "--bare", "-b", "main", str(WB))
 ggit(GO, "init", "-q", "--bare", "-b", "main", str(SB))
-ggit(GO, "clone", "-q", str(WB), str(WM))
-(WM / "f.txt").write_text("1\n")
+ggit(GO, "clone", "-q", str(WB), bridge.slashed(WM))
+(WM / "f.txt").write_bytes(b"1\n")
 ggit(WM, "add", ".")
 ggit(WM, "commit", "-q", "-m", "one")
 ggit(WM, "push", "-q", "-u", "origin", "main")
 ggit(GO, "clone", "-q", str(WB), str(WO))
 WG = D / "sloth-gitmore"
 WG.mkdir()
-(WG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WM)}}))
-w = lambda cmd, **a: bridge.call("g", WG, cmd, {"repo": str(WM), **a})
+(WG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": bridge.slashed(WM)}}))
+w = lambda cmd, **a: bridge.call("g", WG, cmd, {"repo": bridge.slashed(WM), **a})
 log = lambda repo=WM, ref="HEAD", n=1: ggit(repo, "log", f"-{n}", "--format=%s", ref).split("\n")
 names = lambda ref="HEAD": sorted(ggit(WM, "show", "--name-only", "--format=", ref).split("\n"))
 view = lambda: bridge.scm("g", WG)["repos"][0]
 
 
 def write(repo, name, text):
-    (repo / name).write_text(text)
+    (repo / name).write_text(text, newline="\n")
 
 
 def other_pushes(name):
@@ -894,8 +897,8 @@ check("Stash Staged: only the index goes; the other change stays", (w("scm_stash
 check("Stash Staged with nothing staged is refused; Stash takes the rest", (w("scm_stash", staged=True)["status"], w("scm_stash", message="rest")["ok"],
       [s["subject"] for s in w("scm_stashes")["stashes"]]), ("w: nothing staged to stash.", True, ["On main: rest", "On main: only staged"]))
 latest = lambda: w("scm_stashes")["stashes"][0]
-stash_files = bridge.SCM.commit_files(str(WM), latest()["hash"])["files"]
-check("View Stash: the files a stash changed, each with its diff", (stash_files, bridge.diff("g", WG, str(WM), "f.txt", commit=latest()["hash"])["after"]), ([{"path": "f.txt", "letter": "M"}], "s1\n"))
+stash_files = bridge.SCM.commit_files(bridge.slashed(WM), latest()["hash"])["files"]
+check("View Stash: the files a stash changed, each with its diff", (stash_files, bridge.diff("g", WG, bridge.slashed(WM), "f.txt", commit=latest()["hash"])["after"]), ([{"path": "f.txt", "letter": "M"}], "s1\n"))
 check("Apply Latest Stash keeps it", (w("scm_stash_do", hash=latest()["hash"], action="apply")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 2))
 w("scm_discard", paths=["f.txt"])
 check("Pop Latest Stash applies it and drops it", (w("scm_stash_do", hash=latest()["hash"], action="pop")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 1))
@@ -906,7 +909,7 @@ write(WM, "loose.txt", "loose\n")
 w("scm_stash", untracked=True)
 held = w("scm_stash_files", hash=latest()["hash"])["files"]
 check("View Stash of one made with Include Untracked: its untracked files too, as U, each diff read from the commit named",
-      ([(f["letter"], f["path"]) for f in held], bridge.diff("g", WG, str(WM), "loose.txt", "U", commit=held[1]["commit"])["after"], w("scm_stash_files", hash="0" * 40)["ok"]),
+      ([(f["letter"], f["path"]) for f in held], bridge.diff("g", WG, bridge.slashed(WM), "loose.txt", "U", commit=held[1]["commit"])["after"], w("scm_stash_files", hash="0" * 40)["ok"]),
       ([("M", "f.txt"), ("U", "loose.txt")], "loose\n", False))
 w("scm_stash_clear")
 here = ggit(WM, "rev-parse", "HEAD~1")
@@ -917,32 +920,34 @@ check("Checkout to (Detached): a commit by its short hash, then a branch as it i
       (True, here, True, True, True, "Not checked out: w has no branch, tag or commit 'nope'.", False, True, False))
 WT, WT2 = GO / "w.worktrees" / "wt1", GO / "w.worktrees" / "wt2"
 check("Create Worktree: a new folder on a new branch, or on a tag; a relative path, a folder that exists, or no branch is refused",
-      (w("scm_worktree_add", path="rel/wt", new="x")["ok"], w("scm_worktree_add", path=str(WM), new="x")["ok"], w("scm_worktree_add", path=str(WT))["ok"],
-       w("scm_worktree_add", path=str(WT), new="wt-branch")["ok"], w("scm_worktree_add", path=str(WT2), ref="v1")["ok"],
+      (w("scm_worktree_add", path="rel/wt", new="x")["ok"], w("scm_worktree_add", path=bridge.slashed(WM), new="x")["ok"], w("scm_worktree_add", path=bridge.slashed(WT))["ok"],
+       w("scm_worktree_add", path=bridge.slashed(WT), new="wt-branch")["ok"], w("scm_worktree_add", path=bridge.slashed(WT2), ref="v1")["ok"],
        [(x["path"], x["branch"], x["main"]) for x in w("scm_worktrees")["worktrees"]]),
-      (False, False, False, True, True, [(str(WM), "main", True), (str(WT), "wt-branch", False), (str(WT2), "", False)]))
+      (False, False, False, True, True, [(bridge.slashed(WM), "main", True), (bridge.slashed(WT), "wt-branch", False), (bridge.slashed(WT2), "", False)]))
 WTG = D / "sloth-gitmore-wt"
 WTG.mkdir()
-(WTG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WT2)}}))
+(WTG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": bridge.slashed(WT2)}}))
 check("a worktree's repository says it is one and names its main checkout, to sit under it; the main one does not",
-      ([bridge.scm("g", WTG)["repos"][0][k] for k in ("worktree", "main")], [view()[k] for k in ("worktree", "main")]), ([True, str(WM)], [False, ""]))
+      ([bridge.scm("g", WTG)["repos"][0][k] for k in ("worktree", "main")], [view()[k] for k in ("worktree", "main")]), ([True, bridge.slashed(WM)], [False, ""]))
 write(WT, "dirty.txt", "x\n")
-dirty = w("scm_worktree_remove", path=str(WT))
+dirty = w("scm_worktree_remove", path=bridge.slashed(WT))
 check("Delete Worktree: one with changes asks for force, then goes; the main one is never deleted",
-      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=str(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=str(WM))["ok"]),
+      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=bridge.slashed(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=bridge.slashed(WM))["ok"]),
       ("force", True, True, False, False))
 OTHER_TASK = D / "sloth-other-task"
 OTHER_TASK.mkdir()
-(OTHER_TASK / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(WT2)}}))
+(OTHER_TASK / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": bridge.slashed(WT2)}}))
 check("Delete Worktree: never the folder this task works in, nor one another ai_sloth task works in; once no task works there it goes",
-      (bridge.call("g", WTG, "scm_worktree_remove", {"repo": str(WT2), "path": str(WT2)})["status"], w("scm_worktree_remove", path=str(WT2))["status"],
-       shutil.rmtree(OTHER_TASK), w("scm_worktree_remove", path=str(WT2))["ok"], WT2.exists()),
-      (f"Not deleted: an ai_sloth task works in {WT2}.", f"Not deleted: an ai_sloth task works in {WT2}.", None, True, False))
-write(WM, "*.log", "x\n")
+      (bridge.call("g", WTG, "scm_worktree_remove", {"repo": bridge.slashed(WT2), "path": bridge.slashed(WT2)})["status"], w("scm_worktree_remove", path=bridge.slashed(WT2))["status"],
+       shutil.rmtree(OTHER_TASK), w("scm_worktree_remove", path=bridge.slashed(WT2))["ok"], WT2.exists()),
+      (f"Not deleted: an ai_sloth task works in {bridge.slashed(WT2)}.", f"Not deleted: an ai_sloth task works in {bridge.slashed(WT2)}.", None, True, False))
+# Windows allows no * in a file's name; [a] is a pattern for a as well.
+LOGS, LOGS_IGNORED = ("[a].log", "\\[a\\].log\n") if bridge.system.WINDOWS else ("*.log", "\\*.log\n")
+write(WM, LOGS, "x\n")
 write(WM, "a.log", "x\n")
 check("Add to .gitignore: the file's own name, never a pattern; a file not in Changes is refused",
-      (w("scm_ignore", paths=["*.log"])["ok"], (WM / ".gitignore").read_text(), sorted(f["path"] for f in view()["files"]), w("scm_ignore", paths=["nope.txt"])["ok"]),
-      (True, "\\*.log\n", [".gitignore", "a.log"], False))
+      (w("scm_ignore", paths=[LOGS])["ok"], (WM / ".gitignore").read_text(), sorted(f["path"] for f in view()["files"]), w("scm_ignore", paths=["nope.txt"])["ok"]),
+      (True, LOGS_IGNORED, [".gitignore", "a.log"], False))
 (WM / "a.log").unlink()
 w("scm_commit", message="ignore")
 ggit(WM, "checkout", "-q", "-b", "clash")
@@ -993,19 +998,19 @@ check("Undo Last Commit on a first commit leaves no commit and the file staged; 
 RA = D / "rowacts" / "repo"
 RA.mkdir(parents=True)
 for name, text in {"one.txt": "1\n", "two.txt": "2\n", "three.txt": "3\n"}.items():
-    (RA / name).write_text(text)
+    (RA / name).write_text(text, newline="\n")
 ggit(RA, "init", "-q", "-b", "main")
 ggit(RA, "add", ".")
 ggit(RA, "commit", "-q", "-m", "start")
 RG = D / "sloth-rowacts"
 RG.mkdir()
-(RG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(RA)}}))
-row = lambda cmd, **a: bridge.call("g", RG, cmd, {"repo": str(RA), **a})
+(RG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": bridge.slashed(RA)}}))
+row = lambda cmd, **a: bridge.call("g", RG, cmd, {"repo": bridge.slashed(RA), **a})
 groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", RG)["repos"][0][k]] for k in ("staged", "files")}
-(RA / "one.txt").write_text("1 changed\n")
-(RA / "two.txt").write_text("2 changed\n")
-(RA / "new.txt").write_text("new\n")
-(RA / "deploy.pem").write_text("not a real key\n")
+(RA / "one.txt").write_bytes(b"1 changed\n")
+(RA / "two.txt").write_bytes(b"2 changed\n")
+(RA / "new.txt").write_bytes(b"new\n")
+(RA / "deploy.pem").write_bytes(b"not a real key\n")
 check("stage: a modified file and an untracked one move to Staged Changes; the rest stays in Changes",
       (row("scm_stage", paths=["one.txt", "new.txt"]), groups()),
       ({"ok": True, "status": "repo: staged."}, {"staged": ["A new.txt", "M one.txt"], "files": ["M two.txt", "U deploy.pem"]}))
@@ -1016,7 +1021,7 @@ check("stage, unstage and discard: only files of that group; a path not listed, 
        "Not discarded: that file is no longer in Changes.", "Not discarded: that file is no longer in Changes.", True])
 BK = D / "blocks" / "repo"
 BK.mkdir(parents=True)
-(BK / "b.txt").write_text("".join(f"{n}\n" for n in range(1, 11)))
+(BK / "b.txt").write_bytes(b"".join(b"%d\n" % n for n in range(1, 11)))
 ggit(BK, "init", "-q", "-b", "main")
 ggit(BK, "add", ".")
 ggit(BK, "commit", "-q", "-m", "start")
@@ -1026,7 +1031,7 @@ BG.mkdir()
 lines = [f"{n}\n" for n in range(1, 11)]
 lines[1], lines[7] = "two!\n", "eight!\n"
 del lines[4]
-(BK / "b.txt").write_text("".join(lines) + "eleven\n")
+write(BK, "b.txt", "".join(lines) + "eleven\n")
 
 
 def stage_block(path: str, change: dict) -> dict:
@@ -1051,14 +1056,14 @@ check("Stage block refuses a block staged already, a range not a block now, a pa
        stage_block("../x", {**dict.fromkeys(bridge.SCM.BLOCK_KEYS, 1), "before": [], "after": []})["ok"],
        stage_block("b.txt", {"originalStartLineNumber": True})["ok"]],
       [True, False, False, False])
-(BK / "fresh.txt").write_text("one\ntwo\n")
+(BK / "fresh.txt").write_bytes(b"one\ntwo\n")
 check("Stage block on a new file git does not track yet stages that block",
       (block(0, 0, 1, 1, "fresh.txt")["ok"], ggit(BK, "show", ":fresh.txt"),
        ggit(BK, "diff", "-U0", "--", "fresh.txt").count("+two")),
       (True, "one", 1))
-(BK / "c.txt").write_text("x\n}\n\nfunction a() {\n}\n")
+(BK / "c.txt").write_bytes(b"x\n}\n\nfunction a() {\n}\n")
 ggit(BK, "add", "c.txt")
-(BK / "c.txt").write_text("x\n}\n\nfunction b() {\n}\n\nfunction a() {\n}\n")
+(BK / "c.txt").write_bytes(b"x\n}\n\nfunction b() {\n}\n\nfunction a() {\n}\n")
 check("Stage block takes the block where the diff view shows it, even where git would split it differently",
       (block(2, 0, 3, 5, "c.txt")["ok"], ggit(BK, "show", ":c.txt") == (BK / "c.txt").read_text().strip()),
       (True, True))
@@ -1068,9 +1073,9 @@ check("unstage: back to Changes, the file on disk as it was",
 check("commit with something staged commits only that; the other changes stay",
       (row("scm_commit", message="one only")["ok"], ggit(RA, "log", "-1", "--format=%s"), ggit(RA, "show", "--name-only", "--format=", "HEAD"), groups()),
       (True, "one only", "one.txt", {"staged": [], "files": ["M two.txt", "U deploy.pem", "U new.txt"]}))
-(RA / "three.txt").write_text("3 changed\n")
+(RA / "three.txt").write_bytes(b"3 changed\n")
 row("scm_stage", paths=["three.txt"])
-(RA / "three.txt").write_text("3 changed again\n")
+(RA / "three.txt").write_bytes(b"3 changed again\n")
 check("discard a modified file: the disk goes back to the index, so a staged change stays staged",
       (row("scm_discard", paths=["two.txt", "three.txt"]), (RA / "two.txt").read_text(), (RA / "three.txt").read_text(), groups()),
       ({"ok": True, "status": "repo: discarded."}, "2\n", "3 changed\n", {"staged": ["M three.txt"], "files": ["U deploy.pem", "U new.txt"]}))
@@ -1078,22 +1083,24 @@ check("discard an untracked file deletes it",
       (row("scm_discard", paths=["new.txt"]), (RA / "new.txt").exists(), groups()),
       ({"ok": True, "status": "repo: discarded."}, False, {"staged": ["M three.txt"], "files": ["U deploy.pem"]}))
 row("scm_unstage", paths=["three.txt"])
-(RA / "two.txt").write_text("2 again\n")
+(RA / "two.txt").write_bytes(b"2 again\n")
 check("commit with nothing staged commits every change git status lists, a key-like file after the user's yes; the user sees its diff",
       (row("scm_commit", message="everything", force=True)["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain"),
-       "error" in bridge.diff("g", RG, str(RA), "deploy.pem", "A", commit=ggit(RA, "rev-parse", "HEAD"))),
+       "error" in bridge.diff("g", RG, bridge.slashed(RA), "deploy.pem", "A", commit=ggit(RA, "rev-parse", "HEAD"))),
       (True, ["deploy.pem", "three.txt", "two.txt"], "", False))
-(RA / "one.txt").write_text("1 again\n")
+(RA / "one.txt").write_bytes(b"1 again\n")
 (RA / "node_modules").mkdir()
-(RA / "node_modules" / "dep.js").write_text("dep\n")
-(RA / "outside").symlink_to(D)
-ggit(RA, "add", "one.txt", "node_modules/dep.js", "outside")
+(RA / "node_modules" / "dep.js").write_bytes(b"dep\n")
+DEPS = ["node_modules/dep.js", "one.txt", "outside"]
+if not portable.link(D, RA / "outside"):
+    portable.skip(f"commit: the staged link {DEPS.pop()} goes in with the rest", "this Windows account may not make links")
+ggit(RA, "add", *DEPS)
 check("commit: a staged node_modules file and a link leading outside go in with the rest",
-      (row("scm_commit", message="deps", only="staged")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n"))), (True, ["node_modules/dep.js", "one.txt", "outside"]))
-(RA / "one.txt").write_text("1 changed\n")
-(RA / "loose.txt").write_text("loose\n")
+      (row("scm_commit", message="deps", only="staged")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n"))), (True, DEPS))
+(RA / "one.txt").write_bytes(b"1 changed\n")
+(RA / "loose.txt").write_bytes(b"loose\n")
 subprocess.run(["git", "init", "-q", str(RA / "nested")], check=True)
-(RA / "nested" / "n.txt").write_text("n\n")
+(RA / "nested" / "n.txt").write_bytes(b"n\n")
 check("Discard All with a repository of its own among the files: refused in plain words, nothing touched",
       (row("scm_discard", paths=["one.txt", "loose.txt", "nested/"])["status"], (RA / "one.txt").read_text(), (RA / "loose.txt").exists(), (RA / "nested" / "n.txt").exists()),
       ("Not discarded: nested is a folder with a git repository of its own. Delete it yourself if you mean to.", "1 changed\n", True, True))
@@ -1102,32 +1109,34 @@ shutil.rmtree(RA / "nested")
 
 ST = D / "star" / "repo"
 ST.mkdir(parents=True)
-(ST / "a.txt").write_text("a\n")
+(ST / "a.txt").write_bytes(b"a\n")
 ggit(ST, "init", "-q", "-b", "main")
 ggit(ST, "add", ".")
 ggit(ST, "commit", "-q", "-m", "start")
 TG = D / "sloth-star"
 TG.mkdir()
-(TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(ST)}}))
-star = lambda cmd, **a: bridge.call("g", TG, cmd, {"repo": str(ST), **a})
+(TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": bridge.slashed(ST)}}))
+star = lambda cmd, **a: bridge.call("g", TG, cmd, {"repo": bridge.slashed(ST), **a})
 star_groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", TG)["repos"][0][k]] for k in ("staged", "files")}
-(ST / "*").write_text("star\n")
-(ST / "a.txt").write_text("a2\n")
-(ST / "deploy.pem").write_text("not a real key\n")
-check("a file named *: Stage stages only it",
-      (star("scm_stage", paths=["*"])["ok"], star_groups()),
-      (True, {"staged": ["A *"], "files": ["M a.txt", "U deploy.pem"]}))
+# Windows allows no * in a file's name; [a].txt is a pattern for a.txt as well.
+STAR = "[a].txt" if bridge.system.WINDOWS else "*"
+(ST / STAR).write_bytes(b"star\n")
+(ST / "a.txt").write_bytes(b"a2\n")
+(ST / "deploy.pem").write_bytes(b"not a real key\n")
+check(f"a file named {STAR}: Stage stages only it",
+      (star("scm_stage", paths=[STAR])["ok"], star_groups()),
+      (True, {"staged": [f"A {STAR}"], "files": ["M a.txt", "U deploy.pem"]}))
 star("scm_stage", paths=["a.txt"])
-check("a file named *: Unstage unstages only it",
-      (star("scm_unstage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": ["U *", "U deploy.pem"]}))
+check(f"a file named {STAR}: Unstage unstages only it",
+      (star("scm_unstage", paths=[STAR])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": [f"U {STAR}", "U deploy.pem"]}))
 star("scm_unstage", paths=["a.txt"])
-check("a file named *: Commit of everything takes it, a.txt and the key-like file (after the user's yes)",
+check(f"a file named {STAR}: Commit of everything takes it, a.txt and the key-like file (after the user's yes)",
       (star("scm_commit", message="star", force=True)["ok"], sorted(ggit(ST, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(ST, "status", "--porcelain")),
-      (True, ["*", "a.txt", "deploy.pem"], ""))
-(ST / "*").write_text("star 2\n")
-(ST / "a.txt").write_text("a3\n")
-check("a file named *: its diff is its own; Discard restores only it",
-      (bridge.diff("g", TG, str(ST), "*", stage="changes")["add"], star("scm_discard", paths=["*"])["ok"], (ST / "*").read_text(), (ST / "a.txt").read_text()),
+      (True, [STAR, "a.txt", "deploy.pem"], ""))
+(ST / STAR).write_bytes(b"star 2\n")
+(ST / "a.txt").write_bytes(b"a3\n")
+check(f"a file named {STAR}: its diff is its own; Discard restores only it",
+      (bridge.diff("g", TG, bridge.slashed(ST), STAR, stage="changes")["add"], star("scm_discard", paths=[STAR])["ok"], (ST / STAR).read_text(), (ST / "a.txt").read_text()),
       (1, True, "star\n", "a3\n"))
 
 REAL_CONFIG = bridge.R.SET.CONFIG
@@ -1137,14 +1146,14 @@ got = bridge.call("g", SG, "notepads_list", {})
 SHIPPED = sorted((f.name for f in (bridge.SKILL / "notepads").iterdir() if f.suffix in (".md", ".html")), key=str.casefold)
 check("notepads: on the first read the engine copies its shipped notepads in; listed by file name, with how many rules each holds",
       (got["folder"], [n["name"] for n in got["notepads"]], sum(n["rules"] for n in got["notepads"]) > 0),
-      (str(NP), SHIPPED, True))
+      (bridge.slashed(NP), SHIPPED, True))
 check("notepads: an empty folder is an empty list", ({bridge.notepad_remove("g", SG, n)["ok"] for n in SHIPPED}, bridge.notepads_list("g", SG)),
-      ({True}, {"folder": str(NP), "notepads": []}))
+      ({True}, {"folder": bridge.slashed(NP), "notepads": []}))
 check("notepads: a new one is made; a second of the same name, either kind, is refused",
       [bridge.notepad_new("g", SG, n, t)["status"] for n, t in (("Planning guidelines.md", "# Plan\n"), ("code_guidelines-2.html", "<h1>Code</h1>"),
                                                                  ("Planning guidelines.html", ""))] + [(NP / "Planning guidelines.md").read_text()],
       ["Made the guideline Planning guidelines.", "Made the guideline code_guidelines-2.", "There is a guideline called Planning guidelines already.", "# Plan\n"])
-(NP / "notes.txt").write_text("not a notepad\n")
+(NP / "notes.txt").write_bytes(b"not a notepad\n")
 check("notepads: listed A to Z whatever the case; other files are left out",
       [n["name"] for n in bridge.notepads_list("g", SG)["notepads"]], ["code_guidelines-2.html", "Planning guidelines.md"])
 check("notepads: read gives the text; write replaces it", (bridge.notepad_read("g", SG, "Planning guidelines.md")["text"],
@@ -1159,7 +1168,7 @@ check("notepads: a rule line the engine cannot read refuses the save and says wh
       (said["ok"], said["status"].startswith("Not saved: Planning guidelines, line 2: \"no-such-checker\" is not a checker"),
        bridge.call("g", SG, "notepad_check", {"name": "Planning guidelines.md", "text": broken})["problems"] == said["problems"], (NP / "Planning guidelines.md").read_text()),
       (False, True, True, "# Plan\n- C1 No TODO left. `check: todo`\n"))
-(NP / "Rules (v2).md").write_text("# two\n")
+(NP / "Rules (v2).md").write_bytes(b"# two\n")
 check("notepads: one the user named by hand the way the engine allows is listed and read; a new one takes letters, digits, spaces, - and _ only",
       ([n["name"] for n in bridge.notepads_list("g", SG)["notepads"]], bridge.notepad_read("g", SG, "Rules (v2).md")["text"],
        [bridge.notepad_new("g", SG, n, "x")["status"] for n in ("Rules (v3).md", "x..md")], bridge.notepad_remove("g", SG, "Rules (v2).md")["ok"]),
@@ -1170,11 +1179,13 @@ check("notepads: a name with a path, dots, a leading space or another ending is 
                                       bridge.notepad_new("g", SG, n, "x")["status"], bridge.notepad_remove("g", SG, n)["status"])}
       | {(D / "settings" / "config.md").exists(), (D / "b.md").exists()},
       {"A guideline's name is letters, digits, spaces, - and _, then .md or .html.", False})
-(D / "outside.md").write_text("secret\n")
-(NP / "Out.md").symlink_to(D / "outside.md")
-check("notepads: remove never deletes through a link that leads out of the folder",
-      [bridge.notepad_remove("g", SG, "Out.md")["status"], (D / "outside.md").read_text()], ["That guideline is not in the Guidelines folder.", "secret\n"])
-(NP / "Out.md").unlink()
+(D / "outside.md").write_bytes(b"secret\n")
+LINK_OUT = "notepads: remove never deletes through a link that leads out of the folder"
+if portable.link(D / "outside.md", NP / "Out.md"):
+    check(LINK_OUT, [bridge.notepad_remove("g", SG, "Out.md")["status"], (D / "outside.md").read_text()], ["That guideline is not in the Guidelines folder.", "secret\n"])
+    (NP / "Out.md").unlink()
+else:
+    portable.skip(LINK_OUT, "this Windows account may not make links to files")
 (NP / "Big.md").write_bytes(b"x" * (bridge.NOTEPAD_MAX + 1))
 check("notepads: too large is not shown and not saved; a missing one is not written",
       [bridge.notepad_read("g", SG, "Big.md"), bridge.notepad_write("g", SG, "Planning guidelines.md", "x" * (bridge.NOTEPAD_MAX + 1))["status"],
@@ -1235,7 +1246,7 @@ SKD = D / "skillcfg" / "skills"
 
 def put(f, text):
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(text)
+    f.write_text(text, newline="\n")
 
 
 for n in ("coding-discipline", "graphify"):
@@ -1287,7 +1298,7 @@ check("a save keeps the board and its outline", (bridge.whiteboard_save("g", WB,
       bridge.whiteboard_load("g", WB, KEY)["scene"], (WB / "whiteboards" / f"{KEY}.txt").read_text()),
       ({"ok": True}, {"elements": [{"id": "a"}]}, "Boxes:\n- A\n"))
 check("a key that is not 16 hex characters touches nothing", [bridge.whiteboard_save("g", WB, k, {}, "x")["ok"] for k in ("../x", "short", "0123456789ABCDEF", "")], [False] * 4)
-(WB / "whiteboards" / f"{KEY}.json").write_text("{not json")
+(WB / "whiteboards" / f"{KEY}.json").write_bytes(b"{not json")
 check("a board file that is not a board starts the diagram again", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
 
 CM = D / "sloth-cm"
@@ -1368,7 +1379,7 @@ check("reopen is refused for an open, a cancelled or an info comment, and a sess
 ND = D / "sloth-nd"
 ND.mkdir()
 (D / "nd-work" / "src").mkdir(parents=True)
-(D / "nd-work" / "src" / "a.ts").write_text("x\n" * 12)
+(D / "nd-work" / "src" / "a.ts").write_bytes(b"x\n" * 12)
 (ND / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
 check("no docs yet, and the old notes calls are gone", (bridge.taskdocs_list("g", ND), {"notes_list", "note_add", "note_do"} & set(bridge.COMMANDS)), ({"ok": True, "docs": [], "folders": []}, set()))
 d1 = bridge.taskdoc_add("g", ND, "Design: the retry", "# Retry\n\n```mermaid\nflowchart LR\n  a --> b\n```\n")["doc"]
@@ -1378,7 +1389,7 @@ check("a doc gets a slug from its title, a second one a number; the index and th
 check("a save replaces the text and says who and when; a missing or odd slug writes nothing", (bridge.taskdoc_save("g", ND, "design-the-retry-2", "changed")["doc"]["updated_by"], bridge.taskdoc_read("g", ND, "design-the-retry-2")["text"],
       bridge.taskdoc_save("g", ND, "nope", "x")["ok"], bridge.taskdoc_save("g", ND, "../x", "x")["ok"], bridge.taskdoc_read("g", ND, "../index")["ok"], bridge.taskdoc_add("g", ND, "", "x")["ok"]),
       ("user", "changed", False, False, False, False))
-(ND / "docs" / "index.json").write_text("{broken")
+(ND / "docs" / "index.json").write_bytes(b"{broken")
 check("a broken old index.json is ignored: the database's docs are listed", [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]], ["design-the-retry", "design-the-retry-2"])
 check("a rename changes only the title; an empty title or a missing doc is refused",
       (bridge.taskdoc_rename("g", ND, "design-the-retry-2", "Retry, second try")["doc"]["title"],
@@ -1411,7 +1422,7 @@ check("a step's handoff cannot be removed: the next step reads it",
       (bridge.taskdoc_remove("g", ND, h["slug"])["error"], (ND / "docs" / f"{h['slug']}.md").exists()),
       ("Handoff one is a step's handoff; the next step reads it, so it stays.", True))
 (ND / "docs" / "handoffs").mkdir()
-(ND / "docs" / "handoffs" / "chat1.md").write_text("## Decisions\n")
+(ND / "docs" / "handoffs" / "chat1.md").write_bytes(b"## Decisions\n")
 plan = bridge.taskdoc_add("g", ND, "The plan", "# Plan\n", "plan")["doc"]
 listed = {e["slug"]: e["kind"] for e in bridge.taskdocs_list("g", ND)["docs"]}
 check("a handoff saved without the index is listed and read; + on Plans makes a plan",
@@ -1494,7 +1505,7 @@ YES_PUSH = {**message("yes"), "exact": {"repo": str(YW / "app"), "remote": "orig
                                         "commit": subprocess.run(["git", "-C", str(YW / "app"), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()}}
 YS.mkdir()
 (YS / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(YW)}, "agents": {"chat1": {"role": "helper", "helper": True, "step": "implement"}}}))
-(YS / "plan.md").write_text("version: 1\n---\n**What I understood:** fix the reminder\n| What changes | Why | Side effect |\n|---|---|---|\n| The reminder goes out once | asked | none |\n")
+(YS / "plan.md").write_bytes(b"version: 1\n---\n**What I understood:** fix the reminder\n| What changes | Why | Side effect |\n|---|---|---|\n| The reminder goes out once | asked | none |\n")
 bridge.C.new(YS, bridge.C.plan_spec(YS), by="chat1")
 push_card = bridge.C.new(YS, YES_PUSH, by="chat1")
 (YS / "permissions").mkdir()
@@ -1514,7 +1525,7 @@ check("a helper chat starts on the model and effort picked (medium when none), a
       ({"ok": True, "name": "chat2"}, ["helper", "new", "haiku", "medium"], True, ["helper", "new", "opus", "xhigh"], False, False,
        True, ["helper", "end", "chat1", "--handoff"], False, False))
 (QA / "docs" / "handoffs").mkdir(parents=True, exist_ok=True)
-(QA / "docs" / "handoffs" / "chat1.md").write_text("## Decisions\n\nNone\n")
+(QA / "docs" / "handoffs" / "chat1.md").write_bytes(b"## Decisions\n\nNone\n")
 HO = str((QA / "docs" / "handoffs" / "chat1.md").resolve())
 check("a handoff starts a new session of a type, or goes to a running session, only from a file of this task; Hand off asks the session for it",
       (bridge.call("sloth-qa", QA, "helper_new", {"model": "opus", "type": "implement", "after": "docs/handoffs/chat1.md"})["ok"], ASKED[-1],
@@ -1544,7 +1555,7 @@ check("a goal given in the start dialog goes to the engine on one line after the
 GR = D / "sloth-gr"
 (GR / "docs" / "goals").mkdir(parents=True)
 for n in ("chat3", "chat4"):
-    (GR / "docs" / "goals" / f"{n}.md").write_text("# Goal\n**By the end:** done\n**How we'll know:**\n- [x] one\n- [x] two\n")
+    (GR / "docs" / "goals" / f"{n}.md").write_bytes(b"# Goal\n**By the end:** done\n**How we'll know:**\n- [x] one\n- [x] two\n")
 GIVEN = str(GR / "docs" / "handoffs" / "chat4.md")
 GR_J = {"agents": {"chat1": {}, "chat2": {}, "chat3": {}, "chat4": {"handoff": GIVEN}, "chat5": {"after": GIVEN}, "chat6": {}}}
 GR_SNAP = {"chat1": ("working", []), "chat2": ("waiting", []), "chat3": ("idle", []), "chat4": ("idle", []), "chat5": ("idle", []), "chat6": ("idle", [])}
@@ -1582,7 +1593,7 @@ J = json.loads((SB / "group.json").read_text())
 J["agents"].update(chat3={"role": "helper", "helper": True, "label": "Brainstorm", "after": "x"}, chat4={"role": "helper", "helper": True, "label": "Research"})
 (SB / "group.json").write_text(json.dumps(J))
 (SB / "notes").mkdir(exist_ok=True)
-(SB / "notes" / "goal-proposed-chat3.md").write_text("**By the end:** the cases\n**How we'll know:**\n- [ ] five cases\n**Not touching:** the code\n")
+(SB / "notes" / "goal-proposed-chat3.md").write_bytes(b"**By the end:** the cases\n**How we'll know:**\n- [ ] five cases\n**Not touching:** the code\n")
 cards_of = lambda: {n: bridge.goal_card(SB, n, json.loads((SB / "group.json").read_text())["agents"][n]) for n in ("chat1", "chat2", "chat3", "chat4")}
 check("the Goal card: none once a goal is saved; empty for a session started plainly; filled from the proposal of one started from a file",
       cards_of(), {"chat1": None, "chat2": {"by_end": "", "checks": [], "not_touching": ""},
@@ -1682,12 +1693,11 @@ check("agents_board: a session's background agents, each with its newest row; th
        bridge.call("sloth-ab", AB, "agents_board", {"role": "nobody"})["ok"]),
       ([("chat1/docs", "read progress.js", "done")], False))
 
-(BK / "w.txt").write_text("one\n")
+(BK / "w.txt").write_bytes(b"one\n")
 ggit(BK, "add", "w.txt")
 ggit(BK, "config", "core.autocrlf", "true")
 (BK / "w.txt").write_bytes(b"uno\r\n")
-bridge.system.WINDOWS = True
-try:
+with mock.patch.object(bridge.system, "WINDOWS", True):
     check("Windows: a path goes to the window with forward slashes, no path stays no path",
           (bridge.slashed("C:\\work\\app"), bridge.slashed(None), bridge.slashed("")), ("C:/work/app", None, ""))
     back = {"repo": str(BK).replace("/", "\\")}
@@ -1696,13 +1706,12 @@ try:
     check("Windows: Stage block stores the line ends git stores, not the ones on disk",
           (bridge.call("g", BG, "scm_stage_block", {**back, "path": "w.txt", "change": {**dict.fromkeys(bridge.SCM.BLOCK_KEYS, 1), "before": ["one"], "after": ["uno"]}})["ok"],
            bridge.blob(str(BK), ":w.txt")), (True, b"uno\n"))
-finally:
-    bridge.system.WINDOWS = False
-check("a path with a backslash is left alone on the other systems", bridge.slashed("/w/a\\b"), "/w/a\\b")
-check("a file:// address becomes its path", bridge.local_path("file:///w/a%20b.png"), "/w/a b.png")
+with mock.patch.object(bridge.system, "WINDOWS", False):
+    check("a path with a backslash is left alone on the other systems", bridge.slashed("/w/a\\b"), "/w/a\\b")
+check("a file:// address becomes its path", bridge.local_path("file:///w/a%20b.png"), str(Path("/w/a b.png")))
 ggit(BK, "config", "--unset", "core.autocrlf")
 (BK / ".gitignore").write_bytes(b"*.log\r\n")
-(BK / "junk.bin").write_text("x")
+(BK / "junk.bin").write_bytes(b"x")
 check("Add to .gitignore keeps the file's line ends",
       (bridge.call("g", BG, "scm_ignore", {"repo": str(BK), "paths": ["junk.bin"]})["ok"], (BK / ".gitignore").read_bytes()), (True, b"*.log\r\njunk.bin\r\n"))
 

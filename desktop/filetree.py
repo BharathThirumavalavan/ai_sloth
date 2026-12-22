@@ -221,10 +221,15 @@ def _level(folder, sub):
     return real, out
 
 
+def _folders_to_walk(top: str, dirs: list[str]) -> list[str]:
+    # os.walk leaves out linked folders itself, but not the junctions Windows links folders with.
+    return sorted(d for d in dirs if _walked(d) and not system.is_folder_link(Path(top, d)))
+
+
 def paths(folder, limit=20000):
     root, out = Path(folder).resolve(), []
     for top, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if _walked(d))
+        dirs[:] = _folders_to_walk(top, dirs)
         for name in sorted(names):
             rel = (Path(top) / name).relative_to(root).as_posix()
             try:
@@ -422,7 +427,7 @@ def search(folder, query, regex=False, case=False, word=False, include="", exclu
     if not str(query):
         return {"results": [], "count": 0, "files": 0, "truncated": False}
     for top, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if _walked(d))
+        dirs[:] = _folders_to_walk(top, dirs)
         for name in sorted(names):
             rel = (Path(top) / name).relative_to(root).as_posix()
             if (inc and not _matches(rel, inc)) or _matches(rel, exc):
