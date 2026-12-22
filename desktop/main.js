@@ -339,7 +339,7 @@ function makeWindow(folder, torn = null) {
     ...b, ...place,
     minWidth: 640, minHeight: 420, ...(torn ? { width: 720, height: 480, minWidth: 360, minHeight: 240 } : {}),
     backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
-    titleBarStyle: 'hidden',
+    titleBarStyle: 'hidden', enableLargerThanScreen: !!process.env.AI_SLOTH_HIDDEN,
     title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
       backgroundThrottling: !process.env.AI_SLOTH_HIDDEN, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },
