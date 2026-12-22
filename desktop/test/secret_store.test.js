@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { WINDOWS, LINUX, pythonOf } = require('../systems');
+const { WINDOWS, LINUX, pythonOf, gpgHome } = require('../systems');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai_sloth-secret-store-')), task = path.join(root, 'task-1');
 // gpg talks through a socket in its own folder, and macOS takes a path of 104 bytes at most.
@@ -16,12 +16,13 @@ fs.mkdirSync(task);
 Object.assign(process.env, { GNUPGHOME: gnupg, PYTHON_KEYRING_BACKEND: 'fake_keyring.Keyring', FAKE_KEYRING_FILE: path.join(root, 'keyring.json'),
   PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) });
 const keyringHolds = () => { try { return JSON.parse(fs.readFileSync(process.env.FAKE_KEYRING_FILE, 'utf8')); } catch { return {}; } };
-const decrypt = (file) => execFileSync('gpg', ['--quiet', '--batch', '--decrypt', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
+const decrypt = (file) => execFileSync('gpg', ['--quiet', '--batch', '--decrypt', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000,
+  env: { ...process.env, GNUPGHOME: gpgHome(gnupg) } });
 const store = require('../secret_store')(pythonOf(path.join(__dirname, '../..')));
 
 test.after(() => {
-  if (GPG) execFileSync('gpgconf', ['--homedir', gnupg, '--kill', 'gpg-agent'], { stdio: 'ignore', timeout: 60_000 });
-  for (const folder of [root, gnupg]) fs.rmSync(folder, { recursive: true, force: true });
+  if (GPG) execFileSync('gpgconf', ['--homedir', gpgHome(gnupg), '--kill', 'gpg-agent'], { stdio: 'ignore', timeout: 60_000 });
+  for (const folder of [root, gnupg]) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 });
 
 test('the first save makes the missing gpg key itself, with no terminal and no passphrase prompt', async () => {

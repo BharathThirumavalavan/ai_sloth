@@ -9,28 +9,31 @@ const DESKTOP = path.join(__dirname, '..');
 const WINDOW_FLAGS = LINUX ? ['--no-sandbox', '--ozone-platform=x11', ...(process.env.CI ? ['--disable-gpu'] : [])] : [];
 const NODE_TESTS = ['unit', 'viz', 'no-arbitrary', 'readable-text', 'outline', 'code-rules', 'secret_store'];
 const PYTHON_TESTS = ['test_bridge', 'test_p1_steps', 'test_calls', 'test_filetree', 'test_viz', 'test_cli', 'test_ptyhost', 'test_p1_lists', 'test_scm'];
-const ONE_NODE_TEST_MS = 5 * 60_000, ONE_FILE_MS = 20 * 60_000;
+// Each is shorter than its step's limit in .github/workflows/tests.yml, so a hang is named before the step is stopped.
+const UNIT_FILE_MINUTES = 3, COMPONENTS_MINUTES = 4, END_TO_END_MINUTES = 28;
 const failed = [];
 
-function run(program, args, env = {}, timeout = 0) {
-  const done = spawnSync(program, args, { cwd: DESKTOP, stdio: 'inherit', env: { ...process.env, ...env }, timeout });
-  const late = done.error?.code === 'ETIMEDOUT';
+function run(program, args, minutes, env = {}) {
+  const done = spawnSync(program, args, { cwd: DESKTOP, stdio: 'inherit', env: { ...process.env, ...env }, timeout: minutes * 60_000, killSignal: 'SIGKILL' });
+  const late = done.error?.code === 'ETIMEDOUT', name = args.find((arg) => arg.startsWith('test/'));
   if (done.error && !late) throw done.error;
-  if (done.status !== 0) failed.push(args.filter((arg) => arg.startsWith('test/')).join(' ') + (late ? ` (stopped after ${timeout / 60_000} minutes)` : ''));
+  if (late) console.error(`${name} did not end: stopped after ${minutes} minutes`);
+  if (done.status !== 0) failed.push(name);
 }
 
 function unit() {
-  run(process.execPath, ['--test', `--test-timeout=${ONE_NODE_TEST_MS}`, ...NODE_TESTS.map((name) => `test/${name}.test.js`)], {}, ONE_FILE_MS);
+  // One program per file: under "node --test" a file that never ends has no limit.
+  for (const name of NODE_TESTS) run(process.execPath, [`test/${name}.test.js`], UNIT_FILE_MINUTES);
   for (const name of PYTHON_TESTS) {
     const [python, ...args] = scriptCommand(pythonOf(path.join(DESKTOP, '..')), `test/${name}.py`);
-    run(python, args, {}, ONE_FILE_MS);
+    run(python, ['-u', ...args], UNIT_FILE_MINUTES);
   }
 }
 
-const hiddenWindow = (name, env) => run(electron, [...WINDOW_FLAGS, `test/${name}.js`], { AI_SLOTH_HIDDEN: '1', ...env });
-const components = () => hiddenWindow('components');
-const endToEnd = () => hiddenWindow('e2e');
-const endToEndToTheEnd = () => hiddenWindow('e2e', { E2E_ALL: '1' });
+const hiddenWindow = (name, minutes, env) => run(electron, [...WINDOW_FLAGS, `test/${name}.js`], minutes, { AI_SLOTH_HIDDEN: '1', ...env });
+const components = () => hiddenWindow('components', COMPONENTS_MINUTES);
+const endToEnd = () => hiddenWindow('e2e', END_TO_END_MINUTES);
+const endToEndToTheEnd = () => hiddenWindow('e2e', END_TO_END_MINUTES, { E2E_ALL: '1' });
 
 const GROUPS = { every: [unit, components, endToEnd], unit: [unit], components: [components], 'e2e-all': [endToEndToTheEnd] };
 const group = GROUPS[process.argv[2]];

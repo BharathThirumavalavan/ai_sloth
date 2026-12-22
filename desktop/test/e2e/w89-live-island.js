@@ -1,5 +1,3 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const SHOTS = process.env.ISLAND_SHOTS;
@@ -12,7 +10,7 @@ module.exports = (step, T) => {
     const keep = {}, files = ['group.json', 'progress.jsonl', 'docs/parked.md', 'docs/goals/chat1.md'];
     for (const f of files) keep[f] = fs.existsSync(path.join(fx.g, f)) ? fs.readFileSync(path.join(fx.g, f), 'utf8') : null;
     const scripts = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts');
-    const py = (code) => execFileSync('python3', ['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\nimport db\n${code}`, scripts, fx.g], { env: process.env, encoding: 'utf8' }).trim();
+    const py = (code) => fx.python(['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\nimport db\n${code}`, scripts, fx.g]).trim();
     let decision = null;
     try {
       const j = JSON.parse(keep['group.json']);

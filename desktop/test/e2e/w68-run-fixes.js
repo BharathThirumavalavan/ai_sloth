@@ -1,5 +1,3 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert, fx, path } = T;
   const SCRIPTS = path.join(__dirname, '../../../skill/scripts');
@@ -10,7 +8,7 @@ module.exports = (step, T) => {
     const chip = `document.querySelector('[data-finding="${k}"] [data-role]')?.textContent`;
     await T.js(`openFindings(); await refreshComments(); return 1`);
     await T.until('queued for the chat', `${chip} === 'sent to chat · waiting'`, 10000);
-    execFileSync('python3', ['-c', 'import sys, comments; comments.take_delivered(__import__("pathlib").Path(sys.argv[1]), sys.argv[2])', fx.g, T.SESSION], { cwd: SCRIPTS });
+    fx.python(['-c', 'import sys, comments; comments.take_delivered(__import__("pathlib").Path(sys.argv[1]), sys.argv[2])', fx.g, T.SESSION], { cwd: SCRIPTS });
     await T.js(`CM.key = ''; await refreshComments(); return 1`);
     await T.until('the chat has it: resolved', `${chip} === 'resolved'`, 10000);
     await T.shot('w68-10b-finding-resolved');
@@ -33,8 +31,8 @@ module.exports = (step, T) => {
   });
 
   step('w68 the origin line is one quiet grey line: its links are plain text in the line\'s type, no chip background or icon', async () => {
-    const slug = execFileSync('python3', ['-c', 'import sys, task_docs; print(task_docs.add(sys.argv[1], "agent:" + sys.argv[2], "Quiet origin", "# Quiet origin\\n\\nText.\\n")[0]["slug"])', fx.g, T.SESSION],
-      { cwd: SCRIPTS }).toString().trim();
+    const slug = fx.python(['-c', 'import sys, task_docs; print(task_docs.add(sys.argv[1], "agent:" + sys.argv[2], "Quiet origin", "# Quiet origin\\n\\nText.\\n")[0]["slug"])', fx.g, T.SESSION],
+      { cwd: SCRIPTS }).trim();
     await T.js(`TD.key = ''; await refreshTaskDocs(); openDoc('${slug}'); return 1`);
     const LINE = `.egroup.focus .view-taskdoc .doc-meta [data-origin]`;
     await T.until('the origin line', `!!document.querySelector('${LINE} [data-link="${CHAT}"]')`, 15000);

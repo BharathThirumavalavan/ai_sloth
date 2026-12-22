@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { windows } = require('../../main.js');
+const { WINDOWS } = require('../../systems');
 
 module.exports = (step, T) => {
   const { fx, fs, path } = T;
@@ -13,17 +14,15 @@ module.exports = (step, T) => {
     fs.writeFileSync(gj, JSON.stringify({ ...j, agents: { ...j.agents, ...agents }, sessions: { ...j.sessions, ...Object.fromEntries(started.map((n) => [n, `s-${n}`])) } }));
   };
   const chatOf = (n) => `S.team?.chats?.find((c) => c.name === '${n}')`;
-  const fakeCli = (name, body) => {
-    const file = path.join(fx.root, name);
-    fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-    process.env.AI_SLOTH_CLI = file;
-  };
+  // Windows has no signal that pauses a program, so there the bridge is not told of the reads instead.
+  const pause = (proc) => (WINDOWS ? Object.assign(proc.stdin, { write: () => true }) : proc.kill('SIGSTOP'));
+  const goOn = (proc) => (WINDOWS ? delete proc.stdin.write : proc.kill('SIGCONT'));
 
   step('W58 on load, a session that was running comes back with its history; one stopped by the user or never started stays as it is', async () => {
     const kept = keep(), log = path.join(fx.root, 'w58-back.log');
     withChats(['chat2', 'chat3'], { chat2: chat('plan'), chat3: chat('implement'), chat4: chat('review') });
     fs.writeFileSync(sp, JSON.stringify(['chat3']));
-    fakeCli('w58-back.sh', `echo "$@" >> ${log}`);
+    process.env.AI_SLOTH_CLI = fx.fakeCommand('w58-back.py', log);
     try {
       assert.deepEqual(await T.js('return window.sloth.sessionsBack()'), { ok: true, back: ['chat2'] }, 'the running session comes back; chat3 the user stopped and chat4 never started do not');
       assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} chat2\n`, 'by the usual resume, which finds its session in the task database');
@@ -34,12 +33,12 @@ module.exports = (step, T) => {
   });
 
   step('W58 a session brought back outside the window, after the terminal watch failed at start: its page stops saying it is stopped, from the terminal event alone', async () => {
-    const kept = keep(), where = path.join(fx.root, 'w58-watch.sock'), was = process.env.AI_SLOTH_PTY_SOCK, watching = [];
+    const kept = keep(), where = fx.hostAddress('w58-watch'), was = process.env.AI_SLOTH_PTY_SOCK, watching = [];
     const server = net.createServer((sock) => sock.once('data', (line) => {
       if (String(line).includes('"watch"')) watching.push(sock); else sock.end('{"ok":false}\n');
     })).listen(where);
     withChats(['chat2'], { chat2: chat('plan') });
-    fakeCli('w58-quiet.sh', 'exit 0');
+    process.env.AI_SLOTH_CLI = fx.fakeCommand('w58-quiet.py');
     try {
       await T.js('return refreshTeam()');
       await T.until('the session listed, stopped', `${chatOf('chat2')}?.state === 'stopped'`, 10000);
@@ -66,7 +65,7 @@ module.exports = (step, T) => {
   step('W58 a sessions read the bridge never answers is given up after 30 s, so the next read runs and shows the sessions as they are', async () => {
     const kept = keep(), bridge = [...windows.values()][0].bridge.proc;
     await T.until('no team read under way', '!S.busy.team', 15000);
-    process.kill(bridge.pid, 'SIGSTOP');
+    pause(bridge);
     try {
       await T.js('refreshTeam(); return null');
       await T.js('refreshTeam(); return null');
@@ -74,7 +73,7 @@ module.exports = (step, T) => {
       await T.until('the first given up within its bound, so the waiting read runs', `S.busy.team && !('team' in S.again)`, 35000);
       assert.match(await T.js(`return document.querySelector('#status').textContent`), /did not answer/, 'said, not swallowed');
     } finally {
-      process.kill(bridge.pid, 'SIGCONT');
+      goOn(bridge);
     }
     try {
       T.states({ [T.SESSION]: 'idle' });

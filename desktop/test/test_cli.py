@@ -22,6 +22,8 @@ GNUPG = D / "gnupg" if system.WINDOWS else Path(tempfile.mkdtemp(prefix="slg.", 
 LAUNCHER = HERE.parent / ("ai_sloth.cmd" if system.WINDOWS else "ai_sloth")
 SECRETS = "creden" + "tials"
 ALONE = {"creationflags": subprocess.DETACHED_PROCESS} if system.WINDOWS else {"start_new_session": True}
+HIDDEN = {"creationflags": subprocess.CREATE_NO_WINDOW} if system.WINDOWS else ALONE
+LONGEST_COMMAND = 60
 GROUP = """import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
@@ -74,9 +76,9 @@ os.environ.update({
     "PYTHONPATH": str(HERE), "FAKE_KEYRING_FILE": str(D / "keyring.json"), "AI_SLOTH_APP_NAME": "", "AI_SLOTH_DESKTOP": ""})
 
 
-def run(*args: str, cwd: Path = HOME_DIR, value: str = "") -> tuple[int, str, str]:
-    r = subprocess.run(system.script_command(HERE.parent / "cli.py", *args), cwd=cwd, input=value, capture_output=True, encoding="utf-8",
-                       check=False, timeout=120, **ALONE)
+def run(*args: str, value: str = "", console: dict = HIDDEN) -> tuple[int, str, str]:
+    r = subprocess.run(system.script_command(HERE.parent / "cli.py", *args), cwd=HOME_DIR, input=value, capture_output=True, encoding="utf-8",
+                       check=False, timeout=LONGEST_COMMAND, **console)
     return r.returncode, r.stdout.strip(), r.stderr.strip()
 
 
@@ -113,13 +115,13 @@ def check_shown() -> None:
     check("a session the task does not have is refused", run("logs", "two", "old")[2],
           "ai_sloth: this task has no session named old; it has: chat1 chat2")
     check("rm asks in a terminal only: with none, nothing is deleted",
-          [run("rm", "two")[2].endswith("Needs a yes from you in a terminal; nothing done."), task.is_dir()], [True, True])
+          [run("rm", "two", console=ALONE)[2].endswith("Needs a yes from you in a terminal; nothing done."), task.is_dir()], [True, True])
 
 
 def check_secrets() -> None:
     task = SPACES / "sloth-two"
     check("env-add NAME=value, and from a pipe for every task",
-          [run("env-add", "two", "OWN=own value ✓")[:2], run("env-add", "-g", "BOTH", value="shared")[:2]],
+          [run("env-add", "two", "OWN=own value ✓")[:2], run("env-add", "-g", "BOTH", value="shared", console=ALONE)[:2]],
           [(0, "saved OWN for Two; sessions use it with their use_secret tool"),
            (0, "saved BOTH for every task; sessions use it with their use_secret tool")])
     check("a value of every task reaches a session", secret_values.load_secrets(task, ["OWN", "BOTH", "NONE"]),
@@ -134,7 +136,7 @@ def check_secrets() -> None:
     write(D / "keyring.json", json.dumps({**kept, "ai_sloth|sloth-two/GOOD": "value-of-good"}))
     code = "import secret_values, sys; from pathlib import Path; print(secret_values.load_secrets(Path(sys.argv[1]), ['GOOD', 'BROKEN']))"
     r = subprocess.run([sys.executable, *system.UTF8, "-c", code, str(task)], cwd=HERE.parents[1] / "skill/scripts", capture_output=True, encoding="utf-8",
-                       check=True, timeout=120)
+                       check=True, timeout=LONGEST_COMMAND)
     check("one that cannot be read is not set at all, and is named in a warning", (r.stdout.strip(), r.stderr.strip()),
           ("{'GOOD': 'value-of-good'}", "Warning: the secret BROKEN could not be read, so it is not loaded."))
 
@@ -153,7 +155,8 @@ def check_gpg() -> None:
 
 def check_keyring_helper() -> None:
     def helper(*args: str, value: bytes = b"") -> tuple[int, bytes]:
-        r = subprocess.run(system.script_command(HERE.parent / "keyring_helper.py", *args), input=value, capture_output=True, check=False, timeout=120)
+        r = subprocess.run(system.script_command(HERE.parent / "keyring_helper.py", *args), input=value, capture_output=True, check=False,
+                           timeout=LONGEST_COMMAND)
         return r.returncode, r.stdout
 
     helper("set", "t/LINES", value="é\r\nline\n".encode())
@@ -172,8 +175,8 @@ def check_keyring_helper() -> None:
 
 
 def check_launcher() -> None:
-    r = subprocess.run([str(LAUNCHER), "start", "pla-9", "no such folder"], cwd=HOME_DIR, capture_output=True, encoding="utf-8", check=False,
-                       timeout=120)
+    r = subprocess.run([str(LAUNCHER), "start", "pla-9", "no such folder"], cwd=HOME_DIR, stdin=subprocess.DEVNULL, capture_output=True,
+                       encoding="utf-8", check=False, timeout=LONGEST_COMMAND)
     check("the launcher passes words with spaces and returns the exit code", (r.returncode, r.stderr.strip()),
           (1, "ai_sloth: no such folder: no such folder (the id comes first, then the folder: ai_sloth start [id] [folder])"))
 
@@ -187,9 +190,9 @@ else:
     check_gpg()
 check_launcher()
 check_keyring_helper()
-if shutil.which("gpgconf"):
-    subprocess.run(["gpgconf", "--homedir", str(GNUPG), "--kill", "gpg-agent"], capture_output=True, check=False, timeout=60)
-shutil.rmtree(D)
+portable.stop_gpg_agent(GNUPG)
+# An ending gpg agent can still hold its folder on Windows.
+shutil.rmtree(D, ignore_errors=system.WINDOWS)
 shutil.rmtree(GNUPG, ignore_errors=True)
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

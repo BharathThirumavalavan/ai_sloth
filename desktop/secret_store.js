@@ -1,15 +1,17 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { LINUX, scriptCommand } = require('./systems');
+const { LINUX, scriptCommand, gpgHome } = require('./systems');
 
 const KEY = 'ai_sloth-secrets';
 const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 let PYTHON = process.env.AI_SLOTH_PY;
 
+const gpgEnv = () => (process.env.GNUPGHOME ? { ...process.env, GNUPGHOME: gpgHome(process.env.GNUPGHOME) } : process.env);
+
 function gpg(args, input) {
   return new Promise((resolve) => {
-    const p = spawn('gpg', args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+    const p = spawn('gpg', args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true, env: gpgEnv() });
     const stop = setTimeout(() => p.kill(), 20000);
     let err = '';
     p.stderr.on('data', (d) => { err += d; });
@@ -58,7 +60,7 @@ async function toKeyring(ctx, shared, name, value, saved = new Date().toISOStrin
 
 function decrypt(file) {
   return new Promise((resolve) => {
-    const p = spawn('gpg', ['--quiet', '--batch', '--decrypt', file], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }), out = [];
+    const p = spawn('gpg', ['--quiet', '--batch', '--decrypt', file], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env: gpgEnv() }), out = [];
     const stop = setTimeout(() => p.kill(), 20000);
     p.stdout.on('data', (d) => out.push(d));
     p.on('error', () => { clearTimeout(stop); resolve(null); });

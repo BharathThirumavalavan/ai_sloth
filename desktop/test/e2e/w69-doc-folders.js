@@ -1,5 +1,3 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
   const DOCS = path.join(fx.g, 'docs');
@@ -146,7 +144,7 @@ module.exports = (step, T) => {
   });
 
   step('w69 Made by keeps only folders that hold a picked doc', async () => {
-    execFileSync('python3', ['-c', 'import sys, task_docs; task_docs.add(sys.argv[1], "agent:builder", "Agent folder doc", "# A\\n", "", "doc", "agents/Agent folder doc")', fx.g],
+    fx.python(['-c', 'import sys, task_docs; task_docs.add(sys.argv[1], "agent:builder", "Agent folder doc", "# A\\n", "", "doc", "agents/Agent folder doc")', fx.g],
       { cwd: T.path.join(__dirname, '../../../skill/scripts') });
     await T.js(`TD.dirs.add('agents'); TD.key = ''; await refreshTaskDocs(); return 1`);
     const madeByAgents = async () => {

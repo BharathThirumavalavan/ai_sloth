@@ -4,6 +4,7 @@ import importlib
 import os
 import shutil
 import stat
+import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -11,7 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skill/scripts"))
 system = importlib.import_module("system")
 
-LONGEST_RUN = 900
+# Shorter than the limit in tools/run-tests.js, so a hang says which line it is on.
+LONGEST_RUN = 170
 NOT_ALLOWED_TO_LINK = 1314
 STILL_RUNNING = 0x102
 
@@ -27,6 +29,16 @@ def skip(name: str, why: str) -> None:
 def leave_out_git_settings() -> None:
     # Git for Windows comes with settings that rewrite line ends.
     os.environ.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+
+
+def stop_gpg_agent(home: Path) -> None:
+    gpgconf = shutil.which("gpgconf")
+    if not gpgconf:
+        return
+    from_git = Path(gpgconf).with_name("msys-2.0.dll").is_file()
+    folder = system.rule_path(home).removeprefix("/") if from_git else str(home)
+    subprocess.run([gpgconf, "--homedir", folder, "--kill", "gpg-agent"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=False, timeout=60)
 
 
 def mode_of(path: Path) -> str:

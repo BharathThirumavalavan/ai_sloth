@@ -286,7 +286,7 @@ module.exports = (step, T) => {
     await clipboard.writeText('');
     await pick('a.txt', 'Copy path');
     const copied = (what, want) => T.until(what, async () => (await clipboard.readText()) === want, 3000).catch(async () => assert.equal(await clipboard.readText(), want, what));
-    await copied('the whole path is copied', path.join(fx.repo, 'a.txt'));
+    await copied('the whole path is copied', `${fx.repo}/a.txt`);
     await open('app/names.js', false);
     await pick('names.js', 'Copy relative path');
     await copied('the path inside the task\'s folder is copied', 'app/names.js');

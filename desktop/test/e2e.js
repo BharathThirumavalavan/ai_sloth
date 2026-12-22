@@ -3,11 +3,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { app, clipboard } = require('electron');
 const { makeFixture, fakePtyHost } = require('./fixture');
-const { driver, firstWindow, sleep, drawnRgb } = require('./drive');
+const { driver, endOnCrash, firstWindow, sleep, drawnRgb } = require('./drive');
+const { WINDOWS } = require('../systems');
 
+endOnCrash();
 const fx = makeFixture();
 Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
   AI_SLOTH_PTY_SOCK: fakePtyHost(fx),
@@ -16,8 +18,7 @@ Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_
   AI_SLOTH_CLAUDE_HOME: path.join(fx.root, 'claude-home'),
   PYTHON_KEYRING_BACKEND: 'fake_keyring.Keyring', FAKE_KEYRING_FILE: path.join(fx.root, 'keyring.json'),
   PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
-  CLAUDE_GROUP_CHECK_CMD: path.join(fx.root, 'model-stub'), MODEL_STUB_LOG: path.join(fx.root, 'model-stub.log') });
-fs.writeFileSync(process.env.CLAUDE_GROUP_CHECK_CMD, '#!/bin/sh\ncat > /dev/null\necho "$3" >> "$MODEL_STUB_LOG"\necho \'{"verdict": "match", "items": []}\'\n', { mode: 0o755 });
+  CLAUDE_GROUP_CHECK_CMD: fx.fakeCommand('model-stub.py', path.join(fx.root, 'model-stub.log'), 'sys.argv[3]', 'sys.stdin.read()\nprint(\'{"verdict": "match", "items": []}\')\n') });
 Object.assign(process.env, { FAKE_GITHUB_PULLS: path.join(fx.root, 'github-pulls.json'), FAKE_GITHUB_LOG: path.join(fx.root, 'github.log') });
 const keyringHolds =() => { try { return JSON.parse(fs.readFileSync(process.env.FAKE_KEYRING_FILE, 'utf8')); } catch { return {}; } };
 fs.mkdirSync(path.join(fx.root, 'skills', 'ponytail', 'skills', 'ponytail'), { recursive: true });
@@ -29,6 +30,8 @@ const { windows } = require('../main.js');
 
 const SHOTS = process.env.E2E_SHOTS || path.join(__dirname, 'shots');
 const SETTLE = 800;
+// Windows keeps no owner-only mode: the user's own folder does that there.
+const OWNER_ONLY = WINDOWS ? 0o666 : 0o600;
 const RULE = '─'.repeat(60);
 let wc, js, until, text, click, type, key, shot;
 const lastCall = () => fx.calls().at(-1);
@@ -39,13 +42,13 @@ const SKILL_SCRIPTS = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__di
 function tool(role, name, args) {
   const msgs = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
     { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }].map((m) => JSON.stringify(m)).join('\n') + '\n';
-  const out = spawnSync('python3', [path.join(SKILL_SCRIPTS, 'notepad_mcp.py'), path.join(SKILL_SCRIPTS, 'group.sh'), fx.issue, role],
-    { input: msgs, env: { ...process.env, SHARED_SPACE_ROOT: fx.root }, encoding: 'utf8', timeout: 30000 });
-  const res = JSON.parse(out.stdout.trim().split('\n')[1]).result;
+  const out = fx.python([path.join(SKILL_SCRIPTS, 'notepad_mcp.py'), path.join(SKILL_SCRIPTS, 'group.sh'), fx.issue, role],
+    { input: msgs, env: { ...process.env, SHARED_SPACE_ROOT: fx.root } });
+  const res = JSON.parse(out.trim().split('\n')[1]).result;
   return { error: res.isError, text: res.content[0].text };
 }
-const loadedSecret = (name) => execFileSync('python3', ['-c', 'import sys; from pathlib import Path; import secret_values; print(secret_values.load_secrets(Path(sys.argv[1]), [sys.argv[2]])[sys.argv[2]], end="")', fx.g, name],
-  { encoding: 'utf8', env: { ...process.env, PYTHONPATH: [SKILL_SCRIPTS, process.env.PYTHONPATH].join(path.delimiter) } });
+const loadedSecret = (name) => fx.python(['-c', 'import sys; from pathlib import Path; import secret_values; print(secret_values.load_secrets(Path(sys.argv[1]), [sys.argv[2]])[sys.argv[2]], end="")', fx.g, name],
+  { env: { ...process.env, PYTHONPATH: [SKILL_SCRIPTS, process.env.PYTHONPATH].join(path.delimiter) } });
 const commentCard = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
 const buttonWords = `(b) => b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')`;
 const pressOnComment = (id, label) => js(`[...document.querySelectorAll('${commentCard(id)} button')].filter((b) => (${buttonWords})(b) === ${JSON.stringify(label)}).at(-1).click()`);
@@ -53,7 +56,7 @@ const CARDS_PY = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname
 function newCard(spec, replaces) {
   const file = path.join(fx.root, 'spec.json');
   fs.writeFileSync(file, JSON.stringify(spec));
-  const made = JSON.parse(execFileSync('python3', [CARDS_PY, 'new', fx.g, file, ...(replaces ? ['--replaces', replaces] : [])], { encoding: 'utf8' }));
+  const made = JSON.parse(fx.python([CARDS_PY, 'new', fx.g, file, ...(replaces ? ['--replaces', replaces] : [])]));
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: SESSION, kind: 'card', card: made.id, version: made.version })}\n`);
   return made;
 }
@@ -296,7 +299,7 @@ step('a pasted picture becomes an attachment, is saved in the group folder, and 
   const sent = fx.rows('talk-sent.jsonl').at(-1);
   assert.equal(sent.files.length, 1);
   assert.equal(sent.files[0].kind, 'image');
-  assert.ok(sent.files[0].path.startsWith(path.join(fx.g, 'attachments') + path.sep) && fs.statSync(sent.files[0].path).size > 0, 'the picture is saved in the group folder');
+  assert.ok(sent.files[0].path.startsWith(`${fx.g}/attachments/`) && fs.statSync(sent.files[0].path).size > 0, 'the picture is saved in the group folder');
   assert.equal(lastCall()[2], `[from the user, message 5] here is the screenshot\n[attached by the user, open each with the Read tool: image ${sent.files[0].path}]`);
   await until('the picture shows in the chat', `(() => { const i = [...document.querySelectorAll('#items .you .thumb img')].at(-1); return i && i.complete && i.naturalWidth > 0; })()`);
   assert.equal(await js(`return document.querySelectorAll('#tray .chip').length`), 0);
@@ -790,7 +793,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   await until('saved and listed, the dialog closed', `!document.querySelector('dialog[open]') && document.querySelector('#grp-secrets .secret .grow')?.textContent === 'ACCESS_TOKEN'`);
   await statusIs('saved', 'Saved ACCESS_TOKEN.');
   assert.ok(!fs.readFileSync(file).includes(secret.slice(0, 4)), 'the file beside it holds only when it was saved');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(file).mode & 0o777, OWNER_ONLY);
   assert.deepEqual([keyringHolds()[`ai_sloth|${task}/ACCESS_TOKEN`], keyringHolds()[`ai_sloth|${task}/ACCESS_TOKEN#hint`]], [secret, 'tok-'], 'the value and its 4-character preview are in the keyring');
   assert.ok(!fs.readFileSync(path.join(fx.g, 'credentials', 'ACCESS_TOKEN.gpg')).includes(secret), 'the gpg copy is encrypted');
   assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes(secret), 'the value is nowhere in the window');
@@ -1223,7 +1226,7 @@ step('file editing: a made-up environment file opens for the user in the editor,
   key('S', ['control']);
   await until('Ctrl+S saved it: the tab\'s dot goes', `!${tab}.classList.contains('dirty')`);
   assert.equal(fs.readFileSync(file, 'utf8'), 'NAME=changed\n');
-  assert.deepEqual([fs.readFileSync(backup, 'utf8'), fs.statSync(backup).mode & 0o777], [first, 0o600], 'the old file is kept as one backup, for its owner only');
+  assert.deepEqual([fs.readFileSync(backup, 'utf8'), fs.statSync(backup).mode & 0o777], [first, OWNER_ONLY], 'the old file is kept as one backup, for its owner only');
   await typeOver('NAME=mine\n');
   fs.writeFileSync(file, 'NAME=theirs\n');
   key('S', ['control']);
@@ -1612,9 +1615,8 @@ step('a note shows Passed and Failed as status badges, and its screenshot opens 
 });
 
 step('a session\'s page has no header while it runs; stopped, its last screen and one card resume it on the model picked there, its own model picked first', async () => {
-  const log = path.join(fx.root, 'restart.log'), fake = path.join(fx.root, 'fake-group.sh'), sf = path.join(fx.hcDir, 'states.json');
-  fs.writeFileSync(fake, `#!/bin/sh\necho "$@ model=$CLAUDE_GROUP_MODEL_${SESSION.toUpperCase()}" >> ${log}\n`, { mode: 0o755 });
-  process.env.AI_SLOTH_CLI = fake;
+  const log = path.join(fx.root, 'restart.log'), sf = path.join(fx.hcDir, 'states.json');
+  process.env.AI_SLOTH_CLI = fx.fakeCommand('fake-group.py', log, `f"{args} model={env('CLAUDE_GROUP_MODEL_${SESSION.toUpperCase()}')}"`);
   const model = `document.querySelector('#resume-card [aria-haspopup=menu]')?.value`;
   await js(`showPeek(${JSON.stringify(SESSION)})`);
   await until('the session\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && activeTab()?.key === 'session:${SESSION}' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#peek-session').childElementCount`);
@@ -1858,13 +1860,12 @@ step('settings pages: approvals are set for every task or for this task only; co
 });
 
 step('tasks: the side bar lists the tasks opened in this app; the task board lists all, stops one from its card, switches the window to it and back, and removes it after a yes; New task is its own page', async () => {
-  const two = path.join(fx.root, 'sloth-two'), log = path.join(fx.root, 'cli.log'), fake = path.join(fx.root, 'fake-cli.sh');
+  const two = path.join(fx.root, 'sloth-two'), log = path.join(fx.root, 'cli.log');
   fs.mkdirSync(two);
   const twoCwd = path.join(fx.root, 'checkouts', 'two');
   fs.mkdirSync(twoCwd, { recursive: true });
   fs.writeFileSync(path.join(two, 'group.json'), JSON.stringify({ front: 'ai_sloth', task_title: 'Second task', cwd: { coordinator: twoCwd }, sessions: {} }));
-  fs.writeFileSync(fake, `#!/bin/sh\necho "$@ no_window=$AI_SLOTH_NO_WINDOW" >> ${log}\n`, { mode: 0o755 });
-  process.env.AI_SLOTH_CLI = fake;
+  process.env.AI_SLOTH_CLI = fx.fakeCommand('fake-cli.py', log, 'f"{args} no_window={env(\'AI_SLOTH_NO_WINDOW\')}"');
   await js(`dispatchEvent(new Event('focus'))`);
   await until('only the task opened here is in the side bar', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e' && document.querySelector('#grp-tasks .task-row.current') !== null`);
   const card = (issue) => `document.querySelector('#board-${issue}')`;
@@ -2184,8 +2185,10 @@ app.whenReady().then(async () => {
   } catch (e) { failed = 'setup'; console.log(`FAIL setup: ${e.stack}`); }
   if (keepGoing) console.log(failures.length ? `\n${done} of ${steps.length} steps passed; failed:\n${failures.map((x) => `  ${x.part}: ${x.name}`).join('\n')}` : `\nall ${steps.length} steps passed`);
   else console.log(failed ? `\nstopped at the first failure: ${done} of ${steps.length} steps passed` : `\nall ${steps.length} steps passed`);
-  try { execFileSync('gpgconf', ['--homedir', fx.gnupg, '--kill', 'gpg-agent']); } catch {}
-  await require('../changes').unsubscribeAll();
-  if (!process.env.KEEP) fs.rmSync(fx.root, { recursive: true, force: true });
+  try { execFileSync('gpgconf', ['--homedir', fx.gnupg, '--kill', 'gpg-agent'], { timeout: 60_000 }); } catch {}
+  try {
+    await require('../changes').unsubscribeAll();
+    if (!process.env.KEEP) fs.rmSync(fx.root, { recursive: true, force: true, maxRetries: 5 });
+  } catch (e) { console.error(`     note: ${fx.root} was not removed: ${e.message}`); }
   app.exit(failed ? 1 : 0);
-});
+}).catch((e) => { console.error(e); app.exit(1); });

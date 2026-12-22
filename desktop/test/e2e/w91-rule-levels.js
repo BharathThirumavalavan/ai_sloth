@@ -38,7 +38,7 @@ module.exports = (step, T) => {
       exact: { rule: 'C1', repo: fx.repo, reason: 'no way around it', findings, why: 'The licence text is fixed by the client' } };
     const file = path.join(fx.root, 'w91-spec.json'), cardsPy = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts/cards.py');
     fs.writeFileSync(file, JSON.stringify(spec));
-    const made = JSON.parse(require('child_process').execFileSync('python3', [cardsPy, 'new', fx.g, file, '--by', T.SESSION], { encoding: 'utf8' }));
+    const made = JSON.parse(fx.python([cardsPy, 'new', fx.g, file, '--by', T.SESSION]));
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: T.SESSION, kind: 'card', card: made.id, version: made.version })}\n`);
     await T.until('the grouped waiver card is pinned', `document.querySelector('#card .title')?.textContent === ${JSON.stringify(spec.title)} && !document.querySelector('#card').hidden`, 10000);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#card .kv')].map((k) => [k.firstChild.textContent, k.lastChild.textContent]).slice(1),

@@ -143,10 +143,9 @@ module.exports = (step, T) => {
     assert.ok(names.every((n) => n !== ed && n !== pn && /^terminal-[0-9a-f-]{36}$/.test(n)), 'new shells, new ids');
     for (const n of names) await T.js(`closeShell('${n}')`);
 
-    const log = path.join(fx.root, 'back.log'), fake = path.join(fx.root, 'fake-back.sh'), sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8');
+    const log = path.join(fx.root, 'back.log'), sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8');
     const gj = path.join(fx.g, 'group.json'), gjWas = fs.readFileSync(gj, 'utf8');
-    fs.writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${log}\n`, { mode: 0o755 });
-    process.env.AI_SLOTH_CLI = fake;
+    process.env.AI_SLOTH_CLI = fx.fakeCommand('fake-back.py', log);
     fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(gjWas), sessions: { [T.SESSION]: 's1' } }));
     fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(was), [T.SESSION]: undefined }));
     try {
@@ -234,10 +233,9 @@ module.exports = (step, T) => {
   });
 
   step('W55 the chat\'s tune button changes the session\'s model or effort: it restarts with its history; the start page has an Effort picker per step', async () => {
-    const { fx, fs, path } = T, log = path.join(fx.root, 'tune.log'), fake = path.join(fx.root, 'fake-tune.sh');
+    const { fx, fs, path } = T, log = path.join(fx.root, 'tune.log');
     const gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), j = JSON.parse(was);
-    fs.writeFileSync(fake, `#!/bin/sh\necho "$@|$CLAUDE_GROUP_MODEL_CHAT1|$CLAUDE_GROUP_EFFORT_CHAT1" >> ${log}\n`, { mode: 0o755 });
-    process.env.AI_SLOTH_CLI = fake;
+    process.env.AI_SLOTH_CLI = fx.fakeCommand('fake-tune.py', log, 'f"{args}|{env(\'CLAUDE_GROUP_MODEL_CHAT1\')}|{env(\'CLAUDE_GROUP_EFFORT_CHAT1\')}"');
     try {
       fs.writeFileSync(gj, JSON.stringify({ ...j, front: 'ai_sloth', agents: { ...j.agents, chat1: { role: 'helper', helper: true, model: 'opus', effort: 'high', label: 'Plan', step: 'plan' } } }));
       await T.js('return readTeam()');

@@ -21,6 +21,7 @@ import time
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skill/scripts"))
+import disk
 import system
 
 LIMIT = 50 * 1024 * 1024
@@ -296,7 +297,7 @@ def write(folder, path, text, hash, backups, force=False):
         raise ValueError(f"{path} is {encoding} text, which cannot hold {held!r}, so it was not saved.") from None
     keep = Path(backups) / real.relative_to(Path(folder).resolve())
     keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | system.NO_FOLLOW, 0o600)
+    fd = disk.open_unlinked(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     with os.fdopen(fd, "wb") as f:
         set_mode(f.fileno(), 0o600)
         f.write(old)

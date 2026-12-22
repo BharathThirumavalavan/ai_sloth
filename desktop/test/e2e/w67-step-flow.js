@@ -1,10 +1,9 @@
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
 
 module.exports = (step, T) => {
   const { fx, path } = T;
   const SCRIPTS = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts');
-  const py = (code) => execFileSync('python3', ['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\n${code}`, SCRIPTS, fx.g], { env: process.env, encoding: 'utf8' });
+  const py = (code) => fx.python(['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\n${code}`, SCRIPTS, fx.g]);
   const progressText = `(document.querySelector('[data-progress-panel="${T.SESSION}"]')?.textContent || '')`;
 
   step('W67 a change in the task database repaints the open Progress pane, with no click on Refresh', async () => {

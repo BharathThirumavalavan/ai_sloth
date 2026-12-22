@@ -1,14 +1,12 @@
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
-  const { execFileSync } = require('node:child_process');
   const SKILL = path.join(__dirname, '..', '..', '..', 'skill', 'scripts');
-  const GS = path.join(SKILL, 'group.sh');
   const env = () => ({ ...process.env, SHARED_SPACE_ROOT: fx.root });
   const FILE = 'review/int.tsx';
   const GROUP = path.join(fx.g, 'group.json');
   let keptGroup = null;
   const json = (r) => JSON.parse(r.text);
-  const gs = (...a) => execFileSync(GS, a, { env: env(), encoding: 'utf8' });
+  const gs = (...a) => fx.python([path.join(SKILL, 'group.py'), ...a], { env: env() });
   const comment = (id) => JSON.parse(gs('comment', fx.issue, 'list')).concat([]).find((c) => c.id === id)
     ?? fs.readFileSync(path.join(fx.g, 'comments.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.id === id).at(-1);
   const { commentCard: CARD, pressOnComment: press } = T;
@@ -65,7 +63,7 @@ module.exports = (step, T) => {
   });
 
   step('integration: a lint rule with a stand-in ESLint becomes a blocking comment the window shows', async () => {
-    const lintFile = JSON.parse(execFileSync('python3', [path.join(SKILL, 'rules.py'), 'show'], { env: env(), encoding: 'utf8' })).lint.file;
+    const lintFile = JSON.parse(fx.python([path.join(SKILL, 'rules.py'), 'show'], { env: env() })).lint.file;
     fs.mkdirSync(path.dirname(lintFile), { recursive: true });
     fs.writeFileSync(lintFile, JSON.stringify({ version: 1, rules: [{ id: 'L1', words: "Don't use useEffect without dependencies", approved: 'test',
       enforce: { javascript: { linter: 'eslint', plugin: 'eslint-plugin-react-hooks', rule: 'react-hooks/exhaustive-deps' } } }] }));
@@ -75,7 +73,7 @@ module.exports = (step, T) => {
     }
     const bin = path.join(fx.repo, 'node_modules', '.bin');
     fs.mkdirSync(bin, { recursive: true });
-    fs.writeFileSync(path.join(bin, 'eslint'), `#!/bin/sh\ncat >/dev/null\necho '[{"filePath": "x", "messages": [{"ruleId": "react-hooks/exhaustive-deps", "line": 3, "endLine": 3, "message": "React Hook useEffect has a missing dependency"}]}]'\n`, { mode: 0o755 });
+    fx.standIn(path.join(bin, 'eslint'), `#!/bin/sh\ncat >/dev/null\necho '[{"filePath": "x", "messages": [{"ruleId": "react-hooks/exhaustive-deps", "line": 3, "endLine": 3, "message": "React Hook useEffect has a missing dependency"}]}]'\n`);
     const out = JSON.parse(gs('comment', fx.issue, 'lint'));
     const lint = out.comments.find((c) => c.file === FILE);
     assert.ok(lint && lint.kind === 'lint' && lint.blocking && lint.rule === 'L1', JSON.stringify(out));
