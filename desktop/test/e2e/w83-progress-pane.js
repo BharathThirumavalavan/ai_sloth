@@ -103,7 +103,7 @@ module.exports = (step, T) => {
 
   step('W83 each pane card folds to its title and a count, and the fold is remembered through a repaint', async () => {
     const scripts = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts');
-    const py = (code) => require('node:child_process').execFileSync('python3', ['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\nimport db\n${code}`, scripts, fx.g], { env: process.env, encoding: 'utf8' }).trim();
+    const py = (code) => fx.python(['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\nimport db\n${code}`, scripts, fx.g]).trim();
     const item = py(`print(db.add_progress(g, kind='slice', title='W83 reminder reads the assigned technician', state='done', session='${T.SESSION}'))`);
     try {
       await T.js('showChat(); await setPane(true); return 1');

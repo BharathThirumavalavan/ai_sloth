@@ -87,6 +87,8 @@ class Host {
       t.clients.clear();
       for (const w of t.waiters || []) w();
       this.changed(name);
+      // On Windows node-pty keeps a thread for each ended terminal until it is told to end it.
+      if (WINDOWS) end(t);
     });
     this.changed(name);
     return { name, pid: p.pid };

@@ -1,5 +1,3 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert } = T;
   const onScreen = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`;
@@ -12,7 +10,7 @@ module.exports = (step, T) => {
     const { fx, fs, path } = T, files = ['group.json', 'inbox.jsonl'], keep = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(fx.g, f), 'utf8')]));
     const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8'), j = JSON.parse(keep['group.json']);
     const scripts = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts');
-    const py = (code, ...args) => execFileSync('python3', ['-c', `import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); g = Path(sys.argv[2])\n${code}`, scripts, fx.g, ...args], { env: process.env, encoding: 'utf8' }).trim();
+    const py = (code, ...args) => fx.python(['-c', `import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); g = Path(sys.argv[2])\n${code}`, scripts, fx.g, ...args]).trim();
     const hand = (n) => path.join(fx.g, 'docs', 'handoffs', `${n}.md`), goal = (n) => path.join(fx.g, 'docs', 'goals', `${n}.md`);
     const typed = (n, step, label, more = {}) => ({ role: 'helper', helper: true, model: 'opus', effort: 'medium', label, step, handoff: hand(n), ...more });
     const checks = (done, total) => `# Goal\n**By the end:** the reminder names the right technician\n**How we'll know:**\n${Array.from({ length: total }, (_, i) => `- [${i < done ? 'x' : ' '}] check ${i + 1}`).join('\n')}\n`;

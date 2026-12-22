@@ -16,13 +16,15 @@ function pythonOf(root, platform = process.platform) {
 
 const scriptCommand = (python, script, ...args) => [python, ...UTF8, script, ...args];
 
+const chosenCommand = (python, chosen) => (chosen.endsWith('.py') ? scriptCommand(python, chosen) : [chosen]);
+
 function terminalCommand(python, skill, chosen = process.env.HC) {
-  if (chosen && !/(^|[\\/])scripts[\\/]hc$/.test(chosen)) return [chosen];
+  if (chosen && !/(^|[\\/])scripts[\\/]hc$/.test(chosen)) return chosenCommand(python, chosen);
   return [python, '-I', ...UTF8, path.join(skill, 'scripts', 'ptyctl.py')];
 }
 
 function appCommand(python, desktop, chosen = process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN) {
-  if (chosen && !/(^|[\\/])ai_sloth$/.test(chosen)) return [chosen];
+  if (chosen && !/(^|[\\/])ai_sloth$/.test(chosen)) return chosenCommand(python, chosen);
   return scriptCommand(python, path.join(desktop, 'cli.py'));
 }
 
@@ -82,6 +84,14 @@ function bashProgram(from = HERE) {
   return ['..', '../..', '../../..'].map((up) => path.win32.join(git, up, 'bin/bash.exe')).find(from.isFile) ?? null;
 }
 
+function gpgHome(folder, from = HERE) {
+  if (from.platform !== 'win32' || !folder) return folder;
+  const gpg = onPath('gpg', from);
+  if (!gpg || !from.isFile(path.win32.join(gpg, '../msys-2.0.dll'))) return folder;
+  // The gpg of Git for Windows starts its agent only from a folder written the Unix way.
+  return slashes(folder, 'win32').replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
+}
+
 const systemVars = (env = process.env, platform = process.platform) => (platform === 'win32' ? { SYSTEMROOT: env.SYSTEMROOT ?? env.SystemRoot } : {});
 
 function replaceFile(source, target) {
@@ -94,4 +104,4 @@ function replaceFile(source, target) {
 }
 
 module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, terminalHostAddress, browserAddress,
-  defaultShell, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, systemVars, replaceFile };
+  defaultShell, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars, replaceFile };

@@ -706,8 +706,15 @@ const windowsWith = (files, env = {}) => ({ platform: 'win32', env: { Path: 'C:\
 
 test('the terminal and app commands start Python itself; a program the tests or the user chose is kept, the launchers are not', () => {
   const path = require('node:path'), cli = ['py', '-X', 'utf8', path.join('app', 'cli.py')], hc = ['py', '-I', '-X', 'utf8', path.join('skill', 'scripts', 'ptyctl.py')];
-  assert.deepEqual(['', '/x/skill/scripts/hc', 'C:\\x\\scripts\\hc', '/t/fake_hc.py'].map((v) => systems.terminalCommand('py', 'skill', v)), [hc, hc, hc, ['/t/fake_hc.py']]);
+  assert.deepEqual(['', '/x/skill/scripts/hc', 'C:\\x\\scripts\\hc', '/t/fake_hc.py'].map((v) => systems.terminalCommand('py', 'skill', v)), [hc, hc, hc, ['py', '-X', 'utf8', '/t/fake_hc.py']]);
   assert.deepEqual(['', '/x/desktop/ai_sloth', '/t/fake-cli'].map((v) => systems.appCommand('py', 'app', v)), [cli, cli, ['/t/fake-cli']]);
+});
+
+test('gpg gets its folder the Unix way only from the gpg of Git for Windows', () => {
+  const home = 'C:\\Users\\me\\gnupg', gits = 'C:\\Git\\cmd\\gpg.exe';
+  assert.equal(systems.gpgHome(home, windowsWith([gits, 'C:\\Git\\cmd\\msys-2.0.dll'])), '/c/Users/me/gnupg');
+  assert.deepEqual([[gits], []].map((files) => systems.gpgHome(home, windowsWith(files))), [home, home]);
+  assert.deepEqual([systems.gpgHome('/h/.gnupg', { platform: 'linux' }), systems.gpgHome(undefined, windowsWith([]))], ['/h/.gnupg', undefined]);
 });
 
 test('a new terminal opens the user\'s shell, PowerShell on Windows', () => {

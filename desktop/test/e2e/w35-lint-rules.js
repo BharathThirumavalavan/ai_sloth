@@ -9,12 +9,12 @@ module.exports = (step, T) => {
     { id: 'L3', words: 'No print calls', approved: 'w35', enforce: { python: { linter: 'ruff', rule: 'T201' } } }] };
   const ESLINT = `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify([{ filePath: path.join(fx.repo, 'app/reminders.js'),
     messages: [{ ruleId: 'no-console', message: 'Unexpected console statement.', line: 2, endLine: 2 }] }])}\nEOF\n`;
+  const installEslint = () => { fs.mkdirSync(BIN, { recursive: true }); fx.standIn(path.join(BIN, 'eslint'), ESLINT); };
 
   step('W35 the lint rules grouped by scope, one line each; Run a lint check lists every finding of the repository and adds a report notepad', async () => {
     fs.mkdirSync(NP, { recursive: true });
     fs.writeFileSync(path.join(NP, 'Lint rules.json'), JSON.stringify(RULES));
-    fs.mkdirSync(BIN, { recursive: true });
-    fs.writeFileSync(path.join(BIN, 'eslint'), ESLINT, { mode: 0o755 });
+    installEslint();
     fs.rmSync(path.join(fx.g, 'lint-repo.json'), { force: true });
     try {
       await T.openTab('rules');
@@ -52,7 +52,7 @@ module.exports = (step, T) => {
       await T.click('#status button');
       await T.until('Open shows the report', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('Findings')`, 10000);
       assert.deepEqual(await T.js(`return TD.docs.filter((d) => d.title.startsWith('Lint report')).map((d) => [d.kind, d.by])`), [['report', 'app']], 'listed under Reports, written by the app');
-      fs.rmSync(path.join(BIN, 'eslint'));
+      fs.rmSync(BIN, { recursive: true });
       await T.js(`openRules()`);
       await T.click(BTN);
       const said = `eslint isn't installed, so ${name} wasn't checked. Install it to check this repository.`;
@@ -64,7 +64,7 @@ module.exports = (step, T) => {
       for (let i = 0; i < 100 && reports().length < 2; i++) await T.sleep(100);
       const second = reports().map((n) => fs.readFileSync(path.join(DOCS, n), 'utf8')).find((t) => t.includes(said));
       assert.ok(second && second.indexOf('## Missing') < second.indexOf(said) && second.indexOf(said) < second.indexOf('## Findings'), 'Missing says the same line');
-      fs.writeFileSync(path.join(BIN, 'eslint'), ESLINT, { mode: 0o755 });
+      installEslint();
       await T.js(`openRules()`);
       await T.click(BTN);
       await T.until('found again', `document.querySelectorAll('.view-rules .lint-repo [data-finding]').length === 1`, 20000);

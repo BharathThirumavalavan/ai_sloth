@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import errno
 import json
 import os
 import subprocess
@@ -252,6 +253,15 @@ if LINKED:
     filetree.write(ROOT, "in_link.txt", "one\ntwo\nthree\n", filetree.read(ROOT, "in_link.txt", raw=True)["hash"], BACKUPS)
     check("write: through a link that stays inside, the file it leads to changes and the link stays a link",
           ((ROOT / "alpha.txt").read_text(), (ROOT / "in_link.txt").is_symlink()), ("one\ntwo\nthree\n", True))
+    (D / "backups-linked").mkdir()
+    portable.link(OUTSIDE / "private.txt", D / "backups-linked/alpha.txt")
+    try:
+        filetree.write(ROOT, "alpha.txt", "four\n", None, D / "backups-linked", force=True)
+        stopped = None
+    except OSError as e:
+        stopped = e.errno
+    check("write: a backup that is a link is not written through, and nothing is saved",
+          (stopped, (OUTSIDE / "private.txt").read_text(), (ROOT / "alpha.txt").read_text()), (errno.ELOOP, "not for the window\n", "one\ntwo\nthree\n"))
 for name, why in there([("out_link.txt", "out_link.txt is outside this folder, so it is not shown."),
                         ("../outside/private.txt", "../outside/private.txt is outside this folder, so it is not shown."),
                         (".git/HEAD", ".git/HEAD is not shown: .git folders are left out."),

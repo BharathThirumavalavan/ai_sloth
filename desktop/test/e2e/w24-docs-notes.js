@@ -1,7 +1,7 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
+  const promptOf = (session) => fx.python([path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, session],
+    { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }) });
   const DOCS = path.join(fx.g, 'docs');
   const index = () => fx.taskDb('SELECT slug, title, by, at, summary, kind, updated_by, updated_at FROM docs ORDER BY rowid');
   const addDoc = (d) => fx.taskDb('INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -288,8 +288,7 @@ module.exports = (step, T) => {
 
   step('w24 Edit turns the meaning into a field with Discard and Save: the unsaved dot; several words keep their own unsaved text; Esc discards one, Ctrl+S saves one and shows when it was edited', async () => {
     for (const [w, m] of [['stale', 'an old saved copy'], ['other', 'a second word']]) fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', [w, m, 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
-    const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-words'],
-      { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
+    const nextPrompt = () => promptOf('w24-words');
     assert.equal(nextPrompt(), '', 'a session\'s first prompt hears of no change: its start-up prompt had the list');
     await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'stale'); return 1`);
     const box = `document.querySelector('[data-dictionary] [data-word] textarea')`, meaningOf = `document.querySelector('[data-word] [data-meaning]')?.textContent`;
@@ -333,8 +332,7 @@ module.exports = (step, T) => {
 
   step('w24 Delete acts at once: the word is off the list and the count, the next word is picked, a running session hears of it once; Undo puts it back', async () => {
     fx.taskDb('INSERT INTO words (word, meaning, by, state, at) VALUES (?, ?, ?, ?, ?)', ['old term', 'a word nobody uses now', 'agent:builder', 'kept', '2026-12-16T00:00:00Z']);
-    const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-delete'],
-      { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
+    const nextPrompt = () => promptOf('w24-delete');
     nextPrompt();
     await T.js(`NOTES.key = ''; await refreshNotes(); openNoteItem('words', 'old term'); return 1`);
     await T.until('old term picked, counted', `${picked('old term')} && ${sideCount} === '2'`, 10000);
@@ -351,8 +349,7 @@ module.exports = (step, T) => {
   });
 
   step('w24 the + beside the search opens an empty word and meaning; Discard closes it; Add keeps it, picks it, counts it, and a running session hears of it once at its next prompt', async () => {
-    const nextPrompt = () => execFileSync('python3', [path.join(__dirname, '../../../skill/scripts/activity.py'), 'hook', fx.g, 'w24-add'],
-      { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '<w24>' }), encoding: 'utf8' });
+    const nextPrompt = () => promptOf('w24-add');
     nextPrompt();
     try {
       await T.js(`document.querySelector('#word-new').click(); return 1`);

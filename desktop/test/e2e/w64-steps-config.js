@@ -1,11 +1,9 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert, fx, fs, path } = T;
   const SCRIPTS = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts');
   const MINE = path.join(fx.root, 'steps'), NP = path.join(fx.root, 'notepads'), MAP = path.join(NP, 'steps.json'), V = '#view-settings';
   const OURS = ['Planning guidelines.md', 'Code guidelines.md'].filter((n) => !fs.existsSync(path.join(NP, n)));
-  const names = (stepId) => execFileSync('python3', [path.join(SCRIPTS, 'rules.py'), 'names', stepId], { encoding: 'utf8', env: process.env });
+  const names = (stepId) => fx.python([path.join(SCRIPTS, 'rules.py'), 'names', stepId]);
   const tag = (id) => T.js(`return document.querySelector('${V} [data-step="${id}"]')?.dataset.tag ?? null`);
   const typeIn = (sel, value) => T.js(`const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
   const pickMenu = async (value) => {
@@ -125,7 +123,7 @@ module.exports = (step, T) => {
     await confirm('Delete');
     await T.until('gone from the list', `!document.querySelector('${V} [data-step="security-check"]') && document.querySelectorAll('${V} [data-step]').length >= 9`, 15000);
     assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan'] }, 'the type left the guideline\'s list');
-    assert.ok(execFileSync('python3', [path.join(SCRIPTS, 'steps.py'), 'prompt', 'security-check'], { encoding: 'utf8', env: process.env }).includes('## Your step: Security check\n\nLook for secrets in the diff.'),
+    assert.ok(fx.python([path.join(SCRIPTS, 'steps.py'), 'prompt', 'security-check']).includes('## Your step: Security check\n\nLook for secrets in the diff.'),
       'a running session of the type still gets its prompt');
     await T.js(`go('chat'); setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); return 1`);
     await T.click('#chat-new');

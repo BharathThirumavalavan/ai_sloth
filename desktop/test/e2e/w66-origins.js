@@ -1,5 +1,3 @@
-const { execFileSync } = require('node:child_process');
-
 module.exports = (step, T) => {
   const { assert, fx } = T;
   const words = (sel) => T.js(`const el = document.querySelector(${JSON.stringify(sel)}).cloneNode(true); el.querySelectorAll('.icon').forEach((i) => i.remove()); return el.textContent`);
@@ -46,8 +44,8 @@ module.exports = (step, T) => {
   });
 
   step('w66 a doc an agent writes names the session\'s chat; the chat part opens it', async () => {
-    agentDoc = execFileSync('python3', ['-c', `import sys, task_docs; print(task_docs.add(sys.argv[1], "agent:${S1}", "Agent findings", "# Agent findings\\n\\nThe retry waits twice.\\n")[0]["slug"])`, fx.g],
-      { cwd: T.path.join(__dirname, '../../../skill/scripts') }).toString().trim();
+    agentDoc = fx.python(['-c', `import sys, task_docs; print(task_docs.add(sys.argv[1], "agent:${S1}", "Agent findings", "# Agent findings\\n\\nThe retry waits twice.\\n")[0]["slug"])`, fx.g],
+      { cwd: T.path.join(__dirname, '../../../skill/scripts') }).trim();
     await T.js(`TD.key = ''; await refreshTaskDocs(); return 1`);
     await openDocAt(agentDoc);
     assert.match(await words(LINE), /^Agent in chat Build · \d/);

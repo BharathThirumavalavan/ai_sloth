@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: [os-agnostic]
 
 permissions:
   contents: read
@@ -53,3 +54,30 @@ jobs:
             desktop/dist/ai_sloth-*.zip
             desktop/dist/ai_sloth-*.exe
           if-no-files-found: error
+      - name: Install it (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: |
+          MSYS_NO_PATHCONV=1 desktop/dist/ai_sloth-*-windows-setup.exe /S
+          installed="$(cygpath -u "$LOCALAPPDATA")/Programs/ai-sloth-desktop"
+          echo "APP=$installed/ai_sloth.exe" >> "$GITHUB_ENV"
+          echo "COMMAND=$installed/resources/app/ai_sloth.cmd" >> "$GITHUB_ENV"
+      - name: Install it (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" desktop/dist/ai_sloth-*.dmg
+          cp -R "$RUNNER_TEMP/dmg/ai_sloth.app" /Applications/
+          echo "APP=/Applications/ai_sloth.app/Contents/MacOS/ai_sloth" >> "$GITHUB_ENV"
+          echo "COMMAND=/Applications/ai_sloth.app/Contents/Resources/app/ai_sloth" >> "$GITHUB_ENV"
+      - name: Run the installed command and keep the installed app open for 20 seconds
+        timeout-minutes: 3
+        env:
+          AI_SLOTH_HIDDEN: "1"
+        run: |
+          "$COMMAND" version
+          "$COMMAND" ls
+          "$APP" & app=$!
+          sleep 20
+          kill -0 "$app"
+          kill "$app"

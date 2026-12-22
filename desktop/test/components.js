@@ -1,8 +1,9 @@
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { app, BrowserWindow } = require('electron');
-const { driver, sleep, drawnRgb } = require('./drive');
+const { driver, endOnCrash, sleep, drawnRgb } = require('./drive');
 
+endOnCrash();
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'activity-line', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab-menu', 'button-group',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'radio-list', 'slider', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
@@ -611,4 +612,4 @@ app.whenReady().then(async () => {
     console.error(e);
     app.exit(1);
   }
-});
+}).catch((e) => { console.error(e); app.exit(1); });

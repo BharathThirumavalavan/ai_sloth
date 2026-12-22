@@ -1,3 +1,5 @@
+const { defaultShell } = require('../../systems');
+
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const attach = (text) => fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), text);
@@ -50,7 +52,7 @@ module.exports = (step, T) => {
     await T.js('return refreshTeam()');
     const cwd = JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).cwd.coordinator;
     assert.deepEqual([fx.calls().filter((c) => c[0] === 'run').at(-1), await T.js(`return [${name}, document.querySelector('[data-shell-note="${t1}"]').hidden, ${team}, S.team.terminals]`)],
-      [['run', '--bg', '--no-parent', '--name', `${fx.issue}-${t1}`, '--label', `shell=${fx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash'], ['Terminal', true, team0, undefined]],
+      [['run', '--bg', '--no-parent', '--name', `${fx.issue}-${t1}`, '--label', `shell=${fx.issue}`, '--cwd', cwd, defaultShell()], ['Terminal', true, team0, undefined]],
       'a shell in the task\'s folder under its own label, its tab named Terminal; the sessions unchanged');
     await T.js(`${frameOf(t1)}.contentWindow.onTermInput('ls\\r')`);
     await T.until('what is typed reaches the shell', `${text}.includes('got:ls')`, 8000);

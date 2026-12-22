@@ -1,3 +1,5 @@
+const { slashes } = require('../../systems');
+
 module.exports = (step, T) => {
   const { assert } = T;
   const DIALOG = `document.querySelector('[data-scm-dialog="chat-new"]')`;
@@ -97,7 +99,7 @@ h, _ = handoffs.headings()
 print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change the reminder to read the current technician." for x in h["file_sections"]}}))`;
     let started = null;
     try {
-      const said = require('node:child_process').execFileSync('python3', ['-c', write, fx.g], { cwd: path.join(__dirname, '../../../skill/scripts') }).toString();
+      const said = fx.python(['-c', write, fx.g], { cwd: path.join(__dirname, '../../../skill/scripts') });
       assert.match(said, /^\(True, ["']Handoff saved/,`the Plan session writes its handoff; it said: ${said}`);
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the Plan chat row', `!!document.querySelector('#grp-chats [data-chat="chat1"]')`, 8000);
@@ -126,14 +128,14 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.until('the new Build chat picked', `/^chat\\d+$/.test(S.chatWith) && !['chat1', 'chat2'].includes(S.chatWith)`, 20000);
       started = await T.js('return S.chatWith');
       const agent = JSON.parse(fs.readFileSync(gj, 'utf8')).agents[started];
-      assert.deepEqual([agent.step, agent.after], ['implement', fs.realpathSync(file)], 'the Build session starts from the handoff file and nothing else');
+      assert.deepEqual([agent.step, slashes(agent.after)], ['implement', slashes(fs.realpathSync(file))], 'the Build session starts from the handoff file and nothing else');
       await T.js(`pickChat('chat1'); return 1`);
       await T.until('the handoff card again', `!!document.querySelector('${CARD} [data-handoff-send]')`, 10000);
       await T.click(`${CARD} [data-handoff-send]`);
       await T.until('the Send to menu again', `!!document.querySelector('[role=menu] [data-value="chat:chat2"]')`, 10000);
       await T.click('[role=menu] [data-value="chat:chat2"]');
       await T.until('the running Build session picked', `S.chatWith === 'chat2'`, 10000);
-      assert.deepEqual(T.lastCall(), ['send', `${fx.issue}-chat2`, `[from the user] Read this handoff in full: ${fs.realpathSync(file)}. Then tell me in a few lines what you take from it and what you will do next.`],
+      assert.deepEqual(T.lastCall().map((word) => slashes(word)), ['send', `${fx.issue}-chat2`, `[from the user] Read this handoff in full: ${slashes(fs.realpathSync(file))}. Then tell me in a few lines what you take from it and what you will do next.`],
         'the running Build session is told to read the handoff in full');
       await T.js(`pickChat('chat1'); return 1`);
       await T.until('the handoff card again', `!!document.querySelector('${CARD} [data-handoff-open]')`, 10000);

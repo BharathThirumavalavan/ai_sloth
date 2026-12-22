@@ -29,7 +29,7 @@ def run_store(verb: str, group: Path | None, *name: str, value: bytes | None = N
                           env={**os.environ, "ELECTRON_RUN_AS_NODE": "1"}, check=False).returncode
 
 
-def save(group: Path | None, name: str, value: bytes | None) -> bool:
+def save(group: Path | None, name: str, value: bytes) -> bool:
     if run_store("add", group, name, value=value):
         return False
     print(f"saved {name} for {named(group) if group else 'every task'}; sessions use it with their use_secret tool")
@@ -37,9 +37,11 @@ def save(group: Path | None, name: str, value: bytes | None) -> bool:
 
 
 def paste(group: Path | None, name: str) -> int:
-    value = None
     if sys.stdin.isatty():
         value = getpass.getpass(f"Paste {name} (hidden), then Enter: ", sys.stderr).strip(" \t").encode()
+    else:
+        # A program started from a Windows process with no console gets a new console, not our input, unless it is handed over.
+        value = sys.stdin.buffer.read()
     return 0 if save(group, name, value) else 1
 
 

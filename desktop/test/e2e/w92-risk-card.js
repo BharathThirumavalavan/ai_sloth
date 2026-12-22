@@ -12,7 +12,7 @@ module.exports = (step, T) => {
       what_will_happen: ['The command runs once, exactly as shown'], what_else_changes: [], after_approve_you_will_be_asked: [], exact };
     const file = path.join(fx.root, 'w92-spec.json'), cardsPy = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts/cards.py');
     fs.writeFileSync(file, JSON.stringify(spec));
-    const made = JSON.parse(require('child_process').execFileSync('python3', [cardsPy, 'new', fx.g, file, '--by', T.SESSION], { encoding: 'utf8' }));
+    const made = JSON.parse(fx.python([cardsPy, 'new', fx.g, file, '--by', T.SESSION]));
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: T.SESSION, kind: 'card', card: made.id, version: made.version })}\n`);
     await T.until('the risky-command card is pinned', `document.querySelector('#card .title')?.textContent === ${JSON.stringify(spec.title)} && !document.querySelector('#card').hidden`, 10000);
     await T.js(`document.querySelector('#card [aria-expanded="false"]')?.click()`);

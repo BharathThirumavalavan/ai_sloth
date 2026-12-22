@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process');
+const { WINDOWS } = require('../../systems');
 
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
@@ -432,6 +433,9 @@ module.exports = (step, T) => {
 
   step('w28 Refresh in the commit box\'s ⋮ reads the repository again at once: a file changed outside the window shows after the pick alone; Ctrl+R does the same; a read git fails shows its error with Retry in place of the rows, and Retry works once the cause is gone', async () => {
     const changes = '.group[data-group="changes"]', dotGit = path.join(fx.repo, '.git');
+    const config = path.join(dotGit, 'config'), kept = fs.readFileSync(config);
+    // Windows has no mode that keeps git out of a folder, so there its settings file is broken instead.
+    const readable = () => (WINDOWS ? fs.writeFileSync(config, kept) : fs.chmodSync(dotGit, 0o755));
     const row = `!!document.querySelector('#grp-changes .scm-file[data-path="app/w28-outside.txt"]')`, outside = path.join(fx.repo, 'app', 'w28-outside.txt');
     await T.openTab('scm');
     await T.until('the repository read', `!!document.querySelector('#grp-repos [data-repo-menu]')`, 10000);
@@ -449,17 +453,17 @@ module.exports = (step, T) => {
       fs.rmSync(outside);
       await T.js(`refreshHere()`);
       await T.until('Ctrl+R\'s refresh drops it again', `!${row}`, 10000);
-      fs.chmodSync(dotGit, 0);
+      if (WINDOWS) fs.writeFileSync(config, '[broken'); else fs.chmodSync(dotGit, 0);
       await T.js(`refreshHere()`);
       await T.until('the error in one line with Retry, the rows hidden', `document.querySelector('${changes} > .load-error')?.textContent === 'git cannot read ${path.basename(fx.repo)}.Retry'
         && getComputedStyle(document.querySelector('${changes} > .pane-body')).display === 'none' && !!document.querySelector('.group[data-group="repos"] > .load-error')`, 10000);
       await T.shot('w28-refresh-failed');
-      fs.chmodSync(dotGit, 0o755);
+      readable();
       await T.js(`document.querySelector('${changes} > .load-error [data-retry]').click()`);
       await T.until('Retry reads again: the rows back, no error line', `!document.querySelector('#side .load-error') && getComputedStyle(document.querySelector('${changes} > .pane-body')).display !== 'none'
         && !${row} && document.querySelectorAll('#grp-repos [data-repo-menu]').length === 1`, 10000);
     } finally {
-      fs.chmodSync(dotGit, 0o755);
+      readable();
       await T.js(`Scm.refresh = window.w28ScmRefresh`);
     }
   });

@@ -16,13 +16,12 @@ module.exports = (step, T) => {
   };
 
   step('W62 the task board: a card has no buttons; right click holds open, sessions, stop, hide, remove and copy, and the menu floats; Remove asks in a dialog, Cancel keeps the task, the yes removes it', async () => {
-    const task = path.join(fx.root, 'sloth-w62'), cwd = path.join(fx.root, 'checkouts', 'w62'), fake = path.join(fx.root, 'w62-cli.sh');
+    const task = path.join(fx.root, 'sloth-w62'), cwd = path.join(fx.root, 'checkouts', 'w62');
     fs.mkdirSync(task, { recursive: true });
     fs.mkdirSync(cwd, { recursive: true });
     fs.writeFileSync(path.join(task, 'group.json'), JSON.stringify({ front: 'ai_sloth', task_title: 'A task to remove', cwd: { coordinator: cwd }, sessions: {} }));
-    fs.writeFileSync(fake, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     const cli = process.env.AI_SLOTH_CLI;
-    process.env.AI_SLOTH_CLI = fake;
+    process.env.AI_SLOTH_CLI = fx.fakeCommand('w62-cli.py');
     try {
       await T.js(`refreshTasks().then(() => Board.toggle(true)); return 1`);
       await T.until('the board shows the task', `!!${CARD}`, 10000);
