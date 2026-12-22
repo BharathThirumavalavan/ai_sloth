@@ -540,6 +540,11 @@ const watchFolder = async (t, ignore, before = () => {}) => {
   const sent = [], { gather } = require('../changes.js');
   const sub = await require('@parcel/watcher').subscribe(root, gather(root, (paths) => sent.push(paths)), { ignore });
   t.after(() => sub.unsubscribe());
+  if (process.platform === 'darwin') {
+    // macOS may still report the writes made just before the watching began.
+    await new Promise((r) => setTimeout(r, 1000));
+    sent.length = 0;
+  }
   return { sent, write };
 };
 const waitFor = async (check, ms = 2000) => { for (let t = 0; t < ms && !check(); t += 25) await new Promise((r) => setTimeout(r, 25)); };
@@ -651,9 +656,14 @@ test('the window refreshes from events: no repeating timer but the diagram playe
   assert.deepEqual(timed, ['figure.js'], 'only the user-started diagram player uses a repeating timer');
 });
 
+const hostAddress = (name) => {
+  const fs = require('node:fs'), path = require('node:path');
+  // A socket's path is 104 bytes at most on macOS, whose own temporary folder is already half of that.
+  return process.platform === 'win32' ? `\\\\.\\pipe\\slp-${name}-${process.pid}` : path.join(fs.mkdtempSync('/tmp/slp-'), 'pty.sock');
+};
+
 test('the pty host tells a watcher when a terminal starts and when it ends', async () => {
-  const net = require('node:net'), os = require('node:os'), fs = require('node:fs'), path = require('node:path');
-  const where = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slp-')), 'pty.sock');
+  const net = require('node:net'), where = hostAddress('watched');
   const server = require('../ptyhost.js').serve(where);
   await new Promise((done) => server.once('listening', done));
   const said = [], watcher = net.createConnection(where);
@@ -661,7 +671,7 @@ test('the pty host tells a watcher when a terminal starts and when it ends', asy
   watcher.write(`${JSON.stringify({ cmd: 'watch' })}\n`);
   await waitFor(() => said.length);
   const runner = net.createConnection(where);
-  runner.write(`${JSON.stringify({ cmd: 'run', name: 'w-test', argv: ['true'] })}\n`);
+  runner.write(`${JSON.stringify({ cmd: 'run', name: 'w-test', argv: [process.execPath, '-e', '0'] })}\n`);
   await waitFor(() => said.filter((m) => m.changed).length >= 2, 5000);
   assert.deepEqual(said.map((m) => m.changed || m.ok), [true, 'w-test', 'w-test']);
   watcher.destroy();
@@ -670,8 +680,7 @@ test('the pty host tells a watcher when a terminal starts and when it ends', asy
 });
 
 test('watching terminals with no pty host running reports the error instead of crashing', async () => {
-  const os = require('node:os'), fs = require('node:fs'), path = require('node:path');
-  const where = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slp-')), 'pty.sock'), crashes = [], said = [];
+  const where = hostAddress('missing'), crashes = [], said = [];
   const crash = (e) => crashes.push(e.message);
   process.on('uncaughtException', crash);
   require('../ptyhost.js').watchHost(where, () => {}, (e) => said.push(e.code));
@@ -716,10 +725,11 @@ test('bash is Git for Windows\' own on Windows, found beside git, and never the 
   assert.equal(systems.bashProgram({ platform: 'darwin' }), 'bash');
 });
 
-test('the login shell prints every variable, line breaks too, with what macOS and Linux each have', () => {
-  const python = require('node:path').join(__dirname, '../../python/bin/python3'), { execFileSync } = require('node:child_process');
-  for (const platform of ['darwin', 'linux']) {
-    const out = execFileSync('/bin/sh', ['-c', systems.printEnvironment(python, platform)], { env: { PATH: '/usr/bin:/bin', TWO: 'a\nb=c' }, encoding: 'utf8' });
+test('the login shell prints every variable, line breaks too, with what macOS and Linux each have', { skip: process.platform === 'win32' && 'Windows has no login shell' }, () => {
+  const python = systems.pythonOf(require('node:path').join(__dirname, '../..')), { execFileSync } = require('node:child_process');
+  // The Linux way is not tried on macOS: older versions have an env without -0.
+  for (const platform of process.platform === 'darwin' ? ['darwin'] : ['darwin', 'linux']) {
+    const out = execFileSync('/bin/sh', ['-c', systems.printEnvironment(python, platform)], { env: { PATH: '/usr/bin:/bin', TWO: 'a\nb=c' }, encoding: 'utf8', timeout: 60_000 });
     assert.ok(out.split('\0').includes('TWO=a\nb=c'), platform);
   }
 });

@@ -6,6 +6,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+import portable
+
+portable.limit_run()
 HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-lists-", dir=os.environ.get("SLOTH_TEST_TMP")))
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D), CLAUDE_GROUP_CONFIG=str(D / "config" / "config.json"),

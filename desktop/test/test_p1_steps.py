@@ -7,6 +7,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import portable
+
+portable.limit_run()
 HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-p1-steps-", dir=os.environ.get("SLOTH_TEST_TMP")))
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D),
@@ -75,8 +78,8 @@ ask = lambda role, payload, wait=0.3: C.permission_ask(G, role, payload, wait, 0
 
 def answered(role, payload, choice, scope):
     with ThreadPoolExecutor(1) as pool:
-        got = pool.submit(ask, role, payload, 5)
-        while not any(p["state"] == "waiting" for p in C.permission_cards(G)):
+        got, latest = pool.submit(ask, role, payload, 5), time.monotonic() + 5
+        while not any(p["state"] == "waiting" for p in C.permission_cards(G)) and time.monotonic() < latest:
             time.sleep(0.02)
         pid = next(p["id"] for p in C.permission_cards(G) if p["state"] == "waiting")
         return call("permission_answer", id=pid, choice=choice, scope=scope), got.result()

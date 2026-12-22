@@ -10,8 +10,12 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import portable
+
 HERE = Path(__file__).resolve().parent
-D = Path(tempfile.mkdtemp(prefix="sloth-scm-", dir=os.environ.get("SLOTH_TEST_TMP")))
+D = Path(tempfile.mkdtemp(prefix="sloth-scm-", dir=os.environ.get("SLOTH_TEST_TMP"))).resolve()
+portable.limit_run()
+portable.leave_out_git_settings()
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D), CLAUDE_GROUP_CONFIG=str(D / "config.json"),
                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
                   GIT_COMMITTER_EMAIL="t@example.com", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="commit.gpgsign",
@@ -37,7 +41,7 @@ def new_repo(name: str, files: dict) -> tuple[Path, Path]:
     (group / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(repo)}}))
     ggit(repo, "init", "-q", "-b", "main")
     for path, text in files.items():
-        (repo / path).write_text(text)
+        (repo / path).write_text(text, newline="\n")
     if files:
         ggit(repo, "add", ".")
         ggit(repo, "commit", "-q", "-m", "start")
@@ -54,7 +58,7 @@ def groups(group: Path) -> dict:
 
 
 def team_counts(repo: Path) -> dict:
-    rows = bridge.SCM.team_changes(str(repo), bridge.SCM.changes_of(str(repo)))
+    rows = bridge.SCM.team_changes(bridge.slashed(repo), bridge.SCM.changes_of(bridge.slashed(repo)))
     return {row[0]: row[2] for row in rows if row[1] == "U"}
 
 
@@ -71,27 +75,30 @@ KEYS, KG = new_repo("keys", {"a.txt": "a\n"})
 keys = caller(KEYS, KG)
 for path in (".npmrc", "server.pem", "prod.tfvars", "node_modules/dep.js"):
     (KEYS / path).parent.mkdir(exist_ok=True)
-    (KEYS / path).write_text("token\n")
-(KEYS / "outside").symlink_to(D)
+    (KEYS / path).write_bytes(b"token\n")
+LISTED = ["U .npmrc", "U node_modules/dep.js", "U outside", "U prod.tfvars", "U server.pem"]
+if not portable.link(D, KEYS / "outside"):
+    LISTED.remove("U outside")
+    portable.skip("Source Control lists a link leading outside", "this Windows account may not make links")
 check("Source Control lists everything git status lists: key-like names, node_modules, a link leading outside",
-      groups(KG)["files"], ["U .npmrc", "U node_modules/dep.js", "U outside", "U prod.tfvars", "U server.pem"])
+      groups(KG)["files"], LISTED)
 check("Commit All stops at server.pem, then takes them all after the user's yes",
       (keys("scm_commit", message="all")["paths"], keys("scm_commit", message="all", force=True)["ok"], ggit(KEYS, "status", "--porcelain")), (["server.pem"], True, ""))
-hidden = bridge.diff("g", KG, str(KEYS), ".npmrc", "A", stage="changes")
-check("a key-like file's diff shows no content", hidden["error"].startswith("Content hidden: .npmrc"), True)
+shown = bridge.diff("g", KG, bridge.slashed(KEYS), ".npmrc", "A", commit=ggit(KEYS, "rev-parse", "HEAD"))
+check("a key-like file's diff shows its content to the user, as on the file page", (shown.get("error"), shown.get("after")), (None, "token\n"))
 
 CON, CG = new_repo("conflict", {"c1.txt": "base\n", "c2.txt": "base\n"})
 con = caller(CON, CG)
 ggit(CON, "checkout", "-q", "-b", "theirs")
 for path in ("c1.txt", "c2.txt"):
-    (CON / path).write_text("theirs\n")
+    (CON / path).write_bytes(b"theirs\n")
 ggit(CON, "commit", "-q", "-am", "theirs")
 ggit(CON, "checkout", "-q", "main")
 for path in ("c1.txt", "c2.txt"):
-    (CON / path).write_text("ours\n")
+    (CON / path).write_bytes(b"ours\n")
 ggit(CON, "commit", "-q", "-am", "ours")
 subprocess.run(["git", "-C", str(CON), "merge", "-q", "theirs"], capture_output=True, check=False)
-conflict_diff = bridge.diff("g", CG, str(CON), "c1.txt", "M", stage="changes")
+conflict_diff = bridge.diff("g", CG, bridge.slashed(CON), "c1.txt", "M", stage="changes")
 check("a conflicted file is listed as C; its diff is the file with its markers against HEAD (ours), not all added",
       (groups(CG)["files"], conflict_diff["before"], "<<<<<<< HEAD" in conflict_diff["after"], conflict_diff["add"]),
       (["C c1.txt", "C c2.txt"], "ours\n", True, 4))
@@ -108,7 +115,7 @@ check("Abort Merge ends the merge; with none in progress it is refused",
       (True, "", "Not aborted: no merge is in progress."))
 
 UNBORN, UG = new_repo("unborn", {})
-(UNBORN / "first.txt").write_text("1\n")
+(UNBORN / "first.txt").write_bytes(b"1\n")
 unborn = caller(UNBORN, UG)
 unborn("scm_stage", paths=["first.txt"])
 check("unstage in a repository with no commits yet works (git rm --cached)",
@@ -118,13 +125,13 @@ check("unstage in a repository with no commits yet works (git rm --cached)",
 CO, COG = new_repo("checkout", {"f.txt": "main\n", "g.txt": "g\n"})
 co = caller(CO, COG)
 ggit(CO, "checkout", "-q", "-b", "other")
-(CO / "f.txt").write_text("other\n")
+(CO / "f.txt").write_bytes(b"other\n")
 ggit(CO, "commit", "-q", "-am", "other")
 ggit(CO, "checkout", "-q", "main")
-(CO / "g.txt").write_text("g changed\n")
+(CO / "g.txt").write_bytes(b"g changed\n")
 carried = co("scm_checkout", branch="other")
 co("scm_checkout", branch="main")
-(CO / "f.txt").write_text("main changed\n")
+(CO / "f.txt").write_bytes(b"main changed\n")
 blocked = co("scm_checkout", branch="other")
 check("checkout: git decides; a change it can carry goes along, one it would overwrite gets the Stash offer",
       (carried["ok"], (CO / "g.txt").read_text(), blocked["ok"], blocked.get("dirty"),
@@ -133,19 +140,25 @@ check("checkout: git decides; a change it can carry goes along, one it would ove
 
 ODD, OG = new_repo("odd", {"a.txt": "a\n"})
 odd = caller(ODD, OG)
-latin = os.fsdecode(b"lat\xe9.txt")
-(ODD / latin).write_text("x\n")
+latin, NAME_KIND = "latß.txt", "outside ASCII"
+if sys.platform == "linux":
+    latin, NAME_KIND = os.fsdecode(b"lat\xe9.txt"), "that is not UTF-8"
+else:
+    portable.skip("a file name that is not UTF-8", "Windows and macOS allow none; a name outside ASCII is checked instead")
+(ODD / latin).write_bytes(b"x\n")
 listed = groups(OG)["files"]
-check("a file name that is not UTF-8 is listed by its own bytes, then staged and unstaged",
+check(f"a file name {NAME_KIND} is listed by its own bytes, then staged and unstaged",
       (listed, odd("scm_stage", paths=[latin])["ok"], groups(OG)["staged"], odd("scm_unstage", paths=[latin])["ok"]),
       ([f"U {latin}"], True, [f"A {latin}"], True))
 check("the same file is discarded, and the bridge's JSON carries its name both ways",
       (json.loads(json.dumps(latin)) == latin, odd("scm_discard", paths=[latin])["ok"], (ODD / latin).exists()),
       (True, True, False))
 (ODD / "ro").mkdir()
-(ODD / "ro" / "stuck.txt").write_text("s\n")
-(ODD / "loose.txt").write_text("l\n")
+(ODD / "ro" / "stuck.txt").write_bytes(b"s\n")
+(ODD / "loose.txt").write_bytes(b"l\n")
 (ODD / "ro").chmod(0o555)
+# On Windows a file another program has open is the one that cannot be deleted, whatever its folder allows.
+held = (ODD / "ro" / "stuck.txt").open()
 try:
     partial = odd("scm_discard", paths=["ro/stuck.txt", "loose.txt"])
     check("discard of untracked files does all it can, then names the ones that failed",
@@ -153,11 +166,12 @@ try:
            (ODD / "ro" / "stuck.txt").exists()),
           (False, True, False, True))
 finally:
+    held.close()
     (ODD / "ro").chmod(0o755)
 
 (ODD / "bin.dat").write_bytes(b"\0" * 10)
-(ODD / "big.txt").write_text("x\n" * 200_000)
-(ODD / "small.txt").write_text("1\n2\n")
+(ODD / "big.txt").write_bytes(b"x\n" * 200_000)
+(ODD / "small.txt").write_bytes(b"1\n2\n")
 counts = team_counts(ODD)
 check("team changes count lines of small untracked text files only; a binary or a big one is ?",
       (counts["small.txt"], counts["bin.dat"], counts["big.txt"]), ("2", "?", "?"))

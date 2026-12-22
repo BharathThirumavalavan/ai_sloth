@@ -8,19 +8,21 @@ const DESKTOP = path.join(__dirname, '..');
 const WINDOW_FLAGS = LINUX ? ['--no-sandbox', '--ozone-platform=x11'] : [];
 const NODE_TESTS = ['unit', 'viz', 'no-arbitrary', 'readable-text', 'outline', 'code-rules', 'secret_store'];
 const PYTHON_TESTS = ['test_bridge', 'test_p1_steps', 'test_calls', 'test_filetree', 'test_viz', 'test_cli', 'test_ptyhost', 'test_p1_lists', 'test_scm'];
+const ONE_NODE_TEST_MS = 5 * 60_000, ONE_FILE_MS = 20 * 60_000;
 const failed = [];
 
-function run(program, args, env = {}) {
-  const done = spawnSync(program, args, { cwd: DESKTOP, stdio: 'inherit', env: { ...process.env, ...env } });
-  if (done.error) throw done.error;
-  if (done.status !== 0) failed.push(args.filter((arg) => arg.startsWith('test/')).join(' '));
+function run(program, args, env = {}, timeout = 0) {
+  const done = spawnSync(program, args, { cwd: DESKTOP, stdio: 'inherit', env: { ...process.env, ...env }, timeout });
+  const late = done.error?.code === 'ETIMEDOUT';
+  if (done.error && !late) throw done.error;
+  if (done.status !== 0) failed.push(args.filter((arg) => arg.startsWith('test/')).join(' ') + (late ? ` (stopped after ${timeout / 60_000} minutes)` : ''));
 }
 
 function unit() {
-  run(process.execPath, ['--test', ...NODE_TESTS.map((name) => `test/${name}.test.js`)]);
+  run(process.execPath, ['--test', `--test-timeout=${ONE_NODE_TEST_MS}`, ...NODE_TESTS.map((name) => `test/${name}.test.js`)], {}, ONE_FILE_MS);
   for (const name of PYTHON_TESTS) {
     const [python, ...args] = scriptCommand(pythonOf(path.join(DESKTOP, '..')), `test/${name}.py`);
-    run(python, args);
+    run(python, args, {}, ONE_FILE_MS);
   }
 }
 

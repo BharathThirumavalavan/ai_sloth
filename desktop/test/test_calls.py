@@ -15,7 +15,10 @@ os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D),
 sys.path.insert(0, str(HERE.parent))
 import bridge
 import calls
+import portable
+from portable import system
 
+portable.limit_run()
 passed = failed = 0
 
 
@@ -33,17 +36,35 @@ G = D / "spaces" / "sloth-t"
 G.mkdir(parents=True)
 (G / "group.json").write_text(json.dumps({"front": "ai_sloth"}))
 
+
+def has_waiting_place(card: str) -> bool:
+    if not system.WINDOWS:
+        return (G / "ask-cards" / f"{card}.wait").exists()
+    try:
+        # This only asks whether the pipe is there; opening it would use up the one answer.
+        system._winapi.WaitNamedPipe(bridge.CL.NM.answer_address(G, card), 1)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def until_waiting(card: str) -> None:
+    for _ in range(100):
+        if has_waiting_place(card):
+            break
+        time.sleep(0.05)
+    time.sleep(0.3)
+
+
 PUSH = {"request": "skip tests", "wrong": "no proof", "why": "it may break", "better": "run the tests", "cost_of_request": "a bug", "cost_of_better": "two minutes"}
 check("no ask cards yet: an empty list", bridge.call("sloth-t", G, "ask_cards", {}), {"ok": True, "cards": []})
-mcp = subprocess.Popen([sys.executable, str(Path(bridge.CL.NM.__file__)), "group.sh", "sloth-t", "step1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                       text=True, env={**os.environ, "SHARED_SPACE_ROOT": str(G.parent)})
+mcp = subprocess.Popen(system.script_command(Path(bridge.CL.NM.__file__), "group.sh", "sloth-t", "step1"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                       encoding="utf-8", env={**os.environ, "SHARED_SPACE_ROOT": str(G.parent)})
+too_long = threading.Timer(60, mcp.kill)
+too_long.start()
 mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "push_back", "arguments": PUSH}}) + "\n")
 mcp.stdin.flush()
-for _ in range(100):
-    if (G / "ask-cards" / "a1.wait").exists():
-        break
-    time.sleep(0.05)
-time.sleep(0.3)
+until_waiting("a1")
 bridge.CL.NM.push_back(G, "chat2", PUSH)
 check("the task's ask cards, in the order they were made", [(c["id"], c["by"], c["answer"]) for c in bridge.call("sloth-t", G, "ask_cards", {})["cards"]],
       [("a1", "agent:step1", None), ("a2", "agent:chat2", None)])
@@ -55,6 +76,7 @@ check("an answer to a waiting session: the line, and that it has it now", (got["
 reply = json.loads(mcp.stdout.readline())
 mcp.stdin.close()
 mcp.wait(10)
+too_long.cancel()
 check("the session's own push_back call returns the user's answer as its result",
       (reply["id"], reply["result"]["isError"], reply["result"]["content"][0]["text"], (G / "ask-cards" / "a1.wait").exists()),
       (7, False, "The user answered card a1: You took the advice: run the tests.", False))
@@ -73,23 +95,31 @@ stray, answer = [], []
 waiter = threading.Thread(target=lambda: answer.append(bridge.CL.NM.wait_answer(G, cid)), daemon=True)
 reader = threading.Thread(target=lambda: stray.append((G / "ask-cards" / f"{cid}.wait").read_text()), daemon=True)
 waiter.start()
-reader.start()
-time.sleep(0.3)
+if system.WINDOWS:
+    portable.skip("another session reading the card's pipe gets nothing", "a card has no pipe file on Windows")
+    until_waiting(cid)
+else:
+    reader.start()
+    time.sleep(0.3)
 got = bridge.call("sloth-t", G, "ask_answer", {"card": cid, "option": 2})
 waiter.join(5)
-reader.join(5)
+if not system.WINDOWS:
+    reader.join(5)
 check("a step's cases_card call waits and returns the answer; another session reading the card's pipe gets nothing",
       (got["told"], answer[0] if answer else None, stray),
       ("The step1 was waiting for this answer and has it now.",
-       f"The user answered card {cid}: The user asks for changes to the cases: they say what in the chat.", [""]))
-cid = bridge.CL.NM.WAITING.match(bridge.CL.NM.push_back(G, "step1", PUSH)[1]).group(1)
-stray = []
-reader = threading.Thread(target=lambda: stray.append((G / "ask-cards" / f"{cid}.wait").read_text()), daemon=True)
-reader.start()
-time.sleep(0.3)
-bridge.call("sloth-t", G, "ask_answer", {"card": cid, "option": 2})
-reader.join(5)
-check("a session that holds another's card pipe never sees the user's answer", stray, [""])
+       f"The user answered card {cid}: The user asks for changes to the cases: they say what in the chat.", [] if system.WINDOWS else [""]))
+if system.WINDOWS:
+    portable.skip("a session that holds another's card pipe never sees the user's answer", "a card has no pipe file on Windows")
+else:
+    cid = bridge.CL.NM.WAITING.match(bridge.CL.NM.push_back(G, "step1", PUSH)[1]).group(1)
+    stray = []
+    reader = threading.Thread(target=lambda: stray.append((G / "ask-cards" / f"{cid}.wait").read_text()), daemon=True)
+    reader.start()
+    time.sleep(0.3)
+    bridge.call("sloth-t", G, "ask_answer", {"card": cid, "option": 2})
+    reader.join(5)
+    check("a session that holds another's card pipe never sees the user's answer", stray, [""])
 
 W = D / "spaces" / "sloth-w"
 W.mkdir()
