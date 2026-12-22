@@ -1,9 +1,16 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const ParcelWatcher = require('@parcel/watcher');
 
 const GROUP_IGNORE = ['**/credentials/**', '**/.git/**', '**/node_modules/**', '**/dist/**', '**/build/**', '**/.venv/**', '**/*.db-wal', '**/*.db-shm', '**/*.db-journal'];
 
-function gather(root, send, ms = 75) {
+// macOS reports a change under the folder's real address, even when it is watched through a link.
+function realFolder(dir) {
+  try { return fs.realpathSync.native(dir); } catch { return dir; }
+}
+
+function gather(dir, send, ms = 75) {
+  const root = realFolder(dir);
   const paths = new Set();
   let timer = null;
   const flush = () => { timer = null; const list = [...paths]; paths.clear(); send(list); };
@@ -26,7 +33,7 @@ function track(work) {
 }
 function subscribe(dir, callback, opts) {
   if (ending) return Promise.reject(new Error('the app is quitting'));
-  return track(ParcelWatcher.subscribe(dir, callback, opts).then((sub) => { live.add(sub); return sub; }));
+  return track(ParcelWatcher.subscribe(realFolder(dir), callback, opts).then((sub) => { live.add(sub); return sub; }));
 }
 function unsubscribe(sub) {
   if (!sub || !live.delete(sub)) return Promise.resolve();
