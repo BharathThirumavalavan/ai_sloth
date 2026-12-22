@@ -585,6 +585,18 @@ test('the group watcher skips big folders (node_modules, dist, build, .venv, .gi
   assert.deepEqual(w.sent, [['progress.jsonl']]);
 });
 
+test('a change reported under the real address of a linked folder keeps its short name', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-link-')));
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  const real = path.join(top, 'real'), link = path.join(top, 'link'), sent = [];
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link, 'junction');
+  require('../changes.js').gather(link, (paths) => sent.push(paths), 1)(null, [{ path: path.join(real, 'comments.jsonl') }]);
+  await waitFor(() => sent.length);
+  assert.deepEqual(sent, [['comments.jsonl']]);
+});
+
 test('reading the task database is no change: its temporary files are skipped, a write to the database still counts', async (t) => {
   const w = await watchFolder(t, require('../changes.js').GROUP_IGNORE, (write) => write('ai_sloth.db'));
   for (const f of ['ai_sloth.db-wal', 'ai_sloth.db-shm', 'ai_sloth.db-journal']) w.write(f);

@@ -7,7 +7,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
 (T / "check").write_text('#!/bin/sh\necho \'{"jargon": [], "unknown_terms": [], "stands_alone": true, "missing": ""}\'\n')
 (T / "check").chmod(0o755)
 os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), SHARED_SPACE_ROOT=str(T), CLAUDE_GROUP_CHECK_CMD=str(T / "check"),

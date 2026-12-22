@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
 STUB = T / "stub"
 STUB.write_text("#!/bin/sh\ncat >/dev/null\ncat \"$STUB_OUT\" 2>/dev/null || echo '{\"verdict\": \"match\", \"items\": []}'\n")
 STUB.chmod(0o755)
