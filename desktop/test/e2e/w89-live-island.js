@@ -27,18 +27,20 @@ module.exports = (step, T) => {
       await T.closeAllTabs();
       await T.js('return readTeam()');
       await T.openSession();
-      await T.until('the island with one agent working and the goal checks 0/1', `!${ISL}.hidden && ${ISL}.querySelector('.isl-n').textContent === '1' && ${ISL}.querySelector('.isl-goal').textContent === 'flag0/1'`, 10000);
+      await T.until('the island with one agent working and the goal checks 0/1', `!${ISL}.hidden && ${ISL}.querySelector('.isl-word').textContent === '1 agent working' && ${ISL}.querySelector('.isl-goal').textContent === 'flag0/1'`, 10000);
       const rest = await T.js(`const r = ${ISL}.querySelector('.isl').getBoundingClientRect(), c = document.querySelector('#chat-col').getBoundingClientRect();
         return [Math.round(r.height), c.right - r.right <= 24 && c.right - r.right >= 8, r.top - c.top <= 16, getComputedStyle(${ISL}.querySelector('.isl-a')).opacity, ${ISL}.querySelector('.isl-head').getAttribute('aria-expanded'),
           ${ISL}.querySelector('.isl-head').getAttribute('aria-label').includes('0 of 1 goal checks done')]`);
-      assert.deepEqual(rest, [44, true, true, '0', 'false', true], 'a 44 px pill at the top right of the chat, the title folded away, the goal checks in its name');
-      const frost = await T.js(`const s = getComputedStyle(${ISL}.querySelector('.isl')), f = getComputedStyle(document.querySelector('#chat-box'), '::before');
-        return [s.backdropFilter, s.backgroundColor.includes('/ 0.78') || /, 0\\.78\\)$/.test(s.backgroundColor), f.content, f.height, f.pointerEvents, getComputedStyle(document.querySelector('#chat')).paddingTop !== '60px']`);
-      assert.deepEqual(frost, ['blur(18px) saturate(1.4)', true, '""', '28px', 'none', true], 'a frosted pill over the messages and a 28 px fade at the chat top; no room kept above the messages');
+      assert.deepEqual(rest, [32, true, true, '0', 'false', true], 'a 32 px chip at the top right of the chat, the title folded away, the goal checks in its name');
+      const look = await T.js(`const s = getComputedStyle(${ISL}.querySelector('.isl')), f = getComputedStyle(document.querySelector('#chat-box'), '::before');
+        return [s.borderRadius, s.backdropFilter, s.backgroundColor.includes('/'), f.content, f.height, f.pointerEvents, getComputedStyle(document.querySelector('#chat')).paddingTop !== '60px']`);
+      assert.deepEqual(look, ['8px', 'none', false, '""', '28px', 'none', true], 'M3\'s elevated chip: 8 px corners on a solid surface, and a 28 px fade at the chat top; no room kept above the messages');
+      const shows = (part) => T.js(`const e = ${ISL}.querySelector('${part}'), r = e.getBoundingClientRect(), b = ${ISL}.querySelector('.isl').getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.left >= b.left && r.right <= b.right`);
+      assert.deepEqual([await shows('.isl-spin'), await shows('.isl-word'), await shows('.isl-chev'), await shows('.isl-idle')], [true, true, true, false], 'with no pointer on it: the spinner, the words and the arrow, all inside the chip');
       await shot('w89-island-rest');
       const under = await T.js(`const ch = document.querySelector('#chat'), b = ${ISL}.querySelector('.isl').getBoundingClientRect();
         const m = document.querySelector('#items table'); ch.scrollTop += m.getBoundingClientRect().top - b.top - 10;
-        const r = m.getBoundingClientRect(); return r.top < b.bottom && r.bottom > b.top && r.right > b.left && document.elementFromPoint(b.left + 10, b.top + 22).closest('[data-island]') != null`);
+        const r = m.getBoundingClientRect(); return r.top < b.bottom && r.bottom > b.top && r.right > b.left && document.elementFromPoint(b.left + 10, b.top + 16).closest('[data-island]') != null`);
       assert.equal(under, true, 'a message table scrolls under the pill, and the pill stays on top');
       await T.sleep(300);
       await shot('w89-island-scrolled');
@@ -49,7 +51,7 @@ module.exports = (step, T) => {
       await T.sleep(700);
       const hover = await T.js(`const t = ${ISL}.querySelector('.isl-title'); return [t.textContent, getComputedStyle(${ISL}.querySelector('.isl-a')).opacity, t.getBoundingClientRect().width > 100,
         ${ISL}.querySelector('.isl-hint').textContent, Math.round(${ISL}.querySelector('.isl').getBoundingClientRect().height)]`);
-      assert.deepEqual(hover, [GOAL, '1', true, 'checking the card closes', 44], 'hover widens it in place to the full goal and what the agent works on');
+      assert.deepEqual(hover, [GOAL, '1', true, 'checking the card closes', 32], 'hover widens it in place to the full goal and what the agent works on');
       await shot('w89-island-hover');
 
       await T.click('[data-island] .isl-head');
@@ -88,16 +90,24 @@ module.exports = (step, T) => {
       const hook = (e) => py(`import activity, json\nfrom pathlib import Path\nactivity.hook(Path(g), 'chat1', json.loads(${JSON.stringify(JSON.stringify(e))}))`);
       const args = { description: 'Check the island in the window', prompt: 'Look at the island', run_in_background: true };
       hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: args, tool_use_id: 'toolu_w89' });
-      await T.until('the hook\'s agent counted and shown as the hint', `${ISL}.querySelector('.isl-n').textContent === '2' && ${ISL}.querySelector('.isl-hint').textContent === 'Check the island in the window' && ${ISL}.querySelector('.isl-said').textContent === 'Check the island in the window'`, 10000);
+      await T.until('the hook\'s agent counted and shown as the hint', `${ISL}.querySelector('.isl-word').textContent === '2 agents working' && ${ISL}.querySelector('.isl-hint').textContent === 'Check the island in the window' && ${ISL}.querySelector('.isl-said').textContent === 'Check the island in the window'`, 10000);
       hook({ hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_input: args, tool_response: { isAsync: true, status: 'async_launched', agentId: 'aw89' } });
       hook({ hook_event_name: 'SubagentStop', agent_id: 'aw89', agent_type: 'general-purpose' });
-      await T.until('its stop marks it done', `${ISL}.querySelector('.isl-n').textContent === '1' && ${ISL}.querySelector('.isl-kind').textContent === 'Agent done'`, 10000);
+      await T.until('its stop marks it done', `${ISL}.querySelector('.isl-word').textContent === '1 agent working' && ${ISL}.querySelector('.isl-kind').textContent === 'Agent done'`, 10000);
       await T.click('[data-island] .isl-head');
       await T.until('the done row in the card', `[...${ISL}.querySelectorAll('.isl-row')].some((r) => r.textContent.includes('Check the island in the window') && r.querySelector('[aria-label^="Remove"]'))`, 5000);
       await shot('w89-island-agent-done');
       hook({ hook_event_name: 'SessionEnd', reason: 'other' });
       await T.until('the session\'s end closes its last working agent', `${ISL}.querySelector('.isl-idle') && !${ISL}.querySelector('.isl-idle').hidden`, 10000);
       T.key('Escape');
+      fs.writeFileSync(path.join(fx.g, 'docs', 'goals', 'chat1.md'), `# Goal\n**By the end:** ${GOAL}\n`);
+      await T.until('a goal with no checks says so', `${ISL}.querySelector('.isl-text')?.textContent === 'Goal · no checks yet' && ${ISL}.querySelector('.isl-goal').hidden`, 10000);
+      T.wc.sendInputEvent({ type: 'mouseMove', x: x - 600, y: y + 300 });
+      await T.js(`${ISL}.setOpen(false); document.activeElement.blur(); return 1`);
+      await T.until('the chip at rest', `${ISL}.querySelector('.isl').getBoundingClientRect().width < 120`, 8000);
+      assert.deepEqual([await T.js(`return ${ISL}.querySelector('.isl-word').textContent`), await shows('.isl-idle'), await shows('.isl-word'), await shows('.isl-chev'), await shows('.isl-spin'), await T.js(`return ${ISL}.querySelector('.isl-head').textContent.includes('check')`)],
+        ['Idle', true, true, true, false, false], 'idle, with no pointer on it: a dot, the word Idle and the arrow, never a tick');
+      await shot('w89-island-idle');
     } finally {
       if (decision) py(`c = db.task_db(g)\nc.execute("DELETE FROM decisions WHERE id = '${decision}'")\nc.commit()`);
       for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);

@@ -4,18 +4,17 @@
   background: linear-gradient(var(--screen), transparent); }
 .isl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.isl { position: relative; max-width: 100%; overflow: hidden; border-radius: 22px; color: var(--color-on-surface);
-  background: color-mix(in oklab, var(--color-surface-container-high) 78%, transparent); backdrop-filter: blur(18px) saturate(140%);
-  outline: 1px solid color-mix(in oklab, var(--color-on-surface) 6%, transparent); box-shadow: var(--shadow-level-3); transform-origin: right center; transition: box-shadow 200ms var(--isl-std), border-radius 250ms var(--isl-std);
+.isl { position: relative; max-width: 100%; overflow: hidden; border-radius: var(--radius-small); color: var(--color-on-surface);
+  background: var(--color-surface-container-high); box-shadow: var(--shadow-level-1); transform-origin: right center; transition: box-shadow 200ms var(--isl-std), border-radius 250ms var(--isl-std);
   --isl-tone: var(--color-primary); --isl-ring: color-mix(in oklab, var(--color-primary) 45%, transparent); }
-.isl-dock:hover .isl, .isl-dock:focus-within .isl { box-shadow: var(--shadow-level-4); }
-.isl[data-open] { min-width: min(480px, 100%); border-radius: 18px; }
+.isl-dock:hover .isl { box-shadow: var(--shadow-level-2); }
+.isl-dock .isl[data-open] { min-width: min(480px, 100%); border-radius: var(--radius-medium); box-shadow: var(--shadow-level-3); }
 .isl[data-kind="parked"] { --isl-tone: var(--color-warn-icon); --isl-ring: color-mix(in oklab, var(--color-warn-icon) 60%, transparent); }
 
-.isl-head { appearance: none; position: relative; overflow: hidden; box-sizing: border-box; width: 100%; height: 44px; margin: 0; padding: 0 10px 0 12px; border: 0;
-  border-radius: inherit; background: none; color: inherit; font: inherit; cursor: pointer; display: flex; align-items: center; }
-.isl-head:hover { background: color-mix(in oklab, var(--color-on-surface) 6%, transparent); }
-.isl-head:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.isl-head { appearance: none; position: relative; overflow: hidden; box-sizing: border-box; width: 100%; height: 32px; margin: 0; padding: 0 8px; border: 0;
+  border-radius: inherit; background: none; color: inherit; font: var(--text-label-large--font-weight) var(--text-label-large)/var(--text-label-large--line-height) var(--font-sans); white-space: nowrap; cursor: pointer; display: flex; align-items: center; }
+.isl[data-open] .isl-head { height: 40px; padding-inline: 16px 12px; }
+.isl-head:focus-visible { outline-offset: -3px; }
 
 .isl-fold { flex: none; display: grid; grid-template-columns: 0fr; min-width: 0; opacity: 0;
   transition: grid-template-columns 250ms var(--isl-out), opacity 100ms linear; }
@@ -23,26 +22,23 @@
 .isl-dock:hover .isl-fold:not(.isl-toast), .isl-dock:focus-within .isl-fold:not(.isl-toast), .isl[data-open] .isl-fold:not(.isl-toast) {
   grid-template-columns: 1fr; opacity: 1; transition: grid-template-columns 480ms var(--isl-in), opacity 220ms var(--isl-std) 60ms; }
 .isl-dock:hover .isl-b, .isl-dock:focus-within .isl-b, .isl[data-open] .isl-b { transition-delay: 0ms, 140ms; }
-.isl-dock:hover .isl-c, .isl-dock:focus-within .isl-c, .isl[data-open] .isl-c { transition-delay: 0ms, 200ms; }
 .isl-a { flex: 0 1 auto; }
 
-.isl-rule { flex: none; width: 1px; height: 20px; margin: 0 10px; background: var(--color-outline-variant); }
-.isl-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; font-size: 16px; line-height: 22px; font-weight: 700; }
-.isl-hint { max-width: 200px; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; font-size: 12px; line-height: 16px; color: var(--color-on-surface-variant); }
-.isl-chev { margin-left: 4px; color: var(--color-on-surface-variant); }
+.isl-rule { flex: none; width: 1px; height: 16px; margin: 0 8px; background: var(--color-outline-variant); }
+.isl-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.isl-hint { max-width: 200px; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; font-size: 13px; color: var(--color-on-surface-variant); }
+.isl-chev { flex: none; margin-left: 4px; color: var(--color-on-surface-variant); }
 
-.isl-spin { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
-.isl-spin > *, .isl-spin::before { grid-area: 1 / 1; }
-.isl-spin::before { content: ''; box-sizing: border-box; width: 21px; height: 21px; border: 3px solid var(--color-outline-variant); border-radius: 50%; }
-.isl-n { font-size: 12px; font-weight: 700; line-height: 1; }
-.isl-idle { flex: none; color: var(--color-primary); }
-.isl-goal { flex: none; display: flex; align-items: center; gap: 3px; margin-left: 10px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.isl-spin, .isl-idle { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.isl-idle::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--color-on-surface-variant); }
+.isl-word { flex: none; margin-left: 8px; }
+.isl-goal { flex: none; display: flex; align-items: center; gap: 4px; margin-left: 12px; font-variant-numeric: tabular-nums; }
 .isl-goal > .icon { color: var(--color-primary); }
 
-.isl-badge { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--isl-tone); background: color-mix(in oklab, var(--isl-tone) 18%, transparent); }
-.isl-two { display: flex; flex-direction: column; min-width: 0; margin-left: 8px; }
-.isl-kind { font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--isl-tone); }
-.isl-said { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 17px; font-weight: 600; }
+.isl-badge { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--isl-tone); }
+.isl-two { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: 8px; }
+.isl-kind { flex: none; font-weight: 700; color: var(--isl-tone); }
+.isl-said { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
 .isl-shine { position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
   background: linear-gradient(100deg, transparent 35%, color-mix(in oklab, var(--color-warn-icon) 35%, transparent) 50%, transparent 65%); }
 

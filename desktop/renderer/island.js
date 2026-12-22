@@ -51,8 +51,8 @@ const Island = (() => {
     const running = agents.filter((r) => r.state === 'working');
     const listed = agents.filter((r) => r.state === 'working' || (r.state === 'done' && Date.parse(r.at) > cut && !closed.has(agentKey(r))));
     const none = (glyph, text, cls) => M3.islandRow({ lead: M3.icon(glyph, { size: 18, cls }), text, quiet: true });
-    el.set({ title: s?.goal?.by_end || roleName(who), working: running.length, hint: running.at(-1)?.working_on || 'Idle', checks: checks.length ? [ticked({ s }), checks.length] : null, up, sections: [
-      [M3.islandRow({ lead: M3.icon('flag', { size: 18, cls: 'text-on-surface-variant' }), text: s?.goal ? `Goal · ${ticked({ s })} of ${plural(checks.length, 'check')}` : 'No goal yet',
+    el.set({ title: s?.goal?.by_end || roleName(who), working: running.length, word: running.length ? `${plural(running.length, 'agent')} working` : 'Idle', hint: running.at(-1)?.working_on || '', checks: checks.length ? [ticked({ s }), checks.length] : null, up, sections: [
+      [M3.islandRow({ lead: M3.icon('flag', { size: 18, cls: 'text-on-surface-variant' }), text: !s?.goal ? 'No goal yet' : checks.length ? `Goal · ${ticked({ s })} of ${plural(checks.length, 'check')}` : 'Goal · no checks yet',
         action: s?.goal && openButton('Open the goal file', () => openLink(`docs/goals/${who}.md`)) })],
       listed.length ? listed.map(agentRow) : [none('smart_toy', 'No agents working', 'text-on-surface-variant')],
       [d ? M3.islandRow({ lead: M3.icon('gavel', { size: 18, cls: 'text-primary' }), text: d.what, meta: `${roleName(sessionOf(d.by))} · task ${S.st?.name || S.info.issue} · ${hm(d.at)}`,
