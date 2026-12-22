@@ -15,7 +15,7 @@ def record(metric, value, **extra):
         target = Path(FILE)
         target.parent.mkdir(parents=True, exist_ok=True)
         row = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "metric": metric, "value": value, **extra}
-        with target.open("a", encoding="utf-8") as out:
+        with target.open("a", encoding="utf-8", newline="\n") as out:
             out.write(json.dumps(row, separators=(",", ":")) + "\n")
     except OSError:
         pass

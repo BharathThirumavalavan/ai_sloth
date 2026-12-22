@@ -1682,5 +1682,29 @@ check("agents_board: a session's background agents, each with its newest row; th
        bridge.call("sloth-ab", AB, "agents_board", {"role": "nobody"})["ok"]),
       ([("chat1/docs", "read progress.js", "done")], False))
 
+(BK / "w.txt").write_text("one\n")
+ggit(BK, "add", "w.txt")
+ggit(BK, "config", "core.autocrlf", "true")
+(BK / "w.txt").write_bytes(b"uno\r\n")
+bridge.system.WINDOWS = True
+try:
+    check("Windows: a path goes to the window with forward slashes, no path stays no path",
+          (bridge.slashed("C:\\work\\app"), bridge.slashed(None), bridge.slashed("")), ("C:/work/app", None, ""))
+    back = {"repo": str(BK).replace("/", "\\")}
+    check("Windows: a repository named with backslashes is this group's repository",
+          "error" in bridge.call("g", BG, "scm_remotes", back), False)
+    check("Windows: Stage block stores the line ends git stores, not the ones on disk",
+          (bridge.call("g", BG, "scm_stage_block", {**back, "path": "w.txt", "change": {**dict.fromkeys(bridge.SCM.BLOCK_KEYS, 1), "before": ["one"], "after": ["uno"]}})["ok"],
+           bridge.blob(str(BK), ":w.txt")), (True, b"uno\n"))
+finally:
+    bridge.system.WINDOWS = False
+check("a path with a backslash is left alone on the other systems", bridge.slashed("/w/a\\b"), "/w/a\\b")
+check("a file:// address becomes its path", bridge.local_path("file:///w/a%20b.png"), "/w/a b.png")
+ggit(BK, "config", "--unset", "core.autocrlf")
+(BK / ".gitignore").write_bytes(b"*.log\r\n")
+(BK / "junk.bin").write_text("x")
+check("Add to .gitignore keeps the file's line ends",
+      (bridge.call("g", BG, "scm_ignore", {"repo": str(BK), "paths": ["junk.bin"]})["ok"], (BK / ".gitignore").read_bytes()), (True, b"*.log\r\njunk.bin\r\n"))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

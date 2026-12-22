@@ -1,0 +1,97 @@
+'use strict';
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const WINDOWS = process.platform === 'win32', MACOS = process.platform === 'darwin', LINUX = process.platform === 'linux';
+const UTF8 = ['-X', 'utf8'];
+const HERE = { platform: process.platform, env: process.env, isFile: (file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false };
+const pathsOf = (platform) => (platform === 'win32' ? path.win32 : path.posix);
+
+function pythonOf(root, platform = process.platform) {
+  const local = platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python', bundled = platform === 'win32' ? 'python/python.exe' : 'python/bin/python3';
+  return [bundled, local].map((name) => path.join(root, name)).find((p) => fs.existsSync(p)) || path.join(root, bundled);
+}
+
+const scriptCommand = (python, script, ...args) => [python, ...UTF8, script, ...args];
+
+function terminalCommand(python, skill, chosen = process.env.HC) {
+  if (chosen && !/(^|[\\/])scripts[\\/]hc$/.test(chosen)) return [chosen];
+  return [python, '-I', ...UTF8, path.join(skill, 'scripts', 'ptyctl.py')];
+}
+
+function appCommand(python, desktop, chosen = process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN) {
+  if (chosen && !/(^|[\\/])ai_sloth$/.test(chosen)) return [chosen];
+  return scriptCommand(python, path.join(desktop, 'cli.py'));
+}
+
+const appName = (env = process.env) => (/^[a-z][a-z0-9_]{0,31}$/.test(env.AI_SLOTH_APP_NAME || '') ? env.AI_SLOTH_APP_NAME : 'ai_sloth');
+
+function terminalHostAddress(env = process.env, platform = process.platform, user = os.userInfo()) {
+  if (env.AI_SLOTH_PTY_SOCK) return env.AI_SLOTH_PTY_SOCK;
+  if (platform === 'win32') return `\\\\.\\pipe\\${appName(env)}-pty-${user.username}`;
+  const base = env.XDG_RUNTIME_DIR || path.posix.join(env.TMPDIR || env.TEMP || env.TMP || '/tmp', `ai_sloth-${user.uid}`);
+  return path.posix.join(base, `${appName(env)}-pty.sock`);
+}
+
+function browserAddress(folder, platform = process.platform) {
+  if (platform !== 'win32') return path.join(folder, 'browser.sock');
+  const key = crypto.createHash('sha256').update(path.win32.normalize(folder).toLowerCase()).digest('hex').slice(0, 16);
+  return `\\\\.\\pipe\\ai_sloth-browser-${key}`;
+}
+
+const defaultShell = (env = process.env, platform = process.platform) => (platform === 'win32' ? 'powershell.exe' : env.SHELL || 'bash');
+
+function printEnvironment(python, platform = process.platform) {
+  if (platform !== 'darwin') return 'command env -0';
+  // Older versions of macOS have an env without -0.
+  const program = `'${python.replaceAll('\'', '\'\\\'\'')}'`;
+  return `${program} -I -c 'import os, sys; sys.stdout.buffer.write(b"\\0".join(k + b"=" + v for k, v in os.environb.items()))'`;
+}
+
+const slashes =(file, platform = process.platform) => (platform === 'win32' && typeof file === 'string' ? file.replaceAll('\\', '/') : file);
+
+function inside(dir, file, platform = process.platform) {
+  const at = pathsOf(platform), rest = at.relative(dir, at.resolve(file));
+  return rest !== '' && rest !== '..' && !rest.startsWith(`..${at.sep}`) && !at.isAbsolute(rest);
+}
+
+function onPath(program, { env, isFile } = HERE) {
+  const at = path.win32, dirs = at.dirname(program) === '.' ? String(env.PATH ?? env.Path ?? '').split(';').filter(Boolean) : [''];
+  const endings = at.extname(program) ? [''] : String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').toLowerCase().split(';');
+  return dirs.flatMap((dir) => endings.map((end) => at.join(dir, program + end))).find(isFile) ?? null;
+}
+
+const quoted = (word) => `"${word.replaceAll('"', '""')}"`;
+
+function programToStart(argv, given = {}) {
+  const from = { ...HERE, ...given }, [program, ...args] = argv;
+  if (from.platform !== 'win32') return [program, args];
+  const file = onPath(program, from) || program;
+  if (!/\.(cmd|bat)$/i.test(file)) return [file, args];
+  // shortcut: cmd.exe still fills in %NAME% and stops at a line break; start the .exe or script behind the .cmd when that matters
+  return ['cmd.exe', `/d /s /c "${[file, ...args].map(quoted).join(' ')}"`];
+}
+
+function bashProgram(from = HERE) {
+  if (from.platform !== 'win32') return 'bash';
+  if (from.env.CLAUDE_CODE_GIT_BASH_PATH) return from.env.CLAUDE_CODE_GIT_BASH_PATH;
+  const git = onPath('git', from);
+  if (!git) return null;
+  return ['..', '../..', '../../..'].map((up) => path.win32.join(git, up, 'bin/bash.exe')).find(from.isFile) ?? null;
+}
+
+const systemVars = (env = process.env, platform = process.platform) => (platform === 'win32' ? { SYSTEMROOT: env.SYSTEMROOT ?? env.SystemRoot } : {});
+
+function replaceFile(source, target) {
+  try { fs.renameSync(source, target); } catch (e) {
+    if (!WINDOWS || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+    // Windows refuses to replace a file another program has open, but lets its text be written.
+    fs.copyFileSync(source, target);
+    fs.rmSync(source);
+  }
+}
+
+module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, terminalHostAddress, browserAddress,
+  defaultShell, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, systemVars, replaceFile };

@@ -151,7 +151,6 @@ os.environ.update(PYTHON_KEYRING_BACKEND="fake_keyring.Keyring", PYTHONPATH=str(
 (T / "keyring.json").write_text(json.dumps({f"ai_sloth|{G.name}/API_TOKEN": FAKE}))
 (G / "credentials").mkdir()
 (G / "credentials" / "API_TOKEN.keyring").write_text('{"saved": "2026-11-29T00:00:00Z"}')
-(G / "secrets.sh").symlink_to(HERE.parents[1] / "desktop/secrets.sh")
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -233,7 +232,7 @@ elif cmd == "rm":
 (D / "hc-live.json").write_text(json.dumps(live))
 """)
 (T / "hc").chmod(0o755)
-window.R.HC = str(T / "hc")
+os.environ["HC"] = window.R.HC = str(T / "hc")
 hc_calls = lambda: [json.loads(line) for line in (T / "hc-calls.jsonl").read_text().splitlines()] if (T / "hc-calls.jsonl").exists() else []
 acts = lambda: [c for c in hc_calls() if c[0] != "ls"]
 RUN = lambda name, cwd: ["run", "--bg", "--no-parent", "--name", f"{G.name}-run-{name}", "--label", f"shell={G.name}", "--label", "by=chat1", "--cwd", cwd, "bash"]

@@ -1,0 +1,12 @@
+Task helper: makes an ai_sloth task, starts, restarts and stops its sessions, and checks what they show the user.
+  group.sh team    <issue> <folder> [preset]                       make an ai_sloth task for that folder (no session starts)
+  group.sh helper  <issue> new <model> <effort> <type> [file] [on|off]   start a session of that type
+  group.sh restart <issue> <session>                               bring one session back with its history
+  group.sh stop    <issue>                                          stop every session; each keeps its history
+  group.sh note    <issue> <session> <info|question> "<text>" [report-file] [re:N]   leave a note for the user; re:N = it answers the user's message N
+  group.sh note    <issue> <session> question "<text>" --question "<q>" --why "<why>" --changes "<what each answer changes>" --if-no-answer "<what happens>" [--choice "<c>" ...]   the question card
+  group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the user's words hint at a form (ask_kind.py); --form overrides the hint, logged
+  group.sh report  <issue> <by> <report|plan|doc> "<title>" <file.md> [summary]   ai_sloth: a page, checked like a note; Mermaid blocks drawn
+  group.sh plan    <issue> [file by:<session>]                     publish the plan (new version, waiting for the user's yes); no file: is it agreed?
+  group.sh card    <issue> <file> by:<session> [re:N] [--replaces c<n>]   put an approval card on the user's screen
+  group.sh title   <issue> "<plain task name>"                     the task name shown above every note

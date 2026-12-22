@@ -8,13 +8,17 @@
   "scripts": {
     "start": "electron .",
     "lint": "eslint .",
-    "test": "node --test test/unit.test.js test/viz.test.js test/no-arbitrary.test.js test/readable-text.test.js test/outline.test.js test/code-rules.test.js test/secret_store.test.js && ../python/bin/python3 test/test_bridge.py && ../python/bin/python3 test/test_p1_steps.py && ../python/bin/python3 test/test_calls.py && python3 test/test_filetree.py && python3 test/test_viz.py && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/components.js && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
-    "test:all": "AI_SLOTH_HIDDEN=1 E2E_ALL=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
+    "test": "node tools/run-tests.js every",
+    "test:unit": "node tools/run-tests.js unit",
+    "test:components": "node tools/run-tests.js components",
+    "test:all": "node tools/run-tests.js e2e-all",
     "css": "tailwindcss -i renderer/tw.src.css -o renderer/tailwind.css --minify",
     "whiteboard": "node tools/build-whiteboard.js",
     "postinstall": "node tools/build-whiteboard.js",
     "preappimage": "node tools/build-whiteboard.js",
-    "appimage": "electron-builder --linux AppImage"
+    "appimage": "electron-builder --linux AppImage",
+    "dist:mac": "npm run whiteboard && electron-builder --mac --publish never -c.npmRebuild=false",
+    "dist:win": "npm run whiteboard && electron-builder --win --publish never -c.npmRebuild=false"
   },
   "build": {
     "appId": "ai_sloth",
@@ -48,6 +52,29 @@
       "executableName": "ai_sloth",
       "icon": "build/icons",
       "category": "Development"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "ai_sloth-${version}-mac-${arch}.${ext}",
+      "icon": "icons/512x512.png",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "publish": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": "x64"
+        }
+      ],
+      "artifactName": "ai_sloth-${version}-windows-setup.${ext}",
+      "icon": "icons/512x512.png",
+      "publish": null
     }
   },
   "devDependencies": {

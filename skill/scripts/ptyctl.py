@@ -17,53 +17,52 @@ answers. The commands are the ones herdr had, so the engine's calls stay as they
 import codecs
 import json
 import os
-import re
 import select
+import shutil
 import signal
-import socket
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import app_paths
+import system
+
 START_WAIT = float(os.environ.get("AI_SLOTH_PTY_START_WAIT", "15"))
-
-
-def sock_path(env=os.environ):
-    if env.get("AI_SLOTH_PTY_SOCK"):
-        return env["AI_SLOTH_PTY_SOCK"]
-    app = env.get("AI_SLOTH_APP_NAME", "")
-    app = app if re.fullmatch(r"[a-z][a-z0-9_]{0,31}", app) else "ai_sloth"
-    base = env.get("XDG_RUNTIME_DIR") or os.path.join(os.environ.get("TMPDIR", "/tmp"), f"ai_sloth-{os.getuid()}")
-    return os.path.join(base, f"{app}-pty.sock")
+LONGEST_SOCKET_PATH = 103 if system.MACOS else 107
+DETACH = "\x1c"
+CONSOLE_KEYS = {"H": "\x1b[A", "P": "\x1b[B", "M": "\x1b[C", "K": "\x1b[D", "G": "\x1b[H", "O": "\x1b[F",
+                "R": "\x1b[2~", "S": "\x1b[3~", "I": "\x1b[5~", "Q": "\x1b[6~"}
 
 
 def connect():
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.connect(sock_path())
-    return s
+    return system.connect(system.terminal_host_address())
 
 
 def host_command():
     electron = os.environ.get("AI_SLOTH_ELECTRON", "")
-    desktop = os.environ.get("AI_SLOTH_DESKTOP") or str(HERE.parent.parent / "desktop")
+    desktop = Path(os.environ.get("AI_SLOTH_DESKTOP") or HERE.parent.parent / "desktop")
     if electron and electron == os.environ.get("APPIMAGE"):
         return [electron, "--no-sandbox", "--pty-host"], {}
-    return [electron or os.path.join(desktop, "node_modules/electron/dist/electron"), os.path.join(desktop, "ptyhost.js")], {"ELECTRON_RUN_AS_NODE": "1"}
+    return [electron or str(app_paths.electron_of(desktop)), str(desktop / "ptyhost.js")], {"ELECTRON_RUN_AS_NODE": "1"}
 
 
 def start_host():
     cmd, extra = host_command()
-    if len(sock_path().encode()) > 107:
-        sys.exit(f"hc: the pty host's socket path is too long for the system (107 bytes at most): {sock_path()}")
-    if not os.access(cmd[0], os.X_OK):
+    address = system.terminal_host_address()
+    if not system.WINDOWS and len(address.encode()) > LONGEST_SOCKET_PATH:
+        sys.exit(f"hc: the pty host's socket path is too long for the system ({LONGEST_SOCKET_PATH} bytes at most): {address}")
+    if not shutil.which(cmd[0]):
         sys.exit(f"hc: the pty host cannot start: no program at {cmd[0]}")
     log = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "ai_sloth" / "pty-host.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "ab") as out:
         subprocess.Popen(cmd, env={**os.environ, **extra}, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
-                         start_new_session=True, cwd="/")
+                         cwd="/", **system.detached())
     end = time.time() + START_WAIT
     while time.time() < end:
         try:
@@ -82,7 +81,7 @@ def ask(req, start=False, timeout=None):
         s = start_host()
     with s:
         s.settimeout(timeout)
-        s.sendall((json.dumps(req) + "\n").encode())
+        s.sendall(frame(req))
         buf = b""
         while not buf.endswith(b"\n"):
             part = s.recv(65536)
@@ -118,17 +117,107 @@ def opts(args, takes, flags=()):
     return got, rest
 
 
+class Screen:
+    def __init__(self) -> None:
+        self.first, self.rest = True, b""
+
+    def ended(self, part: bytes) -> bool:
+        *lines, self.rest = (self.rest + part).split(b"\n")
+        for line in lines:
+            msg = json.loads(line)
+            if self.first:
+                self.first = False
+                if not msg.get("ok"):
+                    raise SystemExit(f"hc: {msg.get('error')}")
+            elif "o" in msg:
+                sys.stdout.buffer.write(msg["o"].encode("utf-8", "replace"))
+                sys.stdout.buffer.flush()
+            elif "x" in msg:
+                return True
+        return not part
+
+
+def frame(message: dict) -> bytes:
+    return (json.dumps(message) + "\n").encode()
+
+
 def attach(name, history):
-    import termios
-    import tty
     tty_in = sys.stdin.isatty()
     cols, rows = os.get_terminal_size() if tty_in else (120, 40)
     try:
         s = connect()
     except OSError:
         sys.exit("hc: no pty host is running (nothing is)")
-    s.sendall((json.dumps({"cmd": "attach", "name": name, "history": history, "cols": cols, "rows": rows}) + "\n").encode())
-    first, buf = True, b""
+    s.sendall(frame({"cmd": "attach", "name": name, "history": history, "cols": cols, "rows": rows}))
+    return follow_console(s, tty_in) if system.WINDOWS else follow_terminal(s, tty_in)
+
+
+def console_key(read: Callable[[], str]) -> str:
+    key = read()
+    if key in ("\x00", "\xe0"):
+        return CONSOLE_KEYS.get(read(), "")
+    if "\ud800" <= key <= "\udbff":
+        return key + read()
+    return "\x7f" if key == "\b" else key
+
+
+def send_typed(s: system.PipeChannel, tty_in: bool) -> None:
+    import msvcrt
+
+    decode, size = codecs.getincrementaldecoder("utf-8")("replace"), os.get_terminal_size() if tty_in else None
+    while True:
+        data = console_key(msvcrt.getwch) if tty_in else os.read(0, 4096)
+        if data == DETACH or data == b"":
+            return
+        # Windows tells no program that its window changed size, so it is read at each key.
+        if tty_in and (now := os.get_terminal_size()) != size:
+            size = now
+            s.sendall(frame({"r": [*size]}))
+        s.sendall(frame({"i": data if tty_in else decode.decode(data)}))
+
+
+def show_colours() -> None:
+    import ctypes
+
+    kernel, mode = ctypes.windll.kernel32, ctypes.c_ulong()
+    screen = ctypes.c_void_p(kernel.GetStdHandle(-11))
+    if kernel.GetConsoleMode(screen, ctypes.byref(mode)):
+        kernel.SetConsoleMode(screen, mode.value | 4)
+
+
+def follow_console(s: system.PipeChannel, tty_in: bool) -> int:
+    over, failed = threading.Event(), []
+
+    def read_screen() -> None:
+        screen = Screen()
+        try:
+            while not screen.ended(s.recv(65536)):
+                pass
+        except SystemExit as e:
+            failed.append(e)
+        finally:
+            over.set()
+
+    def read_keys() -> None:
+        try:
+            send_typed(s, tty_in)
+        finally:
+            if tty_in:
+                over.set()
+
+    show_colours()
+    for work in (read_screen, read_keys):
+        threading.Thread(target=work, daemon=True).start()
+    over.wait()
+    if failed:
+        raise failed[0]
+    return 0
+
+
+def follow_terminal(s, tty_in):
+    import termios
+    import tty
+    screen = Screen()
     saved = termios.tcgetattr(0) if tty_in else None
     resized = []
     signal.signal(signal.SIGWINCH, lambda *_: resized.append(1))
@@ -139,28 +228,13 @@ def attach(name, history):
         while True:
             if resized:
                 resized.clear()
-                c, r = os.get_terminal_size()
-                s.sendall((json.dumps({"r": [c, r]}) + "\n").encode())
+                s.sendall(frame({"r": [*os.get_terminal_size()]}))
             try:
                 ready, _, _ = select.select([s, 0], [], [])
             except InterruptedError:
                 continue
-            if s in ready:
-                part = s.recv(65536)
-                if not part:
-                    return 0
-                buf += part
-                *lines, buf = buf.split(b"\n")
-                for line in lines:
-                    msg = json.loads(line)
-                    if first:
-                        first = False
-                        if not msg.get("ok"):
-                            raise SystemExit(f"hc: {msg.get('error')}")
-                    elif "o" in msg:
-                        os.write(1, msg["o"].encode("utf-8", "replace"))
-                    elif "x" in msg:
-                        return 0
+            if s in ready and screen.ended(s.recv(65536)):
+                return 0
             if 0 in ready:
                 data = os.read(0, 4096)
                 if not data:
@@ -168,9 +242,9 @@ def attach(name, history):
                         return 0
                     ready = []
                     continue
-                if b"\x1c" in data:
+                if DETACH.encode() in data:
                     return 0
-                s.sendall((json.dumps({"i": decode.decode(data)}) + "\n").encode())
+                s.sendall(frame({"i": decode.decode(data)}))
     finally:
         if saved:
             termios.tcsetattr(0, termios.TCSADRAIN, saved)
@@ -209,6 +283,7 @@ def main(argv):
         o, rest = opts(args, {"name", "label", "cwd", "parent"}, {"bg", "no-parent", "outlive-parent", "no-notify", "keep"})
         if not rest:
             sys.exit("hc: run needs a command")
+        app_paths.prepare()
         name = (o.get("name") or [f"t{int(time.time() * 1000) % 100000}"])[0]
         labels = dict(l.split("=", 1) for l in o.get("label", []) if "=" in l)
         size = os.get_terminal_size() if sys.stdout.isatty() else os.terminal_size((120, 40))

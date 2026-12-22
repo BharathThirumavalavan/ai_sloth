@@ -1,6 +1,6 @@
 # Backend guide
 
-Checked against this worktree on 5 Dec 2026. Paths are relative to the repository root. The app has an Electron main process, a renderer, a long-running Python bridge, and a shell based session engine.
+Checked against this worktree on 5 Dec 2026. Paths are relative to the repository root. The app has an Electron main process, a renderer, a long-running Python bridge, and a Python session engine. `group.sh` below is the engine's command: a launcher of a few lines around `skill/scripts/group.py`.
 
 ## Main parts
 
@@ -9,7 +9,7 @@ Checked against this worktree on 5 Dec 2026. Paths are relative to the repositor
 | Electron main | Windows, IPC, task and session processes, file watchers, terminal socket | `desktop/main.js` |
 | Renderer | Chat, task board, Sessions board, files, source control, settings and other views | `desktop/renderer/app.js`, `desktop/renderer/shell.js` |
 | Python bridge | Task state, cards, comments, activity, docs, file operations, sessions and SCM calls | `desktop/bridge.py` |
-| Session engine | Prompts, starting and ending Claude sessions, handoffs, hooks and tool server | `skill/scripts/group.sh`, `skill/scripts/notepad_mcp.py` |
+| Session engine | Prompts, starting and ending Claude sessions, handoffs, hooks and tool server | `skill/scripts/group.py`, `skill/scripts/notepad_mcp.py` |
 | Pty host | Terminal processes, screen state and socket protocol | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py` |
 
 The renderer talks to the main process through the `window.sloth` API in `desktop/preload.js`. The main process validates bridge command names against its allowlist, then sends JSON lines to one `bridge.py` process for the window. The bridge dispatches commands through `COMMANDS` and the repository-specific SCM action table. Long-running terminal output uses the pty host socket instead of the bridge.
@@ -55,7 +55,8 @@ There is no periodic timer. Renderer event listeners refresh task state, files, 
 - `desktop/bridge.py`: command implementations and dispatch tables.
 - `desktop/renderer/refresh.js`: file-change routing.
 - `desktop/ptyhost.js`: terminal process and socket protocol.
-- `skill/scripts/group.sh`: task/session lifecycle and workflow commands.
+- `skill/scripts/group.py`: the list of task and session commands, and the file each one is in.
+- `skill/scripts/system.py`, `desktop/systems.js`: what differs between Linux, macOS and Windows.
 - `skill/scripts/activity.py`, `skill/scripts/comments.py`, `skill/scripts/db.py`: activity, review, and persistence.
 - `skill/scripts/session_tools.py`, `skill/scripts/notepad_mcp.py`: the prompt's Words block and session tools.
 - `skill/schema/`: task and app database schemas.

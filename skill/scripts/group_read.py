@@ -44,7 +44,7 @@ _bad = set()
 
 def jsonl(path):
     try:
-        lines = path.read_text(errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
     rows = []
@@ -59,7 +59,7 @@ def jsonl(path):
             if (str(path), i) not in _bad:
                 _bad.add((str(path), i))
                 try:
-                    with open(path.parent / "talk-errors.log", "a") as fh:
+                    with open(path.parent / "talk-errors.log", "a", encoding="utf-8", newline="\n") as fh:
                         fh.write(f"{now()} skipped {path.name} line {i}: {e}: {l[:200]}\n")
                 except OSError:
                     pass
@@ -70,7 +70,7 @@ def jsonl(path):
 
 def load(path, default):
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
 
@@ -103,7 +103,7 @@ def files_stamp(g):
 
 
 def record(g, name, row):
-    with open(g / name, "a") as fh:
+    with open(g / name, "a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(row) + "\n")
 
 
@@ -157,7 +157,7 @@ def hc_run(args):
     try:
         if hc_is_ours():
             return ptyctl.call(list(args), timeout=HC_TIMEOUT)[:2]
-        r = subprocess.run([HC, *args], capture_output=True, text=True, errors="replace", timeout=HC_TIMEOUT)
+        r = subprocess.run([HC, *args],capture_output=True, encoding="utf-8", errors="replace", timeout=HC_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.returncode, r.stdout
@@ -381,7 +381,7 @@ def git_run(cwd, *args, timeout=None, env=None):
     started = time.monotonic()
     timeout = timeout or (60 if SLOW_GIT & set(args[:2]) else 5)
     try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, text=True,
+        r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, encoding="utf-8",
                            errors="surrogateescape" if "-z" in args else "replace",
                            timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})})
     except OSError as e:

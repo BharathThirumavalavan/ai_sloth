@@ -66,7 +66,8 @@ def own_plugin(p):
     if not (p / ".claude-plugin/plugin.json").is_file():
         (p / ".claude-plugin").mkdir(parents=True, exist_ok=True)
         (p / "skills").mkdir(exist_ok=True)
-        (p / ".claude-plugin/plugin.json").write_text(json.dumps({"name": OWN, "description": "The user's own skills for ai_sloth sessions"}, indent=2) + "\n")
+        about = {"name": OWN, "description": "The user's own skills for ai_sloth sessions"}
+        (p / ".claude-plugin/plugin.json").write_text(json.dumps(about, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def plugins():
@@ -95,6 +96,10 @@ def front(text):
         elif key and line[:1] in (" ", "\t"):
             out[key] = f"{out[key]} {line.strip()}".strip()
     return None
+
+
+def description_of(skill_file: Path) -> str:
+    return (front(skill_file.read_text(encoding="utf-8", errors="replace")) or {}).get("description", "")
 
 
 def skill_dir(full):
@@ -163,7 +168,7 @@ def builtin():
 
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1] / "plugin"
-BUNDLED_PLUGIN = json.loads((PLUGIN_DIR / ".claude-plugin/plugin.json").read_text())["name"]
+BUNDLED_PLUGIN = json.loads((PLUGIN_DIR / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["name"]
 
 
 def overrides(g, role):
@@ -178,14 +183,14 @@ def overrides(g, role):
 
 def bundled():
     import steps
-    src = json.loads((PLUGIN_DIR / "skills/sources.json").read_text())
+    src = json.loads((PLUGIN_DIR / "skills/sources.json").read_text(encoding="utf-8"))
     rows = {r["name"]: r["source"] for r in src["skills"]}
     types = [(s.get("name") or i, s.get("icon") or "chat_bubble", s.get("skills") or []) for i, s in steps.offered().items()]
     out = {k: [] for k in src["sources"]}
     for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md")):
         n, full = f.parent.name, f"{BUNDLED_PLUGIN}:{f.parent.name}"
         out.setdefault(rows.get(n, "ai_sloth"), []).append({
-            "name": n, "full": full, "description": (front(f.read_text(errors="replace")) or {}).get("description", ""), "file": str(f),
+            "name": n, "full": full, "description": description_of(f), "file": str(f),
             "types": [{"name": t, "icon": i} for t, i, named in types if n in named or full in named]})
     return [{"source": k, "skills": v} for k, v in out.items() if v]
 
@@ -203,8 +208,7 @@ def listing():
         rows = []
         for f in sorted((p / "skills").glob("*/SKILL.md")):
             full = f"{p.name}:{f.parent.name}"
-            rows.append({"name": f.parent.name, "full": full, "description": (front(f.read_text(errors="replace")) or {}).get("description", ""),
-                         "file": str(f)})
+            rows.append({"name": f.parent.name, "full": full, "description": description_of(f), "file": str(f)})
         out.append({"plugin": p.name, "folder": str(p), "skills": rows})
     out.sort(key=lambda x: (x["plugin"] != OWN, x["plugin"]))
     return {"folder": str(d), "plugins": out, "bundled": bundled(), "builtin": builtin()}
@@ -235,7 +239,7 @@ def new(name):
     if d.exists():
         return {"problems": [f"There is already a skill {OWN}:{name}."]}
     d.mkdir(parents=True)
-    (d / "SKILL.md").write_text(TEMPLATE.read_text().replace("{name}", name))
+    (d / "SKILL.md").write_text(TEMPLATE.read_text(encoding="utf-8").replace("{name}", name), encoding="utf-8", newline="\n")
     return {"made": f"{OWN}:{name}", "file": str(d / "SKILL.md")}
 
 
@@ -254,7 +258,7 @@ def main(argv):
         out = listing()
     elif cmd == "read" and len(args) == 1:
         d = skill_dir(args[0]) or bundled_dir(args[0])
-        out = {"problems": [f"There is no skill {args[0]}."]} if d is None else {"skill": args[0], "file": str(d / "SKILL.md"), "text": (d / "SKILL.md").read_text()}
+        out = {"problems": [f"There is no skill {args[0]}."]} if d is None else {"skill": args[0], "file": str(d / "SKILL.md"), "text": (d / "SKILL.md").read_text(encoding="utf-8")}
     elif cmd == "save" and len(args) == 1:
         out = save(args[0], sys.stdin.read())
     elif cmd == "new" and len(args) == 1:
@@ -264,7 +268,7 @@ def main(argv):
     elif cmd == "import" and args == ["--list"]:
         have = {f"{p.name}:{f.parent.name}" for p in plugins() for f in (p / "skills").glob("*/SKILL.md")}
         out = [{"name": n, "skill": n if root else f"{OWN}:{n}", "ticked": n in TICKED, "here": (n if root else f"{OWN}:{n}") in have,
-                "description": (front((path / "SKILL.md").read_text(errors="replace")) or {}).get("description", "")}
+                "description": description_of(path / "SKILL.md")}
                for n, (path, root) in sources().items()]
     elif cmd == "import":
         refresh = "--refresh" in args

@@ -433,8 +433,8 @@ function wireGroup(g) {
     else if (file) {
       openDropped(file, g.id);
       if (zone !== 'centre') splitTab(g.id, fileTab(file).key, zone, { moveIt: true });
-    } else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !e.ctrlKey, beside: g.id });
-    else if (from !== g.id) setLayout(Layout.move(S.layout, key, from, g.id, Infinity, { copy: e.ctrlKey }));
+    } else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !(e.ctrlKey || e.metaKey), beside: g.id });
+    else if (from !== g.id) setLayout(Layout.move(S.layout, key, from, g.id, Infinity, { copy: e.ctrlKey || e.metaKey }));
   });
 }
 

@@ -12,8 +12,8 @@ import re
 import sys
 from pathlib import Path
 
-RULES = Path(os.environ.get("READABLE_RULES", os.path.expanduser("~/.claude/readable/rules.md")))
-SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND", os.path.expanduser("~/.claude/readable/shorthand.md")))
+RULES = Path(os.environ.get("READABLE_RULES") or os.path.expanduser("~/.claude/readable/rules.md"))
+SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND") or os.path.expanduser("~/.claude/readable/shorthand.md"))
 OWN = Path(__file__).resolve().parent.parent / "roles/words.md"
 LEAD = re.compile(r"^(the|a|an|this|that|our|your|its|both|no) ", re.I)
 NOUN = r"(?:the|a|an|one|this|that|each|every|its|your|my|our|no|first|next|last|\d+)\s+"
@@ -21,7 +21,7 @@ NOUN = r"(?:the|a|an|one|this|that|each|every|its|your|my|our|no|first|next|last
 
 def rows(path, section=None):
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         if section:
             text = text.split(section, 1)[1].split("\n## ", 1)[0]
     except (OSError, IndexError):
@@ -62,7 +62,7 @@ def words(text, g, flagged=()):
     low = {t.lower(): t for t in terms}
     title = ""
     try:
-        title = json.loads((g / "group.json").read_text()).get("task_title") or ""
+        title = json.loads((g / "group.json").read_text(encoding="utf-8")).get("task_title") or ""
     except (OSError, ValueError):
         pass
     state = {g.name: f"this task ({title})"} if title else {}

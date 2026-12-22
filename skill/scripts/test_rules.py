@@ -389,7 +389,7 @@ saved = rules.lint_rules()[0][-1]
 ok("K19 said in chat, approved on the card: the react rule lands in Lint rules.json with its scope, plugin and options",
    done[0] and "every repository that uses react" in done[1] and (saved["id"], saved["words"], saved["scope"]) == ("L4", said, "react")
    and saved["enforce"] == react_card["exact"]["enforce"])
-prompt_row = (HERE / "group.sh").read_text()
+prompt_row = (HERE.parent / "roles" / "secrets.md").read_text(encoding="utf-8")
 ok("K20 a session is told how to turn a rule said in chat into a lint-rule card", "| lint-rule |" in prompt_row)
 
 ES_RULE = {"linter": "eslint", "rule": "react-hooks/exhaustive-deps", "plugin": "eslint-plugin-react-hooks"}

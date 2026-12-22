@@ -100,7 +100,7 @@ check("the bridge no longer lists or changes learnings", [k for k in ("learnings
 jwt = lambda claims: "e30." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".sig"
 VALUES = {"OLD_JWT": jwt({"exp": 1000}), "NEW_JWT": jwt({"exp": 4102444800}), "API_KEY": "plain_value"}
 asked = []
-LS.NM.secret_values = lambda g, names: asked.append(list(names)) or {n: VALUES.get(n, "") for n in names}
+LS.secret_values.load_secrets = lambda g, names: asked.append(list(names)) or {n: VALUES.get(n, "") for n in names}
 (G / "credentials").mkdir()
 for n in VALUES:
     (G / "credentials" / f"{n}.gpg").write_text("")

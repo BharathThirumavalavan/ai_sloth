@@ -10,11 +10,12 @@ from pathlib import Path
 import notepad_mcp
 import skill_install
 import steps
+import system
 import user_skills
 
 T = Path(tempfile.mkdtemp())
 HOME = T / "claude"
-os.environ["AI_SLOTH_CLAUDE_HOME"] = str(HOME)
+os.environ.update(AI_SLOTH_CLAUDE_HOME=str(HOME), PYTHONUTF8="1")
 HERE = Path(__file__).resolve().parent
 for part in ("steps", "schema"):
     shutil.copytree(HERE.parent / part, T / "root" / part)
@@ -54,21 +55,22 @@ ok("U3 Retry while it is still missing keeps the card open",
 own = make_skill(HOME / "skills" / "deep-research")
 done, said = notepad_mcp.answer_card(G, "a1", 1)
 ok("U4 Retry after the user installed it links it for that step, not copied",
-   done and (POINTER / "deep-research").is_symlink() and (POINTER / "deep-research").resolve() == own.resolve()
+   done and system.is_folder_link(POINTER / "deep-research") and (POINTER / "deep-research").resolve() == own.resolve()
    and cards()[0]["answer"]["option"] == 1)
 ok("U4b the running session needs a restart: a card says so, with Restart",
    said.endswith("Restart this step to use the skill.") and cards()[1]["kind"] == "user_skill_restart"
    and cards()[1]["options"] == user_skills.RESTART and cards()[1]["title"].startswith("Restart this step"))
-FAKE_GROUP = T / "group.sh"
-FAKE_GROUP.write_text('#!/bin/sh\necho "$@" > "$SHARED_SPACE_ROOT/restarted"\necho "started step3 for step research"\n')
-FAKE_GROUP.chmod(0o755)
-user_skills.GROUP_SH = FAKE_GROUP
+FAKE_GROUP = T / "group.py"
+FAKE_GROUP.write_text('import os, sys\nfrom pathlib import Path\n'
+                      'Path(os.environ["SHARED_SPACE_ROOT"], "restarted").write_text(" ".join(sys.argv[1:]))\n'
+                      'print("started step3 for step research")\n')
+user_skills.GROUP_COMMAND = FAKE_GROUP
 done, said = notepad_mcp.answer_card(G, "a2", 1)
-ok("U4c Restart restarts that session through group.sh restart",
+ok("U4c Restart restarts that session through the engine's restart command",
    done and (T / "restarted").read_text().split() == ["restart", "group", "step2"] and said.startswith("started"))
 user_skills.check(G, "step3", "research")
 ok("U5 a skill that is there is linked at step start with no card",
-   len(cards()) == 2 and (G / "prompts/user-skills-step3/skills/deep-research").is_symlink())
+   len(cards()) == 2 and system.is_folder_link(G / "prompts/user-skills-step3/skills/deep-research"))
 ok("U6 a step with no user skills links nothing and asks nothing",
    user_skills.check(G, "step4", "plan") == [] and len(cards()) == 2)
 shutil.rmtree(own)

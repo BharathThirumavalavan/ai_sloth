@@ -42,6 +42,7 @@ import sys
 from pathlib import Path
 
 import disk
+import system
 
 SETTINGS_DIR = Path.home() / ".config/ai_sloth"
 OLD_DIR = Path.home() / ".config/claude-group"
@@ -102,7 +103,7 @@ def tilde(path):
 
 def load(path, default):
     try:
-        return json.loads(Path(path).read_text())
+        return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
 
@@ -132,7 +133,7 @@ def folder_preset(name):
     if not f.is_file():
         return None
     try:
-        p = json.loads(f.read_text())
+        p = json.loads(f.read_text(encoding="utf-8"))
     except ValueError as e:
         raise Wrong(f"{tilde(f)} is not valid JSON: {mistake_at(e)}") from e
     if not isinstance(p, dict) or set(p) - FOLDER_KEYS:
@@ -189,7 +190,7 @@ def parts(g):
         raise Wrong(f"preset {name}: hooks is {{<event>: [{{\"matcher\": ..., \"hooks\": [{{\"type\": \"command\", \"command\": ...}}]}}]}}")
     approvals = d / "roles" / "approvals.md"
     out.update(dir=str(d), connections=conn, allow=[allowed(a, servers, name) for a in p.get("allow") or []], deny=deny, mcp=mcp,
-               hooks=json.loads(json.dumps(hooks).replace("{preset}", str(d))),
+               hooks=json.loads(json.dumps(hooks).replace("{preset}", system.shell_path(d))),
                roles={"approvals": str(approvals)} if approvals.is_file() else {},
                sections=[str(f) for f in sorted((d / "sections").glob("*.md"))])
     return out
@@ -215,7 +216,7 @@ def install(src, replace=False):
     if not (src / "preset.json").is_file():
         raise Wrong(f"{tilde(src)} has no preset.json: a preset folder holds preset.json, and may hold roles/, sections/ and scripts/")
     try:
-        name = json.loads((src / "preset.json").read_text()).get("name") or src.name
+        name = json.loads((src / "preset.json").read_text(encoding="utf-8")).get("name") or src.name
     except (ValueError, AttributeError) as e:
         raise Wrong(f"{tilde(src / 'preset.json')} is not one JSON object") from e
     if not isinstance(name, str) or not PRESET_NAME.fullmatch(name) or name in BUILTIN:
@@ -249,7 +250,7 @@ def with_imported(p: dict) -> dict:
 def parts_for(name):
     import tempfile
     with tempfile.TemporaryDirectory() as t:
-        (Path(t) / "group.json").write_text(json.dumps({"preset": name}))
+        (Path(t) / "group.json").write_text(json.dumps({"preset": name}), encoding="utf-8", newline="\n")
         return parts(t)
 
 
@@ -262,7 +263,7 @@ def merged(base, over):
 
 def config():
     try:
-        text = CONFIG.read_text()
+        text = CONFIG.read_text(encoding="utf-8")
     except OSError:
         return merged(DEFAULTS, {})
     try:
@@ -281,7 +282,7 @@ def task_id(folder_name):
 def record_of(g):
     path = Path(g) / f"{task_id(Path(g).name)}.json"
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
     except OSError:
         return {}
     try:
@@ -356,7 +357,7 @@ def own_file():
     if not CONFIG.exists():
         return {}
     try:
-        own = json.loads(CONFIG.read_text())
+        own = json.loads(CONFIG.read_text(encoding="utf-8"))
     except ValueError as e:
         raise Wrong(f"{tilde(CONFIG)} is not valid JSON: {mistake_at(e)}. Fix it by hand first; nothing was saved.") from e
     if not isinstance(own, dict):
@@ -407,7 +408,7 @@ USER_FIELDS = {"name": 80, "email": 120, "about": 200}
 
 def git_user(key):
     try:
-        return subprocess.run(["git", "config", "--get", key], cwd=Path.home(), capture_output=True, text=True, timeout=5).stdout.strip()
+        return subprocess.run(["git", "config", "--get", key], cwd=Path.home(), capture_output=True, encoding="utf-8", timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -471,7 +472,7 @@ def act(action, data, g=None):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
     folder = folder_preset(name) if isinstance(name, str) else None
     if action == "preset_save" and folder:
-        p = json.loads((folder[0] / "preset.json").read_text())
+        p = json.loads((folder[0] / "preset.json").read_text(encoding="utf-8"))
         disk.save(folder[0] / "preset.json", json.dumps({**p, "connections": connections(data.get("connections"), name)}, indent=2) + "\n")
         presets.pop(name, None)
         said = f"Saved preset {name}. It applies to tasks you start next."
@@ -492,7 +493,7 @@ def act(action, data, g=None):
         if source and src not in presets:
             shutil.copytree(source[0], presets_dir() / name) if action == "preset_copy" else source[0].rename(presets_dir() / name)
             f = presets_dir() / name / "preset.json"
-            f.write_text(json.dumps({**json.loads(f.read_text()), "name": name}, indent=2) + "\n")
+            disk.save(f, json.dumps({**json.loads(f.read_text(encoding="utf-8")), "name": name}, indent=2) + "\n")
             if action == "preset_rename" and own.get("preset") == src:
                 own["preset"] = name
             said = f"{'Copied' if action == 'preset_copy' else 'Renamed'} {src} to {name}."
@@ -724,7 +725,7 @@ def selftest():
         (g / "group.json").write_text(json.dumps({"preset": "team"}))
         pt, home = parts(g), presets_dir() / "team"
         assert pt["connections"] == {"tools": ["helper"]} and pt["allow"] == ["mcp__helper", "Bash(make test*)"] and pt["roles"] == {"approvals": str(home / "roles/approvals.md")}
-        assert pt["sections"] == [str(home / "sections/a.md"), str(home / "sections/b.md")] and pt["hooks"]["Stop"][0]["hooks"][0]["command"] == f"{home}/scripts/x.sh"
+        assert pt["sections"] == [str(home / "sections/a.md"), str(home / "sections/b.md")] and pt["hooks"]["Stop"][0]["hooks"][0]["command"] == system.shell_path(home / "scripts/x.sh")
         (g / "group.json").write_text(json.dumps({"preset": "default"}))
         assert parts(g)["connections"] == NO_CONNECTIONS and parts(g)["roles"] == {} and parts(g)["allow"] == []
         for bad in (["Bash(git push*)"], ["Bash(*)"], ["Edit(/etc/**)"], ["mcp__claude_ai_Linear__save_issue"], ["mcp__other"], ["Bash(/usr/bin/herdr-core send x*)"]):

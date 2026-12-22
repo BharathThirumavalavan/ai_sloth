@@ -9,7 +9,6 @@ import base64
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -17,9 +16,12 @@ from urllib.parse import quote, quote_plus
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import progress_items
+import secret_values
 import session_tools
+import system
+from run_group import run_group
 
-TEXT = {"type": "string"}
+TEXT ={"type": "string"}
 TOOLS = [
     {"name": "read",
      "description": "Read the task's documents: every document with its id, who wrote it and its text. The user sees the same documents in the ai_sloth window. "
@@ -259,7 +261,7 @@ WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "writ
 
 
 def pad(group, issue, *args, verb="pad"):
-    done = subprocess.run([group, verb, issue, *args], capture_output=True, text=True, timeout=120)
+    done = run_group(verb, issue, *args, timeout=120)
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
 
 
@@ -287,12 +289,6 @@ def mask(text, values):
     return text
 
 
-def secret_values(g, names):
-    done = subprocess.run(["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; for n; do printf "%s\\0" "${!n-}"; done', "_", str(g / "secrets.sh"), *names],
-                          capture_output=True, text=True, timeout=60)
-    return dict(zip(names, done.stdout.split("\0")))
-
-
 def use_secret(group, issue, role, g, a):
     import cards
     names, command = a.get("names"), str(a.get("command") or "")
@@ -304,7 +300,7 @@ def use_secret(group, issue, role, g, a):
         db.need_secrets(g, sorted(set(names) - known))
         return False, (f"No saved secret named {', '.join(sorted(set(names) - known))}. The window's Secrets now lists it as missing. "
                        "list_secrets gives the saved names; ask the user in a note to add it there (or ai_sloth secret add NAME).")
-    cwd = (json.loads((g / "group.json").read_text()).get("cwd") or {})
+    cwd = (json.loads((g / "group.json").read_text(encoding="utf-8")).get("cwd") or {})
     cwd = cwd.get(role) or cwd.get("coordinator")
     why = cards.shell_refusal(command, "", cwd, g, loaded=True)
     if why:
@@ -322,17 +318,18 @@ def use_secret(group, issue, role, g, a):
         ok, said = window.ask_approval(g, lambda *args, verb: pad(group, issue, *args, verb=verb), card, None, role)
         return False, (f"Not run yet: the user is asked to approve these secrets with {', '.join(card['exact']['programs'])} ({said.split(' is on')[0]}). "
                        "Call use_secret again once they approve." if ok else f"Not run: the approval card could not be shown. {said}")
-    values = secret_values(g, names)
+    values = secret_values.load_secrets(g, names)
     if not all(values.get(n) for n in names):
         return False, f"Not run: {', '.join(n for n in names if not values.get(n))} could not be read. Ask the user in a note to check it in the window's Secrets."
     env = {k: v for k, v in os.environ.items() if k not in known} | values
     limit = min(max(int(a.get("timeout") or 120), 1), 600)
     try:
-        p = subprocess.Popen(["bash", "-c", command], cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        p = subprocess.Popen([system.bash_program(), "-c", command], cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             **system.detached())
         try:
             out, said = p.communicate(timeout=limit)[0], f"exit {p.returncode}"
         except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
+            system.stop_tree(p)
             out, said = p.communicate()[0], f"stopped after {limit} s"
     except Exception as e:
         return False, f"use_secret could not run the command ({type(e).__name__})."
@@ -344,9 +341,8 @@ TERMINALS, TERM_NAME = 4, re.compile(r"[A-Za-z0-9-]{1,32}")
 
 
 def hc(*args):
-    import group_read as R
     try:
-        done = subprocess.run([R.HC, *args], capture_output=True, text=True, timeout=30)
+        done = subprocess.run([*system.terminal_command(), *args], capture_output=True, encoding="utf-8", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as e:
         return False, f"the terminal command did not answer ({type(e).__name__})"
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
@@ -365,7 +361,7 @@ def opened(issue):
 def open_terminal(issue, role, g, a):
     import cards
     import group_read as R
-    name, command, j = str(a.get("name") or ""), str(a.get("command") or ""), json.loads((g / "group.json").read_text())
+    name, command, j = str(a.get("name") or ""), str(a.get("command") or ""), json.loads((g / "group.json").read_text(encoding="utf-8"))
     if not TERM_NAME.fullmatch(name) or name in (j.get("agents") or {}):
         return False, "A terminal's name is 1 to 32 letters, digits and dashes, and not a session's name (as chat1)."
     homes = {Path(p).resolve() for p in (j.get("cwd") or {}).values() if p}
@@ -379,7 +375,7 @@ def open_terminal(issue, role, g, a):
     if name not in now:
         if len(now) >= TERMINALS:
             return False, f"{len(now)} terminals are open already ({', '.join(sorted(now))}); close one with close_terminal first."
-        ok, said = hc("run", "--bg", "--no-parent", "--name", full, "--label", f"shell={issue}", "--label", f"by={role}", "--cwd", str(cwd), "bash")
+        ok, said = hc("run", "--bg", "--no-parent", "--name", full, "--label", f"shell={issue}", "--label", f"by={role}", "--cwd", str(cwd), system.bash_program())
         if not ok:
             return False, f"Not opened: {said}"
         import comments
@@ -390,7 +386,7 @@ def open_terminal(issue, role, g, a):
         if not ok:
             return False, f"Terminal {name} is open, but the command was not typed in: {said}"
     return True, (f"Terminal {name} is {'open' if name in now else 'opened'} in the window's panel{', running your command' if command.strip() else ''}. "
-                  f"Read its screen with `{R.HC} read --lines 80 {full}`; type into it again with open_terminal.")
+                  f"Read its screen with `{system.shell_path(R.HC)} read --lines 80 {full}`; type into it again with open_terminal.")
 
 
 def close_terminal(issue, role, g, a):
@@ -445,22 +441,45 @@ def put_card(g, role, kind, title, body, options, recommended=None, confirm=Fals
         card = {"id": cid, "kind": kind, "by": f"agent:{role}", "at": disk.now(), "title": title, "body": body, "options": options,
                 "about": context["about"].strip(), "why": context["why"].strip(), "changes": [x.strip() for x in context["changes"]],
                 **({"recommended": recommended} if recommended else {}), "confirm": bool(confirm), "answer": None}
-        os.mkfifo(d / f"{cid}.wait")
-        (d / f"{cid}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
+        if not system.WINDOWS:
+            os.mkfifo(d / f"{cid}.wait")
+        (d / f"{cid}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return True, f"Card {cid} waits for the user's pick in the chat; this call returns their answer."
 
 
 WAITING = re.compile(r"Card (a\d+) waits for the user's pick")
 
 
-def wait_answer(g, cid):
-    pipe = g / ASKS / f"{cid}.wait"
+def answer_to(g: Path, cid: str) -> dict:
+    return json.loads((g / ASKS / f"{cid}.json").read_text(encoding="utf-8")).get("answer") or {}
+
+
+def answer_address(g: Path, cid: str) -> str:
+    return system.browser_address(g.resolve() / ASKS / cid)
+
+
+def wait_on_windows(g: Path, cid: str) -> None:
+    from multiprocessing.connection import Listener
+
+    with Listener(answer_address(g, cid), "AF_PIPE") as door:
+        if not answer_to(g, cid):
+            door.accept().close()
+
+
+def wait_on_pipe_file(pipe: Path) -> None:
     try:
         with open(pipe) as fh:
             fh.read()
     finally:
         pipe.unlink(missing_ok=True)
-    said = (json.loads((g / ASKS / f"{cid}.json").read_text()).get("answer") or {}).get("said")
+
+
+def wait_answer(g, cid):
+    if system.WINDOWS:
+        wait_on_windows(g, cid)
+    else:
+        wait_on_pipe_file(g / ASKS / f"{cid}.wait")
+    said = answer_to(g, cid).get("said")
     return f"The user answered card {cid}: {said}" if said else f"Card {cid} was closed with no answer."
 
 
@@ -543,7 +562,7 @@ def answer_card(g, cid, n, typed=""):
     if not re.fullmatch(r"a\d+", cid) or not f.is_file():
         return False, f"There is no card {cid}."
     with disk.locked(g / ASKS / ".lock"):
-        card = json.loads(f.read_text())
+        card = json.loads(f.read_text(encoding="utf-8"))
         b = card["body"]
         if card["answer"] is not None:
             return False, f"Card {cid} is already answered."
@@ -569,7 +588,7 @@ def answer_card(g, cid, n, typed=""):
         else:
             return False, f"Card {cid} is a {card['kind']} card, which is not answered here."
         card["answer"] = {"option": n, "at": disk.now(), "said": said}
-        f.write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
+        f.write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     db.add_change(g, "user", f"card:{cid}", "update")
     if card["kind"] in ("plan", "cases") and n:
         picked = card["options"][n - 1] + (f": {typed.strip()}" if typed.strip() else "")
@@ -667,7 +686,7 @@ def blocked_tools(issue: str, role: str) -> set:
     step_id = (step_files.step_of(g, role) or {}).get("step_id")
     if not step_id:
         return set()
-    spec = {t["name"] for t in json.loads((steps.ROOT / "app" / "tools.json").read_text())["tools"]}
+    spec = {t["name"] for t in json.loads((steps.ROOT / "app" / "tools.json").read_text(encoding="utf-8"))["tools"]}
     return spec - set((steps.load()[0].get(step_id) or {}).get("app_tools") or [])
 
 

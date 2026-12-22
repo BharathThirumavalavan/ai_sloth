@@ -7,7 +7,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 HC = str(HERE.parent.parent / "skill" / "scripts" / "hc")
@@ -99,15 +100,33 @@ try:
     check("ending it is a plain change again", flips(1), [None])
     watcher.close()
 
-    node = subprocess.run([str(HERE.parent / "node_modules/electron/dist/electron"), "-e",
-                           "process.stdout.write(require(process.argv[1]).ptySocket())",
-                           str(HERE.parent / "ptyhost.js")],
-                          env={**ENV, "ELECTRON_RUN_AS_NODE": "1", "AI_SLOTH_PTY_SOCK": "", "AI_SLOTH_APP_NAME": "ai_sloth_beta",
-                               "XDG_RUNTIME_DIR": str(D)}, capture_output=True, text=True).stdout
-    sys.path.insert(0, str(HERE.parent.parent / "skill" / "scripts"))
+    import app_paths
     import ptyctl
-    py = ptyctl.sock_path({"AI_SLOTH_APP_NAME": "ai_sloth_beta", "XDG_RUNTIME_DIR": str(D)})
-    check("the socket is one per app name, the same in ptyhost.js and ptyctl.py", (node, py), (str(D / "ai_sloth_beta-pty.sock"),) * 2)
+    import system
+
+    ASKED = """const s = require(process.argv[1]), [dir, folder, user] = process.argv.slice(2), app = { AI_SLOTH_APP_NAME: 'ai_sloth_beta' };
+    process.stdout.write(JSON.stringify([s.terminalHostAddress({ ...app, XDG_RUNTIME_DIR: dir }), s.terminalHostAddress({ ...app, TMPDIR: `${dir}/` }),
+      s.terminalHostAddress(app, 'win32', { username: user }), s.browserAddress(dir), s.browserAddress(folder, 'win32')]))"""
+    FOLDER, USER = r"C:\Users\Björn\.claude\shared-spaces\sloth-1", "Björn"
+    node = json.loads(subprocess.run([str(app_paths.electron_of(HERE.parent)), "-e", ASKED, str(HERE.parent / "systems.js"), str(D), FOLDER, USER],
+                                     env={**ENV, "ELECTRON_RUN_AS_NODE": "1"}, capture_output=True, text=True, check=True).stdout)
+
+    def python_address(windows: bool = False, **env: str) -> str:
+        with mock.patch.dict(os.environ, {"AI_SLOTH_APP_NAME": "ai_sloth_beta", **env}), mock.patch.object(system, "WINDOWS", windows), \
+                mock.patch.object(os, "getlogin", lambda: USER), mock.patch.object(system.tempfile, "gettempdir", lambda: str(D)):
+            for name in {"AI_SLOTH_PTY_SOCK", "XDG_RUNTIME_DIR"} - env.keys():
+                os.environ.pop(name, None)
+            return system.terminal_host_address()
+
+    with mock.patch.object(system, "WINDOWS", True):
+        windows_browser = system.browser_address(PureWindowsPath(FOLDER))
+    python = [python_address(XDG_RUNTIME_DIR=str(D)), python_address(), python_address(windows=True), system.browser_address(D), windows_browser]
+    check("the terminal host and the browser have one address in JavaScript and in Python, on Linux, macOS and Windows", node, python)
+    check("the address is one per app name", (python[0], python[2]), (str(D / "ai_sloth_beta-pty.sock"), rf"\\.\pipe\ai_sloth_beta-pty-{USER}"))
+
+    keys = iter("a\xe0H\b\x00;\ud83d\ude00")
+    check("a Windows console's key codes become what a terminal sends: arrows, backspace, an emoji in two halves",
+          [ptyctl.console_key(lambda: next(keys)) for _ in range(5)], ["a", "\x1b[A", "\x7f", "", "\ud83d\ude00"])
 
     pid = json.loads(hc("ping")[1])["pid"]
     hc("run", "--bg", "--name", "t3", "sleep", "60")

@@ -3,7 +3,7 @@ import re
 
 def read_plan(path):
     try:
-        head, _, body = path.read_text().partition("\n---\n")
+        head, _, body = path.read_text(encoding="utf-8").partition("\n---\n")
     except OSError:
         return None
     meta = dict(l.split(": ", 1) for l in head.splitlines() if ": " in l)

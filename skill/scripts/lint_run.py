@@ -33,7 +33,8 @@ def repositories_to_check(g: Path, step: dict | None, repository: str) -> tuple:
 
 
 def changed_lines(repo: Path) -> dict | None:
-    diff = subprocess.run(["git", "-C", str(repo), "diff", "-U0", "--no-color", "--no-ext-diff", "HEAD"], capture_output=True, text=True)
+    diff = subprocess.run(["git", "-C", str(repo), "diff", "-U0", "--no-color", "--no-ext-diff", "HEAD"], capture_output=True,
+                          encoding="utf-8", errors="replace")
     if diff.returncode:
         return None
     out, path = {}, None

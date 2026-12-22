@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
-os.environ["SHARED_SPACE_ROOT"] = str(T / "spaces")
+os.environ.update(SHARED_SPACE_ROOT=str(T / "spaces"), PYTHONUTF8="1")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import activity

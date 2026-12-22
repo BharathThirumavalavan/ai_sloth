@@ -5,6 +5,8 @@ Docs, comments and attachments. The working folder holds the code that the sessi
 
 ## Main locations
 
+These are the same on Linux, macOS and Windows; `~` is the user's home folder on each.
+
 | Location | Contents |
 |---|---|
 | `~/.config/ai_sloth/config.json` | User-wide settings: default preset, saved presets, card permissions, the session command. `skill/scripts/settings.py` checks it and fills in defaults. `CLAUDE_GROUP_CONFIG` can point to another file. Until `~/.config/ai_sloth` has anything in it, the older `~/.config/claude-group` is read. |
@@ -16,7 +18,7 @@ Docs, comments and attachments. The working folder holds the code that the sessi
 | `<shared-spaces>/sloth-<id>/` | One task's folder: the records described below. |
 | The folder in `group.json` `cwd` | The user's working folder and Git repositories. Every session of the task works there. |
 | `~/.claude/projects/` | Claude Code session transcripts. `group.json` keeps the session IDs needed to resume. |
-| The app's Electron `userData` folder | `tasks.json` (tasks shown in the app), `window.json` (window size and place), `backups/` (copies kept when old records are moved). `AI_SLOTH_USER_DATA` can override it for a test run. |
+| The app's Electron `userData` folder: `~/.config/ai_sloth` on Linux, `~/Library/Application Support/ai_sloth` on macOS, `%APPDATA%\ai_sloth` on Windows | `tasks.json` (tasks shown in the app), `window.json` (window size and place), `backups/` (copies kept when old records are moved). `AI_SLOTH_USER_DATA` can override it for a test run. |
 | `~/.local/state/ai_sloth/desktop.log` | The window's output when the command opens it. |
 | `<shared-spaces>/shared-secrets/` | Secrets marked as shared, for every task under that root. |
 
@@ -191,11 +193,13 @@ button. Without a saved token, or offline, no new ones are found and no error sh
 ## Secrets and attachments
 
 The user enters a secret in the window. `desktop/secret_store.js` keeps it in the desktop keyring when one is
-available, with a `<NAME>.keyring` marker, and also writes a GPG copy `<NAME>.gpg` in `credentials/`. Shared secrets
-go in `shared-secrets/` beside the task folders.
+available (the Secret Service on Linux, the Keychain on macOS, the Credential Manager on Windows), with a
+`<NAME>.keyring` marker, and also writes a GPG copy `<NAME>.gpg` in `credentials/`. On macOS and Windows the copy is
+written only when `gpg` is installed or there is no keyring. Shared secrets go in `shared-secrets/` beside the task
+folders.
 
 The value never goes back to the renderer; the window lists only names, when each was saved, and whether it is
-shared. Sessions load values through the task's `secrets.sh` inside the one command that needs them, and the guard
+shared. Sessions use values with their `use_secret` tool, which loads them (`skill/scripts/secret_values.py`) for the one command that needs them, and the guard
 refuses them any other route.
 
 When the user attaches a file, the window copies it to `attachments/` and the source stays in place. The file reader
@@ -209,7 +213,7 @@ directly on the repository (`desktop/scm.py`); it keeps no copy.
 
 ## Code owners
 
-- Writers and task lifecycle: [`group.sh`](../skill/scripts/group.sh)
+- Writers and task lifecycle: [`group.py`](../skill/scripts/group.py)
 - Presets and task overrides: [`settings.py`](../skill/scripts/settings.py)
 - Session types: [`steps.py`](../skill/scripts/steps.py)
 - Parked items: [`parked.py`](../skill/scripts/parked.py)

@@ -20,6 +20,7 @@ import disk
 import lint_adapter
 import settings as SET
 import steps
+import system
 
 HELP = """The user's global notepads (ai_sloth): guidelines for every task and every session, and the rules checked in them.
 
@@ -85,13 +86,13 @@ def folder():
         except OSError:
             shutil.rmtree(tmp, ignore_errors=True)
     mark = d / ".shipped"
-    offered = set(mark.read_text().splitlines()) if mark.exists() else set(FIRST_SHIPPED)
+    offered = set(mark.read_text(encoding="utf-8").splitlines()) if mark.exists() else set(FIRST_SHIPPED)
     new = [t for t in sorted(TEMPLATES.iterdir()) if t.name not in offered]
     if new:
         for t in new:
             if not (d / t.name).exists():
                 shutil.copy2(t, d / t.name)
-        mark.write_text("".join(f"{n}\n" for n in sorted(offered | {t.name for t in new})))
+        mark.write_text("".join(f"{n}\n" for n in sorted(offered | {t.name for t in new})), encoding="utf-8", newline="\n")
     if (d / FOLDED).exists():
         with disk.locked(d / ".lock"):
             fold_lint_guidelines(d)
@@ -125,7 +126,7 @@ def fold_lint_guidelines(d):
     old = d / FOLDED
     if not old.exists():
         return
-    text, entries, kept = old.read_text(errors="replace"), [], []
+    text, entries, kept = old.read_text(encoding="utf-8", errors="replace"), [], []
     rules_at = {n: (rid, words, tag) for n, rid, words, tag in tagged(text, "md")}
     for n, line in enumerate(text.splitlines(), 1):
         if line.strip() in FOLDED_INTRO:
@@ -145,11 +146,11 @@ def fold_lint_guidelines(d):
             kept.append(line)
     lint = d / LINT_FILE
     try:
-        data = json.loads(lint.read_text()) if lint.exists() else {"version": 1, "rules": []}
+        data = json.loads(lint.read_text(encoding="utf-8")) if lint.exists() else {"version": 1, "rules": []}
         have = [r for r in data["rules"] if isinstance(r, dict)]
     except (OSError, ValueError, KeyError, TypeError):
         return
-    shipped = {r["id"]: r for r in json.loads((TEMPLATES / LINT_FILE).read_text())["rules"]}
+    shipped = {r["id"]: r for r in json.loads((TEMPLATES / LINT_FILE).read_text(encoding="utf-8"))["rules"]}
     old_samples = [r for r in have if r.get("approved") == "sample" and "scope" not in r and shipped.get(r.get("id"), {}).get("words") == r.get("words")]
     for r in old_samples:
         r["scope"] = shipped[r["id"]].get("scope", "global")
@@ -162,7 +163,7 @@ def fold_lint_guidelines(d):
     body = "\n".join(kept).strip()
     if body:
         code = d / "Code guidelines.md"
-        was = (code.read_text() if code.exists() else "# Code guidelines\n").replace(*CODE_INTRO)
+        was = (code.read_text(encoding="utf-8") if code.exists() else "# Code guidelines\n").replace(*CODE_INTRO)
         disk.save(code, was.rstrip("\n") + "\n\n## Moved from Lint guidelines\n\nLint guidelines is part of Lint rules now (the Rules page). These "
                   "lines have no\nlinter rule for the files their tag names, so they stay here and are still checked there by machine.\n\n" + body + "\n")
     old.rename(d / f"{FOLDED}.moved")
@@ -175,7 +176,7 @@ def notepads():
 
 
 def text_of(pad):
-    return Path(pad["file"]).read_text(errors="replace")
+    return Path(pad["file"]).read_text(encoding="utf-8", errors="replace")
 
 
 def tagged(text, fmt):
@@ -491,6 +492,9 @@ def code_findings(path, old, new, rules):
 LINT_FILE = "Lint rules.json"
 LINT_LANGS = {"javascript": JS, "python": {"py"}}
 LINTERS = {"javascript": "eslint", "python": "ruff"}
+REPO_ESLINT, REPO_RUFF = (".bin/eslint.cmd", ".venv/Scripts/ruff.exe") if system.WINDOWS else (".bin/eslint", ".venv/bin/ruff")
+# A .cmd program takes a command line of 8191 characters at most.
+FILES_AT_ONCE = 50 if system.WINDOWS else 400
 LINT_ID = re.compile(r"L\d+")
 LINT_TIMEOUT = float(os.environ.get("SLOTH_LINT_TIMEOUT", "30"))
 REPO_TIMEOUT = float(os.environ.get("SLOTH_LINT_REPO_TIMEOUT", "300"))
@@ -533,7 +537,7 @@ def lint_rules():
     if not f.exists():
         return [], []
     try:
-        data = json.loads(f.read_text())
+        data = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [], [f"{LINT_FILE} could not be read: {e}"]
     out, problems = [], []
@@ -545,7 +549,7 @@ def lint_rules():
 
 def add_lint_rules(entries, approved, f=None):
     f = f or lint_file()
-    data = json.loads(f.read_text()) if f.exists() else {"version": 1, "rules": []}
+    data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"version": 1, "rules": []}
     ids = [int(r["id"][1:]) for r in data["rules"] if isinstance(r, dict) and LINT_ID.fullmatch(str(r.get("id")))]
     out = []
     for n, e in enumerate(entries, max(ids, default=0) + 1):
@@ -562,11 +566,11 @@ def add_lint_rule(entry, approved):
 def frameworks(repo):
     root, deps = Path(repo), set()
     try:
-        pkg = json.loads((root / "package.json").read_text())
+        pkg = json.loads((root / "package.json").read_text(encoding="utf-8"))
         deps = {n for k in ("dependencies", "devDependencies", "peerDependencies") if isinstance(pkg.get(k), dict) for n in pkg[k]}
     except (OSError, ValueError, AttributeError):
         pass
-    py = "\n".join(f.read_text(errors="replace") for f in [root / "pyproject.toml", *sorted(root.glob("requirements*.txt"))] if f.is_file())
+    py = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in [root / "pyproject.toml", *sorted(root.glob("requirements*.txt"))] if f.is_file())
     named = lambda name: re.search(rf"(?im)(?:^\s*|[\"']){re.escape(name)}(?![\w.-])", py)
     return {fw for fw, (lang, name) in FRAMEWORKS.items() if (name in deps if lang == "javascript" else named(name))}
 
@@ -624,12 +628,12 @@ def not_installed(linters, repo, fully=False):
 
 def lint_command(repo, lang, rules, typescript):
     if lang == "python":
-        exe = shutil.which("ruff") or next((str(p) for p in [Path(repo) / ".venv/bin/ruff"] if p.exists()), None)
+        exe = shutil.which("ruff") or next((str(p) for p in [Path(repo) / REPO_RUFF] if p.exists()), None)
         if not exe:
             return None, not_installed(["Ruff"], repo)
         names = sorted({n for r in rules for n in rule_names(r["enforce"][lang])})
         return [exe, "check", "--isolated", "--output-format", "json", "--select", ",".join(names)], None
-    exe = installed(repo, ".bin/eslint") or shutil.which("eslint")
+    exe = installed(repo, REPO_ESLINT) or shutil.which("eslint")
     need = [p for p in sorted({r["enforce"][lang].get("plugin") for r in rules} - {None}) if not installed(repo, p)]
     if typescript and not installed(repo, "@typescript-eslint/parser"):
         need.append("@typescript-eslint/parser")
@@ -640,7 +644,7 @@ def lint_command(repo, lang, rules, typescript):
 
 def run_linter(cmd, text, repo, timeout=LINT_TIMEOUT):
     try:
-        r = subprocess.run(cmd, input=text, cwd=repo, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, input=text, cwd=repo, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
         if r.returncode > 1:
             return [], f"{Path(cmd[0]).name} failed: {(r.stderr.strip().splitlines() or ['no message'])[-1][:200]}"
         return json.loads(r.stdout or "[]"), None
@@ -687,12 +691,12 @@ def lint_findings(repo, path, old, new):
 
 
 def tracked(repo):
-    done = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, text=True)
+    done = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, encoding="utf-8")
     return [p for p in done.stdout.split("\0") if p and (Path(repo) / p).is_file()]
 
 
 def lint_repo(repo):
-    repo, files, found, missing, ran = str(Path(repo).resolve()), tracked(repo), [], [], []
+    repo, files, found, missing, ran = system.shell_path(Path(repo).resolve()), tracked(repo), [], [], []
     for lang, exts in LINT_LANGS.items():
         mine = [p for p in files if Path(p).suffix[1:].lower() in exts]
         rules = rules_for(repo, lang, typescript(repo, mine)) if mine else []
@@ -704,13 +708,13 @@ def lint_repo(repo):
             continue
         ran += [r["id"] for r in rules]
         by = by_name(rules, lang)
-        for i in range(0, len(mine), 400):
-            out, err = run_linter(cmd + mine[i:i + 400], "", repo, REPO_TIMEOUT)
+        for i in range(0, len(mine), FILES_AT_ONCE):
+            out, err = run_linter(cmd + mine[i:i + FILES_AT_ONCE], "", repo, REPO_TIMEOUT)
             if err:
                 missing.append(f"lint rules were not checked for part of {Path(repo).name}: {err}")
             for file, code, a, b, what in hits(lang, out):
-                path = os.path.relpath(Path(repo, file or ""), repo)
-                text = Path(repo, path).read_text(errors="replace").splitlines() if (Path(repo) / path).is_file() else []
+                path = system.shell_path(os.path.relpath(Path(repo, file or ""), repo))
+                text = Path(repo, path).read_text(encoding="utf-8", errors="replace").splitlines() if (Path(repo) / path).is_file() else []
                 f = lint_finding(by, path, text, code, a, b, what)
                 found += [f] if f else []
     return {"repo": repo, "files": len(files), "rules": sorted(set(ran), key=lambda x: int(x[1:])), "findings": found, "missing": missing}
@@ -718,7 +722,7 @@ def lint_repo(repo):
 
 def repo_check(g, only=None):
     repos = [f for f in cards.folders(g) if (Path(f) / ".git").exists() and only in (None, "", Path(f).name)]
-    out = {"at": cards.now(), "repos": [{**lint_repo(r), "folder": os.path.relpath(r, cards.folders(g)[0])} for r in repos]}
+    out = {"at": cards.now(), "repos": [{**lint_repo(r), "folder": system.shell_path(os.path.relpath(r, cards.folders(g)[0]))} for r in repos]}
     if repos:
         disk.save(g / "lint-repo.json", json.dumps(out, ensure_ascii=False))
     return out
@@ -729,7 +733,7 @@ def lint_report(g):
     when = datetime.fromisoformat(check.get("at", disk.now()).replace("Z", "+00:00")).astimezone()
 
     def git(repo, *a):
-        return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", repo, *a], capture_output=True, encoding="utf-8").stdout.strip()
     out = [f"# Lint check, {when:%Y-%m-%d %H:%M}", "", "## Checked", "", f"Ran {when:%Y-%m-%d at %H:%M}.", ""]
     for r in check.get("repos", []):
         repo, name = r["repo"], Path(r["repo"]).name
@@ -756,7 +760,7 @@ LINE_COL = re.compile(r"\(?\b\d+[:,]\d+\b\)?")
 
 def repo_lint_command(repo):
     try:
-        pkg = json.loads((Path(repo) / "package.json").read_text())
+        pkg = json.loads((Path(repo) / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pkg = {}
     deps = {n for k in ("dependencies", "devDependencies", "peerDependencies") if isinstance(pkg.get(k), dict) for n in pkg[k]}
@@ -872,7 +876,7 @@ def set_level(rid, level):
     if LINT_ID.fullmatch(rid or ""):
         f = lint_file()
         with disk.locked(f.parent / ".lock"):
-            data = json.loads(f.read_text()) if f.exists() else {"rules": []}
+            data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"rules": []}
             rule = next((r for r in data.get("rules") or [] if isinstance(r, dict) and r.get("id") == rid), None)
             if rule is None:
                 return {"problems": [f"There is no lint rule {rid}."]}

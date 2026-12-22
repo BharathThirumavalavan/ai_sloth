@@ -3,6 +3,7 @@ HELP = """The ai_sloth window as a session's tools: answer, draw, ask, review, r
 Usage: window.py mermaid [--blocks] < diagrams (split at %%next lines) | window.py guide <task> <role> <folder>"""
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -13,6 +14,7 @@ import comments
 import disk
 import group_read as R
 import rules
+import system
 
 DIAGRAMS = ("flowchart", "graph", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "sequenceDiagram", "gantt", "pie",
             "journey", "mindmap", "timeline")
@@ -29,13 +31,13 @@ def mermaid_problems(text):
 
 
 def guide(task, role, folder):
-    return GUIDE.read_text().replace("{task}", task).replace("{role}", role).replace("{folder}", folder)
+    return GUIDE.read_text(encoding="utf-8").replace("{task}", task).replace("{role}", role).replace("{folder}", folder)
 
 
 def draft(g, name, text):
     (g / "notes").mkdir(exist_ok=True)
     f = g / "notes" / f".{name}-{time.time_ns()}"
-    f.write_text(text)
+    f.write_text(text, encoding="utf-8", newline="\n")
     return f
 
 
@@ -214,7 +216,7 @@ def steps(p, names):
         return ([("build", [tool, "run", "build"])] if "build" in scripts else []) + \
                ([("test", [tool, "test", "--", *tests])] if "test" in scripts and tests else [])
     tests = [n for n in names if re.search(r"(^|/)test_\w+\.py$|_test\.py$", n)]
-    return [("test", ["python3", "-m", "pytest", *tests])] if tests else []
+    return [("test", ["python" if system.WINDOWS else "python3", "-m", "pytest", *tests])] if tests else []
 
 
 def run_checks(g):
@@ -222,7 +224,8 @@ def run_checks(g):
     for p, names in projects(g):
         for step, cmd in steps(p, names):
             try:
-                r = subprocess.run(cmd, cwd=p, capture_output=True, text=True, timeout=900)
+                r = subprocess.run([shutil.which(cmd[0]) or cmd[0], *cmd[1:]], cwd=p, capture_output=True, encoding="utf-8",
+                                   errors="replace", timeout=900)
                 ok, tail = r.returncode == 0, (r.stdout + r.stderr)[-1500:]
             except (OSError, subprocess.TimeoutExpired) as e:
                 ok, tail = False, str(e)
