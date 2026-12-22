@@ -6,7 +6,7 @@
   },
   "main.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "eqeqeq": {
       "count": 6
@@ -15,7 +15,7 @@
       "count": 2
     },
     "no-empty": {
-      "count": 8
+      "count": 7
     }
   },
   "perf.js": {
@@ -25,7 +25,7 @@
   },
   "ptyhost.js": {
     "no-empty": {
-      "count": 5
+      "count": 3
     },
     "no-unused-vars": {
       "count": 1

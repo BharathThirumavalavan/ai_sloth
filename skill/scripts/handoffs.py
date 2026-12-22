@@ -29,7 +29,7 @@ def headings() -> tuple:
 
 
 def git(repo: str, *args: str) -> str:
-    done = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=30)
+    done = subprocess.run(["git", "-C", repo, *args], capture_output=True, encoding="utf-8", timeout=30)
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
@@ -52,7 +52,7 @@ def change_mismatches(g: Path, changes: list) -> list:
         f = (work / path) if work else None
         if f is None or not cards.inside(f, work) or not f.is_file():
             out.append(f"file:{path} is not there.")
-        elif len(f.read_text(errors="replace").splitlines()) < int(line):
+        elif len(f.read_text(encoding="utf-8", errors="replace").splitlines()) < int(line):
             out.append(f"file:{path} has no line {line} now.")
     return out
 
@@ -62,7 +62,7 @@ def read(g: Path, role: str) -> tuple:
     path = mine.get("after") if mine else last_handoff(g)
     if not path or not Path(path).is_file():
         return False, "No step before this one left a handoff; start from the user's words in the chat."
-    text = Path(path).read_text()
+    text = Path(path).read_text(encoding="utf-8")
     have = steps.sections(text)
     bad = header_mismatches(g, have.get("Header", [])) + change_mismatches(g, have.get("Changes", []))
     return True, json.dumps({"file": path, "text": text, "resume_check": {"matches": not bad, "mismatches": bad},

@@ -157,7 +157,7 @@ def answer_throwaway(g: Path, b: dict, n: int, typed: str) -> tuple:
     while (parent / f"{b['repository']}-throwaway{k}").exists():
         k += 1
     folder, branch = parent / f"{b['repository']}-throwaway{k}", f"throwaway/{b['repository']}-{k}"
-    done = subprocess.run(["git", "-C", repo, "worktree", "add", "-b", branch, str(folder), "HEAD"], capture_output=True, text=True, timeout=120)
+    done = subprocess.run(["git", "-C", repo, "worktree", "add", "-b", branch, str(folder), "HEAD"], capture_output=True, encoding="utf-8", errors="replace", timeout=120)
     if done.returncode:
         return False, f"The throwaway branch could not be made: {(done.stderr or done.stdout).strip()}"
     db.add_change(g, "user", f"file:{folder.name}", "create")

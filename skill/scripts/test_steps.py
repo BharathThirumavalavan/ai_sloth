@@ -9,7 +9,7 @@ from pathlib import Path
 T = Path(tempfile.mkdtemp())
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-os.environ["CLAUDE_GROUP_CONFIG"] = str(T / "config" / "config.json")
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config" / "config.json"), PYTHONUTF8="1")
 import steps
 
 passed, failed = 0, []

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 HELP = """jq for the app's scripts, so the app needs no jq installed: real jq (libjq, through the `jq` package from PyPI in
 the app's Python) behind the options the scripts use: -r -c -n -e -s -R -j, --arg, --argjson, --slurpfile, --rawfile,
--h. skill/scripts/bin/jq runs it; paths.sh puts that folder first on PATH.
+-h. skill/scripts/bin/jq runs it; app_paths.py puts that folder first on PATH.
   jq [options] <filter> [file...]"""
 import json
 import sys
@@ -121,4 +121,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(newline="\n")
     sys.exit(main(sys.argv[1:]))

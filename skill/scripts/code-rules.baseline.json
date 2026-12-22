@@ -76,14 +76,6 @@
     "ruff:PLR0913": 1,
     "ruff:PLR0917": 1
   },
-  "desktop/term.py": {
-    "ruff:ANN001": 1,
-    "ruff:ANN201": 1,
-    "ruff:C901": 1,
-    "ruff:E402": 7,
-    "ruff:PLR0912": 1,
-    "ruff:SIM105": 1
-  },
   "desktop/test/fake_hc.py": {
     "ruff:E501": 3,
     "ruff:PTH123": 4

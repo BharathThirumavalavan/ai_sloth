@@ -8,7 +8,7 @@ import cards
 import db
 import import_device
 import lint_settings
-import notepad_mcp as NM
+import secret_values
 
 
 def has_task_db(g: Path) -> bool:
@@ -53,7 +53,7 @@ def secrets_status(issue: str, g: Path) -> dict:
     g = Path(g)
     saved = sorted(cards.secret_names(g))
     needed = {r["name"] for r in db.with_task(g, lambda c: db.rows(c, "SELECT name FROM secrets"))} if has_task_db(g) else set()
-    values = NM.secret_values(g, saved) if saved else {}
+    values = secret_values.load_secrets(g, saved) if saved else {}
     at = datetime.now(timezone.utc).timestamp()
     return {"ok": True, "secrets": [secret_row(n, n in needed, values.get(n, "") if n in saved else None, at) for n in sorted(needed | set(saved))]}
 

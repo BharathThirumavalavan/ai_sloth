@@ -22,6 +22,7 @@ from pathlib import Path
 import db
 import disk
 import ids
+import system
 from disk import now, save
 
 MAX = 200_000
@@ -43,7 +44,7 @@ def migrate(g, c):
     old_index, old_notes = folder(g) / "index.json", Path(g) / "notes.jsonl"
     if old_index.exists():
         try:
-            idx = json.loads(old_index.read_text())
+            idx = json.loads(old_index.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             idx = []
         with c:
@@ -64,7 +65,7 @@ def migrate(g, c):
                                n.get("status") if n.get("status") in ("open", "done", "deleted") else "open", file, line))
     for f in (old_index, old_notes):
         try:
-            os.replace(f, f.with_name(f.name + ".migrated"))
+            system.replace_file(f, f.with_name(f.name + ".migrated"))
         except OSError:
             pass
     move_pad(g, c)
@@ -131,7 +132,7 @@ def move_pad(g: Path, c: db.sqlite3.Connection) -> None:
     f = Path(g) / "notepad.jsonl"
     if not f.exists():
         return
-    keep_copy(g, f.name, f.read_text(errors="replace"))
+    keep_copy(g, f.name, f.read_text(encoding="utf-8", errors="replace"))
     merged = disk.latest_rows(f, lambda o, r: {**o, **r, "at": o.get("at"), "by": o.get("by")})
     for e in merged:
         files = e.get("files") if isinstance(e.get("files"), list) else []
@@ -174,7 +175,7 @@ def listing(g: Path) -> list:
 
 def agents_of(g: Path) -> dict:
     try:
-        return json.loads((Path(g) / "group.json").read_text()).get("agents") or {}
+        return json.loads((Path(g) / "group.json").read_text(encoding="utf-8")).get("agents") or {}
     except (OSError, ValueError):
         return {}
 
@@ -303,7 +304,7 @@ def at_address(g: Path, address: str) -> tuple:
         slug = found["handle"] if found else slug
     if slug not in {e["slug"] for e in index(g)}:
         return None, f"There is no document {slug}."
-    text = file_of(g, slug).read_text(errors="replace")
+    text = file_of(g, slug).read_text(encoding="utf-8", errors="replace")
     if not first:
         return {"slug": slug, "heading": heading, "text": text}, None
     lines, a, b = text.splitlines(), int(first), int(last or first)
@@ -324,7 +325,7 @@ def goal(g: Path, name: str, text: str) -> Path:
     for f in stray:
         f.unlink(missing_ok=True)
     goals.mkdir(parents=True, exist_ok=True)
-    (goals / f"{name}.md").write_text(text)
+    (goals / f"{name}.md").write_text(text, encoding="utf-8", newline="\n")
     return goals / f"{name}.md"
 
 
@@ -338,7 +339,7 @@ def main(argv):
         name = "/".join(filter(None, [where, slug_for(argv[3], set())])) + (f".{ext}" if ext else "")
         out, why = add(g, argv[2], argv[3], argv[4], *argv[5:7], *([name] if where or ext else []))
     elif cmd == "goal" and len(argv) == 4:
-        print(goal(g, argv[2], Path(argv[3]).read_text()))
+        print(goal(g, argv[2], Path(argv[3]).read_text(encoding="utf-8")))
         return 0
     elif cmd == "update" and len(argv) in (5, 6):
         out, why = update(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)

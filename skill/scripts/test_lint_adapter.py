@@ -55,6 +55,10 @@ ok("A5 empty or unknown JSON gives no findings", la.read("[]", REPO, "x") == [] 
 ok("A6 a path outside the repository stays as written",
    la.relative("/elsewhere/z.py", REPO) == "/elsewhere/z.py")
 
+ok("A7 Windows words: a path with a drive is read whole, and an unknown program is named",
+   la.PLAIN.match("C:\\w\\a.py:12:4: E501 long")["path"] == "C:\\w\\a.py"
+   and la.NO_PROGRAM.search("'eslint' is not recognized as an internal or external command,\r\n")[2] == "eslint")
+
 ok("B1 framework_of sees python from pyproject.toml", la.framework_of(REPO) == "python")
 rules.lint_repo = lambda repo: {"findings": [{"path": "src/a.py", "lines": [5, 6], "rule": "R3", "what": "E711: x"}],
                                 "missing": ["ruff is not installed"]}

@@ -11,7 +11,7 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 
 | File | Responsibility |
 |---|---|
-| `ai_sloth` | The command. Picks a task ID, working folder and preset, asks `group.sh` to set up the task, then opens Electron. Sessions start from the + in the window. |
+| `cli.py`, `cli_*.py` | The command; `ai_sloth` and `ai_sloth.cmd` only start it. Picks a task ID, working folder and preset, asks `group.sh` to set up the task, then opens Electron. Sessions start from the + in the window. |
 | `main.js` | Electron main process. One window and one Python bridge per task; IPC, attachments, secrets, terminals, folder watching. |
 | `preload.js` | Exposes the small `window.sloth` API to the renderer. The page has no Node.js access. |
 | `bridge.py` | Answers the window's requests as JSON lines: chat, cards, Docs, Guidelines, comments, files, Git. |
@@ -22,7 +22,8 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 | `filetree.py` | Lists, reads and saves the working folder's files; never leaves the folder. |
 | `viz.py` | Checks the flow and chart pictures a chat note may carry. |
 | `ptyhost.js` | The terminal host: keeps every session's terminal and the panel's plain terminals alive. |
-| `secret_store.js`, `keyring_helper.py`, `secrets.sh` | Save secrets in the desktop keyring and with GPG; load them for one command. |
+| `secret_store.js`, `keyring_helper.py` | Save secrets in the desktop keyring and with GPG. |
+| `systems.js` | What differs between Linux, macOS and Windows. |
 | `browser.js` | The window's own browser, which a session's browser tool can drive. |
 | `renderer/app.js` | Builds the chat and task views, sends user actions through the preload API, refreshes changed data. |
 | `renderer/composer.js` | The message box, with @ mentions for Docs, files and comments. |
@@ -65,22 +66,25 @@ the task.
 From the repository root:
 
 ```sh
-desktop/build-python.sh
-cd desktop && npm install && cd ..
+uv run --no-project --python 3.12 desktop/tools/build_python.py
+cd desktop && npm install && npx install-electron && cd ..
 . ./dev.sh
 "$AI_SLOTH_BIN" help
 ```
 
-`dev.sh` sets `AI_SLOTH_BIN` to this checkout's command; `skill/scripts/paths.sh` finds the engine and Python beside it.
+`dev.sh` sets `AI_SLOTH_BIN` to this checkout's command; `skill/scripts/app_paths.py` finds the engine and Python beside it.
 Set `CLAUDE_GROUP_CONFIG=<file>` first to leave your own settings untouched.
 
 | Command (in `desktop/`) | What it runs |
 |---|---|
 | `npm test` | Node unit tests, bridge, steps, file tree and picture checks, components, then the Electron end-to-end test |
 | `AI_SLOTH_HIDDEN=1 E2E_ONLY=w27-activity npx electron --no-sandbox --ozone-platform=x11 test/e2e.js` | One part of the end-to-end test (`test/e2e/`) |
+| `npm run test:unit`, `npm run test:components` | The first and the second part of `npm test` |
+| `npm run test:all` | The whole end-to-end test, going on after a failure |
 | `npm run lint` | ESLint |
 | `npm run css` | Rebuilds `renderer/tailwind.css` after a class changes |
 
-The engine tests live under `skill/scripts/` (`bash test_app.sh`). No test calls a real model: the end-to-end test
-uses a throwaway task and a stand-in terminal host (`test/fake_hc.py`). `ai_sloth start` starts live Claude
-sessions, so use a throwaway folder for a real run.
+The engine tests live under `skill/scripts/`; `uv run --no-project --python 3.12 desktop/tools/run_engine_tests.py`
+runs every `test_*.py` there. On macOS and Windows, leave `--no-sandbox --ozone-platform=x11` out of the command for one
+part. No test calls a real model: the end-to-end test uses a throwaway task and a stand-in terminal host
+(`test/fake_hc.py`). `ai_sloth start` starts live Claude sessions, so use a throwaway folder for a real run.

@@ -94,6 +94,11 @@ def words_block(g: Path) -> str:
                       "A meaning the user changes later reaches you as a line \"Word: <word> now means <meaning>.\"", "", *lines, ""]) if lines else ""
 
 
+def words_for_prompt(g: Path, session: str) -> str:
+    activity.mark_words_seen(g, session)
+    return words_block(g)
+
+
 RECORDS = {"decision": db.list_decisions, "word": db.list_words}
 
 
@@ -118,5 +123,4 @@ def call(g: Path, role: str, name: str, a: dict) -> tuple:
 if __name__ == "__main__":
     if sys.argv[1:2] != ["words"] or len(sys.argv) != 4:
         sys.exit("session_tools.py words <task folder> <session>: the session's word changes count from now")
-    activity.mark_words_seen(Path(sys.argv[2]), sys.argv[3])
-    print(words_block(Path(sys.argv[2])), end="")
+    print(words_for_prompt(Path(sys.argv[2]), sys.argv[3]), end="")

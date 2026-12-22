@@ -10,7 +10,7 @@ from pathlib import Path
 T = Path(tempfile.mkdtemp())
 HOME = T / "claude"
 HERE = Path(__file__).resolve().parent
-os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "cfg/config.json"), AI_SLOTH_CLAUDE_HOME=str(HOME))
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "cfg/config.json"), AI_SLOTH_CLAUDE_HOME=str(HOME), PYTHONUTF8="1")
 passed, failed = 0, []
 
 

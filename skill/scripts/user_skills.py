@@ -7,6 +7,7 @@ from pathlib import Path
 
 import notepad_mcp
 import steps
+import system
 
 USAGE = """user_skills.py check <group folder> <step session> <step id>
 
@@ -16,7 +17,7 @@ plugin folder, which is printed; one that is missing puts up a card: Retry, or C
 PLUGIN_NAME = "user"
 OPTIONS = ["Retry", "Continue without it"]
 RESTART = ["Restart", "Not now"]
-GROUP_SH = Path(__file__).resolve().parent / "group.sh"
+GROUP_COMMAND = Path(__file__).resolve().parent / "group.py"
 
 
 def claude_home() -> Path:
@@ -25,7 +26,7 @@ def claude_home() -> Path:
 
 def plugin_folders() -> list:
     try:
-        found = json.loads((claude_home() / "plugins" / "installed_plugins.json").read_text()).get("plugins") or {}
+        found = json.loads((claude_home() / "plugins" / "installed_plugins.json").read_text(encoding="utf-8")).get("plugins") or {}
     except FileNotFoundError:
         return []
     return [(key.split("@")[0], Path(entry["installPath"])) for key, entries in found.items() for entry in entries]
@@ -45,14 +46,14 @@ def pointer_folder(g: Path, role: str) -> Path:
     manifest = folder / ".claude-plugin" / "plugin.json"
     if not manifest.is_file():
         about = {"name": PLUGIN_NAME, "description": "The user's own skills this step uses, linked from Claude Code"}
-        manifest.write_text(json.dumps(about, indent=2) + "\n")
+        manifest.write_text(json.dumps(about, indent=2) + "\n", encoding="utf-8", newline="\n")
     return folder
 
 
 def link(g: Path, role: str, name: str, found: Path) -> None:
     pointer = pointer_folder(g, role) / "skills" / name.rpartition(":")[2]
-    if not pointer.is_symlink():
-        pointer.symlink_to(found)
+    if not system.is_folder_link(pointer):
+        system.link_folder(found, pointer)
 
 
 def ask_to_install(g: Path, role: str, step_id: str, name: str) -> str:
@@ -98,8 +99,9 @@ def ask_restart(g: Path, body: dict) -> str:
 def answer_restart(g: Path, body: dict, option: int) -> tuple:
     if option != 1:
         return True, f"The {body['step_id']} step goes on without {body['skill']} until it restarts."
-    done = subprocess.run([str(GROUP_SH), "restart", Path(g).name, body["session"]], capture_output=True, text=True,
-                          env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent)}, check=False)
+    done = subprocess.run(system.script_command(GROUP_COMMAND, "restart", Path(g).name, body["session"]),
+                          capture_output=True, encoding="utf-8", errors="replace", check=False,
+                          env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent)})
     said = (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
     return done.returncode == 0, said or f"The {body['step_id']} step could not be restarted."
 

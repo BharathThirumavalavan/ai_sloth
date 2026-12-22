@@ -1,6 +1,6 @@
 # ai_sloth: notes for agents working in this repository
 
-ai_sloth is an Electron window plus a shell engine that runs Claude Code sessions on one task, each started by type
+ai_sloth is an Electron window plus a Python engine that runs Claude Code sessions on one task, each started by type
 from the + in Sessions.
 Read [GOALS.md](GOALS.md) first: what ai_sloth is for and the rules every choice is checked against.
 Then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.md](DESIGN.md).
@@ -15,15 +15,15 @@ The chat is the main module: every other area serves it. Rank work by its effect
 | `desktop/` | The window: `main.js`, `bridge.py`, `preload.js`, `ptyhost.js`, `renderer/`, `test/`, `tools/` |
 | `desktop/renderer/` | The page: plain global scripts, `index.html`, CSS, `tw.src.css` (built into `tailwind.css`) |
 | `desktop/renderer/components/` | `window.M3`: the Material components, `theme.css`, `gallery.html` |
-| `skill/` | The engine: `scripts/` (`group.sh`, the Python beside it, `test_*`), `roles/`, `steps/` (session types), `notepads/` |
-| `docs/` | Architecture, storage, backend, releasing |
-| `python/` | The bundled Python, built by `desktop/build-python.sh` |
+| `skill/` | The engine: `scripts/` (`group.py` and the Python beside it, `test_*`), `roles/`, `steps/` (session types), `notepads/` |
+| `docs/` | Setup, architecture, storage, backend, releasing |
+| `python/` | The bundled Python, built by `desktop/tools/build_python.py` |
 
 ## Run and test
 
 `. ./dev.sh` names this copy's command. From `desktop/`: `npm test`, and one window part with
 `AI_SLOTH_HIDDEN=1 E2E_ONLY=<part> npx electron --no-sandbox --ozone-platform=x11 test/e2e.js`. From `skill/scripts/`:
-each `test_*.py` with `python3` and each `test_*.sh` with `bash`. Run window tests hidden
+each `test_*.py` with `python3`. Run window tests hidden
 with a throwaway `CLAUDE_GROUP_CONFIG`. A change ships with its test; a window part has its file
 `desktop/test/e2e/wNN-<part>.js`. `npm run css` after a Tailwind class changes.
 

@@ -679,3 +679,47 @@ test('watching terminals with no pty host running reports the error instead of c
   process.off('uncaughtException', crash);
   assert.deepEqual({ said, crashes }, { said: ['ENOENT'], crashes: [] });
 });
+
+const systems = require('../systems.js');
+const windowsWith = (files, env = {}) => ({ platform: 'win32', env: { Path: 'C:\\Windows;C:\\Git\\cmd;C:\\npm', PATHEXT: '.COM;.EXE;.BAT;.CMD', ...env }, isFile: (f) => files.includes(f) });
+
+test('the terminal and app commands start Python itself; a program the tests or the user chose is kept, the launchers are not', () => {
+  const path = require('node:path'), cli = ['py', '-X', 'utf8', path.join('app', 'cli.py')], hc = ['py', '-I', '-X', 'utf8', path.join('skill', 'scripts', 'ptyctl.py')];
+  assert.deepEqual(['', '/x/skill/scripts/hc', 'C:\\x\\scripts\\hc', '/t/fake_hc.py'].map((v) => systems.terminalCommand('py', 'skill', v)), [hc, hc, hc, ['/t/fake_hc.py']]);
+  assert.deepEqual(['', '/x/desktop/ai_sloth', '/t/fake-cli'].map((v) => systems.appCommand('py', 'app', v)), [cli, cli, ['/t/fake-cli']]);
+});
+
+test('a new terminal opens the user\'s shell, PowerShell on Windows', () => {
+  assert.deepEqual([[{ SHELL: '/bin/zsh' }, 'darwin'], [{}, 'linux'], [{ SHELL: '/usr/bin/bash' }, 'win32']].map((a) => systems.defaultShell(...a)), ['/bin/zsh', 'bash', 'powershell.exe']);
+});
+
+test('a path is inside a folder whatever the slash or the drive\'s case; a neighbour, the folder itself or another drive is not', () => {
+  const windows = ['C:/w/app/a.txt', 'c:\\W\\APP\\b', 'C:\\w\\app2\\a', 'C:\\w\\app', 'D:\\w\\app\\a', 'C:\\w\\app\\..\\x'].map((f) => systems.inside('C:\\w\\app', f, 'win32'));
+  assert.deepEqual(windows, [true, true, false, false, false, false]);
+  assert.deepEqual(['/w/app/a', '/w/app/..a', '/w/app2/a', '/w/app', '/w/app/../x'].map((f) => systems.inside('/w/app', f, 'linux')), [true, true, false, false, false]);
+  assert.deepEqual([systems.slashes('C:\\w\\a', 'win32'), systems.slashes('/w/a\\b', 'linux'), systems.slashes(undefined, 'win32')], ['C:/w/a', '/w/a\\b', undefined]);
+});
+
+test('on Windows a program is found on Path with its ending, and a .cmd one goes through cmd.exe', () => {
+  const from = windowsWith(['C:\\npm\\claude.cmd', 'C:\\Windows\\powershell.exe']);
+  assert.deepEqual(systems.programToStart(['claude', '--x', 'a "b" c'], from), ['cmd.exe', '/d /s /c ""C:\\npm\\claude.cmd" "--x" "a ""b"" c""']);
+  assert.deepEqual(systems.programToStart(['powershell.exe', '-NoLogo'], from), ['C:\\Windows\\powershell.exe', ['-NoLogo']]);
+  assert.deepEqual(systems.programToStart(['C:\\py\\python.exe', 'a'], from), ['C:\\py\\python.exe', ['a']]);
+  assert.deepEqual(systems.programToStart(['claude', 'a'], { platform: 'darwin' }), ['claude', ['a']]);
+});
+
+test('bash is Git for Windows\' own on Windows, found beside git, and never the one of WSL', () => {
+  const git = ['C:\\Git\\cmd\\git.exe', 'C:\\Git\\bin\\bash.exe', 'C:\\Windows\\bash.exe'];
+  assert.equal(systems.bashProgram(windowsWith(git)), 'C:\\Git\\bin\\bash.exe');
+  assert.equal(systems.bashProgram(windowsWith(git, { CLAUDE_CODE_GIT_BASH_PATH: 'D:\\bash.exe' })), 'D:\\bash.exe');
+  assert.equal(systems.bashProgram(windowsWith(['C:\\Windows\\bash.exe'])), null);
+  assert.equal(systems.bashProgram({ platform: 'darwin' }), 'bash');
+});
+
+test('the login shell prints every variable, line breaks too, with what macOS and Linux each have', () => {
+  const python = require('node:path').join(__dirname, '../../python/bin/python3'), { execFileSync } = require('node:child_process');
+  for (const platform of ['darwin', 'linux']) {
+    const out = execFileSync('/bin/sh', ['-c', systems.printEnvironment(python, platform)], { env: { PATH: '/usr/bin:/bin', TWO: 'a\nb=c' }, encoding: 'utf8' });
+    assert.ok(out.split('\0').includes('TWO=a\nb=c'), platform);
+  }
+});

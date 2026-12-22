@@ -8,7 +8,8 @@ import ids
 from disk import now
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema"
-ACTIVITY_V2 = re.search(r"CREATE TABLE activity \(.*?\n\)", (SCHEMA / "task-db.sql").read_text(), re.S)[0].replace(
+TASK_TABLES = (SCHEMA / "task-db.sql").read_text(encoding="utf-8")
+ACTIVITY_V2 = re.search(r"CREATE TABLE activity \(.*?\n\)", TASK_TABLES, re.S)[0].replace(
     "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
 PROGRESS_V4 = ("ALTER TABLE progress ADD COLUMN session TEXT; ALTER TABLE progress ADD COLUMN answer TEXT; "
                "ALTER TABLE progress ADD COLUMN answer_waiting INTEGER NOT NULL DEFAULT 0")
@@ -24,7 +25,7 @@ def drop_unused(con, _folder):
                 con.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
 
 
-DECISIONS_V6 = re.search(r"CREATE TABLE decisions \(.*?\n\)", (SCHEMA / "task-db.sql").read_text(), re.S)[0]
+DECISIONS_V6 = re.search(r"CREATE TABLE decisions \(.*?\n\)", TASK_TABLES, re.S)[0]
 
 
 def drop_decision_step(con, _folder):
@@ -37,7 +38,7 @@ def drop_decision_step(con, _folder):
     con.execute("DROP TABLE decisions_v5")
 
 
-UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(), ids.adopt), 4: PROGRESS_V4,
+UPGRADES = {"task-db.sql": {2: ACTIVITY_V2, 3: ((SCHEMA / "entities.sql").read_text(encoding="utf-8"), ids.adopt), 4: PROGRESS_V4,
                             5: ("DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS task", drop_unused),
                             6: ("SELECT 1", drop_decision_step)}}
 TIME = ("at", "updated_at", "added_at")
@@ -54,7 +55,7 @@ def open_db(path, schema):
         con.execute("PRAGMA journal_mode=WAL")
         con.execute("PRAGMA foreign_keys=ON")
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name='schema_version'").fetchone():
-            con.executescript((SCHEMA / schema).read_text())
+            con.executescript((SCHEMA / schema).read_text(encoding="utf-8"))
         have = con.execute("SELECT max(version) FROM schema_version").fetchone()[0] or 0
         for v in sorted(k for k in UPGRADES[schema] if k > have):
             step = UPGRADES[schema][v]

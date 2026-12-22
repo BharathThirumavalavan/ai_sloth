@@ -3,19 +3,15 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
+const { WINDOWS, terminalHostAddress, programToStart } = require('./systems');
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const SCROLLBACK = 5000;
 const WORKING = /(esc|ctrl\+c) to interrupt/i;
 const KEYS = { enter: '\r', esc: '\x1b', tab: '\t', space: ' ', backspace: '\x7f', up: 'A', down: 'B', right: 'C', left: 'D' };
 
-function ptySocket(env = process.env) {
-  if (env.AI_SLOTH_PTY_SOCK) return env.AI_SLOTH_PTY_SOCK;
-  const app = /^[a-z][a-z0-9_]{0,31}$/.test(env.AI_SLOTH_APP_NAME || '') ? env.AI_SLOTH_APP_NAME : 'ai_sloth';
-  if (process.platform === 'win32') return `\\\\.\\pipe\\${app}-pty-${os.userInfo().username}`;
-  const dir = env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `ai_sloth-${process.getuid()}`);
-  return path.join(dir, `${app}-pty.sock`);
-}
+// node-pty on Windows ends the program without a signal, and refuses one that is named.
+const end = (t, signal) => { try { t.proc.kill(WINDOWS ? undefined : signal); } catch {} };
 
 function keyBytes(key, appCursor) {
   const k = String(key).toLowerCase();
@@ -57,8 +53,9 @@ class Host {
   }
 
   info(t) {
+    const program = path.basename(t.argv[0] || '').replace(/\.(exe|cmd)$/i, '');
     return { name: t.name, address: t.name, state: t.state, status: this.status(t),
-      agent: path.basename(t.argv[0] || '') === 'claude' ? 'claude-code' : path.basename(t.argv[0] || ''),
+      agent: program === 'claude' ? 'claude-code' : program,
       argv: t.argv, cwd: t.cwd, labels: t.labels, pid: t.pid, exit_code: t.exitCode, created: t.created };
   }
 
@@ -79,7 +76,7 @@ class Host {
     term.loadAddon(serialize);
     const childEnv = { ...(env || process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
     delete childEnv.ELECTRON_RUN_AS_NODE;
-    const p = this.pty.spawn(argv[0], argv.slice(1), { name: 'xterm-256color', cols, rows, cwd: cwd || os.homedir(), env: childEnv });
+    const p = this.pty.spawn(...programToStart(argv, { env: childEnv }), { name: 'xterm-256color', cols, rows, cwd: cwd || os.homedir(), env: childEnv });
     const t = { name, argv, cwd, labels: labels || {}, term, serialize, proc: p, pid: p.pid, state: 'live', status: 'idle', exitCode: null,
       created: new Date().toISOString(), clients: new Set() };
     this.terms.set(name, t);
@@ -127,8 +124,8 @@ class Host {
   async kill({ name }) {
     const t = this.live(name);
     const gone = new Promise((r) => { (t.waiters ||= []).push(r); });
-    try { t.proc.kill(process.platform === 'win32' ? undefined : 'SIGHUP'); } catch {}
-    const late = setTimeout(() => { try { t.proc.kill('SIGKILL'); } catch {} }, 3000);
+    end(t, 'SIGHUP');
+    const late = setTimeout(() => end(t, 'SIGKILL'), 3000);
     await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
     clearTimeout(late);
     return {};
@@ -167,7 +164,7 @@ class Host {
   }
 
   shutdown() {
-    for (const t of this.terms.values()) if (t.state === 'live') { try { t.proc.kill('SIGHUP'); } catch {} }
+    for (const t of this.terms.values()) if (t.state === 'live') end(t, 'SIGHUP');
     setTimeout(() => process.exit(0), 300);
     return {};
   }
@@ -227,12 +224,12 @@ function watchHost(where, onMessage, onError) {
   return socket;
 }
 
-function serve(where = ptySocket()) {
+function serve(where = terminalHostAddress()) {
   const host = new Host();
-  if (process.platform !== 'win32') fs.mkdirSync(path.dirname(where), { recursive: true, mode: 0o700 });
+  if (!WINDOWS) fs.mkdirSync(path.dirname(where), { recursive: true, mode: 0o700 });
   const server = net.createServer((s) => connection(s, host));
   const listen = (retry) => server.listen(where, () => {
-    if (process.platform !== 'win32') fs.chmodSync(where, 0o600);
+    if (!WINDOWS) fs.chmodSync(where, 0o600);
     process.stdout.write(`pty host ${process.pid} on ${where}\n`);
   });
   server.on('error', (e) => {
@@ -246,5 +243,5 @@ function serve(where = ptySocket()) {
   return server;
 }
 
-module.exports = { ptySocket, keyBytes, serve, watchHost };
+module.exports = { keyBytes, serve, watchHost };
 if (require.main === module) serve();

@@ -22,7 +22,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 SKILL = Path(os.environ.get("CLAUDE_GROUP_SKILL") or Path(__file__).resolve().parent.parent / "skill")
 sys.path.insert(0, str(SKILL / "scripts"))
@@ -47,6 +48,7 @@ import calls as CL
 import lists as LS
 import parked as PK
 import progress_items as PI
+import system
 from note_words import known_terms
 from talk_render import blocks
 
@@ -64,11 +66,15 @@ def log_error(source, detail):
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with ERROR_LOCK:
             if target.exists() and target.stat().st_size > ERROR_LOG_MAX:
-                os.replace(target, target.with_name("errors.log.1"))
-        with ERROR_LOCK, target.open("a", encoding="utf-8") as log:
+                system.replace_file(target, target.with_name("errors.log.1"))
+        with ERROR_LOCK, target.open("a", encoding="utf-8", newline="\n") as log:
             log.write(f"{datetime.now(timezone.utc).isoformat()} [bridge:{source}] {detail.rstrip()}\n")
     except OSError:
         pass
+
+
+def slashed(path: object) -> object:
+    return system.shell_path(path) if path else path
 
 
 def is_sloth(j):
@@ -152,7 +158,7 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
             items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
             continue
         if x.get("kind") == "handoff":
-            items.append({"type": "handoff", "at": x["at"], "msg": msg, "from": x.get("from"), "file": x.get("file"), "doc": x.get("doc"), "label": x.get("label")})
+            items.append({"type": "handoff", "at": x["at"], "msg": msg, "from": x.get("from"), "file": slashed(x.get("file")), "doc": x.get("doc"), "label": x.get("label")})
             continue
         title, body = R.note_heading(x, task)
         body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())
@@ -164,7 +170,7 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
                       "mermaid": x["mermaid"] if isinstance(x.get("mermaid"), str) else None,
                       "q": q,
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None, "re": x.get("re"),
-                      "report": x.get("report"), "files": x.get("files") or [], "form": x.get("form"),
+                      "report": slashed(x.get("report")), "files": x.get("files") or [], "form": x.get("form"),
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
     return items
@@ -210,12 +216,12 @@ def state(issue, g, since=None):
     name = j.get("name") or name
     shown = R.SET.for_task(g)
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": cwds.get("coordinator"),
+            "cwd": slashed(cwds.get("coordinator")),
             "preset": shown["preset"], "permissions": shown["permissions"], "settings_problem": shown["problem"],
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": sloth, "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g),
-            "files_shown": [e for e in R.jsonl(g / "window-events.jsonl") if e.get("kind") == "show_file"]}
+            "files_shown": [{**e, "path": slashed(e.get("path"))} for e in R.jsonl(g / "window-events.jsonl") if e.get("kind") == "show_file"]}
 
 
 MODELS = {}
@@ -255,7 +261,7 @@ def team(issue, g, cached_git=False):
     facts = session_facts(g, j, names, hsnap, R.jsonl(g / "inbox.jsonl")) if names else {}
     icons = S.icons() if names else {}
     chats = [{"name": n, "label": agents[n].get("label") or "Chat", "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
-              "handoff": agents[n].get("handoff"), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
+              "handoff": slashed(agents[n].get("handoff")), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
               "handed": bool(facts[n]["handoff"]), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
     usage = usage_of(issue, [n for n in names if hsnap[n][0] != "stopped"])
     changes = None
@@ -266,7 +272,7 @@ def team(issue, g, cached_git=False):
             current = SCM.changes_from_status(SCM.status_raw(repo, refresh=not cached_git))
             files = SCM.team_changes(repo, current)
             if files is not None:
-                changes.append((repo, files))
+                changes.append((slashed(repo), files))
     tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
     try:
         import perf_log
@@ -309,7 +315,7 @@ def peek(issue, g, role):
 
 
 def repos_of(g):
-    return [str(r) for r in R.repositories(task_folder(g), deep=True)]
+    return [slashed(r) for r in R.repositories(task_folder(g), deep=True)]
 
 
 def scm(issue, g, refresh=True):
@@ -522,7 +528,7 @@ def goal_checks(text: str) -> list:
 
 
 def goal_parse(f: Path) -> dict | None:
-    text = f.read_text(errors="replace") if f.is_file() else ""
+    text = f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
     end, apart = GOAL_END.search(text), GOAL_APART.search(text)
     return {"by_end": end[1].strip(), "checks": goal_checks(text), "not_touching": apart[1].strip() if apart else None} if end else None
 
@@ -824,7 +830,7 @@ NOTEPAD_MAX = 512 * 1024
 
 
 def rules_cli(*args, text=None, timeout=30):
-    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "rules.py"), *args], input=text, capture_output=True, text=True, timeout=timeout,
+    r = subprocess.run(system.script_command(SKILL / "scripts" / "rules.py", *args), input=text, capture_output=True, encoding="utf-8", timeout=timeout,
                        env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})
     try:
         return r.returncode == 0, json.loads(r.stdout)
@@ -846,8 +852,8 @@ def notepad_of(p):
 def notepads_list(issue, g):
     out = rules_cli("notepads")[1]
     if not isinstance(out, list):
-        return {"error": " ".join(out.get("problems") or []), "folder": str(R.SET.notepads_dir()), "notepads": []}
-    return {"folder": str(R.SET.notepads_dir()), "notepads": [{**notepad_of(p), "rules": p.get("rules", 0)} for p in out]}
+        return {"error": " ".join(out.get("problems") or []), "folder": slashed(R.SET.notepads_dir()), "notepads": []}
+    return {"folder": slashed(R.SET.notepads_dir()), "notepads": [{**notepad_of(p), "rules": p.get("rules", 0)} for p in out]}
 
 
 def notepad_read(issue, g, name):
@@ -961,7 +967,7 @@ SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, d
 
 
 def skills_cli(*args, text=None):
-    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "skills.py"), *args], input=text, capture_output=True, text=True, timeout=120,
+    r = subprocess.run(system.script_command(SKILL / "scripts" / "skills.py", *args), input=text, capture_output=True, encoding="utf-8", timeout=120,
                        env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})
     try:
         return json.loads(r.stdout)
@@ -1036,9 +1042,9 @@ def files_exist(issue, g, paths):
             out[p] = bool(folder) and FT.locate(folder, p).is_file()
         except (ValueError, OSError):
             out[p] = False
-        if folder and not out[p] and not p.startswith(("/", "..")):
-            every = every if every is not None else FT.paths(folder)
-            hits = [f for f in every if f == p or f.endswith("/" + p)]
+        if folder and not out[p] and not p.startswith(("/", "..")) and not Path(p).drive:
+            every, wanted = every if every is not None else FT.paths(folder), slashed(p)
+            hits = [f for f in every if f == wanted or f.endswith("/" + wanted)]
             if len(hits) == 1:
                 out[p], found[p] = True, hits[0]
     return {"ok": True, "exist": out, "found": found}
@@ -1128,7 +1134,7 @@ def replace(issue, g, path, query, replacement, regex=False, case=False, word=Fa
 
 def local_path(path):
     path = str(path)
-    return unquote(urlparse(path).path) if path.startswith("file://") else path
+    return url2pathname(urlparse(path).path) if path.startswith("file://") else path
 
 
 def doc_read(issue, g, path):
@@ -1156,7 +1162,7 @@ def media_path(issue, g, path):
         except ValueError:
             continue
         if real.is_file() and not FT.is_private(real.relative_to(Path(folder).resolve()).as_posix()):
-            return {"path": str(real)}
+            return {"path": slashed(real)}
     return {"error": f"{path} is not a picture or video in this task's folders."}
 
 
@@ -1168,8 +1174,8 @@ def tasks(issue, g):
             continue
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}
         states = [st for n, st in R.live_terminals(d.name)[1].items() if n not in shells]
-        out.append({"issue": d.name, "waiting": LS.board.waiting(d), "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d),
-                    "cwd": (j.get("cwd") or {}).get("coordinator"), "title": j.get("task_title"),
+        out.append({"issue": d.name, "waiting": LS.board.waiting(d), "id": j.get("name") or d.name[len("sloth-"):], "folder": slashed(d),
+                    "cwd": slashed((j.get("cwd") or {}).get("coordinator")), "title": j.get("task_title"),
                     "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
     return {"tasks": out}
 
@@ -1182,7 +1188,7 @@ def whiteboard_load(issue, g, key):
     if not WHITEBOARD_KEY.fullmatch(key or ""):
         return {"ok": False, "error": "that is not a whiteboard."}
     try:
-        return {"ok": True, "scene": json.loads((g / "whiteboards" / f"{key}.json").read_text())}
+        return {"ok": True, "scene": json.loads((g / "whiteboards" / f"{key}.json").read_text(encoding="utf-8"))}
     except (OSError, ValueError):
         return {"ok": True, "scene": None}
 
@@ -1220,10 +1226,10 @@ NO_CHAT = "Pick the session it goes to: open its chat, or start one with + in Se
 
 
 def comment_add(issue, g, file, line, body, kind="review", end_line=None, side="new", commit=None, severity="minor", blocking=False, hold=False, to=None):
-    body = (body or "").strip()
+    body, file = (body or "").strip(), slashed(file) if isinstance(file, str) else file
     if not body or len(body) > COMMENT_BODY_MAX:
         return {"ok": False, "error": "A comment needs words, and not more than 20000 characters."}
-    if (not isinstance(file, str) or not file or len(file) > 300 or file.startswith("/") or ".." in file.split("/")
+    if (not isinstance(file, str) or not file or len(file) > 300 or file.startswith("/") or Path(file).drive or ".." in file.split("/")
             or not isinstance(line, int) or isinstance(line, bool) or line < 1):
         return {"ok": False, "error": "A comment belongs to a line of a file in the task's folder."}
     if kind not in COMMENT_KINDS or side not in ("new", "old") or severity not in COMMENT_SEVERITY:
@@ -1343,7 +1349,7 @@ def taskdoc_read(issue: str, g: Path, slug: str) -> dict:
     if path is None:
         return {"ok": False, "error": "That document is not there."}
     try:
-        return {"ok": True, "text": (g / path).read_text()}
+        return {"ok": True, "text": (g / path).read_text(encoding="utf-8")}
     except OSError:
         return {"ok": False, "error": "That document is not there."}
 
@@ -1414,6 +1420,8 @@ def call(issue, g, cmd, args):
     j = R.load(g / "group.json", {})
     if role is not None and role not in helpers_of(j):
         return {"ok": False, "error": "this task has no session of that name."}
+    if isinstance(args.get("repo"), str):
+        args = {**args, "repo": slashed(args["repo"])}
     if (cmd.startswith("scm_") or cmd in REPO_ONLY) and args.get("repo") not in repos_of(g):
         return {"error": "not one of this group's repositories"}
     if cmd in REPO_ONLY:

@@ -1,13 +1,14 @@
-const { app, BrowserWindow, ipcMain, protocol, net, shell, dialog, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, shell, dialog, Notification, clipboard, Menu } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const readline = require('node:readline');
 const nodeNet = require('node:net');
 const { spawn, execFile } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const { randomUUID } = require('node:crypto');
-const { ptySocket, watchHost } = require('./ptyhost');
+const { watchHost } = require('./ptyhost');
+const systems = require('./systems');
 
 if (process.argv.includes('--pty-host')) {
   app.disableHardwareAcceleration();
@@ -21,16 +22,20 @@ const browser = require('./browser');
 process.on('uncaughtException', (error) => { errors.record('uncaughtException', error); app.exit(1); });
 process.on('unhandledRejection', (reason) => errors.record('unhandledRejection', reason));
 app.on('child-process-gone', (_event, details) => errors.record('child-process-gone', details));
+const { WINDOWS, MACOS, slashes, inside } = systems;
+const ROOT = path.join(__dirname, '..');
+const pythonNow = () => process.env.AI_SLOTH_PY || systems.pythonOf(ROOT);
 if (app.isPackaged) process.env.AI_SLOTH_ELECTRON ||= process.env.APPIMAGE || process.execPath;
 const cliArgs = process.argv.slice(1).filter((a) => !/^--(no-sandbox|remote-debugging-port=\d+|ozone-platform=[a-z]+)$/.test(a));
 if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--group='))) {
-  const r = require('node:child_process').spawnSync('bash', [path.join(__dirname, 'ai_sloth'), ...cliArgs], { stdio: 'inherit' });
-  process.exit(r.status ?? 1);
+  const [program, ...args] = systems.scriptCommand(pythonNow(), path.join(__dirname, 'cli.py'), ...cliArgs);
+  process.exit(require('node:child_process').spawnSync(program, args, { stdio: 'inherit' }).status ?? 1);
 }
 
 function loginShellEnv() {
+  if (WINDOWS) return;
   try {
-    const out = require('node:child_process').execFileSync(process.env.SHELL || '/bin/bash', ['-ilc', 'printf "\\0sloth-env\\0"; command env -0'],
+    const out = require('node:child_process').execFileSync(process.env.SHELL || '/bin/bash', ['-ilc', `printf "\\0sloth-env\\0"; ${systems.printEnvironment(pythonNow())}`],
       { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] });
     const vars = Object.fromEntries(out.split('\0sloth-env\0').pop().split('\0').filter((l) => l.includes('='))
       .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]).filter(([k]) => !['_', 'SHLVL', 'PWD', 'OLDPWD'].includes(k)));
@@ -50,11 +55,10 @@ const WHITEBOARD = path.join(RENDERER, 'vendor/whiteboard');
 const MONACO = path.join(__dirname, 'monaco');
 const MOTION = path.join(__dirname, 'node_modules/motion/dist/motion.js');
 const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js');
-const ROOT = path.join(__dirname, '..');
 const SKILL = process.env.CLAUDE_GROUP_SKILL || path.join(ROOT, 'skill');
-const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3'), path.join(ROOT, '.venv/bin/python')].find((p) => fs.existsSync(p)) || path.join(ROOT, 'python/bin/python3');
+const PYTHON = pythonNow();
 const secrets = require('./secret_store')(PYTHON);
-const HC = process.env.HC || path.join(SKILL, 'scripts/hc');
+const [HC, ...HC_ARGS] = systems.terminalCommand(PYTHON, SKILL);
 const WEB = /^https?:\/\//i;
 const LINT_PICKS = { lint_choose_file: 'Your lint rules file', lint_rule_add: 'A lint rule to add (one .js file)' };
 const COMMANDS = new Set(['taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'settings_get', 'settings_check', 'settings_do', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
@@ -63,8 +67,9 @@ const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
 const { mediaKind } = require('./renderer/files.js');
 
-const APP_NAME = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';
+const APP_NAME = systems.appName();
 app.setName(APP_NAME);
+if (WINDOWS) app.setAppUserModelId(APP_NAME);
 app.setDesktopName?.(`${APP_NAME}.desktop`);
 if (process.env.AI_SLOTH_USER_DATA) app.setPath('userData', process.env.AI_SLOTH_USER_DATA);
 app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
@@ -96,7 +101,8 @@ function lastTask() {
 }
 function startIn(folder) {
   if (!folder) return null;
-  require('node:child_process').spawnSync('bash', [path.join(__dirname, 'ai_sloth'), 'start', folder], { stdio: 'inherit', env: { ...process.env, AI_SLOTH_NO_WINDOW: '1' } });
+  const [program, ...args] = systems.scriptCommand(PYTHON, path.join(__dirname, 'cli.py'), 'start', folder);
+  require('node:child_process').spawnSync(program, args, { stdio: 'inherit', windowsHide: true, env: { ...process.env, AI_SLOTH_NO_WINDOW: '1' } });
   return lastTask();
 }
 
@@ -107,8 +113,8 @@ class Bridge {
   }
 
   start() {
-    this.proc = spawn(PYTHON, [path.join(__dirname, 'bridge.py'), this.issue, this.folder],
-      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, AI_SLOTH_BACKUPS: path.join(app.getPath('userData'), 'backups') } });
+    const [program, ...args] = systems.scriptCommand(PYTHON, path.join(__dirname, 'bridge.py'), this.issue, this.folder);
+    this.proc = spawn(program, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, AI_SLOTH_BACKUPS: path.join(app.getPath('userData'), 'backups') } });
     this.proc.on('error', (e) => this.fail(`the bridge could not start: ${e.message}`));
     this.proc.stdin.on('error', () => {});
     this.proc.stderr.on('data', (d) => {
@@ -152,6 +158,7 @@ class Bridge {
 }
 
 const windows = new Map();
+let quitting = false;
 const asks = new Map();
 let askCount = 0;
 function ask(ctx, what, ...args) {
@@ -169,10 +176,9 @@ function answer(id, value) {
 }
 const byFolder = (folder) => [...windows.values()].find((w) => w.folder === folder && !w.torn);
 const ctxOf = (event) => windows.get(event.sender.id);
-const inside = (dir, p) => path.resolve(p).startsWith(dir + path.sep);
 
 function desktopEntry() {
-  if (process.env.AI_SLOTH_USER_DATA) return;
+  if (!systems.LINUX || process.env.AI_SLOTH_USER_DATA) return;
   const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), `applications/${APP_NAME}.desktop`);
   const image = process.env.APPIMAGE, icon = image ? path.join(path.dirname(file), '..', 'icons', `${APP_NAME}.png`) : ICON;
   const exec = image ? `"${image}" --no-sandbox` : APP_NAME === 'ai_sloth' ? path.join(__dirname, 'ai_sloth') : process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth');
@@ -183,6 +189,12 @@ function desktopEntry() {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, want);
   } catch {}
+}
+
+// Without a menu, copy, paste and quit have no shortcuts on macOS. It has no "Close": Cmd+W closes a tab in the page.
+function macMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] }]));
 }
 
 function boundsFile() { return path.join(app.getPath('userData'), 'window.json'); }
@@ -209,7 +221,7 @@ function watchTasksList() {
 let terminalWatch = null;
 function watchTerminals() {
   if (terminalWatch) return;
-  const socket = terminalWatch = watchHost(ptySocket(),
+  const socket = terminalWatch = watchHost(systems.terminalHostAddress(),
     (m) => m.changed && tellWindows('terminals:changed', { name: m.changed, status: m.status || null }),
     (e) => errors.record('terminal watch', e));
   socket.on('close', () => { if (terminalWatch === socket) terminalWatch = null; });
@@ -236,7 +248,7 @@ function watch(ctx) {
 
   const gitChanged = (err, events) => { if (!err && events.length) filesChanged(); };
   for (const repo of repositories(codeFolder)) {
-    execFile('git', ['-C', repo, 'rev-parse', '--git-dir', '--git-common-dir'], (err, out) => {
+    execFile('git', ['-C', repo, 'rev-parse', '--git-dir', '--git-common-dir'], { windowsHide: true }, (err, out) => {
       if (err || closed) return;
       for (const dir of new Set(String(out).trim().split('\n').map((d) => path.resolve(repo, d)))) {
         subscribe(dir, gitChanged, { ignore: ['objects', 'logs', 'worktrees', 'modules', 'lfs', 'hooks'] })
@@ -259,7 +271,7 @@ function watch(ctx) {
         if (file && !file.startsWith('..')) fileEvents.add(file);
         // the watcher does not follow folders made after it started: watch each new one too
         if (event.type === 'delete' && files.get(event.path)) { unsubscribe(files.get(event.path)); files.delete(event.path); }
-        if (event.type === 'create' && !busyFolder.test(event.path)) {
+        if (event.type === 'create' && !busyFolder.test(slashes(event.path))) {
           fs.promises.stat(event.path).then((st) => st.isDirectory() && watchTree(event.path, root)).catch(() => {});
         }
       }
@@ -332,7 +344,8 @@ function makeWindow(folder, torn = null) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
       backgroundThrottling: !process.env.AI_SLOTH_HIDDEN, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },
   });
-  win.removeMenu();
+  // The page draws its own window buttons on every system.
+  if (MACOS) win.setWindowButtonVisibility(false); else win.removeMenu();
   const wc = win.webContents;
   const ctx = { win, folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments'), terms: new Map(), browser: torn ? null : browser.serve(folder), torn: !!torn };
   windows.set(wc.id, ctx);
@@ -359,7 +372,7 @@ function makeWindow(folder, torn = null) {
     e.preventDefault();
     const all = [ctx, ...(torn ? [] : [...windows.values()].filter((w) => w.torn && w.folder === ctx.folder))];
     (async () => {
-      for (const w of all) if (!await ask(w, 'leave')) return;
+      for (const w of all) if (!await ask(w, 'leave')) { quitting = false; return; }
       for (const w of all.reverse()) if (!w.win.isDestroyed()) { w.leaving = true; w.win.close(); }
     })();
   });
@@ -405,7 +418,7 @@ function entry(ctx, file) {
   const name = path.basename(file);
   const size = fs.statSync(file).size;
   const kind = mediaKind(name) || 'file';
-  return { path: file, name: name.replace(/^\d+-\d+-/, ''), kind, size, url: `sloth://att/${encodeURIComponent(ctx.issue)}/${encodeURIComponent(name)}` };
+  return { path: slashes(file), name: name.replace(/^\d+-\d+-/, ''), kind, size, url: `sloth://att/${encodeURIComponent(ctx.issue)}/${encodeURIComponent(name)}` };
 }
 
 const CHECK_MAX = 1024 * 1024;
@@ -431,7 +444,7 @@ else:
 `;
 function piped(file, args, text, env) {
   return new Promise((resolve) => {
-    const p = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], env, cwd: os.tmpdir() }), out = [], err = [];
+    const p = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...systems.systemVars(), ...env }, cwd: os.tmpdir() }), out = [], err = [];
     const stop = setTimeout(() => p.kill('SIGKILL'), 2000);
     p.stdout.on('data', (d) => out.push(d));
     p.stderr.on('data', (d) => err.push(d));
@@ -457,8 +470,10 @@ const CHECKS = {
   python: (text) => pyCheck('python', text, 'python'),
   yaml: (text) => pyCheck('yaml', text, 'yaml'),
   shell: async (text) => {
-    const r = await piped('bash', ['--norc', '--noprofile', '-n'], text, { PATH: process.env.PATH, LC_ALL: 'C' });
-    const m = /^bash: line (\d+): (.*)$/m.exec(r?.err || '');
+    const bash = systems.bashProgram();
+    if (!bash) return { markers: [], skipped: 'Shell files are not checked: Git for Windows is not installed.' };
+    const r = await piped(bash, ['--norc', '--noprofile', '-n'], text, { PATH: process.env.PATH, LC_ALL: 'C' });
+    const m = /^(?:\S.*?)?bash(?:\.exe)?: line (\d+): (.*)$/m.exec(r?.err || '');
     if (!m) return { markers: [] };
     const opened = / command on line (\d+)$/.exec(m[2]);
     return { markers: [{ line: +(opened?.[1] || m[1]), message: m[2], source: 'bash -n' }] };
@@ -486,7 +501,7 @@ function handlers() {
   const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => (windows.has(e.sender.id) ? fn(e, ...args) : { ok: false, status: 'This window is no longer open.' }));
   handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
-    return { folder, issue, home: HOME, app: APP_NAME, id: e.sender.id };
+    return { folder: slashes(folder), issue, home: slashes(HOME), app: APP_NAME, id: e.sender.id };
   });
   handle('bridge', async (e, cmd, args) => {
     const ctx = ctxOf(e);
@@ -554,7 +569,7 @@ function handlers() {
     link = String(link || '').trim();
     if (WEB.test(link)) return shell.openExternal(link.split(/\s/)[0]).then(() => true, () => false);
     try {
-      const named = link.startsWith('file://') ? decodeURIComponent(new URL(link).pathname) : link;
+      const named = link.startsWith('file://') ? fileURLToPath(`file://${new URL(link).pathname}`) : link;
       const file = await fs.promises.realpath(path.resolve(ctx.folder, named));
       if (!inside(await fs.promises.realpath(ctx.folder), file)) return null;
       if (OPENABLE.test(file)) return !(await shell.openPath(file));
@@ -576,7 +591,7 @@ function handlers() {
     const ctx = ctxOf(e), held = ctx ? stoppedIn(ctx.folder) : [], back = [], group = ctx && groupOf(ctx.folder);
     if (!ctx || ctx.torn) return { ok: false, back };
     for (const role of sessionsIn(ctx.folder).filter((r) => group?.sessions?.[r] && !held.includes(r))) {
-      if ((await run(HC, ['get', `${ctx.issue}-${role}`])).ok) continue;
+      if ((await hc('get', `${ctx.issue}-${role}`)).ok) continue;
       if ((await cli(ctx, ['resume', ctx.issue, role], null, 60000)).ok) back.push(role);
     }
     return { ok: true, back };
@@ -587,7 +602,7 @@ function handlers() {
       || (effort != null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort))) {
       return { ok: false, status: 'Not restarted: this window does not know that session, model or effort.' };
     }
-    await run(HC, ['kill', `${ctx.issue}-${role}`]);
+    await hc('kill', `${ctx.issue}-${role}`);
     const env = { ...(model && { [`CLAUDE_GROUP_MODEL_${role.toUpperCase()}`]: model }), ...(effort && { [`CLAUDE_GROUP_EFFORT_${role.toUpperCase()}`]: effort }) };
     const r = await cli(ctx, ['resume', ctx.issue, role], null, 60000, env);
     if (r.ok) markStopped(ctx.folder, [role], false);
@@ -595,18 +610,21 @@ function handlers() {
     return r.ok ? { ok: true, status: `The ${role} was restarted${on ? ` on ${on}` : ''}. It keeps its history.` } : { ok: false, status: `Not restarted: ${r.said}` };
   });
   const run = (file, args, env = {}, input = null, timeout = 180000) => new Promise((resolve) => {
-    const p = execFile(file, args, { env: { ...process.env, ...env }, timeout, maxBuffer: 16 * 1024 * 1024 },
+    const p = execFile(file, args, { env: { ...process.env, ...env }, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
       (err, out, errOut) => resolve({ ok: !err, said: String(errOut || err?.message || out || '').trim().split('\n').pop(), out: String(out || '').trim().split('\n').pop() }));
     if (input != null) { p.stdin.on('error', () => {}); p.stdin.end(input); }
   });
+  const hc = (...args) => run(HC, [...HC_ARGS, ...args]);
   const rootOf = (ctx) => path.dirname(ctx.folder);
-  const cli = (ctx, args, input, timeout, env = {}) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
-    { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx), ...env }, input, timeout).finally(watchTerminals);
+  const cli = (ctx, args, input, timeout, env = {}) => {
+    const [program, ...first] = systems.appCommand(PYTHON, __dirname);
+    return run(program, [...first, ...args], { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx), ...env }, input, timeout).finally(watchTerminals);
+  };
   const restartAll = async () => {
     for (const ctx of windows.values()) {
       if (ctx.torn) continue;
       for (const role of sessionsIn(ctx.folder)) {
-        if ((await run(HC, ['kill', `${ctx.issue}-${role}`])).ok) await cli(ctx, ['resume', ctx.issue, role], null, 60000);
+        if ((await hc('kill', `${ctx.issue}-${role}`)).ok) await cli(ctx, ['resume', ctx.issue, role], null, 60000);
       }
     }
     setImmediate(() => { app.relaunch(); app.exit(0); });
@@ -620,7 +638,10 @@ function handlers() {
   const named = (f) => groupOf(f)?.name || path.basename(f).replace(/^sloth-/, '');
   handle('tasks:list', async (e) => {
     const ctx = ctxOf(e), r = await ctx.bridge.call('tasks'), listed = shown();
-    return { error: r.error, tasks: (r.tasks || []).map((t) => ({ ...t, current: t.folder === ctx.folder, shown: t.folder === ctx.folder || listed.includes(t.folder) })) };
+    return { error: r.error, tasks: (r.tasks || []).map((t) => {
+      const folder = path.resolve(t.folder), current = folder === ctx.folder;
+      return { ...t, current, shown: current || listed.includes(folder) };
+    }) };
   });
   handle('tasks:switch', (e, issue) => {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue);
@@ -634,12 +655,12 @@ function handlers() {
   handle('tasks:pick', async (e) => {
     if (process.env.AI_SLOTH_PICK) return process.env.AI_SLOTH_PICK;
     const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'The folder the new task works in', properties: ['openDirectory'] });
-    return r.canceled ? null : r.filePaths[0];
+    return r.canceled ? null : slashes(r.filePaths[0]);
   });
   const titleTask = (made, title) => {
     const file = path.join(made, 'group.json');
     fs.writeFileSync(`${file}.tmp`, JSON.stringify({ ...groupOf(made), task_title: title }, null, 1));
-    fs.renameSync(`${file}.tmp`, file);
+    systems.replaceFile(`${file}.tmp`, file);
   };
   handle('tasks:new', async (e, folder, id, preset, title, parked) => {
     const ctx = ctxOf(e);
@@ -655,7 +676,7 @@ function handlers() {
     const r = await cli(ctx, ['start', ...(id ? [id] : []), folder, ...(preset ? ['--preset', String(preset)] : [])]);
     if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
     const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)
-      .filter((f) => [folder, real].includes(groupOf(f)?.cwd?.coordinator))
+      .filter((f) => [folder, real].map((x) => slashes(x)).includes(slashes(groupOf(f)?.cwd?.coordinator)))
       .sort((a, b) => fs.statSync(path.join(b, 'group.json')).mtimeMs - fs.statSync(path.join(a, 'group.json')).mtimeMs)[0];
     if (!made) return { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
     if (title) titleTask(made, title);
@@ -676,8 +697,8 @@ function handlers() {
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, ['stop', path.basename(f)]);
-    for (const role of sessionsIn(f)) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
-    for (const t of await shellsOf(path.basename(f)) || []) await run(HC, ['rm', t.name]);
+    for (const role of sessionsIn(f)) await hc('rm', `${path.basename(f)}-${role}`);
+    for (const t of await shellsOf(path.basename(f)) || []) await hc('rm', t.name);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
     await secrets.removeTask({ folder: f });
     await fs.promises.rm(f, { recursive: true, force: true });
@@ -686,7 +707,7 @@ function handlers() {
   });
   const shellsOf = async (issue) => {
     let list = null;
-    try { list = JSON.parse((await run(HC, ['ls', '--all', '--label', `shell=${issue}`])).out).terminals; } catch {}
+    try { list = JSON.parse((await hc('ls', '--all', '--label', `shell=${issue}`)).out).terminals; } catch {}
     return Array.isArray(list) ? list.filter((t) => String(t.name).startsWith(`${issue}-`) && SHELL.test(t.name.slice(issue.length + 1))) : null;
   };
   handle('shell:list', async (e) => {
@@ -694,7 +715,7 @@ function handlers() {
     watchTerminals();
     if (!all) return null;
     for (const t of all.filter((x) => x.state !== 'live')) {
-      await run(HC, ['rm', t.name]);
+      await hc('rm', t.name);
       ctx.bridge.call('terminal_record', { name: t.name.slice(ctx.issue.length + 1), event: 'exited' });
     }
     return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
@@ -703,7 +724,7 @@ function handlers() {
     const ctx = ctxOf(e), name = SHELL_PREFIX + randomUUID();
     if (folder != null && !await taskRepo(ctx, folder)) return { ok: false, status: 'that folder is not one of the task\'s repositories.' };
     const cwd = folder ?? (groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder);
-    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-${name}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
+    const r = await hc('run', '--bg', '--no-parent', '--name', `${ctx.issue}-${name}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, systems.defaultShell());
     if (r.ok) ctx.bridge.call('terminal_record', { name, event: 'opened', cwd });
     return r.ok ? { ok: true, name } : { ok: false, status: r.said };
   });
@@ -711,7 +732,7 @@ function handlers() {
     const ctx = ctxOf(e);
     if (!SHELL.test(String(name))) return { ok: false, status: 'There is no such terminal.' };
     killTerm(ctx, name);
-    await run(HC, ['rm', `${ctx.issue}-${name}`]);
+    await hc('rm', `${ctx.issue}-${name}`);
     ctx.bridge.call('terminal_record', { name, event: 'closed' });
     return { ok: true };
   });
@@ -721,7 +742,7 @@ function handlers() {
     if (!sessionsIn(ctx.folder).includes(role) && !SHELL.test(String(role))) return { ok: false };
     const size = Number.isInteger(cols) && Number.isInteger(rows) ? { cols: Math.max(2, cols), rows: Math.max(2, rows) } : { cols: 80, rows: 24 };
     return new Promise((resolve) => {
-      const socket = nodeNet.createConnection(ptySocket());
+      const socket = nodeNet.createConnection(systems.terminalHostAddress());
       const p = { socket, pending: 0, output: '', batch: null, ready: false, close: () => socket.destroy(),
         write: (data) => p.ready && socket.write(`${JSON.stringify({ i: String(data) })}\n`),
         resize: (c, r) => p.ready && socket.write(`${JSON.stringify({ r: [c, r] })}\n`),
@@ -808,28 +829,30 @@ const first = groupOf(process.argv);
 if (!app.requestSingleInstanceLock({ group: first })) app.quit();
 else {
   app.on('second-instance', (e, argv, cwd, data) => data?.group && openGroup(data.group));
-  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => { quitting = true; });
+  app.on('window-all-closed', () => { if (!MACOS || quitting) app.quit(); });
   let watchesEnded = false;
   app.on('will-quit', (e) => {
     if (!watchesEnded) {
       e.preventDefault();
       return void unsubscribeAll().finally(() => { watchesEnded = true; app.quit(); });
     }
-    const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
-    if (real(HC) !== real(path.join(SKILL, 'scripts/hc'))) return;
-    try { require('node:child_process').execFileSync(HC, ['shutdown'], { timeout: 5000, stdio: 'ignore' }); } catch {}
+    if (!HC_ARGS.length) return;
+    try { require('node:child_process').execFileSync(HC, [...HC_ARGS, 'shutdown'], { timeout: 5000, stdio: 'ignore', windowsHide: true }); } catch {}
   });
   app.whenReady().then(() => {
     protocol.handle('sloth', serve);
     handlers();
     desktopEntry();
+    if (MACOS) macMenu();
     watchTasksList();
     const group = first || lastTask() || startIn(dialog.showOpenDialogSync({ title: `${APP_NAME}: choose the folder to work in`, properties: ['openDirectory'] })?.[0]);
     if (!group) {
       dialog.showErrorBox(APP_NAME, `No task started. Start one with the folder to work in:\n\n  ${APP_NAME} <folder>     (or: cd <folder>, then ${APP_NAME})`);
       return app.quit();
     }
-    if (!openGroup(group)) app.quit();
+    if (!openGroup(group)) return app.quit();
+    app.on('activate', () => { if (!windows.size) openGroup(lastTask() || group); });
   });
 }
 

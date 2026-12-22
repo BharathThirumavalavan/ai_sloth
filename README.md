@@ -15,8 +15,12 @@ cd <the folder that holds your code> && "$AI_SLOTH_BIN" start .
 
 The working folder and its Git repositories stay yours. ai_sloth keeps the task's records in a task folder of its own.
 
+It runs on Linux, macOS and Windows. [Setting up](docs/SETUP.md) says what to install first and walks through a first
+task.
+
 ## Documentation
 
+- [Setting up](docs/SETUP.md): installing on each system, a first task, where things are kept and the known limits.
 - [Goals](GOALS.md): what ai_sloth is for, and the chat, prompt, design and code rules every choice is checked against.
 - [Architecture](docs/ARCHITECTURE.md): how chat, sessions, the window and source control fit together.
 - [Storage and record formats](docs/STORAGE.md): where task data lives and the record shapes.
@@ -29,10 +33,12 @@ The working folder and its Git repositories stay yours. ai_sloth keeps the task'
 Build the bundled Python once, install the desktop packages, then source the development environment:
 
 ```sh
-desktop/build-python.sh
-cd desktop && npm install && cd ..
+uv run --no-project --python 3.12 desktop/tools/build_python.py
+cd desktop && npm install && npx install-electron && cd ..
 . ./dev.sh
 "$AI_SLOTH_BIN" help
 ```
+
+On Windows, call `desktop\ai_sloth.cmd help` instead of the last two lines.
 
 See [desktop/README.md](desktop/README.md) for test commands. Version history is in [CHANGELOG.md](CHANGELOG.md).

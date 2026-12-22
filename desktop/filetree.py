@@ -20,6 +20,9 @@ import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skill/scripts"))
+import system
+
 LIMIT = 50 * 1024 * 1024
 PREVIEW = 1024 * 1024
 MAX_LINES = 2000
@@ -65,6 +68,11 @@ def is_private(*paths):
         if is_env(low) or (PRIVATE_FOLDERS | SECRET_FOLDERS) & set(parts) or named or key:
             return True
     return False
+
+
+def set_mode(fd: int, mode: int) -> None:
+    if not system.WINDOWS:
+        os.fchmod(fd, mode)
 
 
 def digest(data):
@@ -150,7 +158,7 @@ def locate(folder, rel):
     real = (root / rel).resolve()
     if real != root and root not in real.parents:
         raise OutsideError(f"{rel} is outside this folder, so it is not shown.")
-    asked = () if os.path.isabs(rel) else PurePosixPath(rel).parts
+    asked = () if os.path.isabs(rel) else PurePosixPath(system.shell_path(rel)).parts
     for part in (*asked, *real.relative_to(root).parts):
         why = _why_hidden(part)
         if why:
@@ -168,7 +176,7 @@ def _walked(name: str) -> bool:
 
 
 def entries(folder, sub="", compact=False):
-    real, out = _level(folder, sub)
+    real, out = _level(folder, system.shell_path(sub))
     marks, every = git_marks(real)
     for e in out:
         dimmed = None if _walked(e["name"]) else "ignored"
@@ -239,7 +247,7 @@ def read(folder, path, raw=False):
             data = f.read(LIMIT if size <= LIMIT else PREVIEW)
     except OSError as e:
         raise ValueError(f"{path} could not be read: {e.strerror}.") from e
-    shown, truncated = PurePosixPath(path), size > LIMIT
+    shown, truncated = PurePosixPath(system.shell_path(path)), size > LIMIT
     encoding = encoding_of(data, final=not truncated)
     out = {"path": shown.as_posix(), "name": shown.name, "size": size, "binary": not encoding, "encoding": encoding,
            "truncated": False, "text": "", "lines": 0, **({"env": True} if is_env(shown.name) else {}),
@@ -283,28 +291,29 @@ def write(folder, path, text, hash, backups, force=False):
         raise ValueError(f"{path} is {encoding} text, which cannot hold {held!r}, so it was not saved.") from None
     keep = Path(backups) / real.relative_to(Path(folder).resolve())
     keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | system.NO_FOLLOW, 0o600)
     with os.fdopen(fd, "wb") as f:
-        os.fchmod(f.fileno(), 0o600)
+        set_mode(f.fileno(), 0o600)
         f.write(old)
     fd, tmp = tempfile.mkstemp(dir=real.parent, prefix=f".{real.name}.", suffix=".saving")
     try:
         with os.fdopen(fd, "wb") as f:
-            os.fchmod(f.fileno(), real.stat().st_mode & 0o7777)
+            set_mode(f.fileno(), real.stat().st_mode & 0o7777)
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, real)
+        system.replace_file(tmp, real)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
-    return {"ok": True, "path": PurePosixPath(path).as_posix(), "size": len(data), "hash": digest(data)}
+    return {"ok": True, "path": PurePosixPath(system.shell_path(path)).as_posix(), "size": len(data), "hash": digest(data)}
 
 
 def _new_place(folder, path, what="file"):
-    name = str(path).strip()
+    name = system.shell_path(path).strip()
     rel = PurePosixPath(name)
-    if not name or rel.is_absolute() or any(p in (".", "..") for p in name.split("/")) or "\\" in name or "\0" in name or name.endswith("/"):
+    # On Windows a colon names a drive or a hidden stream of a file, never part of a name.
+    if not name or rel.is_absolute() or (system.WINDOWS and ":" in name) or any(p in (".", "..") for p in name.split("/")) or "\\" in name or "\0" in name or name.endswith("/"):
         raise ValueError(f"Name the {what} with a path inside this folder, like app/settings.yml.")
     parent = locate(folder, rel.parent.as_posix())
     if not parent.is_dir():
@@ -323,7 +332,7 @@ def create(folder, path, folder_too=False):
         if folder_too:
             os.mkdir(parent / rel.name, 0o755)
             return {"ok": True, "path": rel.as_posix()}
-        os.close(os.open(parent / rel.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600 if is_private(rel.as_posix()) else 0o644))
+        os.close(os.open(parent / rel.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | system.NO_FOLLOW, 0o600 if is_private(rel.as_posix()) else 0o644))
     except FileExistsError:
         raise ValueError(f"{rel} is already there.") from None
     except OSError as e:
@@ -332,10 +341,10 @@ def create(folder, path, folder_too=False):
 
 
 def _existing(folder, path):
-    rel = PurePosixPath(str(path).strip())
+    rel = PurePosixPath(system.shell_path(path).strip())
     locate(folder, rel.as_posix())
     at = Path(folder).resolve() / rel
-    if not rel.parts or rel.is_absolute() or ".." in rel.parts or at == Path(folder).resolve() or not os.path.lexists(at):
+    if not rel.parts or rel.is_absolute() or Path(rel).drive or ".." in rel.parts or at == Path(folder).resolve() or not os.path.lexists(at):
         raise ValueError(f"{rel} is not a file or folder in this folder.")
     return at, rel
 
@@ -362,7 +371,7 @@ def delete(folder, path, backups):
         shutil.move(str(at), str(keep))
     except OSError as e:
         raise ValueError(f"{rel} could not be deleted: {e.strerror}.") from e
-    return {"ok": True, "path": rel.as_posix(), "kept": str(keep)}
+    return {"ok": True, "path": rel.as_posix(), "kept": system.shell_path(keep)}
 
 
 def searchable(folder, rel):
@@ -465,7 +474,7 @@ def replace(folder, path, query, replacement, backups, regex=False, case=False, 
         raise ValueError(f"The replacement is not valid: {e}.") from None
     if count:
         write(folder, path, "\n".join(rows), raw["hash"], backups)
-    return {"ok": True, "path": PurePosixPath(path).as_posix(), "count": count}
+    return {"ok": True, "path": PurePosixPath(system.shell_path(path)).as_posix(), "count": count}
 
 
 def main(argv):

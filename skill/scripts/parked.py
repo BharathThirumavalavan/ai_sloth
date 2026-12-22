@@ -14,7 +14,7 @@ def parked_file(g: Path) -> Path:
 
 def lines_of(g: Path) -> list:
     f = parked_file(g)
-    return f.read_text(errors="replace").splitlines() if f.is_file() else []
+    return f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else []
 
 
 def undecided(g: Path) -> list:

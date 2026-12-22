@@ -34,7 +34,7 @@ between about per each every all any some both one two up out off there here whi
 
 def rows(path):
     try:
-        return [json.loads(l) for l in Path(path).read_text().splitlines() if l.strip()]
+        return [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     except (OSError, ValueError):
         return []
 
@@ -52,14 +52,14 @@ def store(g):
 
 
 def save(g, term, **fields):
-    with open(g / "terms.jsonl", "a") as fh:
+    with open(g / "terms.jsonl", "a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps({"term": term, "at": now(), **fields}, ensure_ascii=False) + "\n")
 
 
 def dictionary(g):
     terms = {**W.known_terms(), **W.task_words(g)}
     try:
-        title = json.loads((g / "group.json").read_text()).get("task_title") or ""
+        title = json.loads((g / "group.json").read_text(encoding="utf-8")).get("task_title") or ""
     except (OSError, ValueError):
         title = ""
     if "main issue" in terms:
@@ -70,7 +70,7 @@ def dictionary(g):
 
 def seen(g):
     try:
-        title = json.loads((g / "group.json").read_text()).get("task_title") or ""
+        title = json.loads((g / "group.json").read_text(encoding="utf-8")).get("task_title") or ""
     except (OSError, ValueError):
         title = ""
     return (title + "\n" + "\n".join(str(r.get("text", "")) for r in rows(g / "talk-sent.jsonl"))).lower()
@@ -138,6 +138,13 @@ def mark(g, status, name):
     return True
 
 
+def keep_plain(g: Path, phrases: list[str]) -> None:
+    if not phrases:
+        return
+    with (g / "terms-plain.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.writelines(json.dumps({"phrase": phrase.lower(), "at": now()}) + "\n" for phrase in phrases)
+
+
 def main(argv):
     cmd, g = argv[1], Path(argv[2])
     if cmd == "resolve":
@@ -148,10 +155,7 @@ def main(argv):
                 given[name.strip()] = meaning.strip()
         print(json.dumps(resolve(g, sys.stdin.read(), given), ensure_ascii=False))
     elif cmd == "judged":
-        with open(g / "terms-plain.jsonl", "a") as fh:
-            for i, a in enumerate(argv[3:]):
-                if a == "--plain" and i + 4 < len(argv):
-                    fh.write(json.dumps({"phrase": argv[i + 4].lower(), "at": now()}) + "\n")
+        keep_plain(g, [phrase for flag, phrase in zip(argv[3:], argv[4:], strict=False) if flag == "--plain"])
     elif cmd == "list":
         print(json.dumps([{k: r.get(k) for k in ("term", "meaning", "source", "status")} for r in store(g).values()], ensure_ascii=False))
     elif cmd == "mark":

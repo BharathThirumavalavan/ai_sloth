@@ -1,0 +1,55 @@
+name: Packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-apple-silicon, system: macos-latest, build: mac }
+          - { name: macos-intel, system: macos-15-intel, build: mac }
+          - { name: windows, system: windows-latest, build: win }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install the window's packages
+        working-directory: desktop
+        run: npm ci
+      - name: Build the Python
+        run: uv run --no-project --python 3.12 desktop/tools/build_python.py
+      - name: Build the package
+        working-directory: desktop
+        run: npm run dist:${{ matrix.build }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai_sloth-${{ matrix.name }}
+          path: |
+            desktop/dist/ai_sloth-*.dmg
+            desktop/dist/ai_sloth-*.zip
+            desktop/dist/ai_sloth-*.exe
+          if-no-files-found: error

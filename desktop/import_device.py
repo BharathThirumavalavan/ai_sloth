@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 import cards
 import settings
 import skills
+import system
 
 ENV_REF = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
 GROUPS = ("skills", "subagents", "servers", "hooks")
@@ -22,7 +23,7 @@ def claude_json() -> Path:
 def read_json(path: Path) -> dict:
     if not path.exists():
         return {}
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 
@@ -51,10 +52,10 @@ def first_line(text: str) -> str:
 
 
 def file_item(group: str, name: str, source: Path, there: Path) -> dict:
-    text = source.read_text()
+    text = source.read_text(encoding="utf-8")
     return {"group": group, "name": name, "from": str(source.parent if group == "skills" else source),
             "about": first_line((skills.front(text) or {}).get("description")),
-            "state": state(text, there.read_text() if there.exists() else None)}
+            "state": state(text, there.read_text(encoding="utf-8") if there.exists() else None)}
 
 
 def skill_items() -> list:
@@ -114,8 +115,8 @@ def hook_name(event: str, matcher: str, hook: dict) -> str:
 
 
 def home_file(word: str) -> Path | None:
-    home = skills.claude_home()
-    for prefix in ("~/.claude/", "$HOME/.claude/", "${HOME}/.claude/", f"{home}/"):
+    home, word = skills.claude_home(), system.shell_path(word)
+    for prefix in ("~/.claude/", "$HOME/.claude/", "${HOME}/.claude/", f"{system.shell_path(home)}/"):
         if word.startswith(prefix):
             path = home / word[len(prefix):]
             return path if path.is_file() else None
@@ -129,7 +130,7 @@ def portable(hook: dict) -> tuple:
         if found:
             copies.append(found)
             words[i] = f"${{CLAUDE_PLUGIN_ROOT}}/hooks/{found.name}"
-        elif word.startswith(("/", "~/")):
+        elif word.startswith(("/", "~/")) or Path(word).is_absolute():
             uses.append(word)
     return ({**hook, "command": " ".join(words)} if copies else hook), copies, uses
 
@@ -174,7 +175,7 @@ def take_server(name: str) -> str:
     data = read_json(servers_file())
     data["mcpServers"] = {**(data.get("mcpServers") or {}), name: without_values(server)}
     servers_file().parent.mkdir(parents=True, exist_ok=True)
-    servers_file().write_text(json.dumps(data, indent=2) + "\n")
+    servers_file().write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     return ""
 
 
@@ -196,7 +197,7 @@ def take_hook(name: str) -> str:
     if hook not in group["hooks"]:
         group["hooks"].append(hook)
     hooks_file().parent.mkdir(parents=True, exist_ok=True)
-    hooks_file().write_text(json.dumps(data, indent=2) + "\n")
+    hooks_file().write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     return ""
 
 

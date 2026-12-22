@@ -40,6 +40,22 @@ test('a save that fails at gpg leaves nothing in the keyring or the folder', asy
   assert.deepEqual(fs.readdirSync(path.join(root, 'shared-secrets')), [], 'no .keyring, .gpg or .tmp file');
 });
 
+test('a keyring that refuses a value says why in its own words; one that crashes gets the usual words, and nothing is saved', async () => {
+  const { PYTHONPATH } = process.env, long = 'x'.repeat(1281);
+  fs.writeFileSync(path.join(root, 'Windows.py'), 'from fake_keyring import Keyring as Fake\nclass Keyring(Fake):\n    pass\n');
+  fs.writeFileSync(path.join(root, 'crashing.py'), 'from fake_keyring import Keyring as Fake\nclass Keyring(Fake):\n    def set_password(self, service, username, password):\n        raise RuntimeError(password)\n');
+  const saveWith = (backend, value) => {
+    Object.assign(process.env, { PYTHONPATH: `${PYTHONPATH}${path.delimiter}${root}`, PYTHON_KEYRING_BACKEND: `${backend}.Keyring` });
+    return store.save({ folder: task }, 'LONG_TOKEN', value, false);
+  };
+  const said = [await saveWith('Windows', long), await saveWith('crashing', 'crash-value-123')];
+  Object.assign(process.env, { PYTHONPATH, PYTHON_KEYRING_BACKEND: 'fake_keyring.Keyring' });
+  assert.deepEqual(said.map((r) => r.error), ['Windows keeps at most 1280 characters in one secret; this one is longer.',
+    'The desktop keyring did not keep it, so nothing was saved. Is the keyring unlocked?']);
+  assert.deepEqual(fs.readdirSync(path.join(task, 'credentials')).filter((f) => f.includes('LONG_TOKEN')), []);
+  assert.equal(fs.existsSync(path.join(task, 'secrets.sh')), false, 'no helper is linked into the task');
+});
+
 test('removing a task deletes its own secrets from the keyring, hints too, and keeps the ones for every task', async () => {
   assert.deepEqual(await store.save({ folder: task }, 'TRIAL_TOKEN', 'trial-value-7890', false), { ok: true });
   assert.deepEqual(await store.save({ folder: task }, 'EVERY_TOKEN', 'every-value-7890', true), { ok: true });

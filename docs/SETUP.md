@@ -1,0 +1,146 @@
+# Setting up ai_sloth
+
+How to install ai_sloth on Linux, macOS or Windows and run a first task.
+
+ai_sloth has been used by hand on Linux only. The macOS and Windows versions are checked by automatic tests; nobody has
+tried the macOS version by hand yet.
+
+## Install these first
+
+macOS must be version 13 (Ventura) or newer, and Windows must be Windows 10 or newer.
+
+| Needed | Linux | macOS | Windows |
+|---|---|---|---|
+| [Claude Code](https://code.claude.com/docs/en/setup) | `curl -fsSL https://claude.ai/install.sh \| bash` | the same as Linux | in PowerShell: `irm https://claude.ai/install.ps1 \| iex` |
+| Git | your system's package, such as `sudo apt install git` | `xcode-select --install` | [Git for Windows](https://git-scm.com/download/win). Sessions run their commands in its bash |
+| For saved secrets | `gpg`, and a desktop keyring if you have one (GNOME Keyring, KWallet) | nothing: the Keychain is used | nothing: the Credential Manager is used |
+
+Run `claude` once in a terminal and sign in. ai_sloth starts Claude Code with that sign-in and has none of its own.
+
+## Install from a package
+
+Get the file for your system from the person who gives you ai_sloth. A package has its own Python and needs nothing
+else from the table below.
+
+| System | File | Install and open |
+|---|---|---|
+| Linux | `ai_sloth-<version>.AppImage` | `chmod +x` the file, then run it. It needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04); without it, run it with `APPIMAGE_EXTRACT_AND_RUN=1` |
+| macOS, Apple silicon | `ai_sloth-<version>-mac-arm64.dmg` | Open it and drag ai_sloth to Applications |
+| macOS, Intel | `ai_sloth-<version>-mac-x64.dmg` | Open it and drag ai_sloth to Applications |
+| Windows, 64-bit | `ai_sloth-<version>-windows-setup.exe` | Run it. It installs for your user only and needs no administrator |
+
+### The warning on macOS and Windows
+
+The packages carry no paid signature from Apple or Microsoft, so the system warns you the first time. Go on only if you
+trust the person who gave you the file.
+
+- **macOS** says it cannot check the app. Close the message, open System Settings › Privacy & Security, scroll down to
+  the line about ai_sloth and choose Open Anyway.
+- **Windows** shows "Windows protected your PC". Choose More info, then Run anyway.
+
+### The `ai_sloth` command
+
+The window does everything a task needs. For the command as well, run the file inside the app:
+
+| System | Command |
+|---|---|
+| Linux | the AppImage itself, such as `./ai_sloth-<version>.AppImage help` |
+| macOS | `/Applications/ai_sloth.app/Contents/Resources/app/ai_sloth help` |
+| Windows | `"%LOCALAPPDATA%\Programs\ai-sloth-desktop\resources\app\ai_sloth.cmd" help` in Command Prompt |
+
+## Run from source
+
+Use this when you have no package for your system. You need everything under "Install these first", and also:
+
+- [Node.js](https://nodejs.org/), which brings npm
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches the Python ai_sloth runs on
+
+Open a new terminal after installing them (PowerShell on Windows), so it finds the new commands.
+
+**1. Get the code and prepare it.** The commands are the same on every system:
+
+```sh
+git clone https://github.com/BharathThirumavalavan/ai_sloth.git
+cd ai_sloth
+uv run --no-project --python 3.12 desktop/tools/build_python.py
+cd desktop
+npm install
+npx install-electron
+cd ..
+```
+
+**2. Start a task** on the folder that holds your code:
+
+| System | Command |
+|---|---|
+| Linux, macOS | `desktop/ai_sloth start ~/work/my-project` |
+| Windows | `desktop\ai_sloth.cmd start C:\work\my-project` |
+
+**3. To update later,** run `git pull` in the `ai_sloth` folder, then the last five lines of step 1 again.
+
+### Make an installer from the source
+
+After step 1, run one command in the `desktop` folder. It makes the package for the system you are on:
+
+| System | Command | File it makes in `desktop/dist` |
+|---|---|---|
+| Linux | `npm run appimage` | `ai_sloth-<version>.AppImage` |
+| macOS | `npm run dist:mac` | `ai_sloth-<version>-mac-<arm64 or x64>.dmg` |
+| Windows | `npm run dist:win` | `ai_sloth-<version>-windows-setup.exe` |
+
+Then install that file as "Install from a package" says.
+
+### If a step fails
+
+| What you see | What to do |
+|---|---|
+| `uv`, `node`, `npm` or `git` is not found | Install it, then open a new terminal |
+| PowerShell says running scripts is disabled when you type `npm` | Type `npm.cmd` and `npx.cmd` in place of `npm` and `npx` |
+| "this copy has no Python of its own" | Run the `uv run` line of step 1 again |
+| "the window program is not at …" | In `desktop`, run `npm install`, then `npx install-electron` |
+| "Claude Code (the claude program) is not installed here" | Install Claude Code, run `claude` once and sign in |
+
+## Your first task
+
+1. Open ai_sloth. With no task yet, it asks for a folder: choose the one that holds your code. The task takes the
+   folder's name.
+2. In Sessions, press **+** and pick **Build**, the type whose **May change code** switch starts on. The other types
+   read, plan, test or write, and change code only when you turn that switch on.
+3. Write what you want in the chat. The session asks its questions there.
+4. The session shows its plan as a card. Read it and press Approve. No code changes before that, and a typed "yes"
+   approves nothing.
+5. Open Source Control to read the changes. Commit and push there yourself.
+6. End the session. ai_sloth asks whether it should write a handoff, which the next session can start from.
+
+Closing the app stops its sessions. Open the task again and they come back with their history.
+
+## Where things are kept
+
+`~` is your home folder: `/home/<you>`, `/Users/<you>` or `C:\Users\<you>`.
+
+| What | Where |
+|---|---|
+| Settings, presets, your guidelines and session types | `~/.config/ai_sloth` |
+| Tasks: chat, plans, Docs and attachments | `~/.claude/shared-spaces`, which leads to `~/.local/share/claude-shared-spaces` |
+| Claude Code's own records of each session | `~/.claude/projects` |
+| The window's place, its task list and backups | Linux `~/.config/ai_sloth`, macOS `~/Library/Application Support/ai_sloth`, Windows `%APPDATA%\ai_sloth` |
+| The log | `~/.local/state/ai_sloth` |
+| Secrets | Linux: the desktop keyring, with a copy encrypted by `gpg` in the task's `credentials` folder. macOS: the Keychain. Windows: the Credential Manager. Without a keyring, only the encrypted copy |
+| Your code | In your own folder. ai_sloth never moves or deletes it |
+
+Uninstalling the app leaves all of these. Delete a task with `ai_sloth rm <id>`, or with Remove task in the
+task's menu.
+
+## Known limits
+
+- **Windows: no Claude Code sandbox.** Claude Code has no sandbox on Windows itself. ai_sloth's guard still checks each
+  command, and approval cards work as on the other systems.
+- **Windows: PowerShell is off inside sessions.** The guard understands bash commands only, so sessions use Git for
+  Windows' bash. The terminals you open yourself in the window are PowerShell.
+- **Windows: a secret can be at most 1280 characters**, the most the Credential Manager keeps.
+- **Windows: 64-bit Intel and AMD only.** No package is made for Windows on ARM.
+- **macOS: never tested by hand.** Expect rough edges, and report them.
+- **Windows: a note that starts with `/` arrives changed.** When a session runs `group.sh note`, Git Bash turns a first
+  word like `/review` into a Windows path.
+- **No automatic updates.** Install a newer package over the old one; tasks and settings stay. Restart the sessions that
+  were running, so they use the new version too.

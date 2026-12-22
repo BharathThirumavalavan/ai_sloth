@@ -25,6 +25,23 @@ The command `desktop/ai_sloth` resolves the task ID and working folder. It check
 `desktop/main.js` on that task's folder. No session starts with the task. A preset only adds connections: the MCP
 servers the task's sessions may use.
 
+## Linux, macOS and Windows
+
+The engine and the command are Python. `desktop/ai_sloth`, `skill/scripts/group.sh` and `skill/scripts/hc` are
+launchers of a few lines around `desktop/cli.py`, `group.py` and `ptyctl.py`, kept because sessions and people call them
+by those names; Windows terminals use `desktop/ai_sloth.cmd`. The app itself starts the Python directly.
+
+What differs between the systems belongs in two files:
+
+| File | Used by | Holds |
+|---|---|---|
+| `skill/scripts/system.py` | Python | Where Python is, the terminal host's address, file locks, stopping programs, the bash to use, how a path is written in a command or a permission rule |
+| `desktop/systems.js` | The window | The same for Electron, and how a `.cmd` program is started |
+
+`skill/scripts/app_paths.py` finds this copy's engine, Python and Electron. On Windows, sessions run their commands in
+Git for Windows' bash with Claude Code's PowerShell tool off, because the guard in `skill/scripts/cards.py` understands
+bash commands only.
+
 ## Sessions
 
 The + in Sessions lists the session types: Normal, Brainstorm, Research, Root cause, Plan, Build, Test, Review and
@@ -130,7 +147,7 @@ source of truth for fields and limits.
 
 | Area | Main files | Job |
 |---|---|---|
-| Command and startup | `desktop/ai_sloth`, `skill/scripts/group.sh`, `skill/scripts/settings.py` | Picks the task, checks its preset, builds session prompts, starts, ends or resumes sessions |
+| Command and startup | `desktop/cli.py`, `skill/scripts/group.py`, `skill/scripts/settings.py`, `skill/scripts/session_prompt.py`, `skill/scripts/launch_session.py` | Picks the task, checks its preset, builds session prompts, starts, ends or resumes sessions |
 | Session types | `skill/steps/`, `skill/scripts/steps.py`, `desktop/task_steps.py` | The session type files and the user's own types |
 | Sessions | `desktop/calls.py`, `skill/scripts/handoffs.py`, `skill/scripts/parked.py`, `skill/scripts/progress_items.py` | Handoffs, parked items, each session's progress items and answers |
 | Window boundary | `desktop/main.js`, `desktop/preload.js` | Owns windows and OS features; exposes a limited renderer API |
@@ -141,7 +158,8 @@ source of truth for fields and limits.
 | Terminals | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py`, `skill/scripts/hc` | Keeps every session's terminal and the panel's plain terminals |
 | Task database | `skill/scripts/db.py`, `skill/schema/task-db.sql`, `skill/schema/entities.sql` | Steps, decisions, words, entities |
 | Files and pictures | `desktop/filetree.py`, `desktop/viz.py`, `desktop/renderer/files.js`, `desktop/renderer/viz.js` | Reads and edits the working folder's files; checks and draws chat pictures |
-| Secrets | `desktop/secret_store.js`, `desktop/keyring_helper.py`, `desktop/secrets.sh` | Saves values in the desktop keyring and with GPG; loads them for one command |
+| Secrets | `desktop/secret_store.js`, `desktop/keyring_helper.py`, `skill/scripts/secret_values.py` | Saves values in the system's keyring and, where there is one, with GPG; loads them for one command |
+| Systems | `skill/scripts/system.py`, `desktop/systems.js`, `skill/scripts/app_paths.py` | What differs between Linux, macOS and Windows |
 
 ## Where to look next
 

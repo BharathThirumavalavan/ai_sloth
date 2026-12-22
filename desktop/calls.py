@@ -12,15 +12,15 @@ import ids
 import parked
 import settings as SET
 import notepad_mcp as NM
+import system
 import task_docs
-
-GROUP = Path(db.__file__).resolve().parent / "group.sh"
+from run_group import run_group
 
 
 def group_sh(issue: str, g: str | Path, args: list, timeout: int = 120) -> tuple:
     try:
-        r = subprocess.run([str(GROUP), args[0], issue, *args[1:]], capture_output=True, text=True, timeout=timeout,
-                           env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent), "AI_SLOTH_NO_WINDOW": "1"})
+        r = run_group(args[0], issue, *args[1:], timeout=timeout,
+                      env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent), "AI_SLOTH_NO_WINDOW": "1"})
     except subprocess.TimeoutExpired:
         return 124, "", f"{args[0]} did not finish in {timeout} seconds."
     return r.returncode, r.stdout, r.stderr
@@ -33,7 +33,7 @@ def last_line(*texts):
 
 def ask_card(f):
     try:
-        return json.loads(f.read_text())
+        return json.loads(f.read_text(encoding="utf-8"))
     except ValueError:
         return {"id": f.stem, "problem": f"{f.name} is not valid JSON."}
 
@@ -68,7 +68,7 @@ def diff_at(g, address):
     if not repo or ".." in m[2].split("/"):
         return {"ok": False, "status": "Not opened: a diff address is diff:<repository>/<path> of this task, then optionally #<commit> or "
                                        "#<from>..<to>, then optionally @L<line> or @h<hunk number>."}
-    return {"ok": True, "module": "diff", "diff": {"repo": str(repo), "path": m[2], "range": m[3],
+    return {"ok": True, "module": "diff", "diff": {"repo": system.shell_path(repo), "path": m[2], "range": m[3],
                                                    "line": int(m[4]) if m[4] else None, "hunk": int(m[5]) if m[5] else None}}
 
 
@@ -109,7 +109,17 @@ def address_read(issue, g, address):
     return {"ok": True, "module": module, module: found[0], **({"card": activity_card(g, found[0])} if module == "activity" else {})}
 
 
+def hand_over_on_windows(g: str | Path, card: str) -> bool:
+    try:
+        system.connect(NM.answer_address(Path(g), card)).close()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def hand_over(g, card):
+    if system.WINDOWS:
+        return hand_over_on_windows(g, card)
     pipe = Path(g) / NM.ASKS / f"{card}.wait"
     try:
         fd = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
@@ -127,7 +137,7 @@ def hand_over(g, card):
 def next_prompt(g, role, card, line):
     f = Path(g) / "comment-inbox" / f"{role}.jsonl"
     f.parent.mkdir(exist_ok=True)
-    with disk.locked(f.parent / ".lock"), f.open("a") as fh:
+    with disk.locked(f.parent / ".lock"), f.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps({"at": disk.now(), "card": card, "text": line}, ensure_ascii=False) + "\n")
 
 
@@ -137,7 +147,7 @@ def ask_answer(issue, g, card, option, typed=""):
     ok, said = NM.answer_card(Path(g), card, option, typed)
     if not ok:
         return {"ok": False, "status": f"Not answered: {said}"}
-    by = str(json.loads((Path(g) / NM.ASKS / f"{card}.json").read_text()).get("by", ""))
+    by = str(json.loads((Path(g) / NM.ASKS / f"{card}.json").read_text(encoding="utf-8")).get("by", ""))
     to, line = by.split(":", 1)[1] if by.startswith("agent:") else None, f"The user answered card {card}: {said}"
     if hand_over(g, card):
         told = f"The {to} was waiting for this answer and has it now."

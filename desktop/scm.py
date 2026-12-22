@@ -6,6 +6,7 @@ from pathlib import Path
 
 import filetree as FT
 import group_read as R
+import system
 
 WROTE = [0]
 STATUS = {}
@@ -159,7 +160,7 @@ def state_in(gd: Path) -> str:
 def rebasing_branch(gd):
     for kind in ("rebase-merge", "rebase-apply"):
         try:
-            return (gd / kind / "head-name").read_text().strip().removeprefix("refs/heads/")
+            return (gd / kind / "head-name").read_text(encoding="utf-8").strip().removeprefix("refs/heads/")
         except OSError:
             continue
     return ""
@@ -169,7 +170,7 @@ def merge_message(gd):
     found = [f for f in (gd / "MERGE_MSG", gd / "rebase-merge" / "message", gd / "rebase-apply" / "msg") if f.is_file()]
     if not found:
         return ""
-    raw = found[0].read_text(errors="replace")
+    raw = found[0].read_text(encoding="utf-8", errors="replace")
     lines = ["" if not line.strip() else line for line in raw.splitlines() if not line.lstrip().startswith("#")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
@@ -187,7 +188,7 @@ def view(repo):
     ahead, behind = info.get("branch.ab", "+0 -0").split()
     return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or info.get("branch.oid", "").removeprefix("(initial)")[:7],
             "detached": not branch, "upstream": info.get("branch.upstream", ""), "state": state,
-            "message": merge_message(gd) if state else "", "worktree": common != own, "main": str(common.parent) if common != own else "", "ahead": int(ahead), "behind": -int(behind), **changed}
+            "message": merge_message(gd) if state else "", "worktree": common != own, "main": system.shell_path(common.parent) if common != own else "", "ahead": int(ahead), "behind": -int(behind), **changed}
 
 
 def commit_of(repo, commit):
@@ -403,7 +404,7 @@ def delete_untracked(repo: str, loose: list[Path]) -> list[str]:
         try:
             p.unlink()
         except OSError as e:
-            failed.append(f"{p.relative_to(repo)} ({e.strerror})")
+            failed.append(f"{p.relative_to(repo).as_posix()} ({e.strerror})")
     return failed
 
 
@@ -413,7 +414,7 @@ def discard(repo: str, paths: list) -> dict:
         return refused
     loose = [Path(repo) / f["path"] for f in files if f["letter"] == "U"]
     if folder := next((p for p in loose if p.is_dir() and not p.is_symlink()), None):
-        return {"ok": False, "status": f"Not discarded: {folder.relative_to(repo)} is a folder with a git repository of its own. Delete it yourself if you mean to."}
+        return {"ok": False, "status": f"Not discarded: {folder.relative_to(repo).as_posix()} is a folder with a git repository of its own. Delete it yourself if you mean to."}
     tracked = [f["path"] for f in files if f["letter"] not in "UC"]
     conflicted = [f["path"] for f in files if f["letter"] == "C"]
     done = {"ok": True, "status": f"{Path(repo).name}: discarded."}
@@ -444,6 +445,12 @@ def patch_lines(sign: str, lines: list[str]) -> str:
     return "".join(sign + x + ("" if x.endswith("\n") else "\n\\ No newline at end of file\n") for x in lines)
 
 
+def as_git_stores(repo: str, lines: list[str]) -> list[str]:
+    if not system.WINDOWS or (R.git(repo, "config", "core.autocrlf") or "").strip() not in ("true", "input"):
+        return lines
+    return [x.replace("\r\n", "\n") for x in lines]
+
+
 def stage_block(repo: str, path: str, change: dict) -> dict:
     nums = [change.get(k) for k in BLOCK_KEYS] if isinstance(change, dict) else []
     shown = [change.get("before"), change.get("after")] if isinstance(change, dict) else []
@@ -459,7 +466,7 @@ def stage_block(repo: str, path: str, change: dict) -> dict:
     if new_file and not git_act(repo, "staged", LITERAL, "add", "--intent-to-add", "--", path)["ok"]:
         return not_staged("git would not add the new file.")
     old = lines_of((R.git(repo, "cat-file", "blob", f":{path}") or "").encode("utf-8", "surrogateescape"))
-    new = lines_of(file.read_bytes() if file.is_file() else None)
+    new = as_git_stores(repo, lines_of(file.read_bytes() if file.is_file() else None))
     gone, came = old[os_ - 1:oe] if oe else [], new[ms - 1:me] if me else []
     if [x.rstrip("\r\n") for x in gone] != shown[0] or [x.rstrip("\r\n") for x in came] != shown[1] or gone == came:
         if new_file:
@@ -484,9 +491,11 @@ def ignore(repo, paths):
         return refused
     WROTE[0] += 1
     gi = Path(repo) / ".gitignore"
-    text = gi.read_text() if gi.is_file() else ""
+    text = gi.read_bytes().decode("utf-8", "surrogateescape") if gi.is_file() else ""
     lines = [("\\" if p[0] in "!#" else "") + GLOB.sub(r"\\\1", p) for p in (f["path"] for f in files)]
-    gi.write_text(text + ("\n" if text and not text.endswith("\n") else "") + "\n".join(lines) + "\n")
+    end = "\r\n" if "\r\n" in text else "\n"
+    added = "".join(f"{line}{end}" for line in (*([""] if text and not text.endswith("\n") else []), *lines))
+    gi.write_bytes((text + added).encode("utf-8", "surrogateescape"))
     return {"ok": True, "status": f"{Path(repo).name}: added to .gitignore."}
 
 

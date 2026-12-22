@@ -19,7 +19,7 @@ def author(who: str) -> str:
 
 def text_of(g: Path, slug: str) -> str:
     try:
-        return task_docs.file_of(g, slug).read_text(errors="replace")
+        return task_docs.file_of(g, slug).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 

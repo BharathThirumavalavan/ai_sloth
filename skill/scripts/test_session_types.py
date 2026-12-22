@@ -9,11 +9,15 @@ from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
 HERE = Path(__file__).resolve().parent
-(T / "hc").write_text('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$0.log"\nexit 0\n')
-(T / "hc").chmod(0o755)
-os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), SHARED_SPACE_ROOT=str(T))
+FAKE_TERMINAL = f"""import sys
+with open({str(T / 'hc.log')!r}, "a", encoding="utf-8") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+"""
+(T / "hc.py").write_text(FAKE_TERMINAL)
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc.py"), SHARED_SPACE_ROOT=str(T))
 sys.path.insert(0, str(HERE))
 import cards
+import system
 
 passed, failed = 0, []
 
@@ -37,9 +41,13 @@ subprocess.run(["git", "-C", str(W / "app"), "init", "-q"], check=True)
 CODE = W / "app" / "a.py"
 
 
+def gs(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(system.script_command(HERE / "group.py", args[0], G.name, *args[1:]), capture_output=True, encoding="utf-8", check=False)
+
+
 def start(*args):
     (T / "hc.log").write_text("")
-    r = subprocess.run([str(HERE / "group.sh"), "helper", G.name, "new", *args], capture_output=True, text=True)
+    r = gs("helper", "new", *args)
     return r, (T / "hc.log").read_text(), json.loads((G / "group.json").read_text())["agents"]
 
 
@@ -61,10 +69,6 @@ ok("T5 a Build session may change code after its card, and sends its plan with i
    and "(rule " not in prompt.split("## Your session")[-1])
 r, ran, agents = start("opus", "medium", "nope")
 ok("T6 an unknown type is refused and starts nothing", r.returncode != 0 and "no session type 'nope'" in r.stderr and "chat3" not in agents)
-
-def gs(*args):
-    return subprocess.run([str(HERE / "group.sh"), args[0], G.name, *args[1:]], capture_output=True, text=True)
-
 
 ok("T6b a name the user typed wins over the picked one", gs("helper", "label", "chat1", "Plan").returncode == 0 and gs("helper", "label", "chat2", "Build").returncode == 0
    and [json.loads((G / "group.json").read_text())["agents"][n]["label"] for n in ("chat1", "chat2")] == ["Plan", "Build"])
@@ -167,7 +171,7 @@ count = len(agents)
 r, ran, agents = start("opus", "medium", "implement", str(G / "nope.md"))
 ok("H7 a start file that is not there starts nothing", r.returncode != 0 and "not there" in r.stderr and len(agents) == count)
 
-(T / "hc").write_text('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$0.log"\n[ "$1" != get ]\n')
+(T / "hc.py").write_text(FAKE_TERMINAL + 'sys.exit(sys.argv[1] == "get")\n')
 r, ran, agents = start("opus", "medium", "implement")
 plan_r, plan_ran, _ = start("opus", "medium", "plan")
 ok("S1 a session starts with no Sloth session running", r.returncode == 0 and plan_r.returncode == 0 and "run --bg" in ran and "run --bg" in plan_ran)

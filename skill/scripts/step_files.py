@@ -16,7 +16,7 @@ def step_of(g: Path, role: str) -> dict | None:
 def repository_of(g: Path, path: Path) -> tuple | None:
     for repo in sorted(cards.folders(g), key=len, reverse=True):
         if path.is_relative_to(repo):
-            return Path(repo).name, str(path.relative_to(repo))
+            return Path(repo).name, path.relative_to(repo).as_posix()
     return None
 
 

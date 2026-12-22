@@ -44,6 +44,8 @@ function tool(role, name, args) {
   const res = JSON.parse(out.stdout.trim().split('\n')[1]).result;
   return { error: res.isError, text: res.content[0].text };
 }
+const loadedSecret = (name) => execFileSync('python3', ['-c', 'import sys; from pathlib import Path; import secret_values; print(secret_values.load_secrets(Path(sys.argv[1]), [sys.argv[2]])[sys.argv[2]], end="")', fx.g, name],
+  { encoding: 'utf8', env: { ...process.env, PYTHONPATH: [SKILL_SCRIPTS, process.env.PYTHONPATH].join(path.delimiter) } });
 const commentCard = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
 const buttonWords = `(b) => b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')`;
 const pressOnComment = (id, label) => js(`[...document.querySelectorAll('${commentCard(id)} button')].filter((b) => (${buttonWords})(b) === ${JSON.stringify(label)}).at(-1).click()`);
@@ -793,8 +795,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   assert.ok(!fs.readFileSync(path.join(fx.g, 'credentials', 'ACCESS_TOKEN.gpg')).includes(secret), 'the gpg copy is encrypted');
   assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes(secret), 'the value is nowhere in the window');
   assert.deepEqual((await js(`return window.sloth.secrets()`)).map((s) => [Object.keys(s).sort((a, b) => a.localeCompare(b)).join(), s.hint]), [['hint,name,saved,shared,stuck', 'tok-']], 'names, dates and previews only');
-  const got = execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" && printf %s "$ACCESS_TOKEN"`], { encoding: 'utf8' });
-  assert.equal(got, secret);
+  assert.equal(loadedSecret('ACCESS_TOKEN'), secret);
   assert.deepEqual(await js(`return window.sloth.saveSecret('SHARED_KEY', 'for-all-tasks', true)`), { ok: true }, 'a secret for every task, saved through the keyring as the engine saves one');
   await js(`paintSecrets()`);
   await until('listed with the mark for every task', `document.querySelector('#grp-secrets .secret.shared .grow')?.textContent === 'SHARED_KEY' && !!document.querySelector('#grp-secrets .secret.shared .every-task')`);
@@ -802,7 +803,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   assert.equal(rows.length, 2);
   for (const row of rows) assert.deepEqual(row, [1, true, false, true, true], 'the name is the row\'s one button; no bin, no date, no "present"; the globe only on the secret for every task');
   assert.ok(fs.existsSync(path.join(fx.root, 'shared-secrets', 'SHARED_KEY.keyring')) && keyringHolds()['ai_sloth|shared/SHARED_KEY'] === 'for-all-tasks', 'kept for every task, not inside one');
-  assert.equal(execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" && printf %s "$SHARED_KEY"`], { encoding: 'utf8' }), 'for-all-tasks');
+  assert.equal(loadedSecret('SHARED_KEY'), 'for-all-tasks');
   const askDelete = async (key) => {
     await click(`#grp-secrets [data-key="${key}"] .grow`);
     await until('the replace form', `!!document.querySelector('dialog[open] #secret-delete')`);
@@ -848,7 +849,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
     [true, 'old-token-value-123', 'old-', true], 'copied and read back, gpg file kept; the broken one is left alone');
   await askDelete('one:BROKEN');
   assert.ok((await asked())[1].includes('It could not be moved to the keyring.'));
-  assert.equal(execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" 2>/dev/null && printf %s "$OLD_TOKEN"`], { encoding: 'utf8' }), 'old-token-value-123', 'a moved secret still reaches a session');
+  assert.equal(loadedSecret('OLD_TOKEN'), 'old-token-value-123', 'a moved secret still reaches a session');
   await yesDelete();
   await until('BROKEN deleted, the question closed', `!document.querySelector('dialog[open]') && !document.querySelector('#grp-secrets [data-key="one:BROKEN"]')`);
   await askDelete('one:OLD_TOKEN'); await yesDelete();

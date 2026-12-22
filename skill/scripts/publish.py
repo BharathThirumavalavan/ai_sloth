@@ -16,7 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import comments as CM
 import group_read as R
-from notepad_mcp import secret_values
+import secret_values
+import system
 
 GITHUB = "https://api.github.com"
 ATTRIBUTION = re.compile(r"^.*(co-authored-by:.*(claude|anthropic)|generated with \[?claude|🤖).*$\n?", re.I | re.M)
@@ -42,7 +43,7 @@ def request(method, url, headers, body=None):
 
 
 def secret(g, name):
-    return secret_values(Path(g), [name]).get(name) or None
+    return secret_values.load_secrets(Path(g), [name]).get(name) or None
 
 
 def repos_of(g):
@@ -71,7 +72,7 @@ def row(repo):
     branch, base = git(repo, "branch", "--show-current")[1], base_of(repo)
     why = (["No branch is checked out."] if not branch else
            [f"{branch} is the base branch; open the pull request from the task's own branch."] if branch in (base, "main", "master") else [])
-    return {"repo": str(repo), "name": Path(repo).name, "branch": branch, "base": base, "remote": remote_of(repo), "push_blocked": why}
+    return {"repo": system.shell_path(repo), "name": Path(repo).name, "branch": branch, "base": base, "remote": remote_of(repo), "push_blocked": why}
 
 
 def open_comments(g):
@@ -172,7 +173,7 @@ def run(g, choices):
     rows = {r["repo"]: r for r in c["repos"]}
     out = []
     for ch in choices.get("repos") or []:
-        r = rows.get(str(ch.get("repo")))
+        r = rows.get(system.shell_path(str(ch.get("repo"))))
         if not r:
             out.append({"repo": str(ch.get("repo")), "ok": False, "said": ["not one of this task's repositories."]})
             continue
@@ -194,7 +195,7 @@ def main(argv):
         print(json.dumps(card(argv[2])))
         return 0
     if len(argv) == 4 and argv[1] == "run":
-        res = run(argv[2], json.loads(Path(argv[3]).read_text()))
+        res = run(argv[2], json.loads(Path(argv[3]).read_text(encoding="utf-8")))
         print(json.dumps(res))
         return 0 if res["ok"] else 1
     print(HELP, file=sys.stderr)

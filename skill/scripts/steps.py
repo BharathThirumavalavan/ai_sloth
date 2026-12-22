@@ -64,7 +64,7 @@ def validate(schema, data, at=""):
 
 def read(path):
     try:
-        return json.loads(Path(path).read_text()), None
+        return json.loads(Path(path).read_text(encoding="utf-8")), None
     except (OSError, ValueError) as e:
         return None, f"{Path(path).name} cannot be read: {e}"
 
@@ -106,6 +106,20 @@ def mine():
 def load():
     steps, bad = files(ROOT / "steps")
     return steps | mine()[0], bad
+
+
+def loaded() -> dict:
+    steps, bad = load()
+    if bad:
+        raise ValueError("The step files have problems:\n" + "\n".join(f"- {x}" for x in bad))
+    return steps
+
+
+def find(sid: str | None) -> dict:
+    steps = loaded()
+    if sid not in steps:
+        raise ValueError(f"There is no step file with the id {sid or '(none given)'}; the steps are {', '.join(steps) or 'none'}.")
+    return steps[sid]
 
 
 def offered():
@@ -213,7 +227,7 @@ def sections(text):
 def prompt(s):
     app = ROOT / "app" / "instructions.md"
     say = s.get("instruction") or ""
-    lines = ([app.read_text().rstrip(), ""] if app.is_file() else []) + [
+    lines = ([app.read_text(encoding="utf-8").rstrip(), ""] if app.is_file() else []) + [
         f"## Your step: {s.get('name') or s.get('id')}", "", "\n\n".join(say) if isinstance(say, list) else str(say).strip(), ""]
     for k, v in s.items():
         if k not in OWN:
@@ -225,7 +239,8 @@ def prompt(s):
 
 def harness_tools(step: dict) -> list:
     tools = list(step.get("tools") or [])
-    tools += [] if "Bash" in tools else ["Bash"]  # every session runs group.sh park and goal tick
+    # Every session runs group.sh park and goal tick.
+    tools += [] if "Bash" in tools else ["Bash"]
     return tools + (["Skill"] if (step.get("skills") or step.get("user_skills")) and "Skill" not in tools else [])
 
 
@@ -247,18 +262,14 @@ def main(argv):
         print(json.dumps([{"name": p["name"], "every_step": p["name"] not in m} for p in rules.for_step(argv[2])]))
         return 0
     if cmd in ("list", "prompt", "field", "tools", "name"):
-        steps, bad = load()
-        if bad:
-            print("The step files have problems:\n" + "\n".join(f"- {x}" for x in bad), file=sys.stderr)
+        try:
+            s = loaded() if cmd == "list" else find("".join(argv[2:3]))
+        except ValueError as e:
+            print(e, file=sys.stderr)
             return 1
         if cmd == "list":
-            print(json.dumps([{k: s.get(k) for k in ("name", "kind", "model", "effort")} | {"id": i} for i, s in steps.items()]))
-            return 0
-        if len(argv) < 3 or argv[2] not in steps:
-            print(f"There is no step file with the id {argv[2] if len(argv) > 2 else '(none given)'}; the steps are {', '.join(steps) or 'none'}.", file=sys.stderr)
-            return 1
-        s = steps[argv[2]]
-        if cmd == "prompt":
+            print(json.dumps([{k: x.get(k) for k in ("name", "kind", "model", "effort")} | {"id": i} for i, x in s.items()]))
+        elif cmd == "prompt":
             print(prompt(s), end="")
         elif cmd == "name":
             print(session_name(argv[2], set(sys.stdin.read().splitlines())))
