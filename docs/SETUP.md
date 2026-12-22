@@ -17,10 +17,56 @@ macOS must be version 13 (Ventura) or newer, and Windows must be Windows 10 or n
 
 Run `claude` once in a terminal and sign in. ai_sloth starts Claude Code with that sign-in and has none of its own.
 
-## Install from a package
+## Windows, step by step
 
-Get the file for your system from the person who gives you ai_sloth. A package has its own Python and needs nothing
-else from the table below.
+1. Install [Git for Windows](https://git-scm.com/download/win). Keep the choices its installer offers.
+2. Open PowerShell from the Start menu and install Claude Code: `irm https://claude.ai/install.ps1 | iex`
+3. Close PowerShell and open it again, so it finds the new programs. `git --version` and `claude --version` should
+   each print a version.
+4. Run `claude`, sign in, then close it.
+5. [Download](#download-a-package) `ai_sloth-windows`, unzip it, and run `ai_sloth-<version>-windows-setup.exe`.
+6. If Windows shows "Windows protected your PC", choose More info, then Run anyway.
+7. Open ai_sloth from the Start menu and go through [Check that it works](#check-that-it-works).
+
+## macOS, step by step
+
+1. Open Terminal and install Git: `xcode-select --install`. If it says the tools are already installed, go on.
+2. Install Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`
+3. Close Terminal and open it again. `git --version` and `claude --version` should each print a version.
+4. Run `claude`, sign in, then close it.
+5. Find your chip in the Apple menu › About This Mac. [Download](#download-a-package) `ai_sloth-macos-apple-silicon`
+   for an M chip, or `ai_sloth-macos-intel` for an Intel one.
+6. Unzip it, open the `.dmg` and drag ai_sloth to Applications.
+7. Open ai_sloth. macOS says it cannot check the app: close the message, open System Settings › Privacy & Security,
+   scroll down to the line about ai_sloth and choose Open Anyway.
+8. Go through [Check that it works](#check-that-it-works).
+
+## Download a package
+
+Someone may have given you the file. To get it from GitHub yourself:
+
+1. Sign in to GitHub. It gives these downloads only to people who are signed in.
+2. Open the [Packages runs](https://github.com/BharathThirumavalavan/ai_sloth/actions/workflows/packages.yml) and
+   choose the newest one with a green tick.
+3. Under Artifacts, at the bottom of the page, click the one for your system. It comes as a `.zip` with the package
+   inside. GitHub deletes these downloads after a while; then ask for a new one.
+
+There is no Linux package there: see [Make an installer from the source](#make-an-installer-from-the-source).
+
+## Check that it works
+
+Use a small folder of code you can afford to have changed. Tick each line; if one fails, note its number and what the
+window says, and send the newest files in `.local/state/ai_sloth` in your home folder with it.
+
+1. The window opens and asks for a folder. Choose one, and the task opens.
+2. In Sessions, **+** › **Plan** starts a session, and it answers "What is in this folder?" in the chat.
+3. A **Build** session asked for a small change shows a plan card. After Approve, the change is in Source Control.
+4. A terminal you open in the window takes what you type.
+5. Close ai_sloth, open it again, and open the task: the session comes back with its history.
+
+## The packages
+
+A package has its own Python and needs nothing else than "Install these first".
 
 | System | File | Install and open |
 |---|---|---|
@@ -88,7 +134,7 @@ After step 1, run one command in the `desktop` folder. It makes the package for 
 | macOS | `npm run dist:mac` | `ai_sloth-<version>-mac-<arm64 or x64>.dmg` |
 | Windows | `npm run dist:win` | `ai_sloth-<version>-windows-setup.exe` |
 
-Then install that file as "Install from a package" says.
+Then install that file as "The packages" says.
 
 ### If a step fails
 
