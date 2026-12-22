@@ -120,7 +120,8 @@ def last_touched(views: list[dict]) -> float:
 
 
 def touched_at(path: Path) -> float:
-    for p in (path, path.parent):  # a deleted file leaves its time on its folder
+    # A deleted file leaves its time on its folder.
+    for p in (path, path.parent):
         try:
             return p.lstat().st_ctime
         except OSError:

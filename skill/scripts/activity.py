@@ -72,7 +72,6 @@ def close_agents(g, role):
 
 
 def subagent(role, event):
-    """Claude Code's Agent tool and SubagentStop hooks as (state, name, what, agent_id): the one Claude-specific part."""
     kind, args = event.get("hook_event_name"), event.get("tool_input") or {}
     if kind == "SubagentStop":
         return "done", None, None, event.get("agent_id")
