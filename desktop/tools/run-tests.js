@@ -5,7 +5,8 @@ const electron = require('electron');
 const { LINUX, pythonOf, scriptCommand } = require('../systems');
 
 const DESKTOP = path.join(__dirname, '..');
-const WINDOW_FLAGS = LINUX ? ['--no-sandbox', '--ozone-platform=x11'] : [];
+// GitHub's Linux computers have no graphics card, and drawing as if they had one crashes the window.
+const WINDOW_FLAGS = LINUX ? ['--no-sandbox', '--ozone-platform=x11', ...(process.env.CI ? ['--disable-gpu'] : [])] : [];
 const NODE_TESTS = ['unit', 'viz', 'no-arbitrary', 'readable-text', 'outline', 'code-rules', 'secret_store'];
 const PYTHON_TESTS = ['test_bridge', 'test_p1_steps', 'test_calls', 'test_filetree', 'test_viz', 'test_cli', 'test_ptyhost', 'test_p1_lists', 'test_scm'];
 const ONE_NODE_TEST_MS = 5 * 60_000, ONE_FILE_MS = 20 * 60_000;
