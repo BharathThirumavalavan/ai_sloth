@@ -7,19 +7,24 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-T = Path(tempfile.mkdtemp())
+from stand_in_program import stand_in_program
+
+T = Path(tempfile.mkdtemp()).resolve()
 HERE = Path(__file__).resolve().parent
 FAKE_TERMINAL = f"""import sys
 with open({str(T / 'hc.log')!r}, "a", encoding="utf-8") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
 """
 (T / "hc.py").write_text(FAKE_TERMINAL)
-os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc.py"), SHARED_SPACE_ROOT=str(T))
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc.py"), SHARED_SPACE_ROOT=str(T),
+                  PATH=os.pathsep.join([str(T / "bin"), os.environ["PATH"]]))
+(T / "bin").mkdir()
+stand_in_program(T / "bin" / "claude", "#!/bin/sh\n")
 sys.path.insert(0, str(HERE))
 import cards
 import system
 
-passed, failed = 0, []
+passed, failed, last_said = 0, [], []
 
 
 def ok(name, cond):
@@ -29,7 +34,7 @@ def ok(name, cond):
         print(f"ok   {name}")
     else:
         failed.append(name)
-        print(f"FAIL {name}")
+        print(f"FAIL {name}\n     the last group.py command: {''.join(last_said)}")
 
 
 W, G = T / "w", T / "sloth-st"
@@ -42,7 +47,9 @@ CODE = W / "app" / "a.py"
 
 
 def gs(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(system.script_command(HERE / "group.py", args[0], G.name, *args[1:]), capture_output=True, encoding="utf-8", check=False)
+    done = subprocess.run(system.script_command(HERE / "group.py", args[0], G.name, *args[1:]), capture_output=True, encoding="utf-8", check=False)
+    last_said[:] = [f"{' '.join(args)}: exit code {done.returncode}\n", done.stdout, done.stderr]
+    return done
 
 
 def start(*args):

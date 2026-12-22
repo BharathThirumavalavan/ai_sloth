@@ -79,7 +79,7 @@ def counts_for(text: str) -> dict:
 def ruff_counts() -> dict:
     run = subprocess.run(["ruff", "check", "--output-format", "json", "--exit-zero", "."],
                          cwd=ROOT, capture_output=True, text=True, check=True)
-    tally = Counter((str(Path(f["filename"]).relative_to(ROOT)), f"ruff:{f['code']}") for f in json.loads(run.stdout))
+    tally = Counter((Path(f["filename"]).relative_to(ROOT).as_posix(),f"ruff:{f['code']}") for f in json.loads(run.stdout))
     out: dict = {}
     for (file, rule), n in tally.items():
         out.setdefault(file, {})[rule] = n
@@ -92,7 +92,7 @@ def current_counts(ruff: bool) -> dict:
         for path in sorted(ROOT.glob(pattern)):
             found = counts_for(path.read_text(encoding="utf-8"))
             if found:
-                out.setdefault(str(path.relative_to(ROOT)), {}).update(found)
+                out.setdefault(path.relative_to(ROOT).as_posix(), {}).update(found)
     return out
 
 
@@ -139,7 +139,7 @@ def main() -> int:
             kept = {r: n for r, n in rules.items() if r.startswith("ruff:")}
             if kept and (ROOT / file).exists():
                 now.setdefault(file, {}).update(kept)
-        BASELINE.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        BASELINE.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         return 0
     if not ruff:
         before = {f: {r: n for r, n in rules.items() if not r.startswith("ruff:")} for f, rules in before.items()}

@@ -8,8 +8,9 @@ import tempfile
 from pathlib import Path
 
 import db
+from stand_in_program import stand_in_program
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
 os.environ["AI_SLOTH_LINT_HOME"] = str(T / "lint")
 DESKTOP = Path(__file__).resolve().parent.parent.parent / "desktop"
 SPEC = importlib.util.spec_from_file_location("lint_settings", DESKTOP / "lint_settings.py")
@@ -32,9 +33,7 @@ def git(repo: Path, *args: str) -> None:
 def fake(name: str, body: str) -> str:
     path = T / "bin" / name
     path.parent.mkdir(exist_ok=True)
-    path.write_text(f"#!/bin/sh\n{body}\n")
-    path.chmod(0o755)
-    return str(path)
+    return str(stand_in_program(path, f"#!/bin/sh\n{body}\n"))
 
 
 def rules_of(framework: str) -> dict:

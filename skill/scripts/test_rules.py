@@ -20,6 +20,8 @@ import cards
 import notepad_mcp
 import rules
 import settings as SET
+import system
+from stand_in_program import stand_in_program
 
 passed, failed = 0, []
 
@@ -282,13 +284,37 @@ NOBIN, FAKE = T / "nobin", T / "fakebin"
 NOBIN.mkdir()
 FAKE.mkdir()
 fake = "#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$0.args\"\n/bin/cat >/dev/null\n/bin/cat \"$0.out\"\n"
-(FAKE / "ruff").write_text(fake)
-(FAKE / "ruff").chmod(0o755)
 real_path = os.environ["PATH"]
+FAKE_FIRST = f"{FAKE}{os.pathsep}{real_path}"
+NODE_DIR = [str(Path(shutil.which("node")).parent)] if system.WINDOWS else []
+
+
+def npm_program(path: Path, script: str) -> None:
+    package = (path.parent.parent if path.parent.name == ".bin" else path.parent / "node_modules") / path.name
+    (package / "lib").mkdir(parents=True)
+    (package / "package.json").write_text(json.dumps({"bin": {path.name: "./lib/start.js"}}))
+    (package / "lib" / "start.js").write_text(script)
+    Path(f"{path}.cmd").write_text("@exit /b 99\n")
+    Path(f"{path}.cmd").chmod(0o755)
+
+
+def recording(path: Path) -> str:
+    return (f"const fs = require('fs'), me = {json.dumps(str(path))};\nfs.writeFileSync(me + '.args', process.argv.slice(2).join('\\n') + '\\n');\n"
+            "process.stdout.write(fs.readFileSync(me + '.out'));\n")
+
+
+def fake_linter(path: Path, script: str, javascript: str) -> None:
+    if system.WINDOWS:
+        npm_program(path, javascript)
+    else:
+        stand_in_program(path, script)
+
+
+fake_linter(FAKE / "ruff", fake, recording(FAKE / "ruff"))
 
 
 def lint(path, new, old="", bin_dir=NOBIN):
-    os.environ["PATH"] = str(bin_dir)
+    os.environ["PATH"] = os.pathsep.join([str(bin_dir), *NODE_DIR])
     try:
         return rules.lint_findings(str(REPO), path, old, new)
     finally:
@@ -323,7 +349,7 @@ ok("K4 Ruff runs isolated, with only the rules' codes, on the text as api/b.py",
 ok("K5 only the added line is a finding, in today's form", [(x["rule"], x["lines"], x["text"], x["notepad"]) for x in f] == [("L1", [2, 2], "userName = 2", "Lint rules.json")]
    and "N816" in f[0]["what"])
 (FAKE / "ruff.out").write_text(json.dumps([{"code": "N816", "message": "Variable `userName` in global scope should not be mixedCase", "location": {"row": 8, "column": 1}}]))
-os.environ["PATH"] = f"{FAKE}:{real_path}"
+os.environ["PATH"] = FAKE_FIRST
 why = edit(A, "VALUE = 1", "VALUE = 1\nuserName = 2")
 os.environ["PATH"] = real_path
 ok("K6 the edit gate refuses an edit that breaks a lint rule, naming it like a notepad rule", why and 'L1 "I don\'t want variables to be in camelCase" (Lint rules.json): api/a.py line 8' in why)
@@ -336,8 +362,7 @@ for pkg in ("@typescript-eslint/eslint-plugin", "eslint-plugin-react-hooks", "@t
     (REPO / "node_modules" / pkg / "package.json").write_text("{}")
 (REPO / "node_modules" / ".bin").mkdir()
 ES = REPO / "node_modules" / ".bin" / "eslint"
-ES.write_text(fake)
-ES.chmod(0o755)
+fake_linter(ES, fake, recording(ES))
 Path(f"{ES}.out").write_text(json.dumps([{"filePath": "web/a.tsx", "messages": [
     {"ruleId": "react-hooks/exhaustive-deps", "severity": 2, "message": "React Hook useEffect has a missing dependency: 'go'", "line": 3, "column": 1, "endLine": 3},
     {"ruleId": None, "severity": 2, "message": "Parsing error", "line": 1, "column": 1}]}]))
@@ -494,7 +519,7 @@ Path(f"{ES}.out").write_text(json.dumps([{"filePath": str(REPO / "web" / "w.jsx"
     {"ruleId": "no-restricted-syntax", "message": "No debugging output left in.", "line": 1, "endLine": 1},
     {"ruleId": "react-hooks/exhaustive-deps", "message": "React Hook useEffect has a missing dependency: 'go'", "line": 2, "endLine": 2}]}]))
 (FAKE / "ruff.out").write_text(json.dumps([{"filename": str(REPO / "api" / "a.py"), "code": "ERA001", "message": "Found commented-out code", "location": {"row": 3}}]))
-os.environ["PATH"] = f"{FAKE}:{real_path}"
+os.environ["PATH"] = FAKE_FIRST
 whole = rules.lint_repo(REPO)
 os.environ["PATH"] = real_path
 es_args = Path(f"{ES}.args").read_text().split("\n")
@@ -504,22 +529,27 @@ ok("R1 every finding in the repository counts, not only changed lines, with its 
    and whole["missing"] == [] and whole["rules"] == [f"L{n}" for n in range(1, 16)])
 ok("R2 the linter gets the repository's own files and none it ignores", "web/w.jsx" in es_args and "dist/bundle.js" not in es_args
    and not any(a.startswith("node_modules") for a in es_args) and "--stdin" not in es_args)
-(NOBIN / "git").symlink_to(shutil.which("git"))
-os.environ["PATH"] = str(NOBIN)
+if system.WINDOWS:
+    # git.exe finds its own files from where it stands, so its folder is used, not a link to it.
+    only_git = Path(shutil.which("git")).parent
+else:
+    only_git = NOBIN
+    (NOBIN / "git").symlink_to(shutil.which("git"))
+os.environ["PATH"] = os.pathsep.join([str(only_git), *NODE_DIR])
 lacking = rules.lint_repo(REPO)
 os.environ["PATH"] = real_path
 ok("R3 a linter that is not installed is named in plain words; the other language still runs",
    any(m.startswith("Ruff isn't installed") for m in lacking["missing"]) and [f["rule"] for f in lacking["findings"]] == ["L4", "L2"])
-os.environ["PATH"] = f"{FAKE}:{real_path}"
+os.environ["PATH"] = FAKE_FIRST
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 ok_tool, said = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "app"})
 none_tool = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "nope"})
 os.environ["PATH"] = real_path
 kept = json.loads((G / "lint-repo.json").read_text())
 ok("R4 the agent's tool answers the findings per repository, and the Rules page reads the same, kept in the group folder",
-   ok_tool and json.loads(said)["repos"][0]["total"] == 3 and [r["repo"] for r in kept["repos"]] == [str(REPO.resolve())]
+   ok_tool and json.loads(said)["repos"][0]["total"] == 3 and [r["repo"] for r in kept["repos"]] == [system.shell_path(REPO.resolve())]
    and len(kept["repos"][0]["findings"]) == 3 and none_tool == (False, "No task repository is called nope."))
-cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": f"{FAKE}:{real_path}"})
+cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": FAKE_FIRST})
 ok("R5 rules.py lint-repo answers the same in JSON", [len(r["findings"]) for r in json.loads(cli.stdout)["repos"]] == [3])
 ok("R8 the agent's tool keeps the check but writes no report notepad", not list(rules.SET.notepads_dir().glob("lint-check-repo-*")))
 kept["repos"][0]["missing"] = [rules.not_installed(["eslint"], WEB)]
@@ -535,17 +565,46 @@ ok("R9 the report: named lint-check-repo-<date-time>; what was checked (branch, 
    and "- `web/w.jsx:1` L4 " in text)
 CRASH = T / "crashbin"
 CRASH.mkdir()
-(CRASH / "ruff").write_text("#!/bin/sh\necho 'ruff failed: unknown rule selector' >&2\nexit 2\n")
-(CRASH / "ruff").chmod(0o755)
-os.environ["PATH"] = f"{CRASH}:{real_path}"
+fake_linter(CRASH / "ruff", "#!/bin/sh\necho 'ruff failed: unknown rule selector' >&2\nexit 2\n",
+            "console.error('ruff failed: unknown rule selector');\nprocess.exitCode = 2;\n")
+os.environ["PATH"] = f"{CRASH}{os.pathsep}{real_path}"
 crashed = rules.lint_findings(str(REPO), "api/z.py", "", "x = 1\n")
 os.environ["PATH"] = real_path
 ok("R7 a linter that fails is not a pass: what it said is the reason nothing was checked",
    crashed[0] == [] and crashed[1] == ["lint rules were not checked for api/z.py: ruff failed: ruff failed: unknown rule selector"])
+AMP = T / "amp"
+AMP_ES = AMP / "node_modules" / ".bin" / "eslint"
+AMP_ES.parent.mkdir(parents=True)
+npm_program(AMP_ES, recording(AMP_ES))
+Path(f"{AMP_ES}.out").write_text("[]")
+(AMP / ".gitignore").write_text("node_modules\n")
+(AMP / "a&b.js").write_text("x();\n")
+git(AMP, "init", "-q")
+(AMP / "node_modules" / "@typescript-eslint" / "eslint-plugin").mkdir(parents=True)
+amp_path, was = real_path, (system.WINDOWS, rules.REPO_ESLINT)
+if not system.WINDOWS:
+    (T / "nodebin").mkdir()
+    stand_in_program(T / "nodebin" / "node.exe", f'#!/bin/sh\nexec "{shutil.which("node")}" "$@"\n')
+    amp_path = f"{T / 'nodebin'}{os.pathsep}{real_path}"
+os.environ["PATH"], system.WINDOWS, rules.REPO_ESLINT = amp_path, True, ".bin/eslint.cmd"
+amp_repo = rules.lint_repo(AMP)
+amp_repo_args = Path(f"{AMP_ES}.args").read_text().split("\n")
+amp_edit = rules.lint_findings(str(AMP), "a&b.js", "", "x();\n")
+amp_edit_args = Path(f"{AMP_ES}.args").read_text().split("\n")
+(AMP / "node_modules" / "eslint" / "package.json").unlink()
+Path(f"{AMP_ES}.args").unlink()
+amp_refused = rules.lint_findings(str(AMP), "a&b.js", "", "x();\n")
+os.environ["PATH"], (system.WINDOWS, rules.REPO_ESLINT) = real_path, was
+ok("A1 on Windows a file called a&b.js goes to node as one argument, with the package's own entry, never to eslint.cmd",
+   amp_repo["missing"] == [] and "a&b.js" in amp_repo_args and amp_edit == ([], [])
+   and amp_edit_args[amp_edit_args.index("--stdin-filename") + 1] == "a&b.js")
+ok("A2 an eslint.cmd with no JavaScript entry is not started, and the warning says why",
+   amp_refused[0] == [] and amp_refused[1][0].startswith("eslint is here only as eslint.cmd, which can't be given file names safely, so amp wasn't checked.")
+   and not Path(f"{AMP_ES}.args").exists())
 REAL = T / "real"
 (REAL / "src").mkdir(parents=True)
 (REAL / "package.json").write_text(json.dumps({"name": "real", "private": True, "dependencies": {"react": "18.3.1"}}))
-npm = shutil.which("npm") and subprocess.run(["npm", "install", "--offline", "--no-audit", "--no-fund", "--save-dev", "eslint@9", "eslint-plugin-react-hooks@5"],
+npm = shutil.which("npm") and subprocess.run([shutil.which("npm"), "install", "--offline", "--no-audit", "--no-fund", "--save-dev", "eslint@9", "eslint-plugin-react-hooks@5"],
                                             cwd=REAL, capture_output=True, text=True, timeout=180)
 if not npm or npm.returncode:
     print(f"skip R6 a real ESLint and eslint-plugin-react-hooks: npm could not install them offline ({'no npm' if not npm else next((x for x in npm.stderr.splitlines() if "error" in x.lower()), npm.stderr.strip()[:120] or "?")})")

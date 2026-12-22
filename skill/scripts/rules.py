@@ -480,8 +480,8 @@ def reads(r, ext):
 def code_findings(path, old, new, rules):
     if "\0" in new:
         return []
+    path, out = system.shell_path(path), []
     c = Change(path, old, new)
-    out = []
     for r in rules:
         if reads(r, c.ext):
             out += [{"rule": r["id"], "words": r["words"], "notepad": r["notepad"], "path": path, "lines": [a, b], "text": text, "what": what,
@@ -493,7 +493,7 @@ LINT_FILE = "Lint rules.json"
 LINT_LANGS = {"javascript": JS, "python": {"py"}}
 LINTERS = {"javascript": "eslint", "python": "ruff"}
 REPO_ESLINT, REPO_RUFF = (".bin/eslint.cmd", ".venv/Scripts/ruff.exe") if system.WINDOWS else (".bin/eslint", ".venv/bin/ruff")
-# A .cmd program takes a command line of 8191 characters at most.
+# Windows takes a command line of 32767 characters at most.
 FILES_AT_ONCE = 50 if system.WINDOWS else 400
 LINT_ID = re.compile(r"L\d+")
 LINT_TIMEOUT = float(os.environ.get("SLOTH_LINT_TIMEOUT", "30"))
@@ -626,32 +626,58 @@ def not_installed(linters, repo, fully=False):
             f"Install {'it' if one else 'them'} to check this repository.")
 
 
+def without_cmd(program: Path | str) -> list[str] | None:
+    file = Path(program)
+    if not system.WINDOWS or file.suffix.lower() not in (".cmd", ".bat"):
+        return [str(program)]
+    # cmd.exe runs what follows an & in a file name, so npm's .cmd is passed over for the JavaScript it starts.
+    package = (file.parent.parent if file.parent.name == ".bin" else file.parent / "node_modules") / file.stem
+    try:
+        entry = json.loads((package / "package.json").read_text(encoding="utf-8")).get("bin")
+    except (OSError, ValueError):
+        return None
+    entry = entry.get(file.stem) if isinstance(entry, dict) else entry
+    node = shutil.which("node.exe", path=str(file.parent)) or shutil.which("node.exe")
+    return [node, str(package / entry)] if node and entry else None
+
+
+def only_cmd(linter: str, program: Path | str, repo: Path | str) -> str:
+    return (f"{linter} is here only as {Path(program).name}, which can't be given file names safely, so {Path(repo).name} wasn't checked. "
+            f"Install {linter} as a program of its own, or with npm and Node.js, to check this repository.")
+
+
 def lint_command(repo, lang, rules, typescript):
     if lang == "python":
         exe = shutil.which("ruff") or next((str(p) for p in [Path(repo) / REPO_RUFF] if p.exists()), None)
         if not exe:
             return None, not_installed(["Ruff"], repo)
+        start = without_cmd(exe)
+        if not start:
+            return None, only_cmd("Ruff", exe, repo)
         names = sorted({n for r in rules for n in rule_names(r["enforce"][lang])})
-        return [exe, "check", "--isolated", "--output-format", "json", "--select", ",".join(names)], None
+        return [*start, "check", "--isolated", "--output-format", "json", "--select", ",".join(names)], None
     exe = installed(repo, REPO_ESLINT) or shutil.which("eslint")
     need = [p for p in sorted({r["enforce"][lang].get("plugin") for r in rules} - {None}) if not installed(repo, p)]
     if typescript and not installed(repo, "@typescript-eslint/parser"):
         need.append("@typescript-eslint/parser")
     if not exe or need:
         return None, not_installed((["eslint"] if not exe else []) + need, repo, fully=bool(exe))
-    return [str(exe), "--config", str(eslint_config(repo, [r["enforce"][lang] for r in rules])), "--format", "json"], None
+    start = without_cmd(exe)
+    if not start:
+        return None, only_cmd("eslint", exe, repo)
+    return [*start, "--config", str(eslint_config(repo, [r["enforce"][lang] for r in rules])), "--format", "json"], None
 
 
-def run_linter(cmd, text, repo, timeout=LINT_TIMEOUT):
+def run_linter(linter, cmd, text, repo, timeout=LINT_TIMEOUT):
     try:
         r = subprocess.run(cmd, input=text, cwd=repo, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
         if r.returncode > 1:
-            return [], f"{Path(cmd[0]).name} failed: {(r.stderr.strip().splitlines() or ['no message'])[-1][:200]}"
+            return [], f"{linter} failed: {(r.stderr.strip().splitlines() or ['no message'])[-1][:200]}"
         return json.loads(r.stdout or "[]"), None
     except subprocess.TimeoutExpired:
-        return [], f"{Path(cmd[0]).name} took over {timeout:.0f} s"
+        return [], f"{linter} took over {timeout:.0f} s"
     except (OSError, ValueError) as e:
-        return [], f"{Path(cmd[0]).name} gave no readable answer ({str(e)[:120]})"
+        return [], f"{linter} gave no readable answer ({str(e)[:120]})"
 
 
 def hits(lang, out):
@@ -676,7 +702,7 @@ def by_name(rules, lang):
 
 
 def lint_findings(repo, path, old, new):
-    lang = lint_lang(path)
+    path, lang = system.shell_path(path), lint_lang(path)
     rules = rules_for(repo, lang, typescript(repo, [path])) if lang and "\0" not in new else []
     if not rules:
         return [], []
@@ -684,7 +710,7 @@ def lint_findings(repo, path, old, new):
     if why:
         return [], [why]
     stdin = ["--stdin-filename", path, "-"] if lang == "python" else ["--stdin", "--stdin-filename", path]
-    out, err = run_linter(cmd + stdin, new, repo)
+    out, err = run_linter(LINTERS[lang], cmd + stdin, new, repo)
     c, by = Change(path, old, new), by_name(rules, lang)
     found = [lint_finding(by, path, c.new, code, a, b, what) for _, code, a, b, what in hits(lang, out) if a in c.added]
     return [f for f in found if f], [f"lint rules were not checked for {path}: {err}"] if err else []
@@ -709,7 +735,7 @@ def lint_repo(repo):
         ran += [r["id"] for r in rules]
         by = by_name(rules, lang)
         for i in range(0, len(mine), FILES_AT_ONCE):
-            out, err = run_linter(cmd + mine[i:i + FILES_AT_ONCE], "", repo, REPO_TIMEOUT)
+            out, err = run_linter(LINTERS[lang], cmd + mine[i:i + FILES_AT_ONCE], "", repo, REPO_TIMEOUT)
             if err:
                 missing.append(f"lint rules were not checked for part of {Path(repo).name}: {err}")
             for file, code, a, b, what in hits(lang, out):

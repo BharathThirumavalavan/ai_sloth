@@ -102,6 +102,15 @@ except OSError:
     followed = False
 ok("K23 the lock never follows a link: the linked file is left as it was", not followed and (REPO / "src" / "a.ts").read_text() == before)
 (G / ".comments.lock").unlink()
+kept = (G / "comments.jsonl").replace(G / "kept.jsonl")
+(G / "comments.jsonl").symlink_to(REPO / "src" / "a.ts")
+try:
+    C.add(G, "lint", "app/src/a.ts", 1, "x")
+    followed = True
+except OSError:
+    followed = False
+ok("K23b nor does the store: nothing is written into the linked file", not followed and (REPO / "src" / "a.ts").read_text() == before)
+kept.replace(G / "comments.jsonl")
 ok("K24 a body that reads like an option is the body, and a stray option word is refused in words, not a crash",
    C.add(G, "lint", "app/src/a.ts", 1, "--severity")[0]["body"] == "--severity"
    and subprocess.run([sys.executable, str(HERE / "comments.py"), "add", str(G), "x", "app/src/a.ts", "1", "b", "--kind"], capture_output=True, text=True).returncode == 1

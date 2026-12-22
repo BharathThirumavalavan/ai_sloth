@@ -7,7 +7,7 @@ from pathlib import Path
 
 import system
 
-LAUNCHER = [system.bash_program(), str(Path(__file__).resolve().parent / "bin/jq")]
+LAUNCHER = str(Path(__file__).resolve().parent / "bin/jq")
 passed = failed = 0
 
 
@@ -22,7 +22,9 @@ def check(name: str, got: object, want: object) -> None:
 
 
 def run(text: str, *args: str) -> tuple[int, str]:
-    done = subprocess.run([*LAUNCHER, *args], input=text.encode(), capture_output=True, env={**os.environ, "SLOTH_JQ_T": "ok"}, check=False)
+    # Git's bash reads a bare word like .[] from a Windows program as a file pattern, so bash gets one command, as sessions give it.
+    command = system.shell_command([LAUNCHER, *args])
+    done = subprocess.run([system.bash_program(), "-c", command], input=text.encode(), capture_output=True, env={**os.environ, "SLOTH_JQ_T": "ok"}, check=False)
     return done.returncode, done.stdout.decode()
 
 

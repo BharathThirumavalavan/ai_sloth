@@ -11,6 +11,7 @@ from pathlib import Path
 from disk import now, save
 import settings as SET
 import ptyctl
+import system
 
 HC = os.environ.get("HC") or str(Path(__file__).resolve().parent / "hc")
 HC_OWN = os.path.realpath(Path(__file__).resolve().parent / "hc")
@@ -157,7 +158,7 @@ def hc_run(args):
     try:
         if hc_is_ours():
             return ptyctl.call(list(args), timeout=HC_TIMEOUT)[:2]
-        r = subprocess.run([HC, *args],capture_output=True, encoding="utf-8", errors="replace", timeout=HC_TIMEOUT)
+        r = subprocess.run([*system.terminal_command(), *args], capture_output=True, encoding="utf-8", errors="replace", timeout=HC_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.returncode, r.stdout

@@ -51,7 +51,7 @@ def from_github(link, into, fetch):
     with tarfile.open(fileobj=io.BytesIO(github(f"{owner}/{repo}/tarball/{sha}", fetch))) as t:
         for m in t.getmembers():
             rel = Path(*Path(m.name).parts[1:])
-            if not str(rel).startswith(sub.rstrip("/") + "/") or ".." in rel.parts or not (m.isfile() or m.isdir()):
+            if not rel.as_posix().startswith(sub.rstrip("/") + "/") or ".." in rel.parts or not (m.isfile() or m.isdir()):
                 continue
             dest = into / rel.relative_to(sub)
             if m.isdir():

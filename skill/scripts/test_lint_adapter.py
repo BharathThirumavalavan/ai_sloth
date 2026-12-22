@@ -7,8 +7,10 @@ from pathlib import Path
 
 import lint_adapter as la
 import rules
+import system
+from stand_in_program import stand_in_program
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
 la.LINT_HOME = T / "lint"
 
 passed, failed = [], []
@@ -22,9 +24,7 @@ def ok(name: str, cond: bool) -> None:
 def fake(name: str, body: str) -> str:
     path = T / "bin" / name
     path.parent.mkdir(exist_ok=True)
-    path.write_text(f"#!/bin/sh\n{body}\n")
-    path.chmod(0o755)
-    return str(path)
+    return str(stand_in_program(path, f"#!/bin/sh\n{body}\n"))
 
 
 REPO = T / "api"
@@ -63,8 +63,9 @@ ok("B1 framework_of sees python from pyproject.toml", la.framework_of(REPO) == "
 rules.lint_repo = lambda repo: {"findings": [{"path": "src/a.py", "lines": [5, 6], "rule": "R3", "what": "E711: x"}],
                                 "missing": ["ruff is not installed"]}
 rules.repo_lint_command = lambda repo: f"{fake('lintit', 'echo src/a.py:4: W191 tidy this')} --all"
-(T / "lint" / "python" / "bin").mkdir(parents=True)
-Path(fake("ruff-real", f"echo '{json.dumps(RUFF)}'; exit 1")).replace(T / "lint" / "python" / "bin" / "ruff")
+OWN_RUFF = T / "lint" / "python" / ("Scripts" if system.WINDOWS else "bin") / "ruff"
+OWN_RUFF.parent.mkdir(parents=True)
+stand_in_program(OWN_RUFF, f"#!/bin/sh\necho '{json.dumps(RUFF)}'; exit 1\n")
 got = la.run_sets(REPO)
 ok("B2 run_sets runs all three sets and tags each finding with its set",
    got["framework"] == "python"

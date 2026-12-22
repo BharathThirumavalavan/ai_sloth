@@ -51,7 +51,7 @@ def records(g):
 
 
 def write(g, r):
-    fd = os.open(store(g), os.O_CREAT | os.O_WRONLY | os.O_APPEND | system.NO_FOLLOW, 0o600)
+    fd = disk.open_unlinked(store(g), os.O_CREAT | os.O_WRONLY | os.O_APPEND)
     with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as fh:
         cut = fh.tell() and not store(g).read_bytes().endswith(b"\n")
         fh.write(("\n" if cut else "") + json.dumps(r, ensure_ascii=False) + "\n")

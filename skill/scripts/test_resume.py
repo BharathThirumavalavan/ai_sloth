@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import system
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
 SOCKET = Path(tempfile.mkdtemp(prefix="slp"))
 ADDRESS = rf"\\.\pipe\{SOCKET.name}" if system.WINDOWS else str(SOCKET / "pty.sock")
 LONGEST_WAIT = 20
@@ -54,8 +54,15 @@ def terminal(*args: str) -> str:
     return run(HERE / "ptyctl.py", *args)
 
 
-def started_session(server: socket.socket) -> tuple[socket.socket, list[str]]:
-    session = server.accept()[0]
+def started_session(server: socket.socket, start_said: str) -> tuple[socket.socket, list[str]]:
+    try:
+        session = server.accept()[0]
+    except TimeoutError:
+        log = T / "state/ai_sloth/pty-host.log"
+        host_said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "it was never started\n"
+        sys.exit(f"FAIL the session's program did not start in {LONGEST_WAIT} seconds\nthe start said: {start_said}\n"
+                 f"the terminals: {terminal('ls', '--all')}\nits screen: {terminal('read', 'sloth-t1-chat1')}\n"
+                 f"the terminal host's log: {host_said}")
     session.settimeout(LONGEST_WAIT)
     return session, json.loads(session.makefile(encoding="utf-8").readline())
 
@@ -94,9 +101,9 @@ def check_resume(server: socket.socket) -> None:
     server.settimeout(LONGEST_WAIT)
     ok("start: the task is made with no session running", "start its sessions from +" in said and quiet
        and json.loads((group / "group.json").read_text())["agents"] == {})
-    run(HERE / "group.py", "helper", "sloth-t1", "new", "sonnet", "medium", "normal")
+    said = run(HERE / "group.py", "helper", "sloth-t1", "new", "sonnet", "medium", "normal")
+    session, words = started_session(server, said)
     session_id = json.loads((group / "group.json").read_text())["sessions"]["chat1"]
-    session, words = started_session(server)
     ok("a typed session runs in the pty host, started new with its own session id",
        "claude stand-in ready" in terminal("read", "sloth-t1-chat1")
        and words[words.index("--session-id") + 1] == session_id and "chat1: idle" in line_of(app("ls")))
@@ -106,7 +113,7 @@ def check_resume(server: socket.socket) -> None:
     ok("quitting the app ends the host and the session; ls says stopped",
        has_ended(session) and has_ended(host) and "chat1: stopped" in line_of(app("ls")))
     said = app("start", "t1", str(T / "work"))
-    _, words = started_session(server)
+    _, words = started_session(server, said)
     ok("the next start resumes it with its history: claude --resume <its id>, in a new host",
        "resumed t1" in said and words[words.index("--resume") + 1] == session_id
        and "chat1: idle" in line_of(app("ls")))

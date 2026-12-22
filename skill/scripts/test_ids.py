@@ -180,7 +180,7 @@ for bad in ({"source": "tests", "summary": "x"}, {"source": "test", "summary": "
 ok("E2 error:<handle> opens the line and its pointer", calls.address_read("t", G, "error:err-1")["error"]["summary"] == "2 of 9 cases fail")
 
 ok("A1 diff:<repo>/<path> with a commit range and a line opens; one outside the task's repositories does not",
-   calls.address_read("t", G, "diff:work/src/a.ts#a1b2c3d..e4f5a6b@L42")["diff"] == {"repo": str((G / "work").resolve()), "path": "src/a.ts",
+   calls.address_read("t", G, "diff:work/src/a.ts#a1b2c3d..e4f5a6b@L42")["diff"] == {"repo": (G / "work").resolve().as_posix(), "path": "src/a.ts",
                                                                                    "range": "a1b2c3d..e4f5a6b", "line": 42, "hunk": None}
    and calls.address_read("t", G, "diff:work/src/a.ts@h2")["diff"]["hunk"] == 2
    and not calls.address_read("t", G, "diff:other/src/a.ts")["ok"] and not calls.address_read("t", G, "diff:work/../x")["ok"])
