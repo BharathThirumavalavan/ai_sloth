@@ -78,9 +78,9 @@ ok("S1 every session type lists browser and its session is offered it",
 ok("S2 a step whose file does not list a tool cannot call it",
    called("step4", "plan_card")["isError"] and "does not list plan_card" in called("step4", "plan_card")["content"][0]["text"])
 ok("S3 tools outside the spec's list stay offered to every step", "show_file" in listed("step4") and "lint_run" in listed("step4"))
-ok("S4 a step session's harness tools are its step file's, plus Skill when it names skills",
-   steps.harness_tools({"tools": ["Read"], "skills": ["handoff"]}) == ["Read", "Skill"]
-   and steps.harness_tools({"tools": ["Read"]}) == ["Read"])
+ok("S4 a step session's harness tools are its step file's, plus Bash always and Skill when it names skills",
+   steps.harness_tools({"tools": ["Read"], "skills": ["handoff"]}) == ["Read", "Bash", "Skill"]
+   and steps.harness_tools({"tools": ["Read"]}) == ["Read", "Bash"])
 
 print(f"\n{len(passed)} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)
