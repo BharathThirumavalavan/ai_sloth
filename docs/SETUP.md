@@ -23,9 +23,19 @@ ai_sloth has its own Claude sign-in, apart from the one `claude` uses in your te
 2. Open PowerShell from the Start menu and install Claude Code: `irm https://claude.ai/install.ps1 | iex`
 3. Close PowerShell and open it again, so it finds the new programs. `git --version` and `claude --version` should
    each print a version.
-4. [Download](#download-a-package) `ai_sloth-windows`, unzip it, and run `ai_sloth-<version>-windows-setup.exe`.
+4. [Download](#download-a-package) `ai_sloth-<version>-windows-setup.exe` and run it.
 5. If Windows shows "Windows protected your PC", choose More info, then Run anyway.
 6. Open ai_sloth from the Start menu and go through [Check that it works](#check-that-it-works).
+
+## Linux, step by step
+
+1. Install Git with your system's package, such as `sudo apt install git`.
+2. Install Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`
+3. Open a new terminal, so it finds the new program. `claude --version` should print a version.
+4. [Download](#download-a-package) `ai_sloth-<version>.AppImage`.
+5. Allow it to run and open it: `chmod +x ai_sloth-*.AppImage && ./ai_sloth-*.AppImage`. If it asks for FUSE, see
+   [The packages](#the-packages).
+6. Go through [Check that it works](#check-that-it-works).
 
 ## macOS, step by step
 
@@ -41,15 +51,16 @@ ai_sloth has its own Claude sign-in, apart from the one `claude` uses in your te
 
 ## Download a package
 
-Someone may have given you the file. To get it from GitHub yourself:
+**Windows and Linux:** open the [Releases page](https://github.com/BharathThirumavalavan/ai_sloth/releases) and, under
+Assets, click the file for your system. You need no GitHub account and there is nothing to unzip.
+
+**macOS:** the files are on GitHub's Packages runs:
 
 1. Sign in to GitHub. It gives these downloads only to people who are signed in.
 2. Open the [Packages runs](https://github.com/BharathThirumavalavan/ai_sloth/actions/workflows/packages.yml) and
    choose the newest one with a green tick.
 3. Under Artifacts, at the bottom of the page, click the one for your system. It comes as a `.zip` with the package
    inside. GitHub deletes these downloads after a while; then ask for a new one.
-
-There is no Linux package there: see [Make an installer from the source](#make-an-installer-from-the-source).
 
 ## Check that it works
 

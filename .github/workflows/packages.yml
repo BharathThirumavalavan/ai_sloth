@@ -25,9 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macos-apple-silicon, system: macos-latest, build: mac }
-          - { name: macos-intel, system: macos-15-intel, build: mac }
-          - { name: windows, system: windows-latest, build: win }
+          - { name: macos-apple-silicon, system: macos-latest, build: "dist:mac" }
+          - { name: macos-intel, system: macos-15-intel, build: "dist:mac" }
+          - { name: windows, system: windows-latest, build: "dist:win" }
+          - { name: linux, system: ubuntu-latest, build: "appimage -- --publish never -c.npmRebuild=false" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,7 +46,7 @@ jobs:
         run: uv run --no-project --python 3.12 desktop/tools/build_python.py
       - name: Build the package
         working-directory: desktop
-        run: npm run dist:${{ matrix.build }}
+        run: npm run ${{ matrix.build }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ai_sloth-${{ matrix.name }}
@@ -53,6 +54,7 @@ jobs:
             desktop/dist/ai_sloth-*.dmg
             desktop/dist/ai_sloth-*.zip
             desktop/dist/ai_sloth-*.exe
+            desktop/dist/ai_sloth-*.AppImage
           if-no-files-found: error
       - name: Install it (Windows)
         if: runner.os == 'Windows'
@@ -70,6 +72,17 @@ jobs:
           cp -R "$RUNNER_TEMP/dmg/ai_sloth.app" /Applications/
           echo "APP=/Applications/ai_sloth.app/Contents/MacOS/ai_sloth" >> "$GITHUB_ENV"
           echo "COMMAND=/Applications/ai_sloth.app/Contents/Resources/app/ai_sloth" >> "$GITHUB_ENV"
+      - name: Install it (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          image="$(echo "$PWD"/desktop/dist/ai_sloth-*.AppImage)"
+          chmod +x "$image"
+          Xvfb :99 -screen 0 1280x1024x24 &
+          echo "APP=$image" >> "$GITHUB_ENV"
+          echo "COMMAND=$image" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
       - name: Run the installed command and keep the installed app open for 20 seconds
         timeout-minutes: 3
         env:
@@ -81,3 +94,20 @@ jobs:
           sleep 20
           kill -0 "$app"
           kill "$app"
+
+  release:
+    name: draft release
+    needs: package
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Put the Windows and Linux files on a draft release, which nobody sees until it is published
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name ai_sloth-windows --name ai_sloth-linux --dir files
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "ai_sloth $GITHUB_REF_NAME" --generate-notes files/*/ai_sloth-*

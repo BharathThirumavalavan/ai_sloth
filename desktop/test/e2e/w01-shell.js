@@ -76,7 +76,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
     await fresh();
     assert.deepEqual(await T.js(`return ['#top', '#foot', '#back-chat', '#split-toggle', '#split-sash', '#hints', '#side [data-group="tasks"]'].filter((s) => document.querySelector(s))`), [], 'none of the removed parts is on the page');
-    assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
+    assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'trail', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
     const cc = await box('#command-center'), mid = await box('#title-center'), bar = await box('#titlebar');
     assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`)],
       [true, 36, 'work·e2e·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
@@ -102,7 +102,7 @@ module.exports = (step, T) => {
     T.key('w', ['control']);
     await groupsAre('ctrl+w closes the chat', ['']);
     assert.deepEqual(await T.js(`const g = document.querySelector('.egroup'), v = g.querySelector('.view-none');
-      return [document.querySelectorAll('.egroup').length, [...document.querySelectorAll('#doc-head [role=tab], #doc-head [data-action]')].map((b) => b.dataset.action || 'tab'), v.getClientRects().length > 0, [...v.children].map((r) => r.textContent), S.view, document.querySelector('#view-chat').getClientRects().length]`),
+      return [document.querySelectorAll('.egroup').length, [...document.querySelectorAll('#doc-head [role=tab], #doc-head [data-action]')].map((b) => b.dataset.action || 'tab'), v.getClientRects().length > 0, [...v.children].filter((r) => !r.hidden).map((r) => r.textContent), S.view, document.querySelector('#view-chat').getClientRects().length]`),
     [1, [], true, ['Show Chatctrl+alt+i', 'Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Search in filesctrl+shift+f', 'Toggle the terminalctrl+`'], 'none', 0], 'no tabs and no chat, only the new terminal +: the keys that open something');
     assert.equal(await T.js(`return document.querySelector('#activity [data-id="code"]').getAttribute('aria-current')`), 'page', 'the side bar stays on its part');
     await shots('w01-no-tabs');
@@ -140,6 +140,10 @@ module.exports = (step, T) => {
     await groupsAre('a double click on the tab keeps it', ['Build names.js~ reminders.js*']);
     await clickRow('app/names.js', true);
     await groupsAre('a click shows the open one, a double click keeps it', ['Build names.js* reminders.js']);
+    await T.js(`showTab('file:app/reminders.js'); setLayout(Layout.makeTemporary(S.layout, S.layout.focus, 'file:app/names.js')); return 1`);
+    await groupsAre('names.js is temporary again', ['Build names.js~ reminders.js*']);
+    await T.js(`document.querySelector('${row('app/names.js')}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return 1`);
+    await groupsAre('Enter on a file shows it and keeps it', ['Build names.js* reminders.js']);
     await T.until('the breadcrumbs', `document.querySelector('.egroup.focus .crumbs').textContent === 'app›names.js'`);
     assert.deepEqual([(await box('.egroup.focus .crumbs')).height, Math.round((await box('.egroup.focus .crumbs')).top - (await box('.egroup.focus')).top), (await css('.egroup.focus .crumbs', 'fontSize'))[0]], [22, 1, '13px']);
     await T.click(row('app'));

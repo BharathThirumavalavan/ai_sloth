@@ -289,6 +289,7 @@ function paintGroups() {
 }
 const NO_TABS_KEYS = ['chat', 'commands', 'quickOpen', 'search', 'terminal'];
 const noTabs = () => h('section', { class: 'view view-none items-center justify-center gap-2 font-sans text-body-medium text-on-surface-variant', 'aria-label': 'No tab is open' },
+  h('div', { class: 'pb-4 text-title-medium text-on-surface', 'data-no-session': '', text: 'No session running. Start one with + in Sessions.' }),
   NO_TABS_KEYS.map((id) => KEYS.find((k) => k[2] === id)).map(([key, words]) => h('div', { class: 'flex w-72 items-center justify-between gap-4' }, words,
     h('span', { class: 'rounded-small bg-surface-container-highest px-2 text-label-medium', text: key }))));
 function showPage(g, tab, owner) {
@@ -301,7 +302,10 @@ function showPage(g, tab, owner) {
     if (page.parentElement !== g.body) g.body.append(page);
     host = page;
   } else if (T) host = g.views[T.view] || (g.views[T.view] = g.body.appendChild(h('section', { class: `view view-${T.view}` })));
-  else host = g.none || (g.none = g.body.appendChild(noTabs()));
+  else {
+    host = g.none || (g.none = g.body.appendChild(noTabs()));
+    host.querySelector('[data-no-session]').hidden = !S.team || sessionsRun();
+  }
   for (const el of g.body.children) if (el !== g.overlay && el !== g.over && !el.classList.contains('m3-float')) el.hidden = el !== host;
   if (g.shownKey !== undefined && g.shownKey !== tab?.key) M3.motion.fadeIn(host);
   g.shownKey = tab?.key;
@@ -1022,12 +1026,13 @@ function wireDocs() {
   eds.addEventListener('click', (e) => { const r = row(e); if (!r) return; if (e.target.closest('[data-close]')) closeTab(r.dataset.key, r.dataset.group); else showTab(r.dataset.key, r.dataset.group); });
   eds.addEventListener('auxclick', (e) => { const r = row(e); if (e.button === 1 && r) { e.preventDefault(); closeTab(r.dataset.key, r.dataset.group); } });
   eds.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, e.target.dataset.group); } });
-  const OPENS = '[data-path]:not([aria-expanded]):not([aria-disabled="true"]), [role=option][data-id], [role=treeitem][data-id]:not([aria-expanded])', keep = () => {
+  const OPENS = '[data-path]:not([aria-expanded]):not([aria-disabled="true"]), [role=option][data-id], [role=treeitem][data-id]:not([aria-expanded])', keepOnceOpened = async () => {
+    await M3.painted();
     const t = activeTab();
     if (t) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key));
   };
-  $('#side-scroll').addEventListener('dblclick', (e) => { if (e.target.closest(OPENS)) keep(); });
-  $('#side-scroll').addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches(OPENS)) return; if (!e.defaultPrevented) { e.preventDefault(); e.target.click(); } keep(); });
+  $('#side-scroll').addEventListener('dblclick', (e) => { if (e.target.closest(OPENS)) keepOnceOpened(); });
+  $('#side-scroll').addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches(OPENS)) return; if (!e.defaultPrevented) { e.preventDefault(); e.target.click(); } keepOnceOpened(); });
   document.addEventListener('dragend', endDrag);
   new ResizeObserver(() => document.documentElement.style.setProperty('--composer-h', `${$('#composer').offsetHeight}px`)).observe($('#composer'));
   $('#files-add').addEventListener('click', () => newIn(focusedFolder()));

@@ -4,10 +4,19 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
-## Unreleased
+## 1.1.0-alpha.2 (25 Dec 2026)
 
 | Area | What changed |
 |---|---|
+| Speed | Every click shows something at once, long lists and large files load in parts, and a window you are not using sleeps |
+| Session status | A session reads Working, Waiting for you, Idle, Resuming, Stopped or Ended, in the side bar and the chat |
+| Dragging | Anything in the side bar can be dragged into the tabs, and a tab dragged out opens its own window |
+| Models | The lists show the models your Claude offers, not a fixed few. A list with more than five rows has a search box |
+| Settings, Steps | Grouped, in plain words |
+| Search | One column of pills, with Replace and the file filters behind two chips |
+| Messages | One sent while a session is starting is no longer lost |
+| No session | The empty window says how to start one |
+| Linux package | GitHub's Packages run builds the AppImage too, and a version tag makes a draft release |
 | Inspect mode | `ai_sloth --inspect` opens the window for a review: ctrl+shift+i freezes the screen, you point at a part or draw on it and say what should change, as often as you like, and Submit review saves one report. `ai_sloth --inspect tour` plays changes part by part and saves your answers. A badge in the title bar names the mode |
 | Own account | Sessions use ai_sloth's own Claude Code folder and sign-in, so your own Claude's skills, hooks, tool servers and memory no longer reach them. Sign in once in Settings, Connections. Older tasks resume from your own folder as before |
 | Add your tools | A new session type, ai_sloth setup, adds tool servers and skills for one task or for every task; you answer a card before anything is added. Settings, Connections lists them with a switch, Test, Sign in and Remove |
