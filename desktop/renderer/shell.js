@@ -326,8 +326,9 @@ function wireShell() {
   $('#panel-tabs').addEventListener('dragstart', (e) => {
     const t = e.target.closest?.(`[data-panel^="${SHELL_TAB}"]`);
     if (!t) return;
-    D.drag = { shell: shellName(t.dataset.panel) };
-    e.dataTransfer?.setData('text/plain', t.dataset.panel);
+    const shell = shellName(t.dataset.panel);
+    D.drag = { shell, open: ({ drop }) => shellToEditor(shell, drop.group, drop.at, drop.zone) };
+    e.dataTransfer?.setData('application/x-sloth-row', '1');
     document.body.classList.add('tab-dragging');
   });
   const dragged = () => D.drag?.shell || (D.drag?.key?.startsWith('shell:') ? D.drag.key.slice('shell:'.length) : null);

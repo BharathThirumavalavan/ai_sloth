@@ -22,7 +22,7 @@ module.exports = (step, T) => {
     await T.until('renamed in the list', `tdDoc(${SLUG})?.title === 'Spare doc, renamed'`, 10000);
     await T.js(`const r = document.querySelector('#grp-taskdocs [data-id=' + JSON.stringify(${SLUG}) + ']'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); return 1`);
     await T.until('the row menu', `!!document.querySelector('[role="menu"] [data-value="delete"]')`);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((b) => [b.dataset.value, b.disabled])`), [['rename', false], ['delete', false]]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((b) => [b.dataset.value, b.disabled])`), [['side', false], ['save-copy', false], ['rename', false], ['delete', false]]);
     await T.js(`document.querySelector('[role="menu"] [data-value="delete"]').click(); return 1`);
     await T.until('asks first', `[...document.querySelectorAll('dialog[open]')].some((d) => d.textContent.includes('backups folder'))`);
     await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Delete').click(); return 1`);

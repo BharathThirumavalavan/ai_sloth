@@ -69,7 +69,7 @@ const SETUP_PICKS = {
   setup_export: async (win) => (await dialog.showSaveDialog(win, { title: 'Save the setup', defaultPath: 'ai_sloth-setup.zip', filters: SETUP_FILTERS })).filePath,
 };
 const setupFile = (win, cmd) => process.env.AI_SLOTH_PICK || SETUP_PICKS[cmd](win);
-const COMMANDS = new Set(['taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
+const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
 const READS = new Set(['state', 'team', 'peek', 'tasks', 'comments_list', 'taskdocs_list']), READ_MS = 30000;
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -384,6 +384,16 @@ function openToInspect(folder) {
   return win;
 }
 
+// A terminal moved to a small window shows only there, until that window closes.
+function moveShell(key, from, to) {
+  if (!key.startsWith('shell:')) return;
+  const name = key.slice('shell:'.length);
+  from?.shells.delete(name);
+  to.shells.add(name);
+  tellWindows('terminals:changed', { name: `${to.issue}-${name}` });
+}
+const showsShell = (ctx, name) => (ctx.torn ? ctx.shells.has(name) : ![...windows.values()].some((w) => w.torn && w.folder === ctx.folder && w.shells.has(name)));
+
 function makeWindow(folder, torn = null) {
   const issue = path.basename(folder);
   const b = savedBounds(), at = torn?.at;
@@ -404,7 +414,8 @@ function makeWindow(folder, torn = null) {
   // The page draws its own window buttons on every system.
   if (MACOS) win.setWindowButtonVisibility(false); else win.removeMenu();
   const wc = win.webContents;
-  const ctx = { win, folder, issue, bridge, attachments: path.join(folder, 'attachments'), terms: new Map(), browser: torn ? null : browser.serve(folder), torn: !!torn };
+  const ctx = { win, folder, issue, bridge, attachments: path.join(folder, 'attachments'), terms: new Map(), browser: torn ? null : browser.serve(folder), torn: !!torn, shells: new Set() };
+  if (torn) moveShell(torn.tab.key, null, ctx);
   windows.set(wc.id, ctx);
   watch(ctx);
   if (!torn) setShown(folder, true);
@@ -433,15 +444,21 @@ function makeWindow(folder, torn = null) {
       for (const w of all.reverse()) if (!w.win.isDestroyed()) { w.leaving = true; w.win.close(); }
     })();
   });
-  win.on('closed', () => { ctx.bridge.close(); ctx.browser?.close(); ctx.watcher?.close(); killTerm(ctx); windows.delete(wc.id); });
+  win.on('closed', () => {
+    ctx.bridge.close(); ctx.browser?.close(); ctx.watcher?.close(); killTerm(ctx); windows.delete(wc.id);
+    if (ctx.shells.size) tellWindows('terminals:changed', { name: `${issue}-` });
+  });
   win.loadURL(`sloth://app/index.html${torn ? `?tab=${encodeURIComponent(JSON.stringify(torn.tab))}` : ''}`);
   return win;
 }
 
-async function mediaFile(issue, asked) {
+async function taskFile(issue, asked) {
   const ctx = [...windows.values()].find((w) => w.issue === issue);
-  const found = ctx && asked && mediaKind(asked) && await ctx.bridge.call('media_path', { path: asked });
-  return found?.path && mediaKind(found.path) ? found.path : null;
+  return (ctx && asked && await ctx.bridge.call('media_path', { path: asked }))?.path || null;
+}
+async function mediaFile(issue, asked) {
+  const found = asked && mediaKind(asked) && await taskFile(issue, asked);
+  return found && mediaKind(found) ? found : null;
 }
 
 async function serve(request) {
@@ -452,6 +469,7 @@ async function serve(request) {
   else if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
   else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
   else if (url.host === 'app' && parts.join('/') === 'vendor/motion.js') file = MOTION;
+  else if (url.host === 'app' && parts[0] === 'copy' && parts.length === 2) file = await taskFile(parts[1], url.searchParams.get('path'));
   else if (url.host === 'app' && parts[0] === 'components' && parts.length > 1) {
     const f = path.join(RENDERER, ...parts);
     if (f.startsWith(path.join(RENDERER, 'components') + path.sep)) file = f;
@@ -588,13 +606,16 @@ function handlers() {
       if (!paths.every((p) => typeof p === 'string' && inside(ctx.attachments, p))) return { ok: false, status: `Not ${cmd === 'send' ? 'sent' : 'saved'}: an attachment is not in this group's folder.` };
       args = { ...args, files: (args.files || []).map(({ path: p, name, kind, frames }) => ({ path: p, name, kind, frames: frames || [] })) };
     }
-    return ctx.bridge.call(cmd, args);
+    // The first session starts the terminal host, which was not there to listen to when the window opened.
+    return ctx.bridge.call(cmd, args).finally(() => READS.has(cmd) || watchTerminals());
   });
   ipcMain.on('renderer:error', (_e, detail) => errors.record('window', detail));
   handle('tab:window', (e, tab, at) => !!(tab && typeof tab === 'object' && typeof tab.key === 'string' && makeWindow(ctxOf(e).folder, { tab, at })));
   handle('tab:take', async (e, from, gid, key) => {
     const src = windows.get(from), ctx = ctxOf(e);
-    return !!src && src !== ctx && src.folder === ctx.folder && !src.win.isDestroyed() && await ask(src, 'give', gid, key) === true;
+    const given = !!src && src !== ctx && src.folder === ctx.folder && !src.win.isDestroyed() && await ask(src, 'give', gid, key) === true;
+    if (given) moveShell(key, src, ctx);
+    return given;
   });
   ipcMain.on('answer', (_e, id, value) => answer(id, value));
   handle('attach:path', async (e, src) => {
@@ -662,7 +683,7 @@ function handlers() {
   });
   handle('session:restart', async (e, role, model, effort) => {
     const ctx = ctxOf(e);
-    if (!ctx || !sessionsIn(ctx.folder).includes(role) || (model != null && !['fable', 'opus', 'sonnet', 'haiku'].includes(model))
+    if (!ctx || !sessionsIn(ctx.folder).includes(role) || (model != null && !/^(fable|opus|sonnet|haiku|claude-[a-z0-9-]{1,60}(\[1m\])?)$/.test(model))
       || (effort != null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort))) {
       return { ok: false, status: 'Not restarted: this window does not know that session, model or effort.' };
     }
@@ -782,14 +803,14 @@ function handlers() {
       await hc('rm', t.name);
       ctx.bridge.call('terminal_record', { name: t.name.slice(ctx.issue.length + 1), event: 'exited' });
     }
-    return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
+    return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1)).filter((name) => showsShell(ctx, name));
   });
   handle('shell:new', async (e, folder) => {
     const ctx = ctxOf(e), name = SHELL_PREFIX + randomUUID();
     if (folder != null && !await taskRepo(ctx, folder)) return { ok: false, status: 'that folder is not one of the task\'s repositories.' };
     const cwd = folder ?? (groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder);
     const r = await hc('run', '--bg', '--no-parent', '--name', `${ctx.issue}-${name}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, systems.defaultShell());
-    if (r.ok) ctx.bridge.call('terminal_record', { name, event: 'opened', cwd });
+    if (r.ok) { ctx.shells.add(name); ctx.bridge.call('terminal_record', { name, event: 'opened', cwd }); }
     return r.ok ? { ok: true, name } : { ok: false, status: r.said };
   });
   handle('shell:close', async (e, name) => {

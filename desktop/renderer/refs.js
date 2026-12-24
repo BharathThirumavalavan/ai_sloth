@@ -50,6 +50,7 @@ const howOpened = (e, from = 'link') => ({ from, ctrl: !!(e?.ctrlKey || e?.metaK
 const FROM_SIDE = { from: 'side' };
 function openClicked(tab, how = {}) {
   repaint(tab.key);
+  if (how.drop) return openDropped(tab, how.drop);
   return setLayout(Layout.place(S.layout, tab, how));
 }
 function openFile(path, line = null, end = null, how = FROM_SIDE) {

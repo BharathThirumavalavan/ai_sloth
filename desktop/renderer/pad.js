@@ -323,10 +323,11 @@ function renameFromList(id) {
   requestAnimationFrame(() => paintPadView());
 }
 
-function showPad(id) {
+function showPad(id, how = null) {
   const shown = id || padShown()?.id;
   if (!shown) { go('pad'); return; }
-  openTab({ kind: 'note', key: `note:${shown}`, id: shown });
+  const tab = { kind: 'note', key: `note:${shown}`, id: shown };
+  if (how) openClicked(tab, how); else openTab(tab);
 }
 
 function padTip(id) {

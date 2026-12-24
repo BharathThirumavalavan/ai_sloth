@@ -91,4 +91,42 @@ module.exports = (step, T) => {
     assert.ok(widths[0] < 100, `a short name has a short highlight: ${widths[0]} px`);
     assert.deepEqual(widths.slice(1), [264, 264]);
   });
+
+  step('W101 the window hears a session stop when the terminal host started after the window did', async () => {
+    const was = fs.readFileSync(sf, 'utf8');
+    fx.watchers = new Set();
+    try {
+      await T.js(`return api.call('models', {})`);
+      await T.until('the window listens again', () => fx.watchers.size === 1, 5000);
+      const st = JSON.parse(was);
+      delete st[T.SESSION];
+      fs.writeFileSync(sf, JSON.stringify(st));
+      for (const sock of fx.watchers) sock.write(`${JSON.stringify({ changed: `${fx.issue}-${T.SESSION}` })}\n`);
+      await T.until('the chat says stopped, with nothing read by hand', `${said} === 'Build is stopped'`, 5000);
+    } finally {
+      for (const sock of fx.watchers) sock.destroy();
+      delete fx.watchers;
+      fs.writeFileSync(sf, was);
+      await T.js('return refreshTeam()');
+    }
+  });
+
+  step('W101 a list that cannot be read says so, keeps what it had, and is right again after Try again', async () => {
+    const { bridge } = [...require('../../main.js').windows.values()][0], real = bridge.call;
+    const failing = (on) => { bridge.call = on ? (cmd, args) => (cmd === 'decisions_list' ? Promise.resolve({ error: 'The record is locked.' }) : real.call(bridge, cmd, args)) : real; };
+    const host = `document.querySelector('#w101-host')`, side = `document.querySelector('#side-scroll .group[data-group="notes:decisions"] .load-error')`;
+    await T.openSession();
+    try {
+      failing(true);
+      await T.js(`const kept = NOTES.lists.decisions; document.body.append(h('div', { id: 'w101-host' })); await paintProgress('${T.SESSION}', ${host}); await refreshNotes(); window.sameKept = JSON.stringify(kept || []) === JSON.stringify(NOTES.lists.decisions); return 1`);
+      assert.deepEqual(await T.js(`return [${host}.querySelector('[data-unread] span').textContent, !!${host}.querySelector('[data-panel-card="decisions"]'), !!${host}.querySelector('[data-panel-card="parked"]'), ${side}?.dataset.error, window.sameKept]`),
+        ['Could not read: decisions.', false, true, 'The record is locked.', true]);
+      failing(false);
+      await T.js(`${host}.querySelector('[data-unread] button').click(); ${side}.querySelector('button').click()`);
+      await T.until('both read again', `!${host}.querySelector('[data-unread]') && !!${host}.querySelector('[data-panel-card="decisions"]') && !${side}`, 5000);
+    } finally {
+      failing(false);
+      await T.js(`${host}?.remove(); return 1`);
+    }
+  });
 };

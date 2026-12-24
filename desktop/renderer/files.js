@@ -115,17 +115,21 @@
       el.append(saidBox(true), mark(entry));
       said(el);
       const kids = Tree.kids(h('div', { class: 'ft-kids' }), depth + 1);
-      const show = async (want) => {
-        if (want === open.has(entry.path)) return;
+      let shown = null;
+      const show = (want, drawn = () => {}) => (want === open.has(entry.path) ? shown : (shown = turn(want, drawn)));
+      async function turn(want, drawn) {
         changes++;
         if (want) open.add(entry.path); else open.delete(entry.path);
         el.setAttribute('aria-expanded', String(want));
         el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, want));
+        // A redraw reads what is open, so that is set before the first wait.
+        await drawn();
+        if (!el.isConnected) return;
         if (want && !loaded.has(kids)) await sayReading(kids, entry.path, depth + 1, fill(kids, entry.path, depth + 1));
         if (want === open.has(entry.path)) Tree.fold(kids, want);
-      };
+      }
       el.showKids = show;
-      el.addEventListener('click', () => M3.answerFirst(el, () => show(!open.has(entry.path))));
+      el.addEventListener('click', () => show(!open.has(entry.path), () => M3.answerFirst(el, () => {})));
       el.addEventListener('keydown', (e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
@@ -252,7 +256,7 @@
       const pill = M3.h('div', { class: 'fixed -top-20 left-0 flex h-8 items-center gap-2 rounded-full bg-surface-container-highest px-3 font-sans text-label-large-emphasized text-on-surface shadow-level-2' },
         iconFor(name, dragged.classList.contains('ft-dir')), name);
       document.body.append(pill);
-      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.effectAllowed = 'copyMove';
       e.dataTransfer.setData('text/plain', dragged.dataset.path);
       e.dataTransfer.setDragImage(pill, 12, 16);
       setTimeout(() => pill.remove());

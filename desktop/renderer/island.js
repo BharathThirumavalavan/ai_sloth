@@ -25,8 +25,9 @@ const Island = (() => {
 
   async function read(who) {
     const [team, dec, park, board] = await Promise.all([bridgeGot('sessions'), bridgeGot('decisions_list'), bridgeGot('parked_list'), bridgeGot('agents_board', { role: who })]);
-    const s = (team?.sessions || []).find((x) => x.name === who), label = s?.label || roleName(who);
-    return { who, s, agents: board?.agents || [], decisions: (dec?.decisions || []).filter((d) => sessionOf(d.by) === who), parked: (park?.items || []).filter((p) => p.by === label) };
+    const last = was?.who === who ? was : null, s = team ? team.sessions.find((x) => x.name === who) : last?.s, label = s?.label || roleName(who);
+    return { who, s, agents: board?.agents || last?.agents || [], decisions: dec ? dec.decisions.filter((d) => sessionOf(d.by) === who) : last?.decisions || [],
+      parked: park ? park.items.filter((p) => p.by === label) : last?.parked || [], unread: { goal: !team, agents: !board, decisions: !dec, parked: !park } };
   }
 
   function news(a, b) {
@@ -52,20 +53,20 @@ const Island = (() => {
     return { working: ['working', 'resuming'].includes(state), word: sessionLook(openChat())[1], hint: '' };
   }
 
-  function draw({ who, s, agents, decisions, parked }, up = false) {
+  function draw({ who, s, agents, decisions, parked, unread }, up = false) {
     drawnState = stateOf(openChat());
     const cut = Date.now() - KEEP_DONE, checks = s?.goal?.checks || [], d = decisions.at(-1), p = parked.at(-1);
     const running = agents.filter((r) => r.state === 'working');
     const listed = agents.filter((r) => r.state === 'working' || (r.state === 'done' && Date.parse(r.at) > cut && !closed.has(agentKey(r))));
     const none = (glyph, text, cls) => M3.islandRow({ lead: M3.icon(glyph, { size: 18, cls }), text, quiet: true });
     el.set({ title: s?.goal?.by_end || roleName(who), ...doing(running), checks: checks.length ? [ticked({ s }), checks.length] : null, up, sections: [
-      [M3.islandRow({ lead: M3.icon('flag', { size: 18, cls: 'text-on-surface-variant' }), text: !s?.goal ? 'No goal yet' : checks.length ? `Goal · ${ticked({ s })} of ${plural(checks.length, 'check')}` : 'Goal · no checks yet',
+      [M3.islandRow({ lead: M3.icon('flag', { size: 18, cls: 'text-on-surface-variant' }), text: !s?.goal ? (unread.goal ? 'The goal could not be read' : 'No goal yet') : checks.length ? `Goal · ${ticked({ s })} of ${plural(checks.length, 'check')}` : 'Goal · no checks yet',
         action: s?.goal && openButton('Open the goal file', () => openLink(`docs/goals/${who}.md`)) })],
-      listed.length ? listed.map(agentRow) : [none('smart_toy', 'No agents working', 'text-on-surface-variant')],
+      listed.length ? listed.map(agentRow) : [none('smart_toy', unread.agents ? 'The agents could not be read' : 'No agents working', 'text-on-surface-variant')],
       [d ? M3.islandRow({ lead: M3.icon('gavel', { size: 18, cls: 'text-primary' }), text: d.what, meta: `${roleName(sessionOf(d.by))} · task ${S.st?.name || S.info.issue} · ${hm(d.at)}`,
-        action: openButton('Open all decisions', openDecisions) }) : none('gavel', 'No decisions yet', 'text-primary'),
+        action: openButton('Open all decisions', openDecisions) }) : none('gavel', unread.decisions ? 'The decisions could not be read' : 'No decisions yet', 'text-primary'),
       p ? M3.islandRow({ lead: M3.icon('bookmark', { size: 18, filled: true, cls: 'text-warn-icon' }), text: p.text, meta: `${p.by} · ${p.at}`,
-        action: openButton('Open all parked items', () => openLink('docs/parked.md')) }) : none('bookmark', 'Nothing parked', 'text-warn-icon')]] });
+        action: openButton('Open all parked items', () => openLink('docs/parked.md')) }) : none('bookmark', unread.parked ? 'The parked items could not be read' : 'Nothing parked', 'text-warn-icon')]] });
   }
 
   async function paint() {

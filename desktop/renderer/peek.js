@@ -86,11 +86,22 @@ async function bringShellsBack() {
     if (Layout.groupOf(S.layout, shellTab(old).key)) setLayout(swapShell(S.layout, old, r.name));
   }
 }
-function shellToEditor(name, gid, at) {
+function shellToEditor(name, group, at, zone) {
   moveInto($('#pages'), shellBox(name));
   Panel.unregister(shellId(name));
-  const key = shellTab(name).key;
-  setLayout(Layout.move(Layout.open(S.layout, shellTab(name), { group: gid }), key, gid, gid, at));
+  openDropped(shellTab(name), { group, at, zone });
+}
+function letShellGo(name) {
+  shellsHeld = (shellsHeld || []).filter((n) => n !== name);
+  S.terms.delete(name);
+  api.term.close(name);
+  shellParts.get(name)?.remove();
+  shellParts.delete(name);
+}
+async function shellOut(name, at) {
+  Panel.unregister(shellId(name));
+  letShellGo(name);
+  await api.tabWindow(shellTab(name), at);
 }
 function shellToPanel(name, before) {
   const g = Layout.groupOf(S.layout, shellTab(name).key);
@@ -267,8 +278,8 @@ function screenLines(lines) {
 }
 
 function resumeCard(role, model) {
-  const known = STEP_MODELS.map(([id]) => id).find((x) => model?.includes(x));
-  const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...STEP_MODELS] });
+  const known = modelPick(model?.split(' · ')[0]);
+  const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...modelOptions()] });
   const going = RESUME.going.has(role), failed = RESUME.failed.get(role);
   return withId(h('div', { class: 'flex h-10 w-full items-center gap-3 font-sans text-body-large text-on-surface' },
     going ? M3.loadingIndicator({ size: 20, label: `Bringing ${roleName(role)} back` }) : M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: going ? `Bringing ${roleName(role)} back…` : failed || `${roleName(role)} is stopped`, title: failed }), pick,
@@ -280,7 +291,7 @@ function paintPeek() {
   sayBox.hidden = true;
   keyed(peekSession, [role, stopped, m?.model, RESUME.going.has(role), RESUME.failed.get(role)], () => (stopped ? resumeCard(role, m.model) : []));
   $('#peek-label').hidden = !m || stopped;
-  $('#peek-label').textContent = [roleName(role), m?.model].filter(Boolean).join(' · ');
+  $('#peek-label').textContent = [roleName(role), sessionModel(m?.model)].filter(Boolean).join(' · ');
   const box = $('#peek-screen'), follow = atBottom(box);
   const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, S.peek?.failed, stopped, document.documentElement.dataset.scheme], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'font-sans text-on-surface-variant', text: S.peek.failed ? `Its screen could not be read: ${S.peek.failed}` : stopped ? 'It is stopped, so there is no screen to show. Resume it to see it work.' : 'Nothing on its screen yet.' })));

@@ -32,6 +32,7 @@ import viz as VZ
 import filetree as FT
 import cards as C
 import claude_folder
+import claude_models
 import terms as TM
 import group_read as R
 import activity as A
@@ -486,6 +487,10 @@ def task_file(g: Path, path) -> Path | None:
     return f if path and f.is_file() and any(f.is_relative_to(d) for d in inside) else None
 
 
+def models(issue, g, refresh=False):
+    return claude_models.refresh(claude_folder.folder_of(R.load(g / "group.json", {}))) if refresh else claude_models.kept()
+
+
 def helper_new(issue, g, model, effort="medium", type=None, after=None, code=None, label=None, goal=None):
     label = label.strip() if isinstance(label, str) else ""
     goal = " ".join(goal.split()) if isinstance(goal, str) else ""
@@ -495,8 +500,8 @@ def helper_new(issue, g, model, effort="medium", type=None, after=None, code=Non
         return {"ok": False, "status": "Not started: a goal is one line of 300 characters at most, for a session with a type."}
     if code not in (None, "on", "off") or (code and not type):
         return {"ok": False, "status": "Not started: may change code is on or off, and only for a session with a type."}
-    if model not in ("fable", "opus", "sonnet", "haiku"):
-        return {"ok": False, "status": "Not started: the model is fable, opus, sonnet or haiku."}
+    if not claude_models.is_model(model):
+        return {"ok": False, "status": "Not started: that is no Claude model."}
     if effort not in ("low", "medium", "high", "xhigh", "max"):
         return {"ok": False, "status": "Not started: the effort is low, medium, high, xhigh or max."}
     if type is not None and not re.fullmatch(r"[a-z][a-z-]*", str(type)):
@@ -1207,9 +1212,10 @@ def tasks(issue, g):
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}
         reached, live = R.live_terminals(d.name)
         states = [st for n, st in live.items() if n not in shells]
+        asks = "blocked" in states or any(st == "idle" and n not in shells and R.asks_on_screen(n) for n, st in live.items())
         out.append({"issue": d.name, "waiting": LS.board.waiting(d), "id": j.get("name") or d.name[len("sloth-"):], "folder": slashed(d),
                     "cwd": slashed((j.get("cwd") or {}).get("coordinator")), "title": j.get("task_title"),
-                    "state": "unknown" if not reached else "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
+                    "state": "unknown" if not reached else "stopped" if not states else "asks" if asks else "running" if "working" in states else "idle"})
     return {"tasks": out}
 
 
@@ -1442,7 +1448,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "skill_remove": skill_remove,
             "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "rule_level": rule_level, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
-            "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
+            "models": models, "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
             "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "agents_board": agents_board, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
             "terminal_record": terminal_record}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
@@ -1463,7 +1469,7 @@ def call(issue, g, cmd, args):
 
 
 PANEL_COMMANDS = {
-    "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
+    "models", "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
     "secrets_status", "files_list", "files_paths", "files_exist", "words_list", "decisions_list", "parked_list",
     "search", "taskdocs_list", "scm"}
 

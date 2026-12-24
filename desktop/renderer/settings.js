@@ -6,7 +6,7 @@ const Settings = (() => {
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
   const copy = (x) => JSON.parse(JSON.stringify(x));
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
-  const dirty = () => !!SS.data && edited() !== SS.saved;
+  const dirty = () => !!SS.every && edited() !== SS.saved;
   function markSave() {
     const changed = dirty();
     if (SS.dotShown !== changed) { SS.dotShown = changed; Tabs.paint(); }
