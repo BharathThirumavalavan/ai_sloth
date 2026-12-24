@@ -11,7 +11,7 @@ module.exports = (step, T) => {
     delete st[T.SESSION];
     fs.writeFileSync(sf, JSON.stringify(st));
     await T.js('return refreshTeam()');
-    await T.until('the chat says the session is stopped', `${said} === 'Build is stopped'`, 10000);
+    await T.until('the chat says the session is stopped', `${said} === 'Build is stopped' && ${word} === 'Stopped'`, 10000);
   };
   const cli = (body) => { process.env.AI_SLOTH_CLI = fx.fakeCommand('w101.py', path.join(fx.root, 'w101.log'), '" ".join(sys.argv[1:])', body); };
 
@@ -110,7 +110,7 @@ module.exports = (step, T) => {
       delete st[T.SESSION];
       fs.writeFileSync(sf, JSON.stringify(st));
       for (const sock of fx.watchers) sock.write(`${JSON.stringify({ changed: `${fx.issue}-${T.SESSION}` })}\n`);
-      await T.until('the chat says stopped, with nothing read by hand', `${said} === 'Build is stopped'`, 5000);
+      await T.until('the chat says stopped, with nothing read by hand', `${said} === 'Build is stopped' && ${word} === 'Stopped'`, 5000);
     } finally {
       for (const sock of fx.watchers) sock.destroy();
       delete fx.watchers;
@@ -135,6 +135,26 @@ module.exports = (step, T) => {
     } finally {
       failing(false);
       await T.js(`${host}?.remove(); return 1`);
+    }
+  });
+
+  step('W101 a reply that is drawn at once also ends the wait: no "Waiting", no "no reply yet", before any refresh', async () => {
+    const was = fs.readFileSync(sf, 'utf8'), lines = fs.readFileSync(sent, 'utf8');
+    try {
+      T.states({ [T.SESSION]: 'idle' });
+      await T.js('return refreshTeam()');
+      await T.until('idle', `openChat().state === 'idle'`, 10000);
+      await T.js(`msg.value = 'are we done'; return submit()`);
+      assert.equal(await T.js(`return ${said}`), 'Waiting for Build to start…');
+      const after = await T.js(`drawSaid({ ...S.st.items.find((it) => it.type === 'note'), type: 'note', at: new Date().toISOString(), msg: 'n999', from: S.chatWith, to: null, text: 'Yes, all done.', kind: 'info', form: 'plain' });
+        S.st.items.forEach((it) => { if (it.late_at) it.late_at = new Date(0).toISOString(); }); paintLate();
+        return [${said}, S.rows.filter((r) => r.noReply && !r.noReply.hidden && r.noReply.textContent).length, S.rows.at(-1).it.msg === 'n999']`);
+      assert.deepEqual(after, ['', 0, true]);
+      await T.shot('w101-answered');
+    } finally {
+      fs.writeFileSync(sf, was);
+      fs.writeFileSync(sent, lines);
+      await T.js('await refreshState(true); return refreshTeam()');
     }
   });
 };

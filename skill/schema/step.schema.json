@@ -15,7 +15,7 @@
     "mcp_tools": { "type": "array", "items": { "type": "string" }, "description": "Tool-server tools allowed in this step, by full name. Empty in every bundled step: ai_sloth uses no outside tool servers; kept for a tool server ai_sloth ships itself" },
     "tools": { "type": "array", "items": { "type": "string" }, "description": "Harness tools allowed in this step, e.g. Read, Grep, Edit, Bash" },
     "app_tools": { "type": "array", "items": { "type": "string" }, "description": "ai_sloth's own tools this step may call; each name exists in app/tools.json" },
-    "model": { "type": "string", "description": "Model id for the session, e.g. claude-opus-5-5; empty when kind is app" },
+    "model": { "type": "string", "description": "Model id for the session, e.g. claude-opus-5-6; empty when kind is app" },
     "effort": { "type": "string", "enum": ["", "low", "medium", "high", "xhigh", "max"], "description": "Reasoning effort; empty when kind is app" },
     "icon": { "type": "string", "description": "Material Symbols name shown for sessions of this type, e.g. checklist; none shows chat_bubble" },
     "names": { "type": "array", "items": { "type": "string" }, "description": "Optional. Short playful names for sessions of this type, e.g. Megamind. A session started with no name gets one of these that no session of the task has used; when all are used, or there are none, it is '<name> #1', '<name> #2' and on. Not part of the session's prompt" },

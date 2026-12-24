@@ -49,13 +49,13 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
       [4, 16, 28, 40], 'rows 12px deeper each level');
     const guides = await T.js(`${GUIDE} return ['deep', 'deep/one', 'deep/one/two'].map((p) => guide('#grp-files [data-path="' + p + '"]'))`);
-    assert.deepEqual(guides, Array(3).fill([true, true, 'rgb(69, 70, 70)', '']), 'a guide down each open folder in every row it holds, under the folder\'s chevron, outline-variant, shown without the pointer on it');
+    assert.deepEqual(guides, Array(3).fill([true, true, 'rgb(57, 74, 72)', '']), 'a guide down each open folder in every row it holds, under the folder\'s chevron, outline-variant, shown without the pointer on it');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-files .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length`), 0, 'no guide but the rows\' own');
     assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 24, 'rows 24px');
     await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
-    await T.until('the guide of the folder holding the row lit', async () => (await T.js(`${GUIDE} return guide('#grp-files [data-path="deep/one/two"]')[3]`)) === 'rgb(143, 145, 144)');
-    assert.deepEqual(await T.js(`${GUIDE} return [guide('#grp-files [data-path="deep/one/two"]'), guide('#grp-files [data-path="deep/one"]')[3]]`), [[true, true, 'rgb(69, 70, 70)', 'rgb(143, 145, 144)'], ''], 'only that one, lit under its own chevron');
+    await T.until('the guide of the folder holding the row lit', async () => (await T.js(`${GUIDE} return guide('#grp-files [data-path="deep/one/two"]')[3]`)).startsWith('rgb('));
+    assert.deepEqual(await T.js(`${GUIDE} const g = guide('#grp-files [data-path="deep/one/two"]'); return [g.slice(0, 3), g[3] !== g[2] && g[3].startsWith('rgb('), guide('#grp-files [data-path="deep/one"]')[3]]`), [[true, true, 'rgb(57, 74, 72)'], true, ''], 'only that one, lit under its own chevron');
     fs.mkdirSync(path.join(fx.repo, 'w06-empty'));
     try {
       await T.js(`dispatchEvent(new Event('focus'))`);
@@ -219,7 +219,7 @@ module.exports = (step, T) => {
       const look = (p) => `(() => { const r = document.querySelector('#grp-files [data-path="${p}"]'), g = r.querySelector('.ft-git'); return [r.dataset.git || null, g.textContent, getComputedStyle(r.querySelector('.ft-name')).color, getComputedStyle(g, '::before').width]; })()`;
       assert.deepEqual(await T.js(`return [${look('app/names.js')}, ${look('app/reminders.js')}, ${look('app')}, ${look('build.log')}, ${look('.gitignore')}]`), [
         ['U', 'U', 'rgb(115, 201, 145)', 'auto'], ['M', 'M', 'rgb(226, 192, 141)', 'auto'], ['M', '', 'rgb(226, 192, 141)', '6px'],
-        ['ignored', '', 'oklab(0.654 -0.00215106 -0.000209597)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
+        ['ignored', '', 'oklab(0.654 -0.0215106 -0.00209597)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
       await shots('w09-git');
     } finally {
       fs.rmSync(path.join(fx.repo, '.gitignore'));

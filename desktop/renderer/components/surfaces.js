@@ -155,7 +155,7 @@
     grown.observe(panel);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target) && !keep?.(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-    const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
+    const scrolled = (e) => { if (e.target === document || (e.target !== anchor && e.target.contains?.(anchor))) close(); };
     const leave = () => setTimeout(() => { const at = document.activeElement; if (document.hasFocus() && !panel.contains(at) && !anchor.contains(at) && !keep?.(at)) close(); }, 0);
     const again = (e) => { e.stopImmediatePropagation(); e.preventDefault(); close(); };
     const listen = (on) => {
@@ -309,8 +309,8 @@
   }, true);
 
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
-  const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
-    name && icon(name, { size: 24, cls: 'shrink-0 text-primary' }),
+  const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-start gap-3' },
+    name && icon(name, { size: 24, cls: 'mt-1 shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
   function dialog({ icon: name, headline, label = headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },

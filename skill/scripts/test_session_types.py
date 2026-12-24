@@ -244,5 +244,13 @@ prompt = (G / "prompts" / f"{name}.md").read_text() if r.returncode == 0 else ""
 ok("T5b a setup session opens by itself with what it can do, what the user does and where, and waits for no Goal card",
    "Before the user writes anything, run `setup_list`" in ran and "[Secrets](settings:secrets)" in ran and "not possible" in ran
    and "Wait for the user's goal" not in ran and "## Your goal first" not in prompt and "opens_with" not in prompt and "This type has no Goal card" in prompt)
+(T / "hc.py").write_text(FAKE_TERMINAL + "if 'run' in sys.argv: sys.exit('no terminal today')\n")
+kept = json.loads((G / "group.json").read_text())
+before, was = set(kept["agents"]), {part: set(kept.get(part, {})) for part in ("cwd", "sessions", "models")}
+r, ran, agents = start("opus", "high", "plan")
+kept = json.loads((G / "group.json").read_text())
+ok("T5b a session whose terminal does not start says why and leaves no stopped session behind", r.returncode != 0
+   and "no terminal today" in r.stderr and set(agents) == before and not any(set(kept.get(part, {})) - was[part] for part in was))
+(T / "hc.py").write_text(FAKE_TERMINAL)
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

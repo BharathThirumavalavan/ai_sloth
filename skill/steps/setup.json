@@ -30,7 +30,7 @@
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
   "app_tools": ["browser", "setup_list", "setup_find", "setup_import", "setup_add", "setup_test", "setup_remove", "push_back", "progress", "add_word", "decision_add", "read", "list", "handoff_read", "handoff_write"],
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "effort": "medium",
   "may_change_code": false,
   "checks": [],

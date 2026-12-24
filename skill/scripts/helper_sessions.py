@@ -81,7 +81,7 @@ def show_name(task: TaskRecord, step_id: str, _rest: list[str]) -> int:
 
 def check_model(model: str, effort: str) -> None:
     if not is_model(model):
-        die(f"helper: the model is fable, opus, sonnet, haiku or a full name such as claude-opus-5-5 (got '{model}')")
+        die(f"helper: the model is fable, opus, sonnet, haiku or a full name such as claude-opus-5-6 (got '{model}')")
     if effort not in EFFORTS:
         die(f"helper: the effort is low, medium, high, xhigh or max (got '{effort}')")
 
@@ -134,7 +134,11 @@ def start_new(task: TaskRecord, model: str, rest: list[str]) -> int:
         forget_session(task, name, keep=False)
         die(f"helper: the user skill check for {step_id} failed (said above)")
     print("".join(f"{line}\n" for line in said), end="", file=sys.stderr)
-    launch(task, name, "")
+    try:
+        launch(task, name, "")
+    except SystemExit:
+        forget_session(task, name, keep=False)
+        raise
     print(name)
     return 0
 

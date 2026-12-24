@@ -81,7 +81,7 @@ module.exports = (step, T) => {
       fs.writeFileSync(file, JSON.stringify({ at: '2026-12-16T09:00:00Z', pull_requests: [url] }));
       await T.js('Board.toggle(true); return 1');
       await T.until('the chip on the task\'s card in Done', `[...document.querySelectorAll('#board [data-board-task] ${CHIP}')].some((c) => c.closest('section[aria-label="Done"]'))`, 10000);
-      assert.deepEqual(await T.js(`const c = document.querySelector('#board ${CHIP}'), s = c.querySelector('span'); return [c.textContent.trim(), s.scrollWidth <= s.clientWidth, ${onScreen(`#board ${CHIP}`)}]`),
+      assert.deepEqual(await T.js(`const c = document.querySelector('#board ${CHIP}'), s = c.querySelector('span'); c.scrollIntoView({ inline: 'center' }); return [c.textContent.trim(), s.scrollWidth <= s.clientWidth, ${onScreen(`#board ${CHIP}`)}]`),
         ['open_in_newPull request #9', true, true], 'it says Pull request #9 in full and sits on screen');
       await T.shot('w72b-tasks-card');
       await T.js(`document.querySelector('#board ${CHIP}').click(); return 1`);

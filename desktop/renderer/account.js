@@ -54,12 +54,17 @@ const AccountRow = (() => {
   const terminalEnded = (name) => { if (name === SIGN_IN_TERMINAL) refresh(); };
 
   async function notStarted(r) {
-    if (!r?.signed_out) return say(r || { error: 'Not started: no answer' });
+    if (r?.untrusted) return say(r);
+    if (!r?.signed_out) {
+      const d = scmDialog({ icon: 'error', headline: 'The session did not start', body: r?.error || r?.status || 'ai_sloth gave no answer.', hook: 'not-started',
+        actions: [filledButton('Close', () => d.closeDialog(), {})] });
+      return undefined;
+    }
     const yes = await askYes({ icon: 'account_circle', headline: 'Sign in to Claude first', hook: 'account-sign-in', yes: 'Sign in',
       body: 'ai_sloth keeps its own Claude account, apart from the one you use yourself. Sign in once, then start the session again.' });
-    if (!yes) return;
+    if (!yes) return undefined;
     await Settings.open('connections');
-    await act('sign_in');
+    return act('sign_in');
   }
 
   async function startChat(asked) {

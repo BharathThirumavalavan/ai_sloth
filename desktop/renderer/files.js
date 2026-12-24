@@ -54,6 +54,8 @@
     const loaded = new WeakSet();
     const listed = new Map();
     let current = null;
+    const holds = (path) => current !== null && path === current.slice(0, Math.max(0, current.lastIndexOf('/')));
+    const markHolder = () => list.querySelectorAll('.ft-dir').forEach((r) => r.toggleAttribute('data-holds', holds(r.dataset.path)));
     let changes = 0;
     let refreshing = null, queued = null, rowsBusy = null, renaming = false, missed = false;
     const list = h('div', { class: 'ft' });
@@ -68,7 +70,7 @@
     const HIDDEN = 'Hidden from sessions: it looks like a secret, so no agent session of this task can read it or be sent it. Only you can open it here.';
     const hiddenMark = () => h('span', { class: 'ft-hidden inline-flex shrink-0 self-center text-on-surface-variant', role: 'img', 'aria-label': HIDDEN, title: HIDDEN }, root.M3.icon('visibility_off', { size: 14 }));
     const row = (entry, depth, kind) => root.M3.pressMorph(Tree.row(h('button', { type: 'button', draggable: 'true', 'data-path': entry.path, 'data-git': entry.git, title: entry.private ? `${entry.path}\n${HIDDEN}` : entry.path,
-      class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-picked:bg-primary-container data-picked:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
+      class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface data-holds:bg-surface-container-highest current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-picked:bg-primary-container data-picked:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
     iconFor(leaf(entry), kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name), ...(entry.private ? [hiddenMark()] : [])), depth, kind === 'ft-dir' ? false : null));
     const mark = (entry) => h('span', { class: 'ft-git w-4 shrink-0 text-center text-label-small', title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
 
@@ -105,6 +107,7 @@
         list.querySelector('.ft-row.current')?.classList.remove('current');
         el.classList.add('current');
         current = anchor = entry.path;
+        markHolder();
         return M3.answerFirst(el, () => onOpen(entry.path, e));
       });
       return el;
@@ -113,6 +116,7 @@
     async function folder(entry, depth) {
       const el = row(entry, depth, 'ft-dir');
       el.append(saidBox(true), mark(entry));
+      el.toggleAttribute('data-holds', holds(entry.path));
       said(el);
       const kids = Tree.kids(h('div', { class: 'ft-kids' }), depth + 1);
       let shown = null;

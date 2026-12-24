@@ -69,7 +69,7 @@ def start_host():
             return connect()
         except OSError:
             time.sleep(0.1)
-    sys.exit(f"hc: the pty host did not start (its log: {log})")
+    sys.exit(f"The program that runs the terminals did not start. Its log says why: {log}")
 
 
 def ask(req, start=False, timeout=None):

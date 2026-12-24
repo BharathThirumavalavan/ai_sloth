@@ -203,7 +203,7 @@ function openDoc(slug, edit = false, how = null) {
 }
 const tdState = (t) => TD.open.get(t.slug);
 const TD_BACKUP = 'It goes to ai_sloth\'s backups folder, out of the task\'s folder; nothing is erased.';
-const askRemoveDoc = (slug) => confirmDelete(tdDoc(slug)?.title || slug, TD_BACKUP, () => removeDoc(slug));
+const askRemoveDoc = (slug) => confirmDelete(tdDoc(slug)?.title || slug, TD_BACKUP, () => removeDoc(slug), 'doc');
 const askRemoveDocs = (ids) => confirmDelete(`${ids.length} docs`, TD_BACKUP.replace('It goes', 'They go'), async () => { for (const id of ids) await removeDoc(id); });
 Tabs.action({ id: 'taskdoc-edit-spot', kind: 'taskdoc', place: 'edit', when: (t) => tdState(t)?.text != null && tdWritable(t),
   edit: (t) => ({ id: 'taskdoc', label: 'Edit this doc', editing: tdState(t).draft != null, saveTitle: 'Save (ctrl+s)', onEdit: () => editDoc(t.slug, true), onSave: () => saveDoc(t.slug),

@@ -152,6 +152,7 @@ def launch(task: TaskRecord, name: str, message: str) -> None:
              "--cwd", task.session_folder(name)]
     with stop_with(f"{name} could not be started."):
         done = subprocess.run([*system.terminal_command(), "run", "--bg", "--no-parent", *where, *words],
-                              stdout=subprocess.DEVNULL, env=session_environment(task, proxy), check=False)
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                              env=session_environment(task, proxy), check=False)
     if done.returncode:
-        die(f"{name} could not be started.")
+        die(f"{name} could not be started. {' '.join(done.stderr.split())[-400:]}".strip())
