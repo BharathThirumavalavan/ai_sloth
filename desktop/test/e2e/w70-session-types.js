@@ -14,6 +14,8 @@ module.exports = (step, T) => {
       await T.until('no session open, no chat tab', `S.chatWith === null && !document.querySelector('#view-chat').getClientRects().length`, 8000);
       assert.deepEqual(await T.js(`const e = document.querySelector('[data-no-session]'); return [e.textContent, e.getClientRects().length > 0, document.querySelectorAll('#grp-chats [data-chat]').length, ${onScreen('#chat-new')}, ${onScreen('[data-no-session]')}]`),
         ['No session running. Start one with + in Sessions.', true, 0, true, true], 'the way to start, in place of the chat; the + is on screen');
+      await T.js('location.reload()');
+      await T.until('a window that starts with no session says it too', `S.team?.chats.length === 0 && ${onScreen('[data-no-session]')} && !!document.querySelector('[data-no-session]')?.getClientRects().length`, 20000);
       await T.shot('w69-no-session');
     } finally {
       fs.writeFileSync(gj, was);

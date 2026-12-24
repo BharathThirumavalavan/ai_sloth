@@ -292,6 +292,7 @@ const noTabs = () => h('section', { class: 'view view-none items-center justify-
   h('div', { class: 'pb-4 text-title-medium text-on-surface', 'data-no-session': '', text: 'No session running. Start one with + in Sessions.' }),
   NO_TABS_KEYS.map((id) => KEYS.find((k) => k[2] === id)).map(([key, words]) => h('div', { class: 'flex w-72 items-center justify-between gap-4' }, words,
     h('span', { class: 'rounded-small bg-surface-container-highest px-2 text-label-medium', text: key }))));
+const paintNoSession = () => { for (const el of document.querySelectorAll('[data-no-session]')) el.hidden = !S.team || sessionsRun(); };
 function showPage(g, tab, owner) {
   const T = tab && tabKind(tab), page = T?.page && $(T.page);
   let host = null;
@@ -304,7 +305,7 @@ function showPage(g, tab, owner) {
   } else if (T) host = g.views[T.view] || (g.views[T.view] = g.body.appendChild(h('section', { class: `view view-${T.view}` })));
   else {
     host = g.none || (g.none = g.body.appendChild(noTabs()));
-    host.querySelector('[data-no-session]').hidden = !S.team || sessionsRun();
+    paintNoSession();
   }
   for (const el of g.body.children) if (el !== g.overlay && el !== g.over && !el.classList.contains('m3-float')) el.hidden = el !== host;
   if (g.shownKey !== undefined && g.shownKey !== tab?.key) M3.motion.fadeIn(host);
