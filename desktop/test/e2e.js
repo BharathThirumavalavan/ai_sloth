@@ -9,6 +9,16 @@ const { makeFixture, fakePtyHost } = require('./fixture');
 const { driver, endOnCrash, firstWindow, sleep, drawnRgb } = require('./drive');
 const { WINDOWS } = require('../systems');
 
+if (WINDOWS) {
+  // Electron's rmSync cannot delete Git's read-only files on Windows.
+  const { rmSync } = fs;
+  fs.rmSync = (target, options) => {
+    if (options?.recursive && fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) {
+      for (const e of fs.readdirSync(target, { recursive: true, withFileTypes: true })) if (e.isFile()) fs.chmodSync(path.join(e.parentPath, e.name), 0o666);
+    }
+    rmSync(target, options);
+  };
+}
 endOnCrash();
 const fx = makeFixture();
 Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
@@ -85,15 +95,16 @@ async function openTab(name) {
   const b = `document.querySelector('#activity [data-id="${name}"]')`;
   await until('the task read', '!!S.st');
   if (!(await js(`return ${b}.getAttribute('aria-current') === 'page' && !document.querySelector('#app').classList.contains('side-hidden')`))) await click(`#activity [data-id="${name}"]`);
-  await until(`the ${name} part`, `${b}.getAttribute('aria-current') === 'page' && !document.querySelector('#app').classList.contains('side-hidden')`);
+  await until(`the ${name} part`, `${b}.getAttribute('aria-current') === 'page' && S.layout.activity === '${name}' && !document.querySelector('#app').classList.contains('side-hidden')`);
 }
 async function newInContext(what) {
   await click('#context-new');
   await click(`[role=menu][aria-label="New in Context"] [data-value="${what}"]`);
 }
 const SESSION = 'chat1';
+const sessionRead = (name = SESSION, ms = 10000) => until('the task and its sessions read', `!!S.st && (S.team?.chats || []).some((c) => c.name === ${JSON.stringify(name)})`, ms);
 async function openSession(name = SESSION) {
-  await until('the task and its sessions read', `!!S.st && (S.team?.chats || []).some((c) => c.name === ${JSON.stringify(name)})`, 10000);
+  await sessionRead(name);
   await js(`pickChat(${JSON.stringify(name)})`);
   await until(`the chat with ${name} open`, `S.chatWith === ${JSON.stringify(name)} && !!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#composer').hidden`);
 }
@@ -2169,6 +2180,7 @@ app.whenReady().then(async () => {
     wc.on('console-message', (e) => (e.level >= 2 || e.level === 'warning' || e.level === 'error') && console.log(`  [page] ${e.message}`));
     ({ js, until, text, click, type, key, shot } = driver(wc, SHOTS));
     Object.assign(T, { wc, win, js, until, text, click, type, key, shot, diffView, size: async (w, h) => { win.setContentSize(w, h); await sleep(400); } });
+    await sessionRead(SESSION, 30000);
     for (const [name, fn, part = 'e2e', always] of steps) {
       if (!always && failures.some((x) => x.part === part)) { console.log(`skip ${name}`); continue; }
       win.focus();

@@ -16,7 +16,6 @@ async function sessionTypes() {
   return [...SESSION_TYPES.map((id) => kept.find((x) => x.step.id === id)).filter(Boolean), ...kept.filter((x) => x.made_by === 'user' && !SESSION_TYPES.includes(x.step.id))].map((x) => ({ ...x.step, icon: x.icon }));
 }
 
-const SESSION_STATES = { working: ['success', 'Working'], waiting: ['warn', 'Waiting for you'], idle: ['neutral', 'Idle'], stopped: ['neutral', 'Stopped'], ended: ['neutral', 'Ended'] };
 const openSessions = () => Tabs.open({ kind: 'sessions', key: 'sessions' });
 const paneShown = () => !!prefs.paneOpen && isSession(S.chatWith);
 const openProgress = (role) => { pickChat(role); return setPane(true); };
@@ -65,7 +64,7 @@ const countLine = (s) => (s.decisions || s.parked) ? h('div', { class: 'flex ite
     h('span', { class: 'flex items-center gap-1', title: plural(n, word) }, M3.icon(icon, { size: 16 }), String(n)))) : null;
 
 function sessionCard(s) {
-  const [role, word] = SESSION_STATES[s.state] || ['neutral', capital(String(s.state || 'not known'))];
+  const [role, word] = sessionLook(s);
   const checks = s.goal?.checks || [], done = checks.filter((c) => c.done).length;
   const line = (icon, text, cls = 'text-on-surface-variant') => h('div', { class: `flex items-start gap-1.5 text-body-small ${cls}` }, M3.icon(icon, { size: 16, cls: 'shrink-0' }), h('span', { class: 'min-w-0 line-clamp-2', text }));
   const ended = s.state === 'ended';
@@ -81,6 +80,7 @@ function sessionCard(s) {
     countLine(s),
     s.handoff && h('div', { class: 'mt-1 flex' }, M3.statusBadge({ role: 'success', label: 'Handoff ready', icon: null, small: true })),
     !ended && h('div', { class: 'mt-1 flex gap-2' },
+      stateOf(s) === 'stopped' && withId(M3.button({ label: 'Resume', icon: 'play_arrow', size: 32, onClick: (e) => { e.stopPropagation(); resumeSession(s.name); } }), null, { 'data-session-resume': s.name }),
       withId(M3.button({ label: 'Terminal', icon: 'terminal', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openSession(s.name); } }), null, { 'data-session-terminal': s.name }),
       withId(M3.button({ label: 'Progress', icon: 'timeline', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openProgress(s.name); } }), null, { 'data-session-progress': s.name }))] });
   card.classList.add('w-72');
@@ -135,7 +135,10 @@ function assumedAnswer(x) {
 }
 
 const WAS_RUNNING = new Map();
+const HELD_ICONS = { stopped: 'stop_circle', waiting: 'front_hand', resuming: 'play_arrow', unknown: 'help' };
 function doneBadge(who, now) {
+  const row = sessionRow(who), [role, label] = sessionLook(row);
+  if (HELD_ICONS[stateOf(row)]) return M3.statusBadge({ role, label, icon: null, small: true });
   const badge = M3.statusBadge({ role: now ? 'info' : 'success', label: now ? 'running' : 'done', icon: null, small: true });
   if (!now && WAS_RUNNING.get(who)) requestAnimationFrame(() => { M3.motion.pop(badge); M3.motion.burst(badge); });
   WAS_RUNNING.set(who, now);
@@ -143,10 +146,10 @@ function doneBadge(who, now) {
 }
 
 function workCard(who, mine, allowed) {
-  const assumed = mine.filter((x) => x.state === 'assumed').length, now = sessionRow(who)?.state === 'working';
+  const assumed = mine.filter((x) => x.state === 'assumed').length, row = sessionRow(who), now = row?.state === 'working', held = HELD_ICONS[stateOf(row)];
   const ran = allowed.filter((a) => sessionOf(a.role) === who);
   const approvals = (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && sessionOf(c.by) === who);
-  const card = panelCard('work', M3.icon(now ? M3.runningGlyph() : 'check_circle', { size: 20, cls: `shrink-0 ${now ? 'text-primary' : 'text-success-icon'}` }), now ? 'Where it is' : 'What was done', [
+  const card = panelCard('work', M3.icon(now ? M3.runningGlyph() : held || 'check_circle', { size: 20, cls: `shrink-0 ${now ? 'text-primary' : held ? 'text-on-surface-variant' : 'text-success-icon'}` }), now || held ? 'Where it is' : 'What was done', [
     ...approvals.map((c) => panelLine(`${c.title || 'Approval'} · ${approvedBy(c)}`, 'text-body-medium text-on-surface-variant')),
     ...mine.map((x) => h('div', { class: 'flex flex-col gap-1', 'data-progress-item': x.id },
       h('span', { class: 'flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon(x.state, x.title), x.title),

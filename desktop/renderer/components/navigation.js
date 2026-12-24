@@ -34,8 +34,8 @@
       const glyph = it.icon ? icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }) : null;
       const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
         'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
-        class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
-        style: { paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
+        class: `state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container${it.trailing ? '' : ' aria-selected:self-start'}`,
+        style: { maxWidth: 'calc(100% - 16px)', paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
       layer, chevron, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing);
       rows.set(it.id, { row, pill, chevron, it, glyph });
       row.addEventListener('click', (e) => {
@@ -118,7 +118,7 @@
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
       box, labels && h('span', { class: 'text-label-small', text: it.label }));
       if (labels !== true) tooltip(btn, it.label, { side: 'right' });
-      btn.addEventListener('click', () => set(it.id));
+      root.M3.onPress(btn, () => set(it.id));
       entries.set(it.id, { btn, box, pill, glyph, word: btn.children[1] });
       lit(entries.get(it.id), on);
       el.append(btn);

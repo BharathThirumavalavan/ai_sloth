@@ -178,6 +178,7 @@ button.row:hover { background: var(--ask); }
 #items, #pending { display: flex; flex-direction: column; gap: 24px; font-size: 16px; line-height: 26px; }
 #pending:empty { display: none; }
 #items > .chat-other { display: none !important; }
+#items > .item { content-visibility: auto; contain-intrinsic-block-size: auto 160px; }
 #chat-empty[hidden] { display: none; }
 .item { display: flex; flex-direction: column; gap: 2px; animation: item-in .22s var(--ease); }
 .item.note { gap: 4px; }
@@ -425,7 +426,7 @@ button.row:hover { background: var(--ask); }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }
 .answer-label { color: var(--dim2); font-size: var(--fs-small); }
 
-.code-host { position: absolute; inset: 0; }
+.code-host { position: absolute; inset: 0; --sec: gray; --sec-mix: 0%; --screen: var(--color-surface-container-lowest); --side: var(--color-surface-container-low); }
 .fv-body.fv-code { overflow: hidden; }
 .ft-icon { width: 16px; height: 16px; flex-shrink: 0; }
 .fv-head > .ft-icon { align-self: center; }

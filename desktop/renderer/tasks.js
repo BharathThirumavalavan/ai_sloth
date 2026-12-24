@@ -1,8 +1,8 @@
 'use strict';
 
 function taskState(t) {
-  const s = { running: 'working', asks: 'waiting', stopped: 'stopped' }[t.state] || 'idle';
-  return [...STATES[s], `s-${s}`];
+  const s = taskLook(t);
+  return [s === 'idle' || s === 'unknown' ? '○' : '●', SESSION_STATES[s][1], `s-${s}`];
 }
 
 async function refreshTasks() {
@@ -19,13 +19,13 @@ function announceTasks(now) {
   const was = Object.fromEntries(S.tasks.map((t) => [t.issue, t.waiting || 0]));
   const t = now.find((x) => x.shown && !x.current && (x.waiting || 0) > (was[x.issue] ?? Infinity));
   if (!t) return;
-  status(`${t.id} waits for you`, 'ok', { action: 'Open', ms: 8000, onAction: () => Docs.leaveOk().then((ok) => ok && api.tasks.switch(t.issue)) });
+  status(`${t.id} waits for you`, 'ok', { action: 'Open', ms: 8000, onAction: () => switchTask(t.issue) });
   api.notify(`${t.id}: waiting for you`, t.title || 'A session asks you something');
 }
 
 function paintTasks() {
   const listed = S.tasks.filter((t) => t.shown);
-  keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
+  keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.waiting, t.current]), () => listed.map((t) => {
     const [mark, word, cls] = taskState(t);
     return M3.pressMorph(h('button', { class: `${QUICK_ROW} task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
       h('span', { class: `dot-only ${cls}`, text: mark, title: word, 'aria-label': word }), h('span', { class: 'task-id w-28 shrink-0 truncate text-label-large-emphasized', text: t.id }),
@@ -113,7 +113,8 @@ const openNewTask = () => openTaskForm(null);
 const taskOf = (issue) => S.tasks.find((t) => t.issue === issue);
 const openIssue = (issue) => Tabs.open({ kind: 'issue', key: `issue:${issue}`, issue });
 const openIssues = () => Tabs.open({ kind: 'issues', key: 'issues' });
-const switchTask = (issue) => Docs.leaveOk().then((ok) => ok && api.tasks.switch(issue));
+const goToTask = (issue) => M3.loadingOver($('#groups'), api.tasks.switch(issue).then((r) => { if (!r.ok) say(r); return r.reloads ? new Promise(() => {}) : r; }), `Opening ${taskOf(issue)?.title || issue}…`);
+const switchTask = (issue) => Docs.leaveOk().then((ok) => ok && goToTask(issue));
 const waitChip = (t) => t.waiting > 0 && M3.statusBadge({ role: 'warn', label: 'Waiting for you', icon: 'front_hand', small: true });
 const taskPage = (...kids) => h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface', 'data-task-area': '' }, h('div', { class: 'flex max-w-4xl flex-col gap-4 p-6 font-sans' }, ...kids));
 const taskHead = (glyph, title, sub, ...end) => h('div', { class: 'flex items-center gap-3' }, M3.icon(glyph, { size: 24, cls: 'text-task' }),
@@ -148,7 +149,7 @@ function paintIssues(host) {
     class: 'state-layer m-0 grid w-full cursor-pointer grid-cols-3 items-center gap-4 rounded-medium border-0 bg-surface-container px-4 py-2 text-left font-sans' },
   h('span', { class: 'flex min-w-0 flex-col' }, h('span', { class: 'truncate text-label-large-emphasized text-on-surface', text: t.title || t.id }),
     h('span', { class: 'text-label-medium text-on-surface-variant', text: t.current ? `${t.id} · open here` : t.id })),
-  taskStep(t), h('span', { class: 'justify-self-end' }, waitChip(t) || M3.statusBadge({ ...(TASK_STATUS[t.state] || TASK_STATUS.idle), icon: null, small: true }))))))));
+  taskStep(t), h('span', { class: 'justify-self-end' }, waitChip(t) || M3.statusBadge({ role: SESSION_STATES[taskLook(t)][0], label: SESSION_STATES[taskLook(t)][1], icon: null, small: true }))))))));
 }
 
 function repaintTaskTabs() {
@@ -166,6 +167,6 @@ Tabs.register('newtask', { view: 'newtask', glyph: 'add', name: () => 'New task'
   icon: () => M3.icon('add', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintNewTask(host) });
 
 function wireTasks() {
-  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) Docs.leaveOk().then((ok) => ok && api.tasks.switch(r.dataset.task)); });
+  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) switchTask(r.dataset.task); });
   $('#task-new').addEventListener('click', openNewTask);
 }

@@ -52,6 +52,13 @@ function browserAddress(folder, platform = process.platform) {
 
 const defaultShell = (env = process.env, platform = process.platform) => (platform === 'win32' ? 'powershell.exe' : env.SHELL || 'bash');
 
+function terminalEnvironment(env, platform = process.platform) {
+  // PowerShell 7's module folders break Windows PowerShell, which finds its own when none are named.
+  const dropped = platform === 'win32' ? /^(ELECTRON_RUN_AS_NODE|PSModulePath)$/i : /^ELECTRON_RUN_AS_NODE$/;
+  const kept = Object.entries(env).filter(([name]) => !dropped.test(name));
+  return { ...Object.fromEntries(kept), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+}
+
 function printEnvironment(python, platform = process.platform) {
   if (platform !== 'darwin') return 'command env -0';
   // Older versions of macOS have an env without -0.
@@ -111,4 +118,4 @@ function replaceFile(source, target) {
 }
 
 module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, ownFolders, terminalHostAddress, browserAddress,
-  defaultShell, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars, replaceFile };
+  defaultShell, terminalEnvironment, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars, replaceFile };

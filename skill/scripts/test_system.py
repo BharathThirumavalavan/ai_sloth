@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 import disk
@@ -83,6 +85,19 @@ def check_files() -> None:
           [(folder / "note").read_bytes(), [f.name for f in folder.iterdir()]], [b"two\n", ["note"]])
 
 
+def check_input_and_change_time() -> None:
+    made_then_changed = os.stat_result((0,) * 7 + (0, 20, 10))
+    on_windows = system.WINDOWS
+    try:
+        system.WINDOWS = False
+        check("off Windows requests are read from the input itself, as before", system.private_input() is sys.stdin, True)
+        check("off Windows a file's change time is its ctime, as before", system.changed_at(made_then_changed), 10)
+        system.WINDOWS = True
+        check("on Windows a file's change time is when it was written, not made", system.changed_at(made_then_changed), 20)
+    finally:
+        system.WINDOWS = on_windows
+
+
 def check_lock() -> None:
     lock, done = T / "lock", T / "done"
     with subprocess.Popen([sys.executable, "-c", HOLD, str(lock), str(done)], cwd=Path(__file__).resolve().parent,
@@ -92,6 +107,21 @@ def check_lock() -> None:
         holder.stdin.flush()
         with disk.locked(lock):
             check("a lock held by another program is waited for", done.exists(), True)
+    held, waited = threading.Event(), []
+
+    def hold_briefly() -> None:
+        with disk.locked(lock):
+            held.set()
+            time.sleep(0.1)
+
+    holding = threading.Thread(target=hold_briefly)
+    holding.start()
+    held.wait()
+    started = time.monotonic()
+    with disk.locked(lock):
+        waited.append(time.monotonic() - started)
+    holding.join()
+    check("a lock is taken as soon as it is free, not at the next look a second later", 0.05 < waited[0] < 0.6, True)
 
 
 def check_channel() -> None:
@@ -137,6 +167,22 @@ def check_long_text() -> None:
     check("a text longer than a command line may be reaches group.sh", (done.returncode, done.stdout[:9]), (0, group.HELP.read_text(encoding="utf-8")[:9]))
 
 
+def check_git_reader() -> None:
+    launcher, real = T / "Git/cmd/git.exe", T / "Git/mingw64/bin/git.exe"
+    for file in (launcher, real):
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"")
+    check("git: the launcher on Windows' PATH leads to the git it starts",
+          system.git_behind_launcher(str(launcher)), real)
+    real.unlink()
+    check("git: any other git, or none, is used as it is",
+          [system.git_behind_launcher(x) for x in (str(launcher), "/usr/bin/git", None)], [None, None, None])
+    program, env = system.git_reader()
+    answer = subprocess.run([program, "--version"], capture_output=True, text=True, check=True,
+                            env={**os.environ, **env})
+    check("git: the git used for reading runs", answer.stdout.startswith("git version"), True)
+
+
 def check_programs() -> None:
     check("bash is found and runs", subprocess.run([system.bash_program(), "-c", "echo hi"], capture_output=True, check=True).stdout, b"hi\n")
     child = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE, **system.detached())
@@ -148,10 +194,12 @@ def check_programs() -> None:
 check_commands()
 check_words()
 check_files()
+check_input_and_change_time()
 check_lock()
 check_channel()
 check_card_address()
 check_long_text()
+check_git_reader()
 check_programs()
 shutil.rmtree(T)
 print(f"system: {passed} passed, {failed} failed")

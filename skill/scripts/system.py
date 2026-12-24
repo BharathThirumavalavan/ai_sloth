@@ -1,5 +1,4 @@
 import contextlib
-import errno
 import hashlib
 import os
 import re
@@ -11,11 +10,13 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import TextIO
 
 if os.name == "nt":
     import _winapi
+    import ctypes
     import msvcrt
     from multiprocessing.connection import PipeConnection
 else:
@@ -42,6 +43,23 @@ def terminal_command() -> list[str]:
         return script_command(Path(chosen)) if chosen.endswith(".py") else [chosen]
     python, *rest = script_command(Path(__file__).resolve().parent / "ptyctl.py")
     return [python, "-I", *rest]
+
+
+def git_behind_launcher(found: str | None) -> Path | None:
+    if not found or Path(found).parent.name.lower() != "cmd":
+        return None
+    real = Path(found).parent.parent / "mingw64/bin/git.exe"
+    return real if real.is_file() else None
+
+
+@lru_cache(maxsize=1)
+def git_reader() -> tuple[str, dict[str, str]]:
+    # Git for Windows puts a launcher on PATH that starts the real git as a second program.
+    real = git_behind_launcher(shutil.which("git")) if WINDOWS else None
+    if not real:
+        return "git", {}
+    folders = [str(real.parent), str(real.parents[2] / "usr/bin"), os.environ.get("PATH", "")]
+    return str(real), {"PATH": os.pathsep.join(folders), "MSYSTEM": "MINGW64"}
 
 
 def app_name() -> str:
@@ -109,20 +127,21 @@ def connect(address: str) -> "socket.socket | PipeChannel":
     return channel
 
 
+def wait_for_lock(fd: int) -> None:
+    # msvcrt's own waiting call looks again only once a second; this one wakes as soon as the lock is free.
+    exclusive, first_byte = 2, (ctypes.c_byte * 32)()
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    if not kernel.LockFileEx(ctypes.c_void_p(msvcrt.get_osfhandle(fd)), exclusive, 0, 1, 0, first_byte):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 @contextlib.contextmanager
 def file_lock(fd: int) -> Iterator[None]:
     if not WINDOWS:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
         return
-    while True:
-        try:
-            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
-            break
-        except OSError as e:
-            # msvcrt gives up after ten seconds; the lock is waited for, as on the other systems.
-            if e.errno != errno.EDEADLK:
-                raise
+    wait_for_lock(fd)
     try:
         yield
     finally:
@@ -137,6 +156,11 @@ def private_input() -> TextIO:
     with Path(os.devnull).open("rb") as nothing:
         os.dup2(nothing.fileno(), sys.stdin.fileno())
     return kept
+
+
+def changed_at(info: os.stat_result) -> float:
+    # Windows gives the time a file was made as its ctime.
+    return info.st_mtime if WINDOWS else info.st_ctime
 
 
 def replace_file(source: Path | str, target: Path | str) -> None:
@@ -198,5 +222,13 @@ def link_folder(target: Path, link: Path) -> None:
         link.symlink_to(target)
 
 
-def is_folder_link(path: Path) -> bool:
+def stamp_of(file: Path) -> tuple[int, int]:
+    try:
+        info = file.lstat()
+        return info.st_mtime_ns, info.st_size
+    except OSError:
+        return 0, 0
+
+
+def is_folder_link(path: Path | os.DirEntry) -> bool:
     return path.is_symlink() or path.is_junction()

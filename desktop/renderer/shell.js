@@ -214,6 +214,11 @@ function paintRail(tab, shown) {
   if (sec) document.body.dataset.sec = $('#panel').dataset.area = sec;
   else { delete document.body.dataset.sec; delete $('#panel').dataset.area; }
 }
+async function pressRail(id) {
+  $('#activity nav').setActive(Layout.pick(S.layout, id).sideOpen ? id : null);
+  await M3.painted();
+  showSideTab(id);
+}
 function railBadge(part, badge) {
   const slot = $(`#activity [data-badge="${part}"]`), appears = !!badge && !slot.childElementCount;
   slot.replaceChildren(...(badge ? [badge] : []));
@@ -221,7 +226,6 @@ function railBadge(part, badge) {
 }
 
 
-const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
 const BOARD = { kind: 'board', key: 'board' };
 const Board = (() => {
   const isOpen = () => !!S.layout && !!Layout.groupOf(S.layout, BOARD.key);
@@ -280,7 +284,7 @@ const Board = (() => {
     if (!await Docs.leaveOk()) return;
     prefs.boardNext = true;
     savePrefs();
-    api.tasks.switch(issue);
+    goToTask(issue);
   }
   function toggle(show = !isOpen()) {
     if (show) { Tabs.open(BOARD); refreshTasks(); return; }
@@ -303,11 +307,11 @@ const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer 
 function wireShell() {
   for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));
   $('#task-board').addEventListener('click', () => Board.toggle(true));
-  $('#command-center').addEventListener('click', () => toggleTaskQuick());
+  M3.onPress($('#command-center'), () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });
   $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), 'button'));
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
-  $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
+  M3.onPress($('#activity'), (e) => { const b = e.target.closest('nav [data-id]'); if (b) pressRail(b.dataset.id); });
   $('#side-toggle').addEventListener('click', () => toggleSide());
   const had = (r) => (r.oldValue || '').split(' ').includes('current');
   new MutationObserver((recs) => {

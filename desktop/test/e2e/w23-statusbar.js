@@ -14,7 +14,7 @@ module.exports = (step, T) => {
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
     assert.equal(await text('sb-branch'), `fork_right${path.basename(fx.repo)}/master`, 'the repository and its branch, after the icon');
     // a real refresh landing later would replace the fake repositories; a newer one makes any older answer dropped
-    await T.until('no Source Control or team refresh waiting', '!changedPending && !changedRunning && !S.busy.team');
+    await T.until('no Source Control or team refresh waiting', '!Scm.waiting() && !S.busy.team');
     await T.js('return Scm.refreshCached()');
     await T.js(`SC.repos = ['a', 'b', 'c', 'd', 'e'].map((n) => ({ repo: '/r/' + n, name: n, branch: 'main', files: [], staged: [] })); Statusbar.paintBar(); return 1`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#statusbar [id^="sb-branch"]')].map((e) => e.textContent)`), ['a', 'b', 'c', 'd', 'e'].map((n) => `fork_right${n}/main`), 'up to five repositories, each its own item');

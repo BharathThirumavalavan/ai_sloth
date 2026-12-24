@@ -21,13 +21,6 @@ function placeholder() {
 }
 
 const sendReady = () => { const b = $('#send'); if (b) b.disabled = !S.chatWith || (!msg.value.trim() && !S.attachments.length); };
-function grow() {
-  if (!msg.offsetParent) return sendReady();
-  msg.style.height = 'auto';
-  msg.style.height = `${Math.min(msg.scrollHeight, 180)}px`;
-  sendReady();
-}
-
 const kindIcon = (a) => (a.kind === 'video' ? 'movie' : a.kind === 'image' ? 'image' : 'description');
 function paintTray() {
   sendReady();
@@ -129,7 +122,7 @@ const pickFiles = (to) => { $('#file').to = to; $('#file').click(); };
 async function onPaste(e) {
   const dt = e.clipboardData, text = dt.getData('text/plain'), files = pastedFiles(dt);
   if (files.length) { e.preventDefault(); return addFiles(files); }
-  if (text) return setTimeout(grow);
+  if (text) return setTimeout(sendReady);
   e.preventDefault();
   const saved = await api.clipboardImage();
   return saved && attach('pasted.png', 'image', async () => saved, null);
@@ -184,7 +177,7 @@ function cancelMention() {
   const m = mentionToken();
   if (m && MN.rows.length) msg.setRangeText(MN.rows[0].id === 'line' ? MN.rows[0].put : '', msg.selectionStart - m[0].length, msg.selectionStart, 'end');
   closeMention();
-  grow();
+  sendReady();
 }
 function paintMention() {
   const m = mentionToken(), kind = mentionKind(m);
@@ -231,15 +224,19 @@ async function submit(card) {
     msg.value = '';
     S.attachments = [];
     paintTray();
-    grow();
+    sendReady();
   }
   const pending = $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
   pending.classList.add('sending');
   M3.motion.enter(pending);
+  const to = S.sendingTo = S.chatWith;
+  paintNow();
   toBottom();
-  const r = await api.call('send', { line: text, files, role: S.chatWith, plan_version: null, length: replyLength() === 'auto' ? null : replyLength() });
+  const r = await api.call('send', { line: text, files, role: to, plan_version: null, length: replyLength() === 'auto' ? null : replyLength() });
   if (r.ok && quoted?.card && typed) await answerAsks([[quoted.card, 0, typed]]);
   if (r.ok) await refreshState(true);
+  if (S.sendingTo === to) S.sendingTo = null;
+  paintNow();
   pending.remove();
   if (r.ok) {
     draft.attachments.forEach((a) => a.preview?.startsWith('blob:') && URL.revokeObjectURL(a.preview));
@@ -252,7 +249,7 @@ async function submit(card) {
     paintStrip();
     S.attachments = draft.attachments;
     paintTray();
-    grow();
+    sendReady();
   } else if (!card) draft.attachments.forEach(discard);
   if (!r.ok || r.status !== 'Sent.') say(r);
   else status('');
@@ -266,8 +263,7 @@ function chatTune(anchor, role = S.chatWith) {
     if (m?.state === 'working' && !await askYes({ headline: `Restart the ${roleName(role)} now?`, hook: 'chat-tune', yes: 'Restart',
       body: 'It is working: the restart stops this turn. It comes back with its history.' })) return;
     status(`Restarting the ${roleName(role)}…`);
-    say(await api.restartSession(role, to.model || null, to.effort || null));
-    refreshTeam();
+    resumeSession(role, to.model || null, to.effort || null);
   };
   M3.menu({ label: 'Model and effort', items: [
     { label: `Model: ${capital(model || 'its own')}`, icon: 'neurology', items: STEP_MODELS.map(([v, l]) => ({ value: v, label: l, selected: !!model?.includes(v), onClick: () => change({ model: v }) })) },
@@ -277,7 +273,7 @@ function chatTune(anchor, role = S.chatWith) {
 }
 
 function wireComposer() {
-  msg.addEventListener('input', (e) => { grow(); paintMention(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
+  msg.addEventListener('input', (e) => { sendReady(); paintMention(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
   msg.addEventListener('keydown', mentionKeys);
   msg.addEventListener('blur', () => setTimeout(() => { if (!MN.el?.contains(document.activeElement) && document.activeElement !== msg) cancelMention(); }, 150));
   msg.addEventListener('paste', onPaste);

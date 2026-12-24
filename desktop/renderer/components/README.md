@@ -23,7 +23,7 @@ hover, focus, pressed and disabled states and its motion already wired in. Pages
   `empty`, which shows an icon in a soft circle above the words. Say what is missing and, if there is one, how to add it.
 - **Waiting shows motion.** Anything that may take more than a moment shows M3's loading indicator, never a frozen screen:
   `M3.loadingBlock('Reading the doc…')` for a page with nothing yet, `M3.loadingOver(host, promise)` over a page that
-  stays (it appears only after 200 ms, so fast work never flashes), `M3.busyWhile(button, promise)` on a refresh button.
+  stays (after 50 ms; at once and with words when given a label), `M3.busyWhile(button, promise)` on a refresh button.
 
 ## Loading
 
@@ -155,7 +155,7 @@ functions.
 | `wavyProgress` / `waveWhile` | `label`, `cls` (width and colour, `'w-16 text-primary'`). M3 Expressive's wavy progress line, flat and still under reduced motion; `waveWhile(el, promise)` runs it along `el`'s foot until the promise ends | `M3.waveWhile(push, gitDo(...))` |
 | `progressCircle` | `size` (24). `label`. M3's circular progress indicator: an arc in the primary that turns. Only for real progress; anything else that waits uses `loadingIndicator` | `M3.progressCircle({ label: 'Checking' })` |
 | `loadingIndicator` | `size` (48). `contained` (on a primary-container circle). `label`. M3 Expressive's loading indicator: a shape that morphs through seven soft shapes as it turns; still when the system asks for less motion | `M3.loadingIndicator({ label: 'Reading the file' })` |
-| `loadingBlock` / `loadingOver` / `busyWhile` | The indicator above a line of words; over a page after 200 ms while a promise runs; in place of a button's icon while a promise runs | `M3.loadingOver(body, read())` |
+| `loadingBlock` / `loadingOver` / `busyWhile` | The indicator above a line of words; over a page after 50 ms while a promise runs, or at once with a line of words when given a label; in place of a button's icon while a promise runs | `M3.loadingOver(body, read(), 'Reading the file…')` |
 | `connectedGroup` | `options`: `[{ id, label }]`. `selected` (an id). `label`. `onChange(id)`. M3 Expressive connected halves, extra small: 32 px grey buttons 2 px apart, all the same shape (round outside, 8 px inside); the pick turns soft teal with a check before its label; arrows move it | `M3.connectedGroup({ label: 'Where', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange })` |
 
 ### Shared helpers (`core.js`)
@@ -169,6 +169,8 @@ functions.
 | `cornerRadius(el)` | The radius the corners show, a full pill counting as half its height |
 | `morphCorners(el, change, also)` | Runs `change()`, which swaps corner classes, and springs the corners from the old radius to the new one |
 | `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
+| `onPress(el, act)` | Runs `act` when the mouse goes down, not when it is let go; the keyboard and touch act as a click. For picking a place, never for deleting or sending |
+| `painted()` | A promise that ends once the next frame is on screen, for heavy work that must come after it |
 | `enter(el)` | A new element rises 8 px and fades in |
 | `motion` | `enter`, `pop`, `grow` and the rest, plus: `into(rect, el)` grows `el` out of a rect (a dialog into its new row, a + into its form); `keyIn(el)` springs a mark in turning; `foldAway(el)` folds `el` to nothing and removes it; `growFrom(from, el)` unclips `el` out of the element `from` (full screen out of its button: a full-screen element ignores transforms); `burst(el, tone)` sends 6 dots out of `el`, in `tone` (a background class, default the text colour); `turn(el, deg)` turns it a notch (60°); `reveal(from, change)` runs `change` as a circle spreading from `from`. Each is instant or skipped under reduced motion |
 | `onArrows(el, items, choose, { vertical })` | Left and Right move focus along `items` inside `el`, wrapping round, and call `choose(item)`; with `vertical`, Up and Down do too |

@@ -1,5 +1,5 @@
 (function (root) {
-  const ROW = 24, MOST = 5;
+  const ROW = 24, MOST = 5, BLOCK = 100;
 
   function row(el, depth, open = null, arrow = true) {
     if (arrow) el.prepend(Object.assign(document.createElement('span'), { className: 'tree-twisty icon text-lg' }));
@@ -14,6 +14,28 @@
     el.setAttribute('role', 'group');
     el.style.setProperty('--depth', depth);
     return el;
+  }
+
+  function block(items) {
+    const el = document.createElement('div');
+    el.className = 'tree-block';
+    el.style.setProperty('--rows', items.length);
+    el.append(...items.flat().filter(Boolean));
+    return el;
+  }
+  // The browser skips a block that is out of view. An item is a row, or a folder's row with its kids.
+  function blocks(items) {
+    if (items.length <= BLOCK) return items.flat();
+    return Array.from({ length: Math.ceil(items.length / BLOCK) }, (_, i) => block(items.slice(i * BLOCK, (i + 1) * BLOCK)));
+  }
+
+  function rowAt(tree, y) {
+    let at = tree;
+    while (at && !at.classList.contains('tree-row')) {
+      at = [...at.children].find((el) => !el.classList.contains('tree-sticky') && el.getBoundingClientRect().bottom > y + 1
+        && (el.classList.contains('tree-row') || el.querySelector('.tree-row')));
+    }
+    return at;
   }
 
   function parents(tree, r) {
@@ -60,14 +82,8 @@
       const sc = scroller(tree), edge = sc ? (below ? below() : sc.getBoundingClientRect().top) : 0;
       let stick = [];
       if (sc && tree.getBoundingClientRect().top < edge) {
-        const rows = [...tree.querySelectorAll('.tree-row')].filter((r) => r.offsetParent !== null && !top.contains(r));
-        const at = (y) => {
-          let lo = 0, hi = rows.length;
-          while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m].getBoundingClientRect().bottom <= y + 1) lo = m + 1; else hi = m; }
-          return rows[lo];
-        };
         for (let pass = 0; pass < 2; pass++) {
-          const first = at(edge + stick.length * ROW);
+          const first = rowAt(tree, edge + stick.length * ROW);
           stick = [];
           for (const p of first ? parents(tree, first) : []) {
             if (stick.length === MOST || p.getBoundingClientRect().top >= edge + stick.length * ROW) break;
@@ -108,7 +124,7 @@
     return Promise.resolve();
   }
 
-  const api = { row, kids, mount, fold, ROW };
+  const api = { row, kids, block, blocks, mount, fold, ROW, BLOCK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tree = api;
 })(typeof window !== 'undefined' ? window : globalThis);

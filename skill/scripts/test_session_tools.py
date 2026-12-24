@@ -119,13 +119,13 @@ ok("reply saves the user's answer as a draft, status replied, and sends nothing"
 ok("submit review needs Comment, Request changes or Approve: none is chosen for the user", not bridge.review_submit("t-1", G, to="chat1")["ok"]
    and not bridge.review_submit("t-1", G, "lgtm", to="chat1")["ok"] and turn("chat1") == [])
 asked = []
-bridge.CL.group_sh = lambda issue, g, args, timeout=120: asked.append(args) or (0, "ok\n", "")
+bridge.ST.tell_terminal = lambda *words, seconds=None: asked.append(words) or True
 done = bridge.review_submit("t-1", G, "request_changes", to="chat1")
 ok("submit review resolves every replied finding at once", done == {"ok": True, "sent": [k4["id"], k5["id"]]}
    and {r["id"]: r["status"] for r in comments.records(G)}[k4["id"]] == "resolved")
-said = json.loads(asked[-1][3].removeprefix("[from the user, review] "))["comments"] if asked else []
+said = json.loads(asked[-1][2].removeprefix("[from the user, review] "))["comments"] if asked else []
 ok("and the chat session gets them all in one message at once, each with its answer; nothing waits for its next turn",
-   asked[-1][:3] == ["helper", "ask", "chat1"] and [shown(c) for c in said]
+   asked[-1][:2] == ("send", "t-1-chat1") and [shown(c) for c in said]
    == [(k4["id"], "minor", "Too long.", "split it in two", "resolved", "request_changes"), (k5["id"], "major", "Unused.", "remove it", "resolved", "request_changes")]
    and json.loads((G / "inbox.jsonl").read_text().splitlines()[-1])["comments"] == said and turn("chat1") == [])
 ok("the verdict is saved as a decision", db.list_decisions(G)[-1]["what"] == "Review: Request changes")

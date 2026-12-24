@@ -15,7 +15,7 @@ if (process.argv.includes('--pty-host')) {
   app.disableHardwareAcceleration();
   return void require('./ptyhost').serve();
 }
-const { gather, GROUP_IGNORE, subscribe, unsubscribe, unsubscribeAll } = require('./changes');
+const { gather, GROUP_IGNORE, realFolder, subscribe, unsubscribe, unsubscribeAll } = require('./changes');
 const perf = require('./perf');
 const errors = require('./errors');
 const browser = require('./browser');
@@ -116,7 +116,7 @@ function startIn(folder) {
 
 class Bridge {
   constructor(issue, folder) {
-    Object.assign(this, { issue, folder, pending: new Map(), n: 0, closed: false, restarts: 0 });
+    Object.assign(this, { issue, folder, pending: new Map(), quiet: [], n: 0, closed: false, restarts: 0 });
     this.start();
   }
 
@@ -138,6 +138,7 @@ class Bridge {
       this.pending.delete(msg.id);
       this.restarts = 0;
       p(msg.result || { error: 'the bridge sent no answer' });
+      if (!this.pending.size) this.quiet.splice(0).forEach((done) => done());
     });
     this.proc.on('exit', () => {
       this.fail(`the bridge stopped${this.lastError ? `: ${this.lastError}` : ''}`);
@@ -152,12 +153,14 @@ class Bridge {
 
   call(cmd, args = {}) {
     return new Promise((resolve) => {
-      const id = ++this.n;
-      this.pending.set(id, resolve);
+      const id = ++this.n, asked = Date.now();
+      this.pending.set(id, (answer) => { perf.record('bridge_ms', Date.now() - asked, { cmd }); resolve(answer); });
       if (READS.has(cmd)) setTimeout(() => this.pending.delete(id) && resolve({ error: `the bridge did not answer in ${READ_MS / 1000} s` }), READ_MS);
       this.proc.stdin.write(`${JSON.stringify({ id, cmd, args })}\n`, (e) => e && this.pending.delete(id) && resolve({ error: e.message }));
     });
   }
+
+  whenQuiet() { return this.pending.size ? new Promise((done) => this.quiet.push(done)) : Promise.resolve(); }
 
   close() {
     this.closed = true;
@@ -171,7 +174,7 @@ const asks = new Map();
 let askCount = 0;
 function ask(ctx, what, ...args) {
   const wc = ctx.win.isDestroyed() ? null : ctx.win.webContents;
-  if (!wc || wc.isDestroyed() || wc.isCrashed() || wc.isLoading()) return Promise.resolve(what === 'leave');
+  if (!wc || ctx.resting || wc.isDestroyed() || wc.isCrashed() || wc.isLoading()) return Promise.resolve(what === 'leave');
   return new Promise((resolve) => {
     const id = ++askCount;
     asks.set(id, { resolve, wc, what });
@@ -226,11 +229,21 @@ function watchTasksList() {
   subscribe(dir, changed, { ignore: ['**/*/**'] }).catch((e) => errors.record('watch tasks list', e));
 }
 
+function terminalChanged(name, status) {
+  tellWindows('terminals:changed', { name, status });
+  if (status !== 'working') for (const ctx of windows.values()) if (name.startsWith(`${ctx.issue}-`)) wake(ctx);
+}
+
+function chatSaid({ folder, item }) {
+  const from = realFolder(folder);
+  for (const ctx of windows.values()) if (!ctx.resting && !ctx.win.webContents.isDestroyed() && realFolder(ctx.folder) === from) ctx.win.webContents.send('said', item);
+}
+
 let terminalWatch = null;
 function watchTerminals() {
   if (terminalWatch) return;
   const socket = terminalWatch = watchHost(systems.terminalHostAddress(),
-    (m) => m.changed && tellWindows('terminals:changed', { name: m.changed, status: m.status || null }),
+    (m) => (m.said ? chatSaid(m.said) : m.changed && terminalChanged(m.changed, m.status || null)),
     (e) => errors.record('terminal watch', e));
   socket.on('close', () => { if (terminalWatch === socket) terminalWatch = null; });
 }
@@ -242,7 +255,11 @@ function watch(ctx) {
   let group = {};
   try { group = JSON.parse(fs.readFileSync(path.join(ctx.folder, 'group.json'), 'utf8')) || {}; } catch {}
   const codeFolder = group.cwd?.coordinator || ctx.folder;
-  const groupChanged = gather(ctx.folder, (paths) => !closed && !wc.isDestroyed() && wc.send('changed', paths));
+  const groupChanged = gather(ctx.folder, (paths) => {
+    if (closed || wc.isDestroyed()) return;
+    if (!ctx.resting) wc.send('changed', paths);
+    else if (paths.some((p) => ASKS_OR_SAYS.test(p))) wake(ctx);
+  });
   subscribe(ctx.folder, groupChanged, { ignore: GROUP_IGNORE })
     .then((sub) => closed ? unsubscribe(sub) : (groupSubscription = sub)).catch(() => {});
   const filesChanged = () => {
@@ -277,9 +294,9 @@ function watch(ctx) {
       for (const event of events) {
         const file = root && path.relative(root, event.path).split(path.sep).join('/');
         if (file && !file.startsWith('..')) fileEvents.add(file);
-        // the watcher does not follow folders made after it started: watch each new one too
+        // the Linux watcher does not follow folders made after it started: watch each new one too
         if (event.type === 'delete' && files.get(event.path)) { unsubscribe(files.get(event.path)); files.delete(event.path); }
-        if (event.type === 'create' && !busyFolder.test(slashes(event.path))) {
+        if (!WINDOWS && event.type === 'create' && !busyFolder.test(slashes(event.path))) {
           fs.promises.stat(event.path).then((st) => st.isDirectory() && watchTree(event.path, root)).catch(() => {});
         }
       }
@@ -303,6 +320,29 @@ function watch(ctx) {
 
 function killTerm(ctx, role) {
   for (const [name, p] of ctx.terms) if (role == null || name === role) { ctx.terms.delete(name); p.close(); }
+}
+
+const ASKS_OR_SAYS = /^(permissions|ask-cards)(\/|$)|^inbox\.jsonl$/;
+const REST_AFTER = Number(process.env.AI_SLOTH_REST_MS) || 5 * 60_000;
+
+async function rest(ctx) {
+  if (ctx.resting || ctx.torn) return;
+  do {
+    await ctx.bridge.whenQuiet();
+    if (ctx.resting || !await ask(ctx, 'rest')) return;
+  } while (ctx.bridge.pending.size);
+  ctx.resting = true;
+  ctx.bridge.close();
+  killTerm(ctx);
+  // Its own host name, so the browser ends the process that held the page.
+  ctx.win.loadURL('sloth://resting/resting.html');
+}
+
+function wake(ctx) {
+  if (!ctx.resting || ctx.win.isDestroyed()) return;
+  ctx.resting = false;
+  ctx.bridge = new Bridge(ctx.issue, ctx.folder);
+  ctx.win.loadURL('sloth://app/index.html');
 }
 
 function switchTo(ctx, folder) {
@@ -349,10 +389,13 @@ function makeWindow(folder, torn = null) {
   const b = savedBounds(), at = torn?.at;
   const place = Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: Math.round(at.x) - 80, y: Math.round(at.y) - 16 }
     : windows.size && b.x !== undefined ? { x: b.x + 28 * windows.size, y: b.y + 28 * windows.size } : {};
+  const bridge = new Bridge(issue, folder);
+  // Windows never tells the page of the first minimise when the window was created hidden.
+  const shown = WINDOWS && !process.env.AI_SLOTH_HIDDEN;
   const win = new BrowserWindow({
     ...b, ...place,
     minWidth: 640, minHeight: 420, ...(torn ? { width: 720, height: 480, minWidth: 360, minHeight: 240 } : {}),
-    backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
+    backgroundColor: '#1a1b1e', show: shown, autoHideMenuBar: true, icon: ICON,
     titleBarStyle: 'hidden', enableLargerThanScreen: !!process.env.AI_SLOTH_HIDDEN,
     title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -361,7 +404,7 @@ function makeWindow(folder, torn = null) {
   // The page draws its own window buttons on every system.
   if (MACOS) win.setWindowButtonVisibility(false); else win.removeMenu();
   const wc = win.webContents;
-  const ctx = { win, folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments'), terms: new Map(), browser: torn ? null : browser.serve(folder), torn: !!torn };
+  const ctx = { win, folder, issue, bridge, attachments: path.join(folder, 'attachments'), terms: new Map(), browser: torn ? null : browser.serve(folder), torn: !!torn };
   windows.set(wc.id, ctx);
   watch(ctx);
   if (!torn) setShown(folder, true);
@@ -377,7 +420,7 @@ function makeWindow(folder, torn = null) {
     if ((input.control || input.meta) && step !== undefined) { wc.setZoomLevel(step ? wc.getZoomLevel() + step : 0); e.preventDefault(); }
     else if (input.key === 'F12') wc.toggleDevTools();
   });
-  win.once('ready-to-show', () => process.env.AI_SLOTH_HIDDEN || win.show());
+  win.once('ready-to-show', () => shown || process.env.AI_SLOTH_HIDDEN || win.show());
   win.on('close', (e) => {
     if (ctx.leaving) {
       if (!torn) try { fs.writeFileSync(boundsFile(), JSON.stringify(win.getNormalBounds())); } catch {}
@@ -405,7 +448,8 @@ async function serve(request) {
   const url = new URL(request.url);
   const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean);
   let file = null;
-  if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
+  if (url.host === 'resting' && parts.length === 1) file = path.join(RENDERER, path.basename(parts[0]));
+  else if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
   else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
   else if (url.host === 'app' && parts.join('/') === 'vendor/motion.js') file = MOTION;
   else if (url.host === 'app' && parts[0] === 'components' && parts.length > 1) {
@@ -497,7 +541,7 @@ const CHECKS = {
     for (const type of ['module', 'commonjs']) {
       const r = await piped(process.execPath, ['--check', `--input-type=${type}`], text, { ELECTRON_RUN_AS_NODE: '1' });
       if (!r || r.code === 0) return { markers: [] };
-      errs.push(v8Error(r.err));
+      errs.push(v8Error(WINDOWS ? r.err.replaceAll('\r\n', '\n') : r.err));
     }
     const far = errs.filter(Boolean).sort((a, b) => b.line - a.line || b.col - a.col)[0];
     return { markers: far ? [far] : [] };
@@ -515,8 +559,10 @@ function handlers() {
   const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => (windows.has(e.sender.id) ? fn(e, ...args) : { ok: false, status: 'This window is no longer open.' }));
   handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
-    return { folder: slashes(folder), issue, home: slashes(HOME), app: APP_NAME, id: e.sender.id };
+    return { folder: slashes(folder), issue, home: slashes(HOME), app: APP_NAME, id: e.sender.id, restAfter: REST_AFTER };
   });
+  ipcMain.on('rest', (e) => { const ctx = ctxOf(e); if (ctx) rest(ctx); });
+  ipcMain.on('wake', (e) => { const ctx = ctxOf(e); if (ctx) wake(ctx); });
   handle('bridge', async (e, cmd, args) => {
     const ctx = ctxOf(e);
     if (!ctx || !COMMANDS.has(cmd)) return { error: `unknown request: ${cmd}` };
@@ -606,14 +652,13 @@ function handlers() {
   handle('secrets:list', (e) => secrets.list(ctxOf(e)));
   handle('secrets:save', (e, name, value, shared) => secrets.save(ctxOf(e), name, value, shared));
   handle('secrets:remove', (e, name, shared) => secrets.remove(ctxOf(e), name, shared));
-  handle('sessions:back', async (e) => {
-    const ctx = ctxOf(e), held = ctx ? stoppedIn(ctx.folder) : [], back = [], group = ctx && groupOf(ctx.folder);
-    if (!ctx || ctx.torn) return { ok: false, back };
+  handle('sessions:away', async (e) => {
+    const ctx = ctxOf(e), held = ctx ? stoppedIn(ctx.folder) : [], away = [], group = ctx && groupOf(ctx.folder);
+    if (!ctx || ctx.torn) return { away };
     for (const role of sessionsIn(ctx.folder).filter((r) => group?.sessions?.[r] && !held.includes(r))) {
-      if ((await hc('get', `${ctx.issue}-${role}`)).ok) continue;
-      if ((await cli(ctx, ['resume', ctx.issue, role], null, 60000)).ok) back.push(role);
+      if (!(await hc('get', `${ctx.issue}-${role}`)).ok) away.push(role);
     }
-    return { ok: true, back };
+    return { away };
   });
   handle('session:restart', async (e, role, model, effort) => {
     const ctx = ctxOf(e);
@@ -663,8 +708,8 @@ function handlers() {
     }) };
   });
   handle('tasks:switch', (e, issue) => {
-    const ctx = ctxOf(e), f = taskFolder(ctx, issue);
-    return f ? { ok: switchTo(ctx, f) } : { ok: false, status: 'There is no such task.' };
+    const ctx = ctxOf(e), f = taskFolder(ctx, issue), was = ctx.folder;
+    return f ? { ok: switchTo(ctx, f), reloads: ctx.folder !== was } : { ok: false, status: 'There is no such task.' };
   });
   handle('tasks:show', (e, issue, on) => {
     const f = taskFolder(ctxOf(e), issue);

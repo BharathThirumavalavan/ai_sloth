@@ -534,18 +534,18 @@ test('every bridge action is one main lets through, or one main calls itself and
 
 const watchFolder = async (t, ignore, before = () => {}) => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-watch-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-watch-')));
   const write = (rel, text = 'x') => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
   before(write);
-  const sent = [], { gather } = require('../changes.js');
-  const sub = await require('@parcel/watcher').subscribe(root, gather(root, (paths) => sent.push(paths)), { ignore });
+  const sent = [], { gather, subscribe } = require('../changes.js');
+  const sub = await subscribe(root, gather(root, (paths) => sent.push(paths)), { ignore });
   t.after(() => sub.unsubscribe());
   if (process.platform === 'darwin') {
     // macOS may still report the writes made just before the watching began.
     await new Promise((r) => setTimeout(r, 1000));
     sent.length = 0;
   }
-  return { sent, write };
+  return { root, sent, write, sub };
 };
 const waitFor = async (check, ms = 2000) => { for (let t = 0; t < ms && !check(); t += 25) await new Promise((r) => setTimeout(r, 25)); };
 
@@ -583,6 +583,27 @@ test('the group watcher skips big folders (node_modules, dist, build, .venv, .gi
   await waitFor(() => w.sent.length);
   await new Promise((r) => setTimeout(r, 200));
   assert.deepEqual(w.sent, [['progress.jsonl']]);
+});
+
+test('when thousands of files change at once, a file edited among them is still named, and big folders stay out', async (t) => {
+  const w = await watchFolder(t, require('../changes.js').GROUP_IGNORE, (write) => { write('open.txt'); write('node_modules/pkg/a.js'); });
+  for (let i = 0; i < 3000; i++) w.write(`made/a-file-with-a-long-name-${i}.txt`);
+  w.write('open.txt', 'edited');
+  await waitFor(() => w.sent.flat().includes('open.txt'), 8000);
+  assert.ok(w.sent.flat().includes('open.txt'));
+  assert.deepEqual(w.sent.flat().filter((p) => p.startsWith('node_modules')), []);
+});
+
+test('deleting a watched folder is reported as its own delete, and ending that watch twice is safe', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-gone-'))), seen = [];
+  const sub = await require('../changes.js').subscribe(root, (err, events) => seen.push(...(events || [])));
+  t.after(() => sub.unsubscribe());
+  fs.rmSync(root, { recursive: true });
+  await waitFor(() => seen.some((e) => e.path === root));
+  assert.deepEqual(seen.filter((e) => e.path === root), [{ type: 'delete', path: root }]);
+  await sub.unsubscribe();
+  await sub.unsubscribe();
 });
 
 test('a change reported under the real address of a linked folder keeps its short name', async (t) => {
@@ -631,6 +652,71 @@ test('a session flipping working or idle refreshes the team at once while shown;
   assert.deepEqual([ran, r.due()], [['working', 'working'], []]);
 });
 
+test('steady changes do not put a refresh off for good', async () => {
+  const { ran, r } = routed();
+  for (let i = 0; i < 8; i++) { r.mark('tasks'); await new Promise((done) => setTimeout(done, 10)); }
+  assert.ok(ran.includes('tasks'), 'it ran while the changes kept coming');
+});
+
+test('a window reacts at once to its own sessions; another task\'s only updates the task list', () => {
+  assert.equal(Refresh.forTerminal({ name: 'sloth-a-chat1', status: 'idle' }, 'sloth-a'), 'stopped');
+  assert.equal(Refresh.forTerminal({ name: 'sloth-a-chat1', status: 'working' }, 'sloth-a'), 'working');
+  assert.equal(Refresh.forTerminal({ name: 'sloth-a-terminal-1', status: null }, 'sloth-a'), 'terminals');
+  assert.equal(Refresh.forTerminal({ name: 'sloth-b-chat1', status: 'working' }, 'sloth-a'), 'tasks');
+});
+
+const pacedAt = () => {
+  const at = { now: 1e12, shown: true, ran: 0 };
+  at.pace = Refresh.paced({ run: () => { at.ran++; }, shown: () => at.shown, gather: 1, now: () => at.now });
+  at.change = async () => { at.pace.changed(); await new Promise((done) => setTimeout(done, 15)); };
+  return at;
+};
+
+test('coming back to a window during its refresh does not stop the refreshes after it', async () => {
+  const at = pacedAt();
+  await at.change();
+  at.pace.cameBack();
+  at.now += 200;
+  at.pace.finished();
+  at.now += 1001;
+  await at.change();
+  assert.equal(at.ran, 2);
+});
+
+test('steady file changes do not put off a refresh; changes during one run once after it', async () => {
+  const at = pacedAt();
+  for (let i = 0; i < 5; i++) at.pace.changed();
+  await at.change();
+  await at.change();
+  assert.equal(at.ran, 1, 'one at a time');
+  assert.equal(at.pace.waiting(), true);
+  at.pace.finished();
+  at.pace.cameBack();
+  assert.equal(at.ran, 2, 'the wait ends when you come back');
+  at.pace.finished();
+  assert.equal(at.pace.waiting(), false);
+});
+
+test('a hidden window does not refresh until it is shown', async () => {
+  const at = pacedAt();
+  at.shown = false;
+  await at.change();
+  assert.equal(at.ran, 0);
+  at.shown = true;
+  at.pace.cameBack();
+  assert.equal(at.ran, 1);
+});
+
+test('a visible window refreshes one second after the last refresh, however long that took, with or without focus', async () => {
+  const at = pacedAt();
+  await at.change();
+  at.now += 4000;
+  at.pace.finished();
+  at.now += 1001;
+  await at.change();
+  assert.equal(at.ran, 2);
+});
+
 test('a new ask card runs the cards refresh at once, with no pause, even in a hidden window', () => {
   const { ran, r } = routed(false);
   r.changed(['ask-cards/a3.json', 'ask-cards/.lock']);
@@ -645,6 +731,12 @@ test('a comments change runs the comments refresh once after the pause, and noth
   assert.deepEqual(ran, [], 'nothing runs before the pause');
   await new Promise((done) => setTimeout(done, 80));
   assert.deepEqual(ran, ['comments']);
+});
+
+test('a session that stops working is read at once in a hidden window: it may wait for an answer', () => {
+  const { ran, r } = routed(false);
+  r.mark(Refresh.forTerminal({ name: 't1-build', status: 'idle' }, 't1'));
+  assert.deepEqual([ran, r.due()], [['stopped'], []]);
 });
 
 test('a hidden window runs nothing but questions; on coming back each due refresh runs once', async () => {
@@ -715,6 +807,13 @@ test('the terminal and app commands start Python itself; a program the tests or 
   const path = require('node:path'), cli = ['py', '-X', 'utf8', path.join('app', 'cli.py')], hc = ['py', '-I', '-X', 'utf8', path.join('skill', 'scripts', 'ptyctl.py')];
   assert.deepEqual(['', '/x/skill/scripts/hc', 'C:\\x\\scripts\\hc', '/t/fake_hc.py'].map((v) => systems.terminalCommand('py', 'skill', v)), [hc, hc, hc, ['py', '-X', 'utf8', '/t/fake_hc.py']]);
   assert.deepEqual(['', '/x/desktop/ai_sloth', '/t/fake-cli'].map((v) => systems.appCommand('py', 'app', v)), [cli, cli, ['/t/fake-cli']]);
+});
+
+test('a terminal on Windows does not inherit PowerShell module folders; elsewhere they stay', () => {
+  const env = { PSMODULEPATH: 'C:\\PowerShell\\7\\Modules', ELECTRON_RUN_AS_NODE: '1', HOME: '/h', TERM: 'dumb' };
+  const shown = { HOME: '/h', TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+  assert.deepEqual(systems.terminalEnvironment(env, 'win32'), shown);
+  assert.deepEqual(systems.terminalEnvironment(env, 'linux'), { PSMODULEPATH: env.PSMODULEPATH, ...shown });
 });
 
 test('gpg gets its folder the Unix way only from the gpg of Git for Windows', () => {

@@ -103,12 +103,12 @@ ok("L3c a rules file that exports one object, not a list, is still read",
 lz.NPX = fake("npx", "printf 'export default [{ rules: { semi: \"error\" } }];\\n' > eslint.config.mjs")
 r = lz.lint_convert("t1", G, framework="react", file=str(OLD))
 ok("L4 lint_convert runs ESLint's migration tool in the framework folder and picks the result",
-   r["ok"] and lz.load_yours("react")["rules_file"].endswith("converted/eslint.config.mjs")
+   r["ok"] and Path(lz.load_yours("react")["rules_file"]) == REACT / "converted/eslint.config.mjs"
    and "semi" in rules_of("react"))
 lz.NPX = fake("npx-broken", "echo 'no network' >&2; exit 1")
 r = lz.lint_convert("t1", G, framework="react", file=str(OLD))
 ok("L4b a failed conversion says why and keeps the rules file",
-   "no network" in r["status"] and lz.load_yours("react")["rules_file"].endswith("converted/eslint.config.mjs"))
+   "no network" in r["status"] and Path(lz.load_yours("react")["rules_file"]) == REACT / "converted/eslint.config.mjs")
 lz.lint_choose_file("t1", G, framework="react", file=str(USER))
 
 r = lz.lint_rule_add("t1", G, framework="react", level="warning", file=str(RULE))

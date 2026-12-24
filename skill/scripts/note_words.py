@@ -21,6 +21,24 @@ LEAD = re.compile(r"^(the|a|an|this|that|our|your|its|both|no) ", re.I)
 NOUN = r"(?:the|a|an|one|this|that|each|every|its|your|my|our|no|first|next|last|\d+)\s+"
 
 
+def block_kind(line: str) -> str:
+    start = line.lstrip()
+    if start.startswith(("- ", "* ")):
+        return "-"
+    if re.match(r"\d+[.)]\s", start):
+        return "1"
+    return "|" if start.startswith("|") else line
+
+
+def blocks(text: str) -> str:
+    kind, out = block_kind, []
+    for line in filter(str.strip, text.splitlines()):
+        if out and not (kind(line) in ("-", "1", "|") and kind(line) == kind(out[-1])):
+            out.append("")
+        out.append(line)
+    return "\n".join(out)
+
+
 def rows(path, section=None):
     try:
         text = path.read_text(encoding="utf-8")

@@ -6,7 +6,7 @@ answers. The commands are the ones herdr had, so the engine's calls stay as they
   hc run [--bg] [--name N] [--label k=v]... [--cwd DIR] [--parent T --outlive-parent --no-parent --no-notify] CMD ARG...
   hc get <t>                 one terminal as JSON (exit 1: there is none)
   hc ls [--all] [--label k=v] [--json]   the live terminals (--all: ended ones too) as JSON
-  hc read [--lines N] <t>    its screen and history as text
+  hc read [--lines N] [--drawn SECONDS] <t>   its screen and history as text (--drawn: wait that long for a first screen)
   hc send <t> <text>         paste the text and press Enter
   hc keys <t> <key>...       press keys: enter, esc, up, down, left, right, tab, ctrl+c, or a character
   hc attach [--history N] <t>   put this terminal on it (ctrl+\\ detaches)
@@ -267,12 +267,13 @@ def call(argv, timeout=None):
         return 0, json.dumps({"terminals": (r or {}).get("terminals", [])}) + "\n", ""
     if cmd in ("ping", "shutdown"):
         return done(ask({"cmd": cmd}, timeout=timeout))
-    o, rest = opts(args, {"lines"})
+    o, rest = opts(args, {"lines", "drawn"})
     if not rest:
         return 1, "", f"hc: {cmd} needs a terminal name"
     name = rest[0]
     if cmd == "read":
-        r = ask({"cmd": "read", "name": name, "lines": int((o.get("lines") or ["0"])[0] or 0)}, timeout=timeout)
+        r = ask({"cmd": "read", "name": name, "lines": int((o.get("lines") or ["0"])[0] or 0), "drawn": int((o.get("drawn") or ["0"])[0] or 0)},
+                timeout=timeout)
         return (0, r["text"], "") if r and r.get("ok") else done(r)
     if cmd == "get":
         return done(ask({"cmd": "get", "name": name}, timeout=timeout))

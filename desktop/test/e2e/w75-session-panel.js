@@ -90,7 +90,7 @@ print(json.dumps({'decision': d, 'items': [a, b, c]}))`));
     await T.until('the item says what you answered', `document.querySelector('${PANEL} [data-progress-item="${rows.items[0]}"]')?.textContent.includes(${JSON.stringify(`You answered: ${ANSWER}`)})`, 10000);
     assert.deepEqual(JSON.parse(py(`import json\nx = db.with_task(g, lambda c: db.rows(c, "SELECT state, answer FROM progress WHERE id = ?", ('${rows.items[0]}',)))[0]\nprint(json.dumps([x['state'], x['answer']]))`)),
       ['assumed', ANSWER], 'the answer is kept on the item, which stays assumed until the session updates it');
-    assert.ok(await T.js(`return /Plan/.test(document.querySelector('#status').textContent)`), 'the status bar says where the answer went');
+    await T.until('the status bar says where the answer went', `/Plan/.test(document.querySelector('#status').textContent)`, 15000);
     await T.shot('w75-assumed-answered');
   }));
 };

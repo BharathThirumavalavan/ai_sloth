@@ -1,24 +1,14 @@
 #!/usr/bin/env python3
 import json
-import re
 import sys
 
+from note_words import blocks
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.text import Text
 
 KINDS = {"info": ("Result", "bold green"), "question": ("Decision needed", "bold yellow"),
          "approve": ("Waiting for your yes", "bold magenta")}
-
-
-def blocks(text):
-    kind = lambda l: "-" if l.lstrip().startswith(("- ", "* ")) else "1" if re.match(r"\s*\d+[.)]\s", l) else "|" if l.lstrip().startswith("|") else l
-    out = []
-    for line in (l for l in text.splitlines() if l.strip()):
-        if out and not (kind(line) in ("-", "1", "|") and kind(line) == kind(out[-1])):
-            out.append("")
-        out.append(line)
-    return "\n".join(out)
 
 
 def render(console, note):

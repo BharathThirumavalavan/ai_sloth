@@ -3,12 +3,15 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 addEventListener('error', (event) => ipcRenderer.send('renderer:error', { message: event.message, stack: event.error?.stack }));
 addEventListener('unhandledrejection', (event) => ipcRenderer.send('renderer:error', { message: String(event.reason), stack: event.reason?.stack }));
 
+addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.system = process.platform; });
+
 const pathOf = (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } };
 
 contextBridge.exposeInMainWorld('sloth', {
   info: () => ipcRenderer.invoke('info'),
   call: (cmd, args) => ipcRenderer.invoke('bridge', cmd, args || {}),
   onChanged: (fn) => ipcRenderer.on('changed', (_e, paths) => fn(Array.isArray(paths) ? paths : [])),
+  onSaid: (fn) => ipcRenderer.on('said', (_e, item) => fn(item)),
   onTasksChanged: (fn) => ipcRenderer.on('tasks:changed', () => fn()),
   onTerminalsChanged: (fn) => ipcRenderer.on('terminals:changed', (_e, t) => fn({ name: String(t?.name || ''), status: t?.status || null })),
   files: {
@@ -24,6 +27,8 @@ contextBridge.exposeInMainWorld('sloth', {
   copy: (text) => ipcRenderer.invoke('copy', text),
   reveal: (repo, file) => ipcRenderer.invoke('reveal', repo, file),
   checkSyntax: (lang, text) => ipcRenderer.invoke('syntax:check', lang, text),
+  rest: () => ipcRenderer.send('rest'),
+  wake: () => ipcRenderer.send('wake'),
   win: (what) => ipcRenderer.send('win', ['min', 'max', 'top'].includes(what) ? what : 'close'),
   tabWindow: (tab, at) => ipcRenderer.invoke('tab:window', tab, at),
   tabTake: (from, gid, key) => ipcRenderer.invoke('tab:take', from, gid, key),
@@ -35,7 +40,7 @@ contextBridge.exposeInMainWorld('sloth', {
   saveSecret: (name, value, shared) => ipcRenderer.invoke('secrets:save', name, value, shared),
   removeSecret: (name, shared) => ipcRenderer.invoke('secrets:remove', name, shared),
   restartSession: (role, model, effort) => ipcRenderer.invoke('session:restart', role, model, effort),
-  sessionsBack: () => ipcRenderer.invoke('sessions:back'),
+  sessionsAway: () => ipcRenderer.invoke('sessions:away'),
   shells: { list: () => ipcRenderer.invoke('shell:list'), add: (folder) => ipcRenderer.invoke('shell:new', folder), close: (name) => ipcRenderer.invoke('shell:close', name) },
   term: {
     open: (role, cols, rows) => ipcRenderer.invoke('term:open', role, cols, rows),

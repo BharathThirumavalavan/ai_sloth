@@ -5,6 +5,7 @@ module.exports = (step, T) => {
   const CHIP = (id) => `.view-rules [data-level="${id}"]`;
   const onScreen = (sel) => `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`;
   const pick = async (id, word) => {
+    await T.until('the last menu is gone', `!document.querySelector('[role=menu]')`);
     await T.click(CHIP(id));
     await T.click(`[role=menu] [data-value="${word}"]`);
     await T.until(`${id} shows ${word}`, `document.querySelector('${CHIP(id)}')?.textContent.includes(${JSON.stringify(word === 'block' ? 'Blocks' : 'Warns')})`, 8000);

@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -175,9 +177,77 @@ finally:
 counts = team_counts(ODD)
 check("team changes count lines of small untracked text files only; a binary or a big one is ?",
       (counts["small.txt"], counts["bin.dat"], counts["big.txt"]), ("2", "?", "?"))
+COUNT, CTG = new_repo("count", {"a.txt": "one\n", "b.txt": "one\n"})
+ran = Counter()
+real_numstat = bridge.SCM.numstat
+
+
+def counted_numstat(repo: str) -> dict:
+    ran["numstat"] += 1
+    return real_numstat(repo)
+
+
+def tracked_counts() -> tuple[dict, int]:
+    bridge.SCM.STATUS.clear()
+    rows = bridge.SCM.team_changes(bridge.slashed(COUNT), bridge.SCM.changes_of(bridge.slashed(COUNT)))
+    return {row[0]: row[2:4] for row in rows}, ran["numstat"]
+
+
+bridge.SCM.numstat = counted_numstat
+check("line counts: a clean repository needs no count", tracked_counts(), ({}, 0))
+(COUNT / "a.txt").write_bytes(b"one\ntwo\n")
+first = tracked_counts()
+check("line counts: asked again with nothing changed, the first count is used again",
+      (tracked_counts(), first[1]), (first, 1))
+(COUNT / "a.txt").write_bytes(b"one\ntwo\nthree\n")
+second = tracked_counts()
+check("line counts: another edit to a file already changed is counted afresh",
+      (second[1], second[0] != first[0]), (2, True))
+ggit(COUNT, "commit", "-q", "-am", "more")
+(COUNT / "a.txt").write_bytes(b"one\n")
+third = tracked_counts()
+check("line counts: after a commit the count is against the new commit", (third[1], third[0] != second[0]), (3, True))
+bridge.SCM.COUNTS.clear()
+bridge.SCM.numstat = lambda repo: {}
+tracked_counts()
+bridge.SCM.numstat = counted_numstat
+check("line counts: a count that failed is not remembered", tracked_counts()[0], third[0])
+bridge.SCM.numstat = real_numstat
+TREE = D / "count" / "linked"
+ggit(COUNT, "worktree", "add", "-q", "-b", "linked", str(TREE))
+own, shared = bridge.SCM.git_folders(bridge.slashed(TREE), (TREE / ".git").resolve())
+check("git folders: a worktree has its own folder and shares the main one",
+      (own.name, shared.resolve(), bridge.SCM.git_folders(bridge.slashed(COUNT), (COUNT / ".git").resolve())),
+      ("linked", (COUNT / ".git").resolve(), ((COUNT / ".git").resolve(), (COUNT / ".git").resolve())))
+
 bridge.SCM.UNTRACKED_COUNTED = 0
 check("team changes stop counting after the first untracked files, so thousands of them stay fast",
       set(team_counts(ODD).values()), {"?"})
+
+EDITED, EG = new_repo("edited", {"a.txt": "a\n"})
+(EDITED / "a.txt").write_text("changed\n")
+before = bridge.scm("g", EG)["touched"]
+time.sleep(0.05)
+(EDITED / "a.txt").write_text("changed again\n")
+check("a second edit to a changed file counts as newer, so Source Control's dot shows", bridge.scm("g", EG)["touched"] > before, True)
+
+
+def first_answer(group: Path, request: dict) -> dict:
+    window = subprocess.Popen(portable.system.script_command(HERE.parent / "bridge.py", "g", str(group)),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
+    too_long = threading.Timer(20, window.kill)
+    too_long.start()
+    window.stdin.write(json.dumps(request) + "\n")
+    window.stdin.flush()
+    said = window.stdout.readline()
+    too_long.cancel()
+    window.stdin.close()
+    window.wait(20)
+    return json.loads(said or "{}")
+
+
+check("a request that runs git is answered while the window sends nothing more",
+      [f["name"] for f in first_answer(EG, {"id": 1, "cmd": "files_list", "args": {}}).get("result", {}).get("entries", [])], ["a.txt"])
 
 print(f"\n{results['passed']} passed, {results['failed']} failed")
 sys.exit(1 if results["failed"] else 0)

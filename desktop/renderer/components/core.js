@@ -29,7 +29,13 @@
 
   const still = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+  // Reading a style makes the browser work out the whole page's styles, and a spring never changes.
+  const springs = new Map();
   function spring(name) {
+    if (!springs.has(name)) springs.set(name, readSpring(name));
+    return { ...springs.get(name) };
+  }
+  function readSpring(name) {
     const [stiffness, ratio] = getComputedStyle(document.documentElement).getPropertyValue(`--spring-${name}`).trim().split(/\s+/).map(Number);
     if (!stiffness) throw new Error(`no M3 spring --spring-${name}: is tailwind.css loaded?`);
     return { type: 'spring', stiffness, damping: 2 * ratio * Math.sqrt(stiffness), mass: 1 };
@@ -97,6 +103,18 @@
     el.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') down(); });
     el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
     return el;
+  }
+  function onPress(el, act) {
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) act(e); });
+    el.addEventListener('click', (e) => { if (e.pointerType !== 'mouse') act(e); });
+  }
+  // A hidden window draws no frames, so the timer ends the wait there.
+  const painted = () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 50); });
+  async function answerFirst(el, work) {
+    el.dataset.state = 'pressed';
+    await painted();
+    delete el.dataset.state;
+    return work();
   }
   const pressShapes = (selector) => document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.(selector); if (el) pressMorph(el); }, true);
 
@@ -265,5 +283,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, wearArea, onTop, tooltip, tooltipEl, hideTooltip: () => hideTooltip() });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, onPress, painted, answerFirst, pressShapes, enter, arrowTarget, onArrows, wearArea, onTop, tooltip, tooltipEl, hideTooltip: () => hideTooltip() });
 })(window);

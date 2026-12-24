@@ -31,7 +31,7 @@ module.exports = (step, T) => {
     await type(`@doc:${slug}#`);
     await press('Escape');
     assert.equal(await T.js(`return msg.value`), `See doc:${slug}#L12 and doc:${slug} `, 'Esc at the line step keeps the whole doc');
-    await T.js(`msg.value = ''; grow(); return 1`);
+    await T.js(`msg.value = ''; sendReady(); return 1`);
   });
 
   step('W50 a sent message shows doc, comment and file addresses with the link look addresses already get', async () => {

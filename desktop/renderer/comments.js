@@ -45,6 +45,7 @@ function toggleFold(id) {
 async function refreshComments() {
   if (document.hidden) return;
   const r = await api.call('comments_list', {});
+  Panes.said('comments', r?.ok ? '' : r?.error || r?.status);
   if (!r?.ok) return;
   const key = JSON.stringify(r.comments);
   if (key === CM.key) return;
@@ -176,7 +177,7 @@ const liveChat = (name) => (name && liveChats().some((c) => c.name === name) ? n
 function goesTo(pick) {
   const chats = liveChats();
   return withId(M3.dropdown({ label: 'Goes to', value: liveChat(pick) || '', placeholder: chats.length ? 'Pick a session' : 'No session running', disabled: !chats.length,
-    options: chats.map((c) => [c.name, c.label, c.icon]) }), null, { 'data-goes-to': '' });
+    options: chats.map((c) => [c.name, c.state === 'stopped' ? `${c.label} (stopped)` : c.label, c.icon]) }), null, { 'data-goes-to': '' });
 }
 function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Comment', head = null, to, onSave, onCancel, onInput }) {
   const box = h('textarea', { class: 'rv-in', rows: 2, placeholder, 'aria-label': placeholder });

@@ -2,7 +2,7 @@ const { execFileSync } = require('child_process');
 
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
-  const git = (...a) => execFileSync('git', ['-C', fx.repo, ...a], { encoding: 'utf8' });
+  const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
   const FILE = 'sync/open.txt', DEEP = 'sync/deep/inner/t.txt';
   const model = `D.open.get('file:${FILE}')?.model`;
 

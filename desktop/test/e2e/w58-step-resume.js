@@ -24,7 +24,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(sp, JSON.stringify(['chat3']));
     process.env.AI_SLOTH_CLI = fx.fakeCommand('w58-back.py', log);
     try {
-      assert.deepEqual(await T.js('return window.sloth.sessionsBack()'), { ok: true, back: ['chat2'] }, 'the running session comes back; chat3 the user stopped and chat4 never started do not');
+      assert.deepEqual(await T.js('const { away } = await window.sloth.sessionsAway(); await bringSessionsBack(); return away'), ['chat2'], 'the running session comes back; chat3 the user stopped and chat4 never started do not');
       assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} chat2\n`, 'by the usual resume, which finds its session in the task database');
     } finally {
       delete process.env.AI_SLOTH_CLI;

@@ -6,6 +6,25 @@ module.exports = (step, T) => {
   const ISL = `document.querySelector('[data-island]')`;
   const row = (at, agent, working_on, state) => `${JSON.stringify({ at, agent, parent: 'chat1', working_on, progress: null, from_message: null, state })}\n`;
 
+  step('W89 the live island says Working while the session itself works, and Idle once it stops', async () => {
+    const says = (word, spins) => async () => {
+      await T.js('return refreshTeam(true)');
+      return T.js(`const e = ${ISL}; return !!e && !e.hidden && e.querySelector('.isl-word').textContent === '${word}' && e.querySelector('.isl-spin').hidden === ${!spins} && e.querySelector('.isl-idle').hidden === ${spins}`);
+    };
+    await T.openSession();
+    try {
+      T.states({ [T.SESSION]: 'idle' });
+      await T.until('Idle with its dot at first', says('Idle', false), 10000);
+      T.states({ [T.SESSION]: 'working' });
+      await T.until('Working with the spinner, with no helper agent', says('Working', true), 10000);
+      await shot('w89-island-working');
+      T.states({ [T.SESSION]: 'idle' });
+      await T.until('Idle again', says('Idle', false), 10000);
+    } finally {
+      T.states({ [T.SESSION]: 'idle' });
+    }
+  });
+
   step('W89 the live island: a pill at the chat\'s top right; hover shows the goal; a click opens goal, agents, last decision and last parked; a parked line pops it out', async () => {
     const keep = {}, files = ['group.json', 'progress.jsonl', 'docs/parked.md', 'docs/goals/chat1.md'];
     for (const f of files) keep[f] = fs.existsSync(path.join(fx.g, f)) ? fs.readFileSync(path.join(fx.g, f), 'utf8') : null;
@@ -29,7 +48,7 @@ module.exports = (step, T) => {
       await T.openSession();
       await T.until('the island with one agent working and the goal checks 0/1', `!${ISL}.hidden && ${ISL}.querySelector('.isl-word').textContent === '1 agent working' && ${ISL}.querySelector('.isl-goal').textContent === 'flag0/1'`, 10000);
       const rest = await T.js(`const r = ${ISL}.querySelector('.isl').getBoundingClientRect(), c = document.querySelector('#chat-col').getBoundingClientRect();
-        return [Math.round(r.height), c.right - r.right <= 24 && c.right - r.right >= 8, r.top - c.top <= 16, getComputedStyle(${ISL}.querySelector('.isl-a')).opacity, ${ISL}.querySelector('.isl-head').getAttribute('aria-expanded'),
+        return [${ISL}.querySelector('.isl').offsetHeight, c.right - r.right <= 24 && c.right - r.right >= 8, r.top - c.top <= 16, getComputedStyle(${ISL}.querySelector('.isl-a')).opacity, ${ISL}.querySelector('.isl-head').getAttribute('aria-expanded'),
           ${ISL}.querySelector('.isl-head').getAttribute('aria-label').includes('0 of 1 goal checks done')]`);
       assert.deepEqual(rest, [32, true, true, '0', 'false', true], 'a 32 px chip at the top right of the chat, the title folded away, the goal checks in its name');
       const look = await T.js(`const s = getComputedStyle(${ISL}.querySelector('.isl')), f = getComputedStyle(document.querySelector('#chat-box'), '::before');

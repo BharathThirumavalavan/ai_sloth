@@ -77,7 +77,7 @@ print(json.dumps([task_docs.add(g, "agent:chat2", "Ideas for the reminder", "# I
     await T.until('a card per running session', `Tabs.active()?.key === 'sessions' && !!document.querySelector('[data-session="chat4"]')`, 10000);
     assert.deepEqual(await T.js(`return ${innerIds('.egroup.focus')}`), [], 'no inner session id on the Sessions board');
     await T.click('#chat-new');
-    await T.until('the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"]')`, 10000);
+    await T.until('the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
     await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
     await T.until('the Type menu', `!!document.querySelector('[role=menu] [data-value="brainstorm"]')`, 10000);
     await T.click('[role=menu] [data-value="brainstorm"]');

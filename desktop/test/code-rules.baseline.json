@@ -63,7 +63,7 @@
     "calls-itself": 2
   },
   "scm.js": {
-    "calls-itself": 2
+    "calls-itself": 1
   },
   "settings.css": {
     "font-outside-theme": 2

@@ -131,7 +131,8 @@
     arm();
   }
 
-  const NOTE = { n: 0, of: new Map() };
+  // An old alert outlives a reload; its number must never match a new one.
+  const NOTE = { n: Date.now(), of: new Map() };
   const clip = (text, n) => { const s = String(text || '').trim().replace(/\s+/g, ' '); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 
   function desktop({ source, icon, title, body, buttons = [], onClick, onButton }) {
@@ -152,7 +153,15 @@
     else n.onClick?.();
   }
 
-  const api = { paintBar, readPulls, remember, toggleMessages, desktop, pin, unpin };
+  const kept = () => MSG.list.map(({ source, icon, title, text, at, unread }) => ({ source, icon, title, text, at, unread }));
+  function restore(notices) {
+    if (!notices.length) return;
+    MSG.list = notices.map((m) => ({ ...m, buttons: [], onClick: () => go('chat') }));
+    bellEl();
+    paintMessages();
+  }
+
+  const api = { paintBar, readPulls, kept, restore, remember, toggleMessages, desktop, pin, unpin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;

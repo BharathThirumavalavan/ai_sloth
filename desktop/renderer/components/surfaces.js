@@ -63,9 +63,10 @@
     Promise.resolve(work).then(done, done);
     return work;
   }
-  function loadingOver(host, work, delay = 200) {
-    const veil = h('div', { 'data-loading': '', class: 'absolute inset-0 z-10 grid place-items-center' }, loadingIndicator({ contained: true }));
-    const timer = setTimeout(() => { if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.append(veil); }, delay);
+  function loadingOver(host, work, label) {
+    const veil = h('div', { 'data-loading': '', class: `absolute inset-0 z-10 grid place-items-center ${label ? 'bg-surface' : ''}` }, label ? loadingBlock(label) : loadingIndicator({ contained: true }));
+    const show = () => { if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.append(veil); };
+    const timer = label ? show() : setTimeout(show, 50);
     const done = () => { clearTimeout(timer); veil.remove(); };
     Promise.resolve(work).then(done, done);
     return work;

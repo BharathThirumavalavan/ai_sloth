@@ -153,6 +153,12 @@ put("config/steps/plan.json", {"id": "plan", "instruction": "Mine.", "may_change
 ok("names: an edited copy without names keeps the shipped names", steps.session_name("plan", set()) in {"Blueprint", "Compass"})
 (MINE / "plan.json").unlink()
 ok("names: the names stay out of the session's prompt", "Megamind" not in steps.prompt({"id": "plan", "name": "Plan", "names": ["Megamind"], "instruction": "x"}))
+put("config/steps/plan.json", {"id": "plan", "instruction": "Mine.", "may_change_code": False, "icon": "map"})
+edited = steps.icons()["plan"]
+(MINE / "plan.json").unlink()
+ok("icons: an edited copy's icon shows at once, and goes with the copy",
+   (edited, steps.icons()["plan"] != "map") == ("map", True))
+ok("icons: an unknown type has the chat icon", steps.icons()["no-such-type"] == "chat_bubble")
 real_schema = json.loads((REAL / "schema" / "step.schema.json").read_text())
 ok("names: each shipped type has at least 10 different names, none a type's own name; Brainstorm has Megamind",
    all(len(set(s["names"])) == len(s["names"]) >= 10 and not {x["name"] for x in real} & set(s["names"]) for s in real)

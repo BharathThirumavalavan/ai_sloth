@@ -76,7 +76,7 @@ def unexplained(text: str) -> list[str]:
     with tempfile.TemporaryDirectory() as folder:
         note = Path(folder) / "note"
         note.write_text(MESSAGE_LINK.sub(r"\1", text) + "\n", encoding="utf-8", newline="\n")
-        done = subprocess.run(system.script_command(readable, "lint", str(note)), stdout=subprocess.PIPE,
+        done = subprocess.run(system.script_command(readable, "lint", str(note)), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", check=False)
     said = done.stdout.rstrip("\n").removeprefix("labels a reader cannot look up: ")
     return [f"Unexplained terms: {said}. Say what each is where it first appears, for example "
@@ -91,7 +91,7 @@ def asks_yes(task: TaskRecord, text: str) -> list[str]:
             f"group.sh card {task.issue} <spec.json> by:<your name>. Take the request out of this text."]
 
 
-def readable(text: str, *, tables: bool = False) -> list[str]:
+def wording(text: str, *, tables: bool = False) -> list[str]:
     problems = one_shape_bullets(text) if tables else []
     if has_line(POINTS_BACK, text):
         problems.append("It points to something the user may not have seen ('above', 'as discussed', 'the earlier "
@@ -100,7 +100,11 @@ def readable(text: str, *, tables: bool = False) -> list[str]:
     if has_line(ICON_ALONE, text):
         problems.append("A table cell holds a status icon alone. Give every status an icon plus a word: "
                         "✅ passed, ❌ failed.")
-    return problems + unexplained(text)
+    return problems
+
+
+def readable(text: str, *, tables: bool = False) -> list[str]:
+    return wording(text, tables=tables) + unexplained(text)
 
 
 def filler(text: str) -> list[str]:
