@@ -638,6 +638,7 @@ const showChatBeside = () => sessionsRun() && setLayout(Layout.placeBeside(S.lay
 function syncChatTab() {
   const ran = S.sessionsRan, running = sessionsRun(), g = Layout.groupOf(S.layout, CHAT_TAB.key);
   S.sessionsRan = running;
+  paintNoSession();
   if (TORN) return;
   if (!running && g) setLayout(Layout.close(S.layout, g.id, CHAT_TAB.key));
   else if (running && !g && (ran === false || (ran === undefined && !S.layout.groups.some((x) => x.tabs.length)))) setLayout(withChat(S.layout));
