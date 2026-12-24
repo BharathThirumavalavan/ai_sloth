@@ -92,8 +92,9 @@ function pickOne({ headline, hook, items, empty = 'Nothing to pick.' }) {
   return new Promise((resolve) => {
     let answer = null;
     const list = items.length > 0 && M3.list({ label: headline, items, onSelect: (id) => { answer = id; d.closeDialog(); } });
-    const d = scmDialog({ headline, hook, content: [list ? h('div', { class: 'max-h-72 overflow-auto' }, list) : dialogText(empty)], actions: [cancelButton(() => d)], onClose: () => resolve(answer) });
-    if (list) list.querySelector('[tabindex="0"]')?.focus();
+    const rows = list ? [...list.children] : [], search = rows.length > M3.SHOWN_WITHOUT_SEARCH && M3.searchOver(rows, (r) => r.textContent.toLowerCase());
+    const d = scmDialog({ headline, hook, content: [search && h('div', { class: 'rounded-full border border-outline-variant' }, search.find), list ? h('div', { class: search ? 'h-40 overflow-auto' : 'max-h-72 overflow-auto' }, list, search && search.none) : dialogText(empty)], actions: [cancelButton(() => d)], onClose: () => resolve(answer) });
+    (search ? search.find.querySelector('input') : list && list.querySelector('[tabindex="0"]'))?.focus();
   });
 }
 
@@ -608,8 +609,8 @@ function onScmClick(e) {
   if (pick) return M3.answerFirst(pick, () => { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); });
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
   if (file) {
-    const { repo, path, letter, stage = null, from = null } = file.dataset, how = howOpened(e, 'side');
-    return M3.answerFirst(file, () => showDiff({ repo, path, letter, stage: stage || null, from: from || null }, how));
+    const how = howOpened(e, 'side');
+    return M3.answerFirst(file, () => dragOf(file).open(how));
   }
   return null;
 }

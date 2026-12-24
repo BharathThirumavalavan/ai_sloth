@@ -192,11 +192,30 @@
     return close;
   }
 
-  function menu({ items = [], label, header, onClose, onPick } = {}) {
+  const SHOWN_WITHOUT_SEARCH = 5;
+  const wordsOf = (row) => row.querySelector('.flex-1').textContent.toLowerCase();
+  function searchOver(rows, wordsIn = wordsOf) {
+    const none = h('div', { class: 'flex h-7 items-center px-3 text-label-large text-on-surface-variant', role: 'status', hidden: true, text: 'Nothing matches.' });
+    const narrow = ({ text }) => {
+      const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+      for (const r of rows) r.hidden = !words.every((w) => wordsIn(r).includes(w));
+      none.hidden = rows.some((r) => !r.hidden);
+    };
+    const find = root.M3.searchField({ placeholder: `Search all ${rows.length}`, label: 'Search the list', onChange: narrow });
+    find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); rows.find((r) => !r.hidden && !r.disabled)?.click(); } });
+    return { find, none };
+  }
+  function searchedRows(rows) {
+    const { find, none } = searchOver(rows);
+    return [h('div', { class: 'shrink-0 p-1 pb-2', 'data-menu-search': '' }, find), h('div', { class: 'flex h-35 flex-col overflow-y-auto', 'data-menu-list': '' }, rows, none)];
+  }
+
+  // choices: a list to pick from, which gets a search past five; a list of actions never does.
+  function menu({ items = [], label, header, choices = false, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
       class: 'box-border flex min-w-44 max-w-md flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' },
     header && h('div', { class: 'flex min-w-0 items-center gap-3 px-3 pb-2 pt-2' }, header), header && h('div', { role: 'separator', class: 'mx-2 mb-1 h-px shrink-0 bg-outline-variant' }));
-    const rows = [];
+    const rows = [], searched = choices && items.filter((it) => it !== 'divider').length > SHOWN_WITHOUT_SEARCH;
     let sub = null;
     const closeSub = () => { sub?.close?.(); sub = null; };
     const picked = () => { el.close?.(); onPick?.(); };
@@ -210,6 +229,7 @@
       row.setAttribute('aria-expanded', 'true');
     };
     for (const it of items) {
+      if (it === 'divider' && searched) continue;
       if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
@@ -228,20 +248,23 @@
       rows.push(row);
       el.append(row);
     }
+    if (searched) el.append(...searchedRows(rows));
     el.addEventListener('keydown', (e) => {
-      const live = rows.filter((r) => !r.disabled), i = live.indexOf(document.activeElement);
+      const live = rows.filter((r) => !r.disabled && !r.hidden), i = live.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); arrowTarget(live, i, e.key === 'ArrowDown' ? 1 : -1)?.focus(); }
       else if (e.key === 'ArrowRight' && document.activeElement?.getAttribute('aria-haspopup') === 'menu') { e.preventDefault(); document.activeElement.click(); }
       else if (e.key === 'ArrowLeft' && onPick) { e.preventDefault(); el.close?.(); }
-      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      else if (e.key.length === 1 && !e.target.matches('input') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const letter = e.key.toLowerCase();
-        [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => r.querySelector('.flex-1').textContent.toLowerCase().startsWith(letter))?.focus();
+        [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => wordsOf(r).startsWith(letter))?.focus();
       }
     });
     el.open = (anchor, opts = {}) => {
       el.keeps = (t) => !!sub && (sub.contains(t) || !!sub.keeps?.(t));
       el.close = popover(el, anchor, { ...opts, onClose: () => { closeSub(); onClose?.(); }, keep: el.keeps });
-      (rows.find((x) => !x.disabled && x.getAttribute('aria-checked') === 'true') || rows.find((x) => !x.disabled))?.focus();
+      const current = rows.find((x) => !x.disabled && x.getAttribute('aria-checked') === 'true');
+      current?.scrollIntoView({ block: 'nearest' });
+      (el.querySelector('[data-menu-search] input') || current || rows.find((x) => !x.disabled))?.focus();
     };
     return el;
   }
@@ -289,13 +312,13 @@
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
     name && icon(name, { size: 24, cls: 'shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
-  function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
+  function dialog({ icon: name, headline, label = headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
       (name || headline) && dialogHeader({ icon: name, headline }),
       body && h('div', { class: 'whitespace-pre-line text-body-medium text-on-surface-variant', text: body }),
       actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));
     const scrim = h('div', { class: 'absolute inset-0 bg-scrim/60' });
-    const el = h('dialog', { class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
+    const el = h('dialog', { 'aria-label': label, class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
       h('div', { class: 'relative flex size-full items-center justify-center p-6' }, scrim, panel));
     el.panel = panel;
     el.openDialog = () => {
@@ -342,5 +365,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, segmentedList, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, segmentedList, floatingCard, popover, menu, searchOver, SHOWN_WITHOUT_SEARCH, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

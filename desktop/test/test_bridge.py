@@ -333,7 +333,7 @@ check("only a first line written as a heading (#, or bold as a whole), or a mess
                                                 "## Result\nMore.", "**All tests pass**\nMore.", "| a | b |", "")],
       [False, False, False, False, True, True, True, True])
 check("a numbered list stays one list, so it counts 1, 2, 3 and not 1, 1, 1",
-      bridge.blocks("Three questions:\n1. One?\n2. Two?\n3) Three?\nThe end."), "Three questions:\n\n1. One?\n2. Two?\n3) Three?\n\nThe end.")
+      bridge.chat_line.blocks("Three questions:\n1. One?\n2. Two?\n3) Three?\nThe end."), "Three questions:\n\n1. One?\n2. Two?\n3) Three?\n\nThe end.")
 (D / "calls.jsonl").unlink(missing_ok=True)
 check("answering the asked question names it from its card fields",
       (bridge.answer_question("sloth-q", Q, 3, pick("Emails only"))["ok"], bridge.DB.list_activity(Q)[-1]["what"]),
@@ -532,6 +532,13 @@ bridge.R.SET.CONFIG = D / "config.json"
 SENT = [{"at": "2026-11-27T14:00:00Z", "text": "is it built?"}, {"at": "2026-11-27T14:01:00Z", "text": "explain the retry in detail"}]
 REPLY = [{"at": "2026-11-27T14:00:30Z", "from": "chat1", "kind": "info", "text": "**Built**", "re": 1},
          {"at": "2026-11-27T14:03:30Z", "from": "chat1", "kind": "info", "text": "**The retry**\nReport: retry", "re": 2, "form": "detail", "report": "reports/retry.md"}]
+HANDED = {"at": "2026-11-27T14:00:05Z", "from": "chat1", "kind": "info", "report": "C:\\work\\r.md",
+          "text": "What happened:\n**Built**\n- one\n- two\n\n**Nothing needed.**", "files": [], "picture": {"kind": "unknown"}}
+with tempfile.TemporaryDirectory() as folder:
+    (Path(folder) / "inbox.jsonl").write_text(json.dumps(HANDED) + "\n", encoding="utf-8")
+    handed = bridge.chat_line.shown(Path(folder), HANDED)
+read_later = bridge.chat_items([HANDED], [], [], None, bridge.team_words)[0]
+check("a reply handed straight to the window looks the same as when it is read from the file", handed, {k: v for k, v in read_later.items() if k != "picture"})
 said = lambda notes, now: [(i["type"], i.get("unanswered"), i.get("waited"), i.get("late_at"), i.get("form")) for i in bridge.chat_items(notes, SENT, [], None, lambda b, t: b, now=now)]
 check("chat_items: a line no note answers is marked with how long it waited and when it is late; an answered one is not",
       said(REPLY[:1], "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", True, 180, "2026-11-27T14:01:30Z", None)])
@@ -1655,6 +1662,10 @@ check("an old item with no session goes to the session its step names; one that 
       (got, bridge.PI.answers_waiting(SB, "chat1"), bridge.PI.answers_waiting(SB, "chat2"), bridge.PI.answers_waiting(SB, "chat2")),
       ({"ok": True, "status": "Build gets your answer at its next message: Build is not running"}, "",
        "About your assumption \"Old item from before sessions were kept\": Yes", ""))
+with mock.patch.object(bridge.ST, "tell_terminal", side_effect=TimeoutError):
+    got = bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-2", "answer": "Maybe"})
+check("an answer that may have arrived is not sent a second time at the next message, and the user is told to look",
+      (got["status"].partition(". ")[2], bridge.PI.answers_waiting(SB, "chat2")), ("Your message may have arrived: look at the session before you send it again.", ""))
 check("an empty answer, or an item that is not assumed, is not sent",
       (bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-1", "answer": "  "})["ok"],
        bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-9", "answer": "x"})["ok"]), (False, False))

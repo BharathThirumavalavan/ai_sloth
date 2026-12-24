@@ -811,7 +811,7 @@ async function pressChat(name) {
   await M3.painted();
   if (S.chatWith === name) pickChat(name);
 }
-const typeDefaults = (type) => ({ model: familyOf(type.model) || 'sonnet',
+const typeDefaults = (type) => ({ model: modelPick(type.model) || 'sonnet',
   effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code });
 async function startChat(label, args) {
   S.opening = label;
@@ -871,7 +871,7 @@ async function newChat(after, parked = null) {
 async function sendHandoff(anchor, it) {
   const others = (S.team?.chats || []).filter((c) => c.name !== it.from && !c.ending);
   const give = async (c) => { const r = await api.call('handoff_give', { name: c.name, file: it.file }); say(r); if (r.ok) pickChat(c.name); };
-  return M3.menu({ label: 'Send the handoff to', items: [
+  return M3.menu({ label: 'Send the handoff to', choices: true, items: [
     { label: 'New session…', value: 'new', onClick: () => newChat(it.file) },
     ...(others.length ? ['divider'] : []),
     ...others.map((c) => ({ label: `${c.label}, ${sessionLook(c)[1].toLowerCase()}`, disabled: c.state === 'stopped', value: `chat:${c.name}`, onClick: () => give(c) }))] }).open(anchor);
@@ -1308,7 +1308,7 @@ async function start() {
   refreshTeam();
   Statusbar.readPulls();
   syncShells();
-  bringSessionsBack();
+  if (!Rest.woke) bringSessionsBack();
   readModels();
   paintSecrets();
   api.term.onData(() => {

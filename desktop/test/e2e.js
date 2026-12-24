@@ -1481,10 +1481,9 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   const search = (q) => js(`const i = document.querySelector('#search-panel .sr-q'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true }))`);
   const toggle = (opt) => click(`#search-panel [data-opt="${opt}"]`);
   const details = `[document.querySelector('#search-panel .sr-inc').getClientRects().length > 0, document.querySelector('#search-panel .sr-exc').getClientRects().length > 0, document.querySelector('#search-panel .sr-more').getAttribute('aria-expanded'), JSON.parse(localStorage.getItem('sloth-prefs')).searchDetails ?? null]`;
-  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind "…" at first');
-  assert.equal(await js(`return document.querySelector('#search-panel .sr-more').dataset.tip`), 'Toggle Search Details');
+  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind Filter files at first');
   await click('#search-panel .sr-more');
-  assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], '"…" shows them, and the window remembers');
+  assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], 'Filter files shows them, and the window remembers');
   await click('#search-panel .sr-more');
   assert.deepEqual(await js(`return ${details}`), [false, false, 'false', false], 'and folds them again');
   await search('quokka');
@@ -2129,7 +2128,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await until('back, on Chat', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'chat' && document.querySelector('#activity [data-id="chat"]').getAttribute('aria-current') === 'page'`);
   assert.ok(!/Where the task is|What changed, and the files/.test(await text('#side')), 'no description lines');
   states({ [SESSION]: 'working' });
-  await until('the Chats icon\'s hollow ring', `!!document.querySelector('#activity [data-badge="chat"] > .running-ring')`, 10000);
+  await until('the Chats icon\'s running dot', `!!document.querySelector('#activity [data-badge="chat"] > .running-dot')`, 10000);
   const extra = Array.from({ length: 8 }, (_, i) => path.join(fx.repo, 'app', `extra-${i}.js`));
   for (const f of extra) fs.writeFileSync(f, 'export {};\n');
   try {

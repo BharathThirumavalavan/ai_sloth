@@ -7,9 +7,10 @@
   border-radius: 9999px; min-width: 0; flex-shrink: 0; text-align: left;
   background-image: linear-gradient(var(--tree-lit, transparent), var(--tree-lit, transparent)), repeating-linear-gradient(to right, var(--color-outline-variant) 0 1px, transparent 1px var(--tree-indent));
   background-position: calc(var(--tree-pad) + 8px + (var(--lit, 1) - 1) * var(--tree-indent)) 0, calc(var(--tree-pad) + 8px) 0; background-size: 1px 100%, calc(var(--depth) * var(--tree-indent)) 100%; background-repeat: no-repeat; }
-.tree .ft-row:is(.current, [data-picked]):not([data-git], .ft-problem) { align-self: flex-start; max-width: calc(100% - 2 * var(--side-mx, 4px)); }
 .tree-sticky .tree-row { background-image: none; }
 .tree .tree-row:not(:has(> .tree-twisty)) { padding-left: calc(var(--tree-pad) + 20px + var(--depth) * var(--tree-indent)); }
+.tree .ft-row:is(.current, [data-picked]) { margin-left: calc(var(--side-mx, 4px) + var(--depth) * var(--tree-indent)); padding-left: var(--tree-pad); }
+.tree .ft-row:is(.current, [data-picked]):not(:has(> .tree-twisty)) { margin-left: calc(var(--side-mx, 4px) + 12px + var(--depth) * var(--tree-indent)); padding-left: calc(var(--tree-pad) + 8px); }
 .tree-twisty { width: 16px; flex-shrink: 0; color: var(--color-on-surface-variant); }
 .tree-row[aria-expanded] > .tree-twisty::before { content: 'chevron_right'; display: block; transition: transform 220ms var(--ease-standard-decelerate); }
 .tree-row[aria-expanded="true"] > .tree-twisty::before { transform: rotate(90deg); }

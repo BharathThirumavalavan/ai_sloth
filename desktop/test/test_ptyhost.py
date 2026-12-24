@@ -171,6 +171,21 @@ try:
     check("a Windows console's key codes become what a terminal sends: arrows, backspace, an emoji in two halves",
           [ptyctl.console_key(lambda: next(keys)) for _ in range(5)], ["a", "\x1b[A", "\x7f", "", "\ud83d\ude00"])
 
+    slow = D / "slow.py"
+    slow.write_text("import sys, time\nprint('drawn', flush=True)\ntime.sleep(2)\nprint('\\x1b[?2004hopen', flush=True)\nprint('got:' + input(), flush=True)\ntime.sleep(60)\n", encoding="utf-8")
+    claude = D / ("claude.cmd" if system.WINDOWS else "claude")
+    claude.write_text(f'@"{sys.executable}" "{slow}"\n' if system.WINDOWS else f'#!/bin/sh\nexec "{sys.executable}" "{slow}"\n', encoding="utf-8")
+    claude.chmod(0o755)
+    hc("run", "--bg", "--name", "early", str(claude))
+    until(lambda: "drawn" in hc("read", "early")[1])
+    before = time.monotonic()
+    hc("send", "early", "hello")
+    took, screen = time.monotonic() - before, until(lambda: "got:" in hc("read", "early")[1] and hc("read", "early")[1])
+    check("a message for a Claude that is still starting waits until it takes typing, and no longer",
+          (0.5 < took < 6, bool(screen) and screen.index("open") < screen.index("hello")), (True, True))
+    print(f"     waited {took:.1f} s")
+    hc("rm", "early")
+
     pid = json.loads(hc("ping")[1])["pid"]
     hc("run", "--bg", "--name", "t3", *SLEEPER)
     sleeper = json.loads(hc("get", "t3")[1])["pid"]

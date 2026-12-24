@@ -803,7 +803,8 @@ function handlers() {
       await hc('rm', t.name);
       ctx.bridge.call('terminal_record', { name: t.name.slice(ctx.issue.length + 1), event: 'exited' });
     }
-    return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1)).filter((name) => showsShell(ctx, name));
+    const live = all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
+    return { live, here: live.filter((name) => showsShell(ctx, name)) };
   });
   handle('shell:new', async (e, folder) => {
     const ctx = ctxOf(e), name = SHELL_PREFIX + randomUUID();

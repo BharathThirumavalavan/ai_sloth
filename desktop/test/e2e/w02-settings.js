@@ -26,7 +26,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#side').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
       return [m.left >= b.left && m.right <= b.right ? 0 : -1, m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
         head.textContent, getComputedStyle(head).fontSize]`),
-    [0, true, ['Human intervention:24', 'Steps:24', 'Connections:24', 'Tasks:24', 'Appearance:24', 'Lint:24'], 'For every task', '13px'], 'the sections are a list in the side bar');
+    [0, true, ['Human intervention:40', 'Steps:40', 'Connections:40', 'Tasks:40', 'Appearance:40', 'Lint:40'], 'For every task', '13px'], 'the sections are a list in the side bar');
     await T.click('.st-menu [data-id="steps"]');
     await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
     await T.click('.st-menu [data-id="tasks"]');

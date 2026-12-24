@@ -423,14 +423,14 @@ app.whenReady().then(async () => {
 
     await step('status bar: the items in order, only those given, each one clickable, and no level button even when a mode is passed', async () => {
       const r = await js(`const clicks = [];
-        const all = M3.statusBar({ mode: { label: 'LGTM' }, folder: 'ai_sloth', branch: 'main', board: 'Board', session: 42, week: 18, errors: 1, onClick: (n) => clicks.push(n) });
+        const all = M3.statusBar({ mode: { label: 'LGTM' }, folder: 'ai_sloth', branch: 'main', session: 42, week: 18, errors: 1, onClick: (n) => clicks.push(n) });
         document.body.append(all); const h = all.querySelector('[data-item="folder"]').getBoundingClientRect().height;
         const items = [...all.querySelectorAll(':scope > button')]; items.forEach((b) => b.click()); all.remove();
         return [all.querySelector('[data-item="mode"]'), h <= 20,
           items.map((b) => b.textContent), clicks.join(), [...M3.statusBar({ branch: 'main' }).querySelectorAll('button')].map((b) => b.dataset.item)]`);
       assert.deepEqual(r, [null, true,
-        ['ai_sloth', 'fork_rightmain', 'view_kanbanBoard', 'Session 42% | Week 18%', 'cancel1 error'],
-        'folder,branch,board,limits,errors', ['branch']]);
+        ['ai_sloth', 'fork_rightmain', 'Session 42% | Week 18%', 'cancel1 error'],
+        'folder,branch,limits,errors', ['branch']]);
     });
 
     await step('slider: three stops, a label click or an arrow key picks, the fill follows; no value greys it', async () => {
@@ -541,11 +541,11 @@ app.whenReady().then(async () => {
 
     await step('status line: a dim one-line update with its author, time and msg: link, kept apart from the bubbles', async () => {
       const r = await js(`const opened = [], was = M3.openLink, line = M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)' });
-        document.body.append(line); const st = getComputedStyle(line), look = [__rgb(st.color), __rgb(st.backgroundColor), st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
-        M3.openLink = (x) => opened.push(x.ref); line.querySelector('[data-kind=msg]').click(); M3.openLink = was; const text = line.textContent; line.remove();
+        document.body.append(line); const st = getComputedStyle(line), quiet = document.body.appendChild(M3.h('i', { style: { color: 'var(--color-on-surface-variant)' } })), look = [st.color === getComputedStyle(quiet).color, __rgb(st.backgroundColor), st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
+        M3.openLink = (x) => opened.push(x.ref); line.querySelector('[data-kind=msg]').click(); await new Promise((r) => setTimeout(r, 200)); M3.openLink = was; const text = line.textContent; line.remove(); quiet.remove();
         const thread = M3.chatThread([M3.messageBubble({ from: 'user', content: 'a' }), M3.statusLine({ author: 'b', text: 'c' })]);
         return [text, look, opened, line.dataset.from, thread.lastElementChild.classList.contains('mt-2'), M3.messageLink('u3').dataset.tip]`);
-      assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(183, 203, 200)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
+      assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', [true, 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
     });
 
     await step('snackbar: one line on the inverse surface at the bottom centre, 48px tall with 4px corners; only its action takes clicks, reaches its callback and hides it; it goes by itself', async () => {

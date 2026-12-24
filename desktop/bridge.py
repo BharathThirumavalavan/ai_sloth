@@ -49,11 +49,12 @@ import task_steps as TS
 import rules as RU
 import steps as S
 import calls as CL
+import chat_line
 import lists as LS
 import parked as PK
 import progress_items as PI
 import system
-from note_words import blocks, known_terms
+from note_words import known_terms
 
 TERMS = known_terms()
 TERM_LIST = sorted(TERMS, key=len, reverse=True)
@@ -163,17 +164,8 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
         if x.get("kind") == "handoff":
             items.append({"type": "handoff", "at": x["at"], "msg": msg, "from": x.get("from"), "file": slashed(x.get("file")), "doc": x.get("doc"), "label": x.get("label")})
             continue
-        title, body = R.note_heading(x, task)
-        body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())
-        if "What I need from you" not in body:
-            body = re.sub(r"^\s*\**What happened:\**[ \t]*\n", "", body)
-        q = next((i + 1 for i, a in enumerate(asks) if a is x), 0)
-        items.append({"type": "note", "at": x["at"], "msg": msg, "from": x.get("from"), "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
-                      "heading": bool(q) or R.opens_with_heading(x.get("text", "")),
-                      "mermaid": x["mermaid"] if isinstance(x.get("mermaid"), str) else None,
-                      "q": q,
-                      "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None, "re": x.get("re"),
-                      "report": slashed(x.get("report")), "files": x.get("files") or [], "form": x.get("form"),
+        q, item = next((i + 1 for i, a in enumerate(asks) if a is x), 0), chat_line.note_item(x, msg, task, decorate)
+        items.append({**item, "q": q, "heading": bool(q) or item["heading"], "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
     return items
@@ -454,15 +446,15 @@ def first_screen(issue: str, name: str) -> str:
     return R.hc("read", *wait, "--lines", "300", f"{issue}-{name}") or ""
 
 
-def to_session(issue: str, g: Path, name: str, line: str) -> tuple[int, str, str]:
+def to_session(issue: str, g: Path, name: str, line: str) -> tuple[int, str]:
     if prompt_in(first_screen(issue, name)):
-        return 1, "", f"{chat_label(g, name)} is waiting for an answer in its terminal. Answer it there first, then send this again"
+        return 1, f"{chat_label(g, name)} is waiting for an answer in its terminal. Answer it there first, then send this again"
     try:
         sent = ST.tell_terminal("send", f"{issue}-{name}", line, seconds=SEND_LIMIT)
     except TimeoutError:
-        return NO_ANSWER, "", (f"No answer from the session in {SEND_LIMIT} seconds. Your message may have arrived: "
-                               "look at the session before you send it again.")
-    return (0, "", "") if sent else (1, "", f"{chat_label(g, name)} is not running")
+        return NO_ANSWER, (f"No answer from the session in {SEND_LIMIT} seconds. Your message may have arrived: "
+                           "look at the session before you send it again.")
+    return (0, "") if sent else (1, f"{chat_label(g, name)} is not running")
 
 
 def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, length: str | None = None) -> dict:
@@ -472,9 +464,9 @@ def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, le
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
         told = (f"[from the user, message {n}] {line}" + (f"\n[words from ai_sloth]{meanings}" if found else "") + attached(files)
                 + (f"\nReply length: {length}" if length else ""))
-        code, out, err = to_session(issue, g, name, told)
+        code, why = to_session(issue, g, name, told)
         if code:
-            return {"ok": False, "status": err if code == NO_ANSWER else f"Not sent to the chat: {err}"}
+            return {"ok": False, "status": why if code == NO_ANSWER else f"Not sent to the chat: {why}"}
         R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": name, **({"files": files} if files else {}),
                                         **({"words": [w["word"] for w in found]} if found else {})})
     return {"ok": True, "status": "Sent."}
@@ -663,11 +655,11 @@ def progress_answer(issue, g, id, answer):
         return {"ok": False, "status": "Not sent: write an answer to an assumed item of a running session."}
     PI.keep_answer(g, x["id"], answer, True)
     with SENDING:
-        code, out, err = to_session(issue, g, to, f"[from the user, assumption] {PI.answer_text(x, answer)}")
-    if code:
-        return {"ok": True, "status": f"{chat_label(g, to)} gets your answer at its next message: {CL.last_line(err, out)}"}
+        code, why = to_session(issue, g, to, f"[from the user, assumption] {PI.answer_text(x, answer)}")
+    if code and code != NO_ANSWER:
+        return {"ok": True, "status": f"{chat_label(g, to)} gets your answer at its next message: {why}"}
     PI.keep_answer(g, x["id"], answer, False)
-    return {"ok": True, "status": f"Sent to {chat_label(g, to)}."}
+    return {"ok": True, "status": why or f"Sent to {chat_label(g, to)}."}
 
 
 def helper_handoff(issue, g, name):
@@ -1365,13 +1357,13 @@ def review_submit(issue, g, verdict=None, to=None):
     if not rows:
         return {"ok": True, "sent": sent}
     with SENDING:
-        code, out, err = to_session(issue, g, to, f"[from the user, review] {RC.chat_text(rows)}")
-    if code:
+        code, why = to_session(issue, g, to, f"[from the user, review] {RC.chat_text(rows)}")
+    if code and code != NO_ANSWER:
         for r in rows:
             RC.queue_for_chat(g, r, to)
-        return {"ok": True, "sent": sent, "told": f"{chat_label(g, to)} gets the review at its next message: {CL.last_line(err, out)}"}
+        return {"ok": True, "sent": sent, "told": f"{chat_label(g, to)} gets the review at its next message: {why}"}
     RC.handed_over(g, to, rows)
-    return {"ok": True, "sent": sent}
+    return {"ok": True, "sent": sent, **({"told": why} if why else {})}
 
 
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?")

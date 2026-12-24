@@ -137,6 +137,9 @@ module.exports = (step, T) => {
       skill: `openSkill(SK.list.plugins.flatMap((p) => p.skills)[0].full)`, session: `openSession(S.team.chats[0].name)`, settings: `return Settings.open('appearance')`,
       diff: `showDiff({ repo: SC.repos[0].repo, path: (SC.repos[0].files[0] || SC.repos[0].staged[0]).path, letter: (SC.repos[0].files[0] || SC.repos[0].staged[0]).letter, stage: 'changes' })`,
     };
+    await T.js('return openShell()');
+    const terminals = await T.js('return (await api.shells.list()).live');
+    assert.equal(terminals.length, 1);
     for (const [kind, code] of Object.entries(open)) {
       await reset();
       await T.js(code);
@@ -153,6 +156,8 @@ module.exports = (step, T) => {
       torn().win.close();
       await T.until(`${kind}: the small window closed`, () => !torn(), 8000);
     }
+    assert.deepEqual(await T.js('return (await api.shells.list()).live'), terminals, 'moving a tab out starts no terminal');
+    await T.js(`await closeShell('${terminals[0]}'); return 1`);
     await reset();
     await out('chat');
     assert.deepEqual([await T.js(`return document.querySelector('#status').title`), !!torn()], ['The chat stays in this window.', false]);
@@ -178,8 +183,8 @@ module.exports = (step, T) => {
     await T.js(`tearOut(S.layout.focus, 'shell:${name}', { x: 100, y: 100 })`);
     await tornUntil('the terminal in the small window', `return shellsIn(S.layout).join() === '${name}'`);
     await T.sleep(1500);
-    assert.deepEqual(await T.js(`return [shellTabs().includes('term:${name}'), shellsIn(S.layout), await api.shells.list()]`), [false, [], []], 'not shown twice');
-    assert.deepEqual(await torn().win.webContents.executeJavaScript('api.shells.list()'), [name], 'still running');
+    assert.deepEqual(await T.js(`return [shellTabs().includes('term:${name}'), shellsIn(S.layout), (await api.shells.list()).here]`), [false, [], []], 'not shown twice');
+    assert.deepEqual(await torn().win.webContents.executeJavaScript('api.shells.list().then((l) => l.here)'), [name], 'still running');
     torn().win.close();
     await T.until('back in the panel', `shellTabs().includes('term:${name}')`, 10000);
     await T.js(`return api.shells.close('${name}')`);

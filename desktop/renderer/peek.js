@@ -71,10 +71,10 @@ function forgetShell(name) {
   savePrefs();
 }
 async function bringShellsBack() {
-  const live = await api.shells.list(), mine = shellKey('');
-  if (!live) { shellsBack = null; return; }
+  const list = await api.shells.list(), mine = shellKey('');
+  if (!list) { shellsBack = null; return; }
   const lost = [...new Set([...Object.keys(prefs.shellNames || {}).filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length)), ...shellsIn(S.layout)])]
-    .filter((n) => n.startsWith(SHELL_PREFIX) && !live.includes(n));
+    .filter((n) => n.startsWith(SHELL_PREFIX) && !list.live.includes(n));
   for (const old of lost) {
     let folder = prefs.shellFolders?.[shellKey(old)] ?? null, r = await shellOp(api.shells.add(folder));
     if (!r.ok && folder != null) { folder = null; r = await shellOp(api.shells.add(null)); }
@@ -128,12 +128,12 @@ const shellOp = async (p) => {
 };
 async function syncShells() {
   if (S.layout) await (shellsBack ||= bringShellsBack());
-  let at, names;
-  do { at = shellsChanged; names = await api.shells.list(); } while (names && !shellsBusy && at !== shellsChanged);
-  if (!names || !S.layout) return;
+  let at, list;
+  do { at = shellsChanged; list = await api.shells.list(); } while (list && !shellsBusy && at !== shellsChanged);
+  if (!list || !S.layout) return;
   if (shellsBusy) { shellsAgain = true; return; }
-  const mine = shellKey('');
-  for (const k of Object.keys(prefs.shellNames || {})) if (k.startsWith(mine) && !names.includes(k.slice(mine.length))) forgetShell(k.slice(mine.length));
+  const mine = shellKey(''), names = list.here;
+  for (const k of Object.keys(prefs.shellNames || {})) if (k.startsWith(mine) && !list.live.includes(k.slice(mine.length))) forgetShell(k.slice(mine.length));
   let l = S.layout;
   for (const g of l.groups) for (const t of g.tabs) if (t.kind === 'shell' && !names.includes(t.name)) l = Layout.close(l, g.id, t.key);
   const inEditor = shellsIn(l), panel = names.filter((n) => !inEditor.includes(n));
@@ -147,7 +147,7 @@ async function syncShells() {
 }
 function shellsClosed() {
   const now = shellsIn(S.layout);
-  for (const name of shellsHeld || []) if (!now.includes(name) && !Panel.has(shellId(name))) { S.terms.delete(name); shellParts.get(name)?.remove(); shellParts.delete(name); repaint(shellTab(name).key); forgetShell(name); shellOp(api.shells.close(name)); }
+  for (const name of shellsHeld || []) if (!now.includes(name) && !Panel.has(shellId(name))) { letShellGo(name); repaint(shellTab(name).key); forgetShell(name); shellOp(api.shells.close(name)); }
   shellsHeld = now;
 }
 async function openShell(folder, gid) {

@@ -107,7 +107,7 @@ section.group.off, section.group.tab-off { display: none; }
 .side-title { position: relative; display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }
 .side-title .fold { flex: 1; min-width: 0; padding-right: 0; }
 .side-title button.add { margin: -1px 0; }
-.side-title .fold-name, .fold .fold-name { font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); }
+.side-title .fold-name, .fold .fold-name { font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .section-label { font-size: var(--fs-small); font-weight: 600; color: var(--dim); }
 .side-title .fold-sum { margin-left: auto; font-size: var(--fs-small); }
 .plain-list { display: flex; flex-direction: column; gap: 2px; }
@@ -122,7 +122,7 @@ section.group.off, section.group.tab-off { display: none; }
 .arrow { display: inline-flex; width: 16px; margin: 0 -4px; flex-shrink: 0; justify-content: center; color: var(--color-on-surface-variant); transition: transform 220ms var(--ease-standard-decelerate); }
 .arrow.open, [aria-expanded="true"] > .arrow { transform: rotate(90deg); }
 .secret .mark { align-self: center; color: var(--dim2); }
-.fold-sum { margin-left: auto; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold-sum { flex: none; margin-left: auto; color: var(--faint); white-space: nowrap; }
 .fold[aria-expanded="true"] .fold-sum.when-folded, .fold[aria-expanded="false"] .fold-count { display: none; }
 .fold-inner { display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; gap: 10px; align-items: center; padding: 3px 8px; border-radius: 6px; width: 100%; min-width: 0; }
@@ -468,7 +468,8 @@ body[data-sec] #side .current { background: color-mix(in oklab, var(--sec) var(-
 .tab-group-line { width: 1px; height: 0.875rem; background: color-mix(in oklab, var(--sec-group) 35%, transparent); }
 #send { width: 40px; height: 40px; border-radius: 14px; }
 
-#side [role=option].state-layer { height: var(--side-row-h); margin-inline: var(--side-mx); gap: 6px; }
+#side [role=option].state-layer:not(.h-10) { height: var(--side-row-h); }
+#side [role=option].state-layer { margin-inline: var(--side-mx); gap: 6px; }
 #side .bg-side { background-color: var(--side); }
 #side .tree-row button { height: var(--side-row-h); }
 #side .tree-row button.size-7 { width: var(--side-row-h); }

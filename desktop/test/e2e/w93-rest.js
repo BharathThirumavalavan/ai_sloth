@@ -59,6 +59,17 @@ module.exports = (step, T) => {
     await T.js(`D.open.get('file:app/names.js').model.undo(); const rt = D.open.get('file:app/names.js'); rt.saved = rt.model.getAlternativeVersionId(); return Tabs.close('file:app/names.js')`);
   });
 
+  step('W93 A ticked answer keeps a window awake; a wake keeps the task list and starts no session', async () => {
+    await T.js(`const b = document.createElement('button'); b.className = 'ask-choice w93'; b.setAttribute('aria-checked', 'true'); document.body.append(b); return 1`);
+    assert.equal(await T.js('return Rest.busy()'), true, 'a ticked answer is not lost');
+    await T.js(`document.querySelector('.w93').remove(); return 1`);
+    assert.equal(await T.js('return Rest.busy()'), false);
+    await T.js(`S.tasks = [{ issue: 'w93-other', id: 'w93-other', waiting: 0, shown: true }]; window.__before = true; ${hide} return 1`);
+    await loadedAgain();
+    assert.deepEqual(await T.js('return [Rest.woke, RESUME.going.size]'), [true, 0]);
+    await T.js(`delete document.hidden; dispatchEvent(new Event('visibilitychange')); return 1`);
+  });
+
   step('W93 A window with words not sent yet stays awake', async () => {
     await T.js(`window.__before = true; document.querySelector('#msg').value = 'half a thought'; ${hide} return 1`);
     await T.sleep(1500);

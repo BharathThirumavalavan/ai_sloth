@@ -9,7 +9,7 @@ const stepNameOf = (id) => GP.steps.find((s) => s.id === id)?.name || id;
 const usedInWords = (ids) => (ids?.length ? ids.map(stepNameOf).join(', ') : 'Every step');
 function usedInChip(ids, onPick, where) {
   const toggle = (id) => onPick(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
-  const chip = withId(M3.assistChip({ label: `Used in: ${usedInWords(ids)}`, icon: 'account_tree', onClick: () => M3.menu({ label: 'Used in', items: [
+  const chip = withId(M3.assistChip({ label: `Used in: ${usedInWords(ids)}`, icon: 'account_tree', onClick: () => M3.menu({ label: 'Used in', choices: true, items: [
     { label: 'Every step', value: 'every', selected: !ids.length, onClick: () => onPick([]) }, 'divider',
     ...GP.steps.map((s) => ({ label: s.name, value: s.id, selected: ids.includes(s.id), disabled: ids.length === 1 && ids[0] === s.id, onClick: () => toggle(s.id) }))] }).open(chip) }), null, { 'data-used-in': where, 'aria-haspopup': 'menu' });
   return M3.tooltip(chip, 'Which steps get this guideline');

@@ -130,7 +130,7 @@ function paintReviewComments() {
 }
 
 function addZone(ed, info, after, content) {
-  const inner = h('div', { class: 'min-w-0' }, content), node = h('div', { class: 'cm-zone absolute' }, inner), room = h('div');
+  const inner = h('div', { class: 'flow-root min-w-0' }, content), node = h('div', { class: 'cm-zone absolute' }, inner), room = h('div');
   for (const kind of ['mousedown', 'mouseup', 'keydown', 'keypress', 'keyup', 'paste', 'copy', 'cut']) node.addEventListener(kind, (e) => e.stopPropagation());
   const spec = { afterLineNumber: after, heightInPx: 80, domNode: room, onDomNodeTop: (top) => { node.style.top = `${top}px`; node.hidden = false; } };
   const key = `cm-box-${++CM.boxes}`, widget = { getId: () => key, getDomNode: () => node, getPosition: () => null };
@@ -249,9 +249,9 @@ function commentView({ author, at, origin, badge, body, onEdit, onDelete, onFold
   const card = h('div', { class: 'group relative ml-10 mr-4 flex max-w-2xl flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 font-sans' },
     onDelete && h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' },
       M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
-    h('div', { class: 'flex flex-wrap items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
-      origin ? originLine(origin) : h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto flex max-w-full' }, badge),
-      onFold && withId(M3.iconButton({ icon: 'close', label: 'Fold to its mark', size: 28, onClick: onFold }), null, { 'data-fold': '' })),
+    h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
+      h('span', { class: 'min-w-0 flex-1' }, origin ? originLine(origin) : [author, at && [' · ', h('span', { class: 'whitespace-nowrap', text: MD.hm(at) })]]),
+      h('span', { class: 'flex shrink-0 items-center gap-1' }, badge, onFold && withId(M3.iconButton({ icon: 'close', label: 'Fold to its mark', size: 28, onClick: onFold }), null, { 'data-fold': '' }))),
     words, ...extra);
   if (onEdit) {
     words.classList.add('cursor-text', 'rounded-small', 'hover:bg-surface-container-high');
