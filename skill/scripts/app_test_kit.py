@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS, DESKTOP = ROOT / "skill/scripts", ROOT / "desktop"
 GROUP_SH, SCRIPTS_TEXT = str(SCRIPTS / "group.sh"), system.shell_path(SCRIPTS)
 T = Path(tempfile.mkdtemp(prefix="ai_sloth-test-")).resolve()
-SPACES, CONFIG, PROJECTS, USER_SETTINGS = T / "spaces", T / "config.json", T / "projects", T / "user-settings.json"
+SPACES, CONFIG, PROJECTS, USER_SETTINGS = T / "spaces", T / "config.json", T / "claude/projects", T / "user-settings.json"
 PLAIN, SLOTH, SECOND = "tdemo", "sloth-pla-2154-fix", "sloth-pla-9"
 PLAIN_GROUP, SLOTH_GROUP, SECOND_GROUP = SPACES / PLAIN, SPACES / SLOTH, SPACES / SECOND
 SLOTH_WORK, SECOND_WORK = T / "work/pla-2154-fix", T / "work/second"
@@ -133,6 +133,9 @@ def read_json(path: Path) -> dict:
 
 def rows(path: Path) -> list[dict]:
     return [json.loads(line) for line in read(path).splitlines()] if path.exists() else []
+
+
+SIGNED_IN = "import json, sys\nif sys.argv[1:] == ['auth', 'status']:\n    print(json.dumps({'loggedIn': True}))\n"
 
 
 def put_program(path: Path, code: str) -> Path:
@@ -305,7 +308,7 @@ def prepare() -> None:
         "HOME": str(T / "home"), "USERPROFILE": str(T / "home"), "PYTHONPATH": str(T / "site"),
         "HC": str(T / "bin/hc.py"), "HC_STATE": str(T / "hc"), "SHARED_SPACE_ROOT": str(SPACES),
         "CLAUDE_GROUP_CHECK_CMD": str(T / "bin/claude-check.py"), "CHECK_STATE": str(T / "check"),
-        "CLAUDE_PROJECTS": str(PROJECTS), "CLAUDE_GROUP_CONFIG": str(CONFIG), "AI_SLOTH_NO_WINDOW": "1",
+        "CLAUDE_PROJECTS": str(T / "user-projects"), "CLAUDE_GROUP_CONFIG": str(CONFIG), "AI_SLOTH_NO_WINDOW": "1",
         "AI_SLOTH_APP_DB": str(T / "app.db"), "AI_SLOTH_BACKUPS": str(T / "backups"),
         "AI_SLOTH_CLAUDE_HOME": str(T / "home/.claude"), "CLAUDE_USER_SETTINGS": str(USER_SETTINGS),
         "PATH": os.pathsep.join([str(T / "path"), kept["PATH"]])})
@@ -314,10 +317,11 @@ def prepare() -> None:
     write(T / "site/sitecustomize.py", SITE)
     put_program(T / "bin/hc.py", TERMINAL)
     put_program(T / "bin/claude-check.py", CHECK)
-    put_on_path(T / "path", "claude", "")
+    put_on_path(T / "path", "claude", SIGNED_IN)
     write(T / "home/.claude/skills/coding-discipline/SKILL.md",
           "---\nname: coding-discipline\n---\n# Coding discipline (stand-in)\n")
     write_json(USER_SETTINGS, SETTINGS_OF_THE_USER)
+    write_json(T / "home/.claude/.claude.json", {"projects": {T.as_posix(): {"hasTrustDialogAccepted": True}}})
     write_json(T / "house/preset.json", {"name": "house", "about": "A preset of the user own, for this test.",
                                          "connections": {"tools": ["playwright"]}})
     app("preset", "install", str(T / "house"))

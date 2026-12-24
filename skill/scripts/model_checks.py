@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+import claude_folder
 import note_words
 import system
 import terms
@@ -25,7 +26,7 @@ TERMS_PROMPT = (
     "explanation: coined names, nicknames, internal labels, unexplained abbreviations or codes ('the work list', "
     "'scanner login', 'gate B', 'the v2 path').\n"
     "Plain English is fine even when the note does not define it ('the reminder email', 'a test run', 'the booked "
-    "visit'). When unsure, the phrase is plain.\n"
+    "meeting'). When unsure, the phrase is plain.\n"
     'Answer with JSON only, no prose: {{"jargon": []}} with phrases copied exactly from the list.')
 READER_PROMPT = (
     "You check one short note shown to a busy user. The user knows the task ({title}), the product and everyday work "
@@ -38,8 +39,8 @@ NOTE_RULES = (
     "A term the note explains, in its 'Words:' line or in brackets right after the term, is known.\n"
     "List only terms a stranger could not look up or guess: coined labels, nicknames, internal names, unexplained "
     "abbreviations or codes. Plain English and the task's own words are fine, even if the note does not define them.\n"
-    "Examples. Unknown: 'the TRX flow', 'the work list' (which list?), 'gate B', 'the v2 path', 'PLA-12' with no "
-    "description. Known: 'reminder emails', 'technician', 'the booked visit', 'text reminders', 'the shared code', "
+    "Examples. Unknown: 'the TRX flow', 'the work list' (which list?), 'gate B', 'the v2 path', 'ABC-12' with no "
+    "description. Known: 'reminder emails', 'customer', 'the booked meeting', 'text reminders', 'the shared code', "
     "'a test'.\n"
     "When unsure, the term is known: list only clear cases.\n"
     "stands_alone is false only if the user could not tell what happened or what is asked of them.\n"
@@ -79,15 +80,16 @@ def time_limit() -> str:
     return os.environ.get("CLAUDE_GROUP_CHECK_TIMEOUT") or "20"
 
 
-def ask_model(prompt: str, message: str) -> dict:
+def ask_model(task: TaskRecord, prompt: str, message: str) -> dict:
     command = check_command()
     if not command:
         return {}
+    own = claude_folder.environment(claude_folder.folder_of(task.read()))
     asked = [*command, "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
              "--setting-sources", "", "--system-prompt", prompt, message]
     try:
         model = subprocess.Popen(asked, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                 encoding="utf-8", errors="replace", **system.detached())
+                                 encoding="utf-8", errors="replace", env={**os.environ, **own}, **system.detached())
     except OSError:
         return {}
     with model:
@@ -117,7 +119,7 @@ def lowered(phrase: str) -> bytes:
 def term_check(task: TaskRecord, text: str, phrases: list[str]) -> list[str]:
     started = time.monotonic()
     message = f"Phrases: {''.join(f'{p}; ' for p in phrases)}\n\nThe note:\n{text}"
-    found = ask_model(TERMS_PROMPT.format(title=task_title(task)), message)
+    found = ask_model(task, TERMS_PROMPT.format(title=task_title(task)), message)
     if not isinstance(found.get("jargon"), list):
         write_log(task, started, f"terms {not_checked()}")
         return []
@@ -142,7 +144,7 @@ def model_check(task: TaskRecord, text: str, words: str = "", frame: str = "",
                 rules: str = NOTE_RULES) -> tuple[str, list[str]]:
     started = time.monotonic()
     message = f"{frame}{text}" + (f"\n{words}" if words else "")
-    found = ask_model(READER_PROMPT.format(title=task_title(task)) + rules, message)
+    found = ask_model(task, READER_PROMPT.format(title=task_title(task)) + rules, message)
     if "stands_alone" not in found:
         write_log(task, started, not_checked())
         return words, []

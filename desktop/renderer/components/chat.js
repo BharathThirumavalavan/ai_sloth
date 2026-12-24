@@ -31,7 +31,7 @@
 
   const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
     decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'open_in_new', message: 'chat', diff: 'difference',
-    error: 'error', review: 'rate_review', terminal: 'terminal', chat: 'forum', session: 'smart_toy', user: 'person', app: 'apps', evidence: 'fact_check', lint: 'rule' };
+    error: 'error', review: 'rate_review', terminal: 'terminal', chat: 'forum', session: 'smart_toy', user: 'person', app: 'apps', evidence: 'fact_check', lint: 'rule', settings: 'settings' };
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
   const QUIET_LINK = 'm-0 inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-sans text-label-small text-on-surface-variant outline-offset-1 hover:text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current';

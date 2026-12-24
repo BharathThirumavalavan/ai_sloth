@@ -158,7 +158,7 @@ function chipRow(options, onPick, tips = []) {
   return row;
 }
 const askLine = (title, ...kids) => h('div', { class: 'flex flex-col gap-1.5 py-2 first:pt-0 border-0 border-t border-solid border-outline-variant first:border-t-0' },
-  h('span', { class: 'text-title-medium font-semibold text-on-surface', text: title }), ...kids);
+  title && h('span', { class: 'text-title-medium font-semibold text-on-surface', text: title }), ...kids);
 
 function permDock(p) {
   let scope = null;
@@ -192,13 +192,34 @@ function pushBackDock(c) {
       M3.button({ label: 'Use the better option', variant: 'tonal', size: 32, onClick: () => answerAsks([[c.id, 2]]) })] });
 }
 
+const SETUP_ICONS = { server: 'dns', servers: 'dns', skill: 'psychology', skills: 'psychology', subagents: 'smart_toy', commands: 'terminal',
+  instructions: 'description', hook: 'webhook', hooks: 'webhook', never: 'block' };
+const SETUP_WORDS = { server: 'MCP server', servers: 'MCP server', skill: 'Skill', skills: 'Skill', subagents: 'Subagent', commands: 'Slash command',
+  instructions: 'Instructions', hook: 'Hook', hooks: 'Hook', never: 'Deny rule' };
+const SETUP_CARDS = ['setup_import', 'setup_add', 'setup_remove'];
+function setupDock(c) {
+  const b = c.body || {}, rows = b.rows || [{ kind: b.kind, name: b.name || b.event, about: c.about }], no = c.options.length;
+  const choice = (n) => {
+    const button = M3.button({ label: c.options[n - 1], variant: n === no ? 'text' : 'tonal', size: 40, onClick: () => answerAsks([[c.id, n]]) });
+    return withId(c.changes?.[n - 1] ? M3.tooltip(button, c.changes[n - 1]) : button, null, { 'data-pick': n });
+  };
+  const el = dock({ kind: 'Setup', title: c.title,
+    body: [c.why && h('p', { class: 'm-0 mb-3 max-w-prose text-body-medium text-on-surface-variant', text: c.why }),
+      M3.segmentedList({ label: c.title, items: rows.map((r) => ({ icon: SETUP_ICONS[r.kind] || 'extension', title: r.name, text: r.about,
+        badge: SETUP_WORDS[r.kind] && M3.statusBadge({ label: SETUP_WORDS[r.kind], icon: null, small: true }) })) })],
+    actions: [no, ...c.options.keys()].filter(Boolean).map(choice) });
+  el.lastElementChild.classList.add('flex-wrap', 'justify-end');
+  return el;
+}
+
 function questionsDock(qs) {
   const shown = qs.slice(0, 3), picks = shown.map(() => null);
   const send = M3.button({ label: qs.length > 3 ? 'Next questions' : 'Send answers', size: 32, disabled: true,
     onClick: () => answerAsks(shown.map((q, i) => [q.id, picks[i] + 1])) });
   const about = (q) => (q.about ? [q.about, q.why] : [typeof q.body === 'string' ? q.body : q.body?.reason || q.body?.body]).filter(Boolean);
-  return dock({ kind: 'Question', title: 'Questions for you', meta: qs.length > 3 ? `1 to 3 of ${qs.length}` : plural(qs.length, 'question'),
-    body: shown.map((q, i) => askLine(q.title, about(q).map((line) => h('span', { class: 'max-w-prose text-body-medium text-on-surface-variant', text: line })),
+  const one = qs.length === 1;
+  return dock({ kind: 'Question', title: one ? qs[0].title : 'Questions for you', meta: one ? null : qs.length > 3 ? `1 to 3 of ${qs.length}` : plural(qs.length, 'question'),
+    body: shown.map((q, i) => askLine(one ? null : q.title, about(q).map((line) => h('span', { class: 'max-w-prose whitespace-pre-line text-body-medium text-on-surface-variant', text: line })),
       Array.isArray(q.body?.cases) && caseList(q.body.cases, q.body.show || 4),
       h('div', { class: 'flex flex-wrap items-center gap-2' }, chipRow(q.options, (n) => { picks[i] = n; send.disabled = picks.includes(null); }, q.changes || []),
         M3.button({ label: 'Comment', variant: 'text', size: 28, onClick: () => quoteInChat(q.title, q.id) })))),
@@ -210,8 +231,8 @@ function caseList(cases, show) {
   const cue = (label, text) => h('span', { class: 'text-body-medium text-on-surface-variant' }, h('span', { class: 'mr-1.5 font-semibold text-primary', text: label }), text);
   const row = (c) => h('div', { class: 'flex flex-col' }, h('span', { class: 'text-body-medium font-semibold text-on-surface', text: c.title }),
     cue('When', c.input), cue('Then', c.expected));
-  const paint = (all) => list.replaceChildren(...(all ? cases : cases.slice(0, show)).map(row),
-    !all && cases.length > show ? M3.button({ label: `${cases.length - show} more`, variant: 'text', size: 28, onClick: () => paint(true) }) : null);
+  const paint = (all) => list.replaceChildren(...(all ? cases : cases.slice(0, show)).map(row), ...[
+    !all && cases.length > show && M3.button({ label: `${cases.length - show} more`, variant: 'text', size: 28, onClick: () => paint(true) })].filter(Boolean));
   paint(false);
   return list;
 }
@@ -268,10 +289,11 @@ const askedHere = (by) => !!S.chatWith && chatOf({ from: String(by || '').replac
 const chatPerms = () => waitingPerms().filter((p) => askedHere(p.role));
 function otherDock() {
   const asks = DOCK.asks.filter((c) => askedHere(c.by)), parked = parkedHere();
-  const p = chatPerms()[0], lf = asks.find((c) => c.kind === 'lint'), pb = asks.find((c) => c.kind === 'push_back'), qs = asks.filter((c) => !['push_back', 'lint'].includes(c.kind));
+  const p = chatPerms()[0], lf = asks.find((c) => c.kind === 'lint'), pb = asks.find((c) => c.kind === 'push_back'), su = asks.find((c) => SETUP_CARDS.includes(c.kind)), qs = asks.filter((c) => !['push_back', 'lint', ...SETUP_CARDS].includes(c.kind));
   if (p) return [['perm', p.id, DOCK.scope], () => permDock(p)];
   if (lf) return [['lint', lf.id], () => lintDock(lf)];
   if (pb) return [['ask', pb.id], () => pushBackDock(pb)];
+  if (su) return [['setup', su.id], () => setupDock(su)];
   if (qs.length) return [['asks', qs.map((q) => q.id)], () => questionsDock(qs)];
   if (parked.length) return [['parked', parked.map((x) => `${x.n}:${x.text}`)], () => parkedDock(parked)];
   return null;

@@ -12,8 +12,10 @@ import re
 import sys
 from pathlib import Path
 
-RULES = Path(os.environ.get("READABLE_RULES") or os.path.expanduser("~/.claude/readable/rules.md"))
-SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND") or os.path.expanduser("~/.claude/readable/shorthand.md"))
+import settings
+
+RULES = Path(os.environ.get("READABLE_RULES") or settings.CONFIG.parent / "readable/rules.md")
+SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND") or settings.CONFIG.parent / "readable/shorthand.md")
 OWN = Path(__file__).resolve().parent.parent / "roles/words.md"
 LEAD = re.compile(r"^(the|a|an|this|that|our|your|its|both|no) ", re.I)
 NOUN = r"(?:the|a|an|one|this|that|each|every|its|your|my|our|no|first|next|last|\d+)\s+"

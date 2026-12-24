@@ -141,7 +141,7 @@ ok("icons: an edited copy without one keeps the shipped icon; a step without one
    [shown["plan"], shown["test"], shown[None]] == ["checklist", "chat_bubble", "chat_bubble"])
 (MINE / "plan.json").unlink()
 real = [json.loads(f.read_text()) for f in (REAL / "steps").glob("*.json")]
-ok("icons: each shipped session type has its own", {s["id"]: s.get("icon") for s in real} == {"normal": "chat", "brainstorm": "lightbulb", "research": "travel_explore",
+ok("icons: each shipped session type has its own", {s["id"]: s.get("icon") for s in real} == {"normal": "chat", "setup": "extension", "brainstorm": "lightbulb", "research": "travel_explore",
    "identify": "troubleshoot", "plan": "checklist", "implement": "build", "test": "science", "review": "rate_review", "write-up": "article"})
 ok("icons: the icon stays out of the session's prompt", "checklist" not in steps.prompt({"id": "plan", "name": "Plan", "icon": "checklist", "instruction": "x"}))
 

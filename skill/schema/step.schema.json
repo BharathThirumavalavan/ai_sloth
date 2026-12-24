@@ -22,6 +22,7 @@
     "may_change_code": { "type": "boolean", "description": "false: the guard refuses edits and shell writes in the task's repositories during this step" },
     "checks": { "type": "array", "items": { "type": "string" }, "description": "Checks the app runs during this step, e.g. lint (app/lint.json)" },
     "done_when": { "type": "array", "items": { "type": "string" }, "description": "What must be true at the step's last approval, which carries the handoff. Anything not true is listed under Not verified yet; never a lock" },
+    "opens_with": { "type": "string", "description": "What a session of this type does before the user writes. With it, the session starts without the Goal card" },
     "custom_instruction": { "type": "string", "description": "The user's own words for this step. Added after the step's instruction in its session's prompt (layer 3: the user's instructions). Empty when none" },
     "removed": { "type": "boolean", "description": "Only in the user's steps folder. true hides a shipped step from the new-session menu, and deletes a step of the user's own from Settings too; sessions already using it keep it" },
     "made_by": { "type": "string", "enum": ["app", "user"], "description": "app: shipped with ai_sloth. user: made or edited in the window. Set by the app, never typed" },

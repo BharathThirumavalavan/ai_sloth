@@ -3,12 +3,14 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import account
 import board
 import cards
 import db
 import import_device
 import lint_settings
 import secret_values
+import setup_rows
 
 
 def has_task_db(g: Path) -> bool:
@@ -59,4 +61,4 @@ def secrets_status(issue: str, g: Path) -> dict:
 
 
 COMMANDS = {"decisions_list": decisions_list, "decision_do": decision_do, "secrets_status": secrets_status,
-            **lint_settings.COMMANDS, **import_device.COMMANDS, **board.COMMANDS}
+            **lint_settings.COMMANDS, **import_device.COMMANDS, **account.COMMANDS, **setup_rows.COMMANDS, **board.COMMANDS}

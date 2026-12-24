@@ -43,6 +43,9 @@ const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.sl
 const AREAS = { chat: 'chat', sessions: 'chat', image: 'chat', session: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
   notes: 'notes', noteitem: 'notes', dictionary: 'notes', note: 'notes', 'note-edit': 'notes', 'note-new': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
   issue: 'task', issues: 'task', newtask: 'task' };
+const setupChat = (name) => (S.team?.chats || []).some((c) => c.name === name && c.type === 'setup');
+const areaOf = (tab) => (tab?.kind === 'chat' && setupChat(S.chatWith) ? 'setup' : AREAS[tab?.kind]);
+const paintArea = (g, tab) => { if (areaOf(tab)) g.el.dataset.area = areaOf(tab); else delete g.el.dataset.area; };
 const tabKind = (tab) => (fileMedia(tab) ? MEDIA_TABS[tab.kind] : TABS[tab.kind]) || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
 const activeTab = (gid = S.layout?.focus) => { const g = S.layout && Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
@@ -272,7 +275,7 @@ function paintGroups() {
     const g = G.get(id), tab = activeTab(id);
     g.el.classList.toggle('focus', id === l.focus);
     g.el.classList.toggle('no-tabs', !tab);
-    if (tab && AREAS[tab.kind]) g.el.dataset.area = AREAS[tab.kind]; else delete g.el.dataset.area;
+    paintArea(g, tab);
     paintCrumbs(g, tab);
     showPage(g, tab, owner);
   }
@@ -310,6 +313,7 @@ function paintTabs() {
     const g = G.get(id), lg = Layout.group(l, id);
     if (!g) continue;
     all.push(...lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key) })));
+    paintArea(g, activeTab(id));
     paintActions(g, activeTab(id));
   }
   paintDocHead(all);
@@ -326,7 +330,7 @@ function paintTabs() {
   const nowRow = $('#grp-editors .current');
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
-const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, 'data-area': AREAS[t.kind], draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
+const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, 'data-area': areaOf(t), draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty }) {
   const own = T.picture?.(t), lead = own ? { picture: own } : T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) };
   if (T.hides) return withId(M3.editorTab({ label: name, ...lead, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));

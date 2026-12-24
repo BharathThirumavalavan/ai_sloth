@@ -9,7 +9,7 @@
   --theme-settings: #ffb1c8;
   --theme-user: #c1f369;
   --theme-background: #0e1514;
-  --surface-chroma: 0.1;
+  --surface-chroma: 1;
   --surface-base: oklch(from var(--theme-background) l calc(c * var(--surface-chroma)) h);
   --tone-on-accent: clamp(0.305, (0.6 - l) * 1000, 0.95);
   --sec-chat: var(--theme-primary);
@@ -149,6 +149,7 @@
 }
 
 :root[data-scheme="light"] {
+  --surface-chroma: 0.1;
   --color-surface-bright: var(--surface-base);
   --color-surface-container-lowest: oklab(from var(--surface-base) calc(l + 0.03) a b);
   --color-surface-container-low: oklab(from var(--surface-base) calc(l - 0.02) a b);
@@ -203,7 +204,7 @@
 [data-area="notes"] { --area: var(--sec-notes); }
 [data-area="rules"] { --area: var(--sec-rules); }
 [data-area="skills"] { --area: var(--sec-skills); }
-[data-area="settings"] { --area: var(--sec-settings); }
+[data-area="settings"], [data-area="setup"] { --area: var(--sec-settings); }
 [data-area="task"] { --area: var(--color-task); }
 [data-area]:not([data-area="chat"], [data-area="task"]) {
   --color-primary: var(--area);
@@ -212,6 +213,10 @@
   --color-on-primary-container: oklch(from var(--area) 0.907 calc(c * 0.7) h);
   --accent: var(--color-primary);
   --sec: var(--area);
+}
+[data-area]:is([data-area="settings"], [data-area="setup"]) {
+  --color-primary-container: oklch(from var(--area) 0.405 calc(c * 0.85) h);
+  --color-on-primary-container: oklch(from var(--area) 0.92 calc(c * 0.45) h);
 }
 :root[data-scheme="light"] [data-area]:not([data-area="chat"], [data-area="task"]) {
   --color-primary: oklch(from var(--area) 0.5 calc(c * 1.1) h);

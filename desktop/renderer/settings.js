@@ -1,6 +1,6 @@
 const labelled = (control, words, hooks) => h('label', { class: 'flex min-h-10 cursor-pointer items-center gap-3' }, withId(control, null, hooks), words);
 const Settings = (() => {
-  const SS = { data: null, page: 'part', preset: null, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
+  const SS = { data: null, page: 'part', preset: null, scope: 'all', draft: null, every: null, task: null, said: null, sub: null, past: [], shown: null };
   const PAGES = [['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
   const presetWords = (p) => p.words || p.name;
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
@@ -28,6 +28,7 @@ const Settings = (() => {
   async function open(page) {
     SS.data = await api.call('settings_get');
     if (SS.data.error) return status(`Could not read the settings: ${SS.data.error}`, 'bad');
+    if (!Layout.groupOf(S.layout, 'settings')) Object.assign(SS, { past: [], shown: null });
     if (Layout.groupOf(S.layout, 'settings') && dirty()) SS.page = page || SS.page;
     else {
       Object.assign(SS, { page: page || SS.page, sub: null, said: null, cat: null, step: null });
@@ -35,7 +36,21 @@ const Settings = (() => {
       drafts();
     }
     if (!S.layout.sideOpen) setLayout({ ...S.layout, sideOpen: true });
+    if (S.view === 'settings') paint();
     go('settings');
+  }
+
+  const turnTo = (page) => Object.assign(SS, { page, sub: null, said: null, scope: 'all', cat: null, step: null });
+  const pageBefore = () => SS.past.at(-1) || (SS.page === PAGES[0][0] ? null : PAGES[0][0]);
+  function remember() {
+    if (SS.shown && SS.shown !== SS.page) SS.past.push(SS.shown);
+    SS.shown = SS.page;
+  }
+  function pageBack() {
+    SS.shown = pageBefore();
+    SS.past.pop();
+    turnTo(SS.shown);
+    paint();
   }
 
   async function act(action, data, then) {
@@ -263,7 +278,9 @@ const Settings = (() => {
 
   function pageConnections() {
     const c = SS.draft.connections;
-    return [pageHead('Connections', 'Outside services this preset may use.'),
+    return [pageHead('Connections', 'The account and tools of ai_sloth.'),
+      AccountRow.row(),
+      AdditionRows.section(),
       h('div', { class: 'st-list st-conn' },
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, connections: c }))];
@@ -319,13 +336,15 @@ const Settings = (() => {
 
   function paint() {
     if (!SS.data) return;
+    remember();
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'connections';
     const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '' })),
       onSelect: (id) => { if (id !== SS.page) showPage(id); } });
-    const showPage = (id) => { Object.assign(SS, { page: id, sub: null, said: null, scope: 'all', cat: null, step: null }); paint(); };
+    const showPage = (id) => { turnTo(id); paint(); };
     const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
-    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-1' }, h('span', { class: 'flex-1 text-title-small-emphasized text-primary', text: 'Settings' }), importButton),
+    const backButton = withId(M3.iconButton({ icon: 'arrow_back', label: 'Settings page before', variant: 'tonal', disabled: !pageBefore(), onClick: pageBack }), null, { 'data-settings-back': '' });
+    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-1' }, backButton, h('span', { class: 'flex-1 text-title-small-emphasized text-primary', text: 'Settings' }), importButton),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
@@ -341,6 +360,7 @@ const Settings = (() => {
     if (bar && said) bar.lastChild.replaceWith(said);
     markSave();
     Tabs.paint();
+    Trail.visit();
   }
 
   async function presetChoices(sel) {

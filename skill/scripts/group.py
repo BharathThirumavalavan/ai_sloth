@@ -36,7 +36,7 @@ COMMANDS = {
 def main(argv: list[str]) -> int:
     command, issue, args = "".join(argv[:1]), "".join(argv[1:2]), argv[2:]
     if command and not issue:
-        die("issue required, for example pla-1983")
+        die("issue required, for example abc-123")
     if command not in COMMANDS:
         print(HELP.read_text(encoding="utf-8"), end="")
         return 0

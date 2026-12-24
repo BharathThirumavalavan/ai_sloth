@@ -55,7 +55,7 @@ module.exports = (step, T) => {
       await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
       await T.until('the Type menu', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
       assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.firstChild.textContent + ' ' + m.querySelector('.flex-1').textContent)`),
-        ['chat Normal', 'lightbulb Brainstorm', 'travel_explore Research', 'troubleshoot Root cause', 'checklist Plan', 'build Build', 'science Test', 'rate_review Review', 'article Write-up'],
+        ['chat Normal', 'lightbulb Brainstorm', 'travel_explore Research', 'troubleshoot Root cause', 'checklist Plan', 'build Build', 'science Test', 'rate_review Review', 'article Write-up', 'extension ai_sloth setup'],
         'Normal first, then the types in the user\'s words, in order, each with its icon; Publish is not a session');
       assert.ok(await T.js(`return ${onScreen('[role=menu] [role^=menuitem]')}`), 'every row of the menu is on screen');
       await T.shot('w70-type-menu');

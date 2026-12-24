@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import cards
+import claude_folder
 import comments
 import disk
 import settings
@@ -29,7 +30,7 @@ def new_record(folder: str, preset: str) -> dict:
         print(f"settings: {e}", file=sys.stderr)
         die("team: nothing started")
     return {"created": disk.now(), "front": "ai_sloth", "preset": name, "agents": {}, "cwd": {"coordinator": folder},
-            "sessions": {}}
+            "sessions": {}, claude_folder.RECORD_KEY: str(claude_folder.own_folder())}
 
 
 def make(task: TaskRecord, args: list[str]) -> int:
@@ -57,7 +58,7 @@ def make(task: TaskRecord, args: list[str]) -> int:
 def set_title(task: TaskRecord, args: list[str]) -> int:
     title = "".join(args[:1])
     if not title:
-        die('title: give a plain task name, for example "Wrong technician in reminder emails"')
+        die('title: give a plain task name, for example "Wrong name in reminder emails"')
     if len(title.split()) > 10:
         die("title: keep it to 10 words")
     task.change(lambda record: record.update(task_title=title))

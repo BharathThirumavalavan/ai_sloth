@@ -3,6 +3,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import additions
 import rules
 import session_tools
 import steps
@@ -64,6 +65,8 @@ def session_rules() -> str:
 
 def session_part(task: TaskRecord, name: str) -> str:
     text = "\n" + role_text("session.md", **paths_in_prompt(task, name), label=str(task.session(name).get("label")))
+    if opening(task.session(name)):
+        text = text.partition("\n## Your goal first")[0] + "\n- This type has no Goal card: what the user asks for in the chat is your goal.\n"
     if not may_change_code(task, name):
         return text + ("- You never change the project's code: the guard refuses it. What you find goes in documents, "
                        "notes and your handoff.\n")
@@ -86,7 +89,8 @@ def build_prompt(task: TaskRecord, name: str, parts: dict) -> Path:
     text += "\n" + (Path(approvals).read_text(encoding="utf-8") if approvals else role_text("approvals.md"))
     text += "\n" + role_text("writing.md") + (window_part(task, name) if ours else "")
     text += "".join("\n" + Path(section).read_text(encoding="utf-8") for section in parts["sections"])
-    text += session_rules() if ours else ""
+    with stop_with(f"the instructions you added could not be read (said above); {name} was not started"):
+        text += session_rules() + additions.instructions(task.folder) if ours else ""
     with stop_with(f"the type of {name} cannot be read (said above); {name} was not started"):
         text += session_part(task, name)
     path = task.folder / "prompts" / f"{name}.md"
@@ -95,7 +99,15 @@ def build_prompt(task: TaskRecord, name: str, parts: dict) -> Path:
     return path
 
 
+def opening(session: dict) -> str:
+    return str(steps.find(session.get("step")).get("opens_with") or "")
+
+
 def what_to_do_first(session: dict) -> str:
+    if words := opening(session):
+        brought = [f"Read this file in full first; the user brought it: {session['after']}"] if session.get("after") else []
+        asked = [f"Then start on what the user started this session for: {session['goal']}"] if session.get("goal") else []
+        return "\n".join([*brought, words, *asked])
     if session.get("after"):
         return (f"Read this file in full first; it is what the user brought into this session: {session['after']}\n"
                 "Then propose the goal from it (see Your goal first).")

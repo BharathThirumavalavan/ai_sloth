@@ -63,9 +63,12 @@ put(T / "cfg/config.json", "{}")
 home_before = tree(HOME)
 S = T / "cfg/skills"
 
+ok("S0 nothing is copied from ~/.claude until it is asked for", [p["plugin"] for p in run("list")[1]["plugins"]] == ["aisloth"]
+   and not list(S.glob("*/skills/*")) and run("import")[0] == 2)
+run("import", "coding-discipline", "ponytail:ponytail", "pstack:how", "pstack:poteto-mode", "pstack:thermos")
 code, ls = run("list")
 got = {p["plugin"]: [s["name"] for s in p["skills"]] for p in ls["plugins"]}
-ok("S1 the first use copies the ticked skills ~/.claude has, one plugin folder each, the user's own first",
+ok("S1 import copies the named skills, one plugin folder each, the user's own first",
    code == 0 and list(got) == ["aisloth", "ponytail", "pstack"] and got == {"aisloth": ["coding-discipline"],"ponytail": ["ponytail"], "pstack": ["how", "poteto-mode", "thermos"]})
 ok("S1b a plugin copy keeps its own files (manifest, agents, hooks, files beside its skills); the user's own folder is plugin aisloth",
    (S / "pstack/agents/poteto-agent.md").is_file() and (S / "pstack/hooks/hooks.json").is_file() and (S / "ponytail/skills/plugin.json").is_file()
@@ -91,9 +94,9 @@ ok("S6 an edit survives a plain import; --refresh copies the installed version a
    and "mine now" in (S / ".prev/pstack/swarm/SKILL.md").read_text())
 code, cand = run("import", "--list")
 c = {x["name"]: x for x in cand}
-ok("S7 import --list shows what ~/.claude has, the usual ones ticked, and which are here already",
-   c["coding-discipline"]["ticked"] and c["coding-discipline"]["skill"] == "aisloth:coding-discipline" and c["coding-discipline"]["here"] and not c["ponytail:ponytail-gain"]["ticked"]
-   and not c["ponytail:ponytail-gain"]["here"] and c["graphify"]["here"] and not c["graphify"]["ticked"])
+ok("S7 import --list shows what ~/.claude has and which are here already",
+   c["coding-discipline"]["skill"] == "aisloth:coding-discipline" and c["coding-discipline"]["here"]
+   and not c["ponytail:ponytail-gain"]["here"] and c["graphify"]["here"])
 
 code, made = run("new", "release-notes")
 code, ls = run("list")

@@ -8,7 +8,7 @@ const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'activity-line', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab-menu', 'button-group',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'radio-list', 'slider', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'composer-box', 'avatar', 'elevation', 'index-list', 'board', 'status-bar', 'search-field', 'rules', 'review-comment', 'status-line',
-  'dock-card', 'notice-list'];
+  'dock-card', 'segmented-list', 'notice-list'];
 const SETTLE = 900;
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);
 
@@ -33,13 +33,13 @@ app.whenReady().then(async () => {
       const shown = (attr, value, prop) => js(`const p = document.body.appendChild(document.createElement('i')); p.setAttribute('${attr}', '${value}'); const c = __rgb(getComputedStyle(p).${prop}); p.remove(); return c`);
       const roles = (names) => Promise.all(names.map((n) => shown('style', `color: var(--color-${n})`, 'color')));
       const hex = (list) => list.map((x) => `rgb(${[0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(', ')})`);
-      const TODAY = { surface: '0e1514', 'surface-container-low': '161d1c', 'surface-container-highest': '2e3635', 'on-surface': 'dfe3e3', outline: '829592', primary: '80d5cf',
+      const TODAY = { surface: '0e1514', 'surface-container-low': '161d1c', 'surface-container-highest': '2e3635', 'on-surface': 'e5e9e8', outline: '829592', primary: '80d5cf',
         'on-primary': '003936', 'primary-container': '00534f', 'on-primary-container': 'b4ede9', 'secondary-container': '314a48', green: 'c1f369', 'on-green': '1d3900' };
       assert.deepEqual(await roles(Object.keys(TODAY)), hex(Object.values(TODAY)));
       await js(`document.documentElement.style.setProperty('--theme-primary', '#6750a4'); document.documentElement.style.setProperty('--theme-background', '#1c1b1f')`);
       const alt = [await roles(['on-primary', 'primary-container', 'on-primary-container', 'surface-container-low', 'on-surface', 'secondary']), await shown('class', 'bg-primary-container', 'backgroundColor')];
       await js(`document.documentElement.removeAttribute('style')`);
-      assert.deepEqual(alt, [hex(['f1e2ff', '4b2f85', 'e3d5ff', '252328', 'e3e2e4', 'b0ccc9']), hex(['4b2f85'])[0]], 'a dark primary takes light text; secondary stays as it was');
+      assert.deepEqual(alt, [hex(['f1e2ff', '4b2f85', 'e3d5ff', '252328', 'e8e7ea', 'b0ccc9']), hex(['4b2f85'])[0]], 'a dark primary takes light text; secondary stays as it was');
     });
 
     await step('state layers: 8% hover, 10% focus and pressed, none when disabled; focus ring 3px primary', async () => {

@@ -1,7 +1,6 @@
 'use strict';
 const SK = { list: null, open: new Map(), naming: null, find: {}, shut: new Set() };
 const skillKey = (full) => `skill:${full}`;
-const sourceName = (source) => (source === 'user' ? 'yours' : source);
 const bundledSkill = (full) => SK.list?.bundled?.flatMap((b) => b.skills.map((s) => ({ ...s, source: b.source }))).find((s) => s.full === full);
 const shownSkill = () => { const t = Tabs.active(); return t?.kind === 'skill' ? t.full : null; };
 const skillState = (t) => SK.open.get(t.full);
@@ -93,8 +92,8 @@ function skillMatch() {
 function paintBundled() {
   const groups = SK.list?.bundled || [], shown = shownSkill(), match = skillMatch();
   const items = groups.flatMap((b) => {
-    const rows = b.skills.filter((s) => !match || match(`${s.full} ${sourceName(b.source)} ${s.description}`)), open = !!match || !SK.shut.has(b.source);
-    return rows.length ? [{ id: `source:${b.source}`, label: sourceName(b.source), folder: true, expanded: open, title: `${plural(b.skills.length, 'skill')} from ${sourceName(b.source)}` },
+    const rows = b.skills.filter((s) => !match || match(`${s.full} ${b.source} ${s.description}`)), open = !!match || !SK.shut.has(b.source);
+    return rows.length ? [{ id: `source:${b.source}`, label: b.source, folder: true, expanded: open, title: `${plural(b.skills.length, 'skill')} from ${b.source}` },
       ...(open ? rows.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', depth: 1, title: s.description ? `${s.full}: ${s.description}` : s.full })) : [])] : [];
   });
   const count = groups.reduce((n, b) => n + b.skills.length, 0);
@@ -165,7 +164,7 @@ function skillPreview(full, text) {
 
 const skillFact = (label, fact, kids) => h('div', { class: 'flex items-center gap-4' }, h('dt', { class: 'w-20 shrink-0', text: label }), h('dd', { class: 'm-0 flex flex-wrap gap-1', 'data-fact': fact }, kids));
 const skillFacts = (b) => h('dl', { class: 'skill-facts m-0 flex flex-col gap-2 pt-3 font-sans text-body-small text-on-surface-variant' },
-  skillFact('Source', 'source', M3.statusBadge({ role: 'neutral', label: sourceName(b.source), icon: null, small: true })),
+  skillFact('Source', 'source', M3.statusBadge({ role: 'neutral', label: b.source, icon: null, small: true })),
   skillFact('Loaded by', 'types', b.types.length ? b.types.map((t) => M3.statusBadge({ role: 'neutral', label: t.name, icon: t.icon, small: true })) : 'No session type'));
 
 function skillWriter(full, s) {

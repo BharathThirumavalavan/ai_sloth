@@ -71,8 +71,8 @@ module.exports = (step, T) => {
     await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
     await T.until('its Type menu offers the new step as a session type', `!!document.querySelector('[role=menu] [data-value="security-check"]')`, 10000);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => [m.dataset.value, m.firstChild.textContent])`),
-      [['normal', 'chat'], ['brainstorm', 'lightbulb'], ['research', 'travel_explore'], ['identify', 'troubleshoot'], ['plan', 'checklist'], ['implement', 'build'], ['test', 'science'], ['review', 'rate_review'], ['write-up', 'article'], ['security-check', 'chat_bubble']],
-      'Normal and the eight types in order, each with its icon, then the user\'s own step with the plain chat icon');
+      [['normal', 'chat'], ['brainstorm', 'lightbulb'], ['research', 'travel_explore'], ['identify', 'troubleshoot'], ['plan', 'checklist'], ['implement', 'build'], ['test', 'science'], ['review', 'rate_review'], ['write-up', 'article'], ['setup', 'extension'], ['security-check', 'chat_bubble']],
+      'Normal, the eight types and ai_sloth setup in order, each with its icon, then the user\'s own step with the plain chat icon');
     await allWhole('[role=menu] [role^=menuitem]', 'the Type menu rows');
     await T.shot('w64-step-add-menu');
     await pickMenu('security-check');

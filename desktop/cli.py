@@ -198,8 +198,8 @@ def plain_terminals(group: Path) -> list[str]:
 def delete_task(words: list[str]) -> None:
     group = find_task(word(words, 0))
     shown, folder = group.name.removeprefix("sloth-"), folder_of(group)
-    if not confirm(f"Delete {shown}? This stops its sessions and deletes its notes, plan, attachments and "
-                   f"saved secrets ({group}). Your folder {folder} is not touched."):
+    if not confirm(f"Delete {shown}? This stops its sessions and deletes its notes, plan, attachments, "
+                   f"saved secrets and tools added only for it ({group}). Your folder {folder} is not touched."):
         print("nothing deleted")
         return
     group_command("stop", group.name, output=subprocess.DEVNULL, errors=subprocess.DEVNULL)

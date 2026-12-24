@@ -30,6 +30,13 @@ function appCommand(python, desktop, chosen = process.env.AI_SLOTH_CLI || proces
 
 const appName = (env = process.env) => (/^[a-z][a-z0-9_]{0,31}$/.test(env.AI_SLOTH_APP_NAME || '') ? env.AI_SLOTH_APP_NAME : 'ai_sloth');
 
+function ownFolders(name, base, env = process.env) {
+  if (name === 'ai_sloth' || appName({ AI_SLOTH_APP_NAME: name }) !== name) return {};
+  const home = path.join(base, name);
+  const own = { AI_SLOTH_APP_NAME: name, CLAUDE_GROUP_CONFIG: path.join(home, 'settings', 'config.json'), SHARED_SPACE_ROOT: path.join(home, 'tasks') };
+  return Object.fromEntries(Object.entries(own).filter(([key]) => !env[key]));
+}
+
 function terminalHostAddress(env = process.env, platform = process.platform, user = os.userInfo()) {
   if (env.AI_SLOTH_PTY_SOCK) return env.AI_SLOTH_PTY_SOCK;
   if (platform === 'win32') return `\\\\.\\pipe\\${appName(env)}-pty-${user.username}`;
@@ -103,5 +110,5 @@ function replaceFile(source, target) {
   }
 }
 
-module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, terminalHostAddress, browserAddress,
+module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, ownFolders, terminalHostAddress, browserAddress,
   defaultShell, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars, replaceFile };

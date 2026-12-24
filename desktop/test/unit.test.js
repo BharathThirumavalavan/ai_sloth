@@ -702,6 +702,13 @@ test('watching terminals with no pty host running reports the error instead of c
 });
 
 const systems = require('../systems.js');
+test('an app installed under another name keeps its own settings and tasks; ai_sloth itself, a name that cannot be used and a folder already chosen stay as they are', () => {
+  const path = require('node:path');
+  const own = systems.ownFolders('ai_sloth_split', '/data', { SHARED_SPACE_ROOT: '/mine' });
+  assert.deepEqual(own, { AI_SLOTH_APP_NAME: 'ai_sloth_split', CLAUDE_GROUP_CONFIG: path.join('/data', 'ai_sloth_split', 'settings', 'config.json') });
+  assert.equal(systems.ownFolders('ai_sloth_split', '/data', {}).SHARED_SPACE_ROOT, path.join('/data', 'ai_sloth_split', 'tasks'));
+  assert.deepEqual([systems.ownFolders('ai_sloth', '/data', {}), systems.ownFolders('My App', '/data', {})], [{}, {}]);
+});
 const windowsWith = (files, env = {}) => ({ platform: 'win32', env: { Path: 'C:\\Windows;C:\\Git\\cmd;C:\\npm', PATHEXT: '.COM;.EXE;.BAT;.CMD', ...env }, isFile: (f) => files.includes(f) });
 
 test('the terminal and app commands start Python itself; a program the tests or the user chose is kept, the launchers are not', () => {

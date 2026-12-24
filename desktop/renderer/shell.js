@@ -161,6 +161,7 @@ const pageHead = (title, sub) => M3.h('div', { class: '-mx-4' }, M3.header({ tit
 
 function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
+  $('#trail').replaceChildren(...Trail.buttons());
   $('#title-center').append(tasksButton());
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
     withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }),

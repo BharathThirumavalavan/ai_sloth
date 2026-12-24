@@ -15,7 +15,7 @@ macOS must be version 13 (Ventura) or newer, and Windows must be Windows 10 or n
 | Git | your system's package, such as `sudo apt install git` | `xcode-select --install` | [Git for Windows](https://git-scm.com/download/win). Sessions run their commands in its bash |
 | For saved secrets | `gpg`, and a desktop keyring if you have one (GNOME Keyring, KWallet) | nothing: the Keychain is used | nothing: the Credential Manager is used |
 
-Run `claude` once in a terminal and sign in. ai_sloth starts Claude Code with that sign-in and has none of its own.
+ai_sloth has its own Claude sign-in, apart from the one `claude` uses in your terminal: you sign in once inside ai_sloth.
 
 ## Windows, step by step
 
@@ -23,23 +23,21 @@ Run `claude` once in a terminal and sign in. ai_sloth starts Claude Code with th
 2. Open PowerShell from the Start menu and install Claude Code: `irm https://claude.ai/install.ps1 | iex`
 3. Close PowerShell and open it again, so it finds the new programs. `git --version` and `claude --version` should
    each print a version.
-4. Run `claude`, sign in, then close it.
-5. [Download](#download-a-package) `ai_sloth-windows`, unzip it, and run `ai_sloth-<version>-windows-setup.exe`.
-6. If Windows shows "Windows protected your PC", choose More info, then Run anyway.
-7. Open ai_sloth from the Start menu and go through [Check that it works](#check-that-it-works).
+4. [Download](#download-a-package) `ai_sloth-windows`, unzip it, and run `ai_sloth-<version>-windows-setup.exe`.
+5. If Windows shows "Windows protected your PC", choose More info, then Run anyway.
+6. Open ai_sloth from the Start menu and go through [Check that it works](#check-that-it-works).
 
 ## macOS, step by step
 
 1. Open Terminal and install Git: `xcode-select --install`. If it says the tools are already installed, go on.
 2. Install Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`
 3. Close Terminal and open it again. `git --version` and `claude --version` should each print a version.
-4. Run `claude`, sign in, then close it.
-5. Find your chip in the Apple menu › About This Mac. [Download](#download-a-package) `ai_sloth-macos-apple-silicon`
+4. Find your chip in the Apple menu › About This Mac. [Download](#download-a-package) `ai_sloth-macos-apple-silicon`
    for an M chip, or `ai_sloth-macos-intel` for an Intel one.
-6. Unzip it, open the `.dmg` and drag ai_sloth to Applications.
-7. Open ai_sloth. macOS says it cannot check the app: close the message, open System Settings › Privacy & Security,
+5. Unzip it, open the `.dmg` and drag ai_sloth to Applications.
+6. Open ai_sloth. macOS says it cannot check the app: close the message, open System Settings › Privacy & Security,
    scroll down to the line about ai_sloth and choose Open Anyway.
-8. Go through [Check that it works](#check-that-it-works).
+7. Go through [Check that it works](#check-that-it-works).
 
 ## Download a package
 
@@ -59,10 +57,11 @@ Use a small folder of code you can afford to have changed. Tick each line; if on
 window says, and send the newest files in `.local/state/ai_sloth` in your home folder with it.
 
 1. The window opens and asks for a folder. Choose one, and the task opens.
-2. In Sessions, **+** › **Plan** starts a session, and it answers "What is in this folder?" in the chat.
-3. A **Build** session asked for a small change shows a plan card. After Approve, the change is in Source Control.
-4. A terminal you open in the window takes what you type.
-5. Close ai_sloth, open it again, and open the task: the session comes back with its history.
+2. Open Settings › Connections and press Sign in. Your browser opens; the page then shows your account.
+3. In Sessions, **+** › **Plan** starts a session, and it answers "What is in this folder?" in the chat.
+4. A **Build** session asked for a small change shows a plan card. After Approve, the change is in Source Control.
+5. A terminal you open in the window takes what you type.
+6. Close ai_sloth, open it again, and open the task: the session comes back with its history.
 
 ## The packages
 
@@ -144,7 +143,7 @@ Then install that file as "The packages" says.
 | PowerShell says running scripts is disabled when you type `npm` | Type `npm.cmd` and `npx.cmd` in place of `npm` and `npx` |
 | "this copy has no Python of its own" | Run the `uv run` line of step 1 again |
 | "the window program is not at …" | In `desktop`, run `npm install`, then `npx install-electron` |
-| "Claude Code (the claude program) is not installed here" | Install Claude Code, run `claude` once and sign in |
+| "Claude Code (the claude program) is not installed here" | Install Claude Code, then open a new terminal |
 
 ## Your first task
 
@@ -168,7 +167,8 @@ Closing the app stops its sessions. Open the task again and they come back with 
 |---|---|
 | Settings, presets, your guidelines and session types | `~/.config/ai_sloth` |
 | Tasks: chat, plans, Docs and attachments | `~/.claude/shared-spaces`, which leads to `~/.local/share/claude-shared-spaces` |
-| Claude Code's own records of each session | `~/.claude/projects` |
+| ai_sloth's own Claude sign-in and the records of its sessions | `~/.config/ai_sloth/claude` |
+| Tool servers, skills and hooks you added | `~/.config/ai_sloth`: `mcp.json`, `setup.json`, `skills` |
 | The window's place, its task list and backups | Linux `~/.config/ai_sloth`, macOS `~/Library/Application Support/ai_sloth`, Windows `%APPDATA%\ai_sloth` |
 | The log | `~/.local/state/ai_sloth` |
 | Secrets | Linux: the desktop keyring, with a copy encrypted by `gpg` in the task's `credentials` folder. macOS: the Keychain. Windows: the Credential Manager. Without a keyring, only the encrypted copy |

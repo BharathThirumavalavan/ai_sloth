@@ -2,7 +2,7 @@
   "description": "One address form for any record a session or the user can point at: <module>:<id>[#<part>]. Written in the chat, a document, a comment or a handoff, the window shows it as a link that opens that exact spot. A session can resolve only addresses in its own task. A web link (https://…) is also a link and opens in the user's normal browser. A record that is an entity (doc, comment, review, chat, terminal, message, error, user, app) is found by its short id or by its uid (schema/modules/entity.json).",
   "form": "<module>:<id>[#<part>]",
   "modules": [
-    { "module": "task", "id": "task id", "part": "", "opens": "The task's chat", "example": "task:pla-2215" },
+    { "module": "task", "id": "task id", "part": "", "opens": "The task's chat", "example": "task:abc-123" },
     { "module": "step", "id": "the typed session's name", "part": "", "opens": "That session", "example": "step:chat1" },
     { "module": "session", "id": "session id", "part": "", "opens": "That session's terminal and history", "example": "session:7f2c…" },
     { "module": "doc", "id": "document slug, or its uid", "part": "heading slug, or L<line> or L<from>-L<to>", "opens": "The document in Docs, scrolled to the heading or line", "example": "doc:plan#L12" },

@@ -4,11 +4,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import additions
+import claude_folder
+import server_launch
 import settings
 import skills
 import steps
 import system
-from claude_program import claude_words, proxy_settings
+from claude_program import claude_words, proxy_settings, uses_proxy
 from session_permissions import may_change_code, session_settings
 from session_prompt import build_prompt, first_message
 from task_record import TaskRecord, die, skill_folder, stop_with
@@ -21,7 +24,7 @@ PARENT_ADDRESS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 
 def preset_parts(task: TaskRecord) -> dict:
     try:
-        return settings.with_imported(settings.parts(task.folder))
+        return settings.parts(task.folder)
     except settings.Wrong as e:
         print(f"settings: {e}", file=sys.stderr)
         die(f"the preset of {task.issue} cannot be used (said above); nothing was started")
@@ -38,7 +41,7 @@ def ai_sloth_words(task: TaskRecord, name: str) -> list[str]:
     if not task.is_ai_sloth():
         return []
     with stop_with(f"the skills folder could not be read (said above); {name} was not started"):
-        folders = [*skills.plugins(), skill_folder() / "plugin"]
+        folders = [*skills.plugins(), *additions.plugins(task.folder), skill_folder() / "plugin"]
     own = task.folder / "prompts" / f"user-skills-{name}"
     folders += [own] if own.is_dir() else []
     return ["--setting-sources", "project,local", *(word for f in folders for word in ("--plugin-dir", str(f))),
@@ -51,7 +54,7 @@ def keep_model(task: TaskRecord, name: str, model: str, effort: str) -> None:
 
 def start_words(task: TaskRecord, name: str, session_id: str) -> list[str]:
     model, effort = (os.environ.get(f"CLAUDE_GROUP_{part}_{name.upper()}") for part in ("MODEL", "EFFORT"))
-    if not has_history(session_id):
+    if not has_history(task, session_id):
         session = task.session(name)
         model, effort = model or session.get("model") or "sonnet", effort or session.get("effort") or "medium"
         keep_model(task, name, model, effort)
@@ -65,17 +68,53 @@ def start_words(task: TaskRecord, name: str, session_id: str) -> list[str]:
     return words
 
 
-def has_history(session_id: str) -> bool:
-    projects = Path(os.environ.get("CLAUDE_PROJECTS") or Path.home() / ".claude/projects")
+def has_history(task: TaskRecord, session_id: str) -> bool:
+    projects = claude_folder.projects_folder(claude_folder.folder_of(task.read()))
     return any(projects.glob(f"*/{session_id}.jsonl"))
 
 
+def check_signed_in(task: TaskRecord) -> None:
+    folder = claude_folder.folder_of(task.read())
+    if not folder or uses_proxy():
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    with stop_with("ai_sloth's Claude account could not be checked (said above); nothing was started"):
+        signed_in = claude_folder.account(folder)["signed_in"]
+    if not signed_in:
+        die(claude_folder.SIGNED_OUT)
+
+
+def check_trusted(task: TaskRecord) -> None:
+    record = task.read()
+    folder, working = claude_folder.folder_of(record), record["cwd"]["coordinator"]
+    if not folder or uses_proxy():
+        return
+    with stop_with("the folders Claude may work in could not be read (said above); nothing was started"):
+        trusted = claude_folder.is_trusted(folder, Path(working))
+    if not trusted:
+        die(f"{claude_folder.UNTRUSTED}{working}")
+
+
+def ready_own_folder(task: TaskRecord, name: str) -> None:
+    folder = claude_folder.folder_of(task.read())
+    if not folder:
+        return
+    with stop_with(f"ai_sloth's own Claude folder could not be made ready (said above); {name} was not started"):
+        claude_folder.prepare(folder, task.session_folder(name))
+
+
 def tool_server_words(task: TaskRecord, name: str, parts: dict) -> list[str]:
-    servers = dict(parts["mcp"].get("mcpServers") or {})
+    with stop_with(f"the added tool servers could not be read (said above); {name} was not started"):
+        added = additions.servers(task.folder, task.session(name).get("step"))
+    servers = {**added, **(parts["mcp"].get("mcpServers") or {})}
+    for key, server in servers.items():
+        if lost := server_launch.missing(server, task.folder):
+            print(f"{key} will not work in {name}: {', '.join(lost)} is not saved in Secrets", file=sys.stderr)
     if task.is_ai_sloth():
         scripts = skill_folder() / "scripts"
         args = [str(scripts / "notepad_mcp.py"), str(scripts / "group.sh"), task.issue, name]
         env = {"SHARED_SPACE_ROOT": str(task.folder.parent), **({"PYTHONUTF8": "1"} if system.WINDOWS else {})}
+        servers = {key: server_launch.through_launcher(server, task.folder) for key, server in servers.items()}
         servers["notepad"] = {"command": os.environ["AI_SLOTH_PY"], "args": args, "env": env}
     if not servers:
         return []
@@ -87,7 +126,8 @@ def tool_server_words(task: TaskRecord, name: str, parts: dict) -> list[str]:
 
 def session_environment(task: TaskRecord, proxy: dict[str, str]) -> dict[str, str]:
     dropped = PARENT_SESSION + (PARENT_ADDRESS if os.environ.get("CLAUDECODE") else ())
-    env = {k: v for k, v in os.environ.items() if k not in dropped} | proxy
+    own = claude_folder.environment(claude_folder.folder_of(task.read()))
+    env = {k: v for k, v in os.environ.items() if k not in dropped} | proxy | own
     if task.is_ai_sloth():
         env["MCP_TOOL_TIMEOUT"] = "86400000"
     if system.WINDOWS:
@@ -102,11 +142,12 @@ def launch(task: TaskRecord, name: str, message: str) -> None:
     if not session_id:
         die(f"{name} has no session id in group.json; it was not started")
     proxy = proxy_settings()
+    ready_own_folder(task, name)
     words = [*claude_words(), "--name", f"{name}-{task.issue}",
              "--append-system-prompt-file", str(build_prompt(task, name, parts)), *ai_sloth_words(task, name),
              *start_words(task, name, session_id), *tool_server_words(task, name, parts),
              "--permission-mode", "default", "--settings", session_settings(task, name, parts),
-             message if has_history(session_id) else first_message(task, name)]
+             message if has_history(task, session_id) else first_message(task, name)]
     where = ["--name", f"{task.issue}-{name}", "--label", f"group={task.issue}", "--label", f"role={name}",
              "--cwd", task.session_folder(name)]
     with stop_with(f"{name} could not be started."):

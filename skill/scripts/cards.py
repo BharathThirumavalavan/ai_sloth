@@ -799,7 +799,7 @@ SECRET_WHY = ("Saved secrets are never shown to a session, in any form, and a se
 KEYRING_TOOLS = {"secret-tool", "seahorse", "keyring", "gnome-keyring", "gnome-keyring-daemon", "kwallet-query", "kwalletcli", "ksecretsservice"}
 BUS_TOOLS = {"gdbus", "dbus-send", "busctl", "qdbus", "dbus-monitor"}
 KEYRING_WORDS = re.compile(r"\b(?:import|from)\s+keyring\b|\bkeyring\.\w+_password\b|-m\s*keyring\b|secretstorage|freedesktop[./]secrets|"
-                           r"/keyrings\b|libsecret|keyring_helper|\bsecret_values\b|\bload_secrets\b|/proc/[^/\s]+/environ", re.I)
+                           r"/keyrings\b|libsecret|keyring_helper|\bsecret_values\b|\bserver_launch\b|\bload_secrets\b|/proc/[^/\s]+/environ", re.I)
 SENDS = set("curl wget http https xh gh git psql mysql redis-cli mongosh aws gcloud az kubectl docker helm npm pnpm yarn".split())
 INLINE = {"python": "-c", "node": "-e", "perl": "-e", "ruby": "-e", "php": "-r"}
 
@@ -848,7 +848,7 @@ def secret_refusal(cmd, name, rest, cwd, g, loaded):
     if re.fullmatch(r"gpg2?", name or "") and (flags(rest, "d", "--decrypt") or any(re.search(r"\.(gpg|asc)$", a) for a in rest if not a.startswith("-"))):
         return SECRET_WHY
     plain = lambda a: re.fullmatch(r"-.*|[A-Za-z_]\w*=.*", a)
-    shows = (name in ("printenv", "compgen") or (name == "env" and all(plain(a) for a in rest))
+    shows = (name in ("printenv", "compgen") or (name == "ps" and re.fullmatch(r"[a-z]*e[a-z]*", (rest or [""])[0])) or (name == "env" and all(plain(a) for a in rest))
              or (name in ("declare", "typeset", "export", "readonly") and (not rest or any(re.fullmatch(r"-\w*p\w*", a) for a in rest)))
              or (name == "set" and (not rest or any(re.fullmatch(r"-\w*x\w*|xtrace", a) for a in rest)))
              or (re.fullmatch(r"(?:ba|z|da|k)?sh", name or "") and any(re.fullmatch(r"-\w*x\w*", a) for a in rest)))
@@ -869,6 +869,8 @@ ANSWERS_WHY = "The card files record the user's own answers; a session never wri
 ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a session: they speak for the user (an answer to a card, a setting, "
               "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad; "
               "ai_sloth ls, status, logs, secrets.")
+SETUP_WHY = ("The tools, skills, hooks and rules ai_sloth's sessions get are the user's to change, so a session never writes them itself. "
+             "They are added on a card in an ai_sloth setup session, or in the window under Settings, Connections.")
 READS = set("ls test [ [[ stat cat head tail grep egrep fgrep rg jq wc diff cmp cut file du realpath readlink basename dirname sha256sum md5sum nl "
             "column echo printf".split())
 MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}
@@ -884,11 +886,16 @@ def engine():
     return {SKILL / "scripts"} | {Path(p).resolve().parent for p in found if p and Path(p).exists()} | {*on_path, *behind}
 
 
+def setup_places(g):
+    home = SET.CONFIG.parent
+    return [g / "setup", *(home / name for name in ("mcp.json", "setup.json", "skills", "claude"))]
+
+
 def kept(path, g):
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
     text = GP.as_text(path)
     name = Path(text).name
-    if ANSWERS.search(text) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED} \
+    if ANSWERS.search(text) or inside(g / "cards") or inside(g / "ask-cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED} \
             or inside(g / "docs") or (any(c in text for c in "$`") and (name in PROTECTED or name == "docs")):
         return ANSWERS_WHY
     if inside(g / "approach"):
@@ -896,11 +903,13 @@ def kept(path, g):
     if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.notepads_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
         return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
                 "Tell the user in a note: they change settings in the window.")
+    if any(inside(place) for place in setup_places(g)):
+        return SETUP_WHY
     return ENGINE_WHY if any(inside(d) for d in engine()) else None
 
 
 ENGINE_PROGRAMS = {"group.py": "group.sh", "cli.py": "ai_sloth", "ai_sloth.cmd": "ai_sloth", "ptyctl.py": "hc"}
-ENGINE_FILES = {"bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "task_docs.py", "secret_values.py", "group.py", "run_group.py", "ptyctl.py",
+ENGINE_FILES = {"bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "task_docs.py", "secret_values.py", "server_launch.py", "group.py", "run_group.py", "ptyctl.py",
                 "task_commands.py", "helper_sessions.py", "launch_session.py", "session_terminal.py", "send_note.py", "publish_plan.py", "put_card.py",
                 "save_report.py", "session_goal.py", "park_item.py", "model_checks.py", "cli_start.py", "cli_tasks.py", "cli_secrets.py"}
 
@@ -1018,13 +1027,23 @@ def code_refusal(g, p, kind, cleared=False):
     return None if plan_approved(g) else PLAN_CLOSED
 
 
+CLAUDE_SETUP = {"mcp", "plugin", "plugins", "config", "auth", "setup-token"}
+
+
+def claude_setup_refusal(cmd, name):
+    if name in READS or name == "echo":
+        return None
+    at = next((i for i, w in enumerate(cmd["w"]) if re.fullmatch(r"claude|claude-code(@.*)?", GP.program_name(w))), None)
+    return SETUP_WHY if at is not None and CLAUDE_SETUP & set(cmd["w"][at + 1:]) else None
+
+
 def shell_refusal(c, how, cwd, g, kind=None, loaded=False, cleared=False):
     every = [GP.with_slashes(x) for x in commands(c)]
     if "secrets.sh" in c and any(program(x["w"])[0] in ("source", ".") for x in every):
         return SECRET_WHY
     for n, cmd in enumerate(every):
         name, rest = program(cmd["w"])
-        why = GP.refusal(cmd, *unwrap(name, rest))
+        why = GP.refusal(cmd, *unwrap(name, rest)) or claude_setup_refusal(cmd, name)
         if why:
             return why
         if name in ("cd", "pushd"):
