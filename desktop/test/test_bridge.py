@@ -427,6 +427,10 @@ check("tasks: a session at a question of its own makes the task ask", {t["id"]: 
 (D / "states.json").write_text(json.dumps({"chat1": "idle", "terminal": "working"}))
 check("tasks: a plain shell of an older task (group.json terminals) is no session: the task is idle",
       [t["state"] for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] == "one"], ["idle"])
+(D / "sloth-one-chat1.screen").write_text("Do you want to proceed?\n❯ 1. Yes\n  2. No\n", encoding="utf-8")
+check("tasks: an idle session whose screen asks makes the task ask, as it does in its own window",
+      [t["state"] for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] == "one"], ["asks"])
+(D / "sloth-one-chat1.screen").unlink()
 (D / "sloth-one" / "inbox.jsonl").write_text(json.dumps({"at": "2026-11-18T10:00:00Z", "from": "chat1", "kind": "question", "text": "**Pick**\n- Which one?"}) + "\n")
 shutil.copy(S / "plan.md", D / "sloth-one")
 bridge.C.new(D / "sloth-one", SPEC)

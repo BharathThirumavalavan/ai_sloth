@@ -13,7 +13,7 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 
 const TABS = {
   chat: { view: 'chat', page: '#page-chat', picture: () => M3.icon((S.team?.chats || []).find((c) => c.name === S.chatWith)?.icon || 'forum', { size: 16 }), name: () => (S.chatWith ? roleName(S.chatWith) : 'Chat'), title: () => (S.chatWith ? `The chat with ${roleName(S.chatWith)} (ctrl+alt+i)` : 'Chat (ctrl+alt+i)'), icon: () => shellIcon('chat'), paint: () => {} },
-  settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
+  settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: (t) => paintSettingsTab(t), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path), badge: (t) => t.path && saidCount(t.path) },
   doc: { view: 'file', name: (t) => base(t.href), title: (t) => t.href, icon: (t) => Files.iconFor(base(t.href)), paint: (t, at) => paintFileTab(t, at),
@@ -138,15 +138,18 @@ function splitTab(gid, key, side, opts) {
 const TAB_DATA = 'application/x-sloth-tab';
 async function release(gid, key) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
-  if (!tab || tab.kind === 'chat') return false;
+  if (!tab) return false;
+  if (tab.kind === 'chat') { status('The chat stays in this window.'); return false; }
   if (isDirty(key) && !Layout.groupOf(Layout.close(S.layout, gid, key), key) && !await askUnsaved([key], [tabKind(tab).name(tab)])) return false;
+  if (tab.kind === 'shell') letShellGo(tab.name);
   setLayout(Layout.close(S.layout, gid, key));
   if (!Layout.groupOf(S.layout, key)) drop(key);
   return true;
 }
 async function tearOut(gid, key, at) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
-  if (tab && await release(gid, key)) api.tabWindow(tab, at);
+  const page = tab?.kind === 'settings' && { page: Settings.page() };
+  if (tab && await release(gid, key)) api.tabWindow({ ...tab, ...page }, at);
 }
 async function takeTab(data, gid, at = Infinity) {
   let p = null;
@@ -182,6 +185,7 @@ function tabMenu(gid, key, e) {
     'divider',
     { value: 'split-right', label: 'Split right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
     { value: 'split-down', label: 'Split down', disabled: stuck, onClick: () => splitTab(gid, key, 'down') },
+    { value: 'new-window', label: 'Move to a new window', disabled: chat, onClick: () => tearOut(gid, key) },
   ] }).open(e.target.closest('[data-key]'), M3.atPointer(e));
 }
 function tabList(gid, button) {
@@ -421,7 +425,7 @@ function wireGroup(g) {
   });
   g.crumbs.addEventListener('click', (e) => { const b = e.target.closest('[data-reveal]'); if (b) revealInFiles(b.dataset.reveal); });
   g.body.addEventListener('dragover', (e) => {
-    if (!D.drag || D.drag.shell) return;
+    if (!D.drag) return;
     e.preventDefault();
     const zone = dropZone(g, e);
     if (!g.overlay) { clearDrop(); g.overlay = g.body.appendChild(h('div', { class: 'drop-overlay' })); }
@@ -429,15 +433,13 @@ function wireGroup(g) {
   });
   g.body.addEventListener('dragleave', (e) => { if (!g.body.contains(e.relatedTarget)) { g.overlay?.remove(); g.overlay = null; } });
   g.body.addEventListener('drop', (e) => {
-    if (!D.drag || D.drag.shell) return;
+    if (!D.drag) return;
     e.preventDefault();
-    const { key, from, file, foreign } = D.drag, zone = dropZone(g, e);
+    const { key, from, open, foreign } = D.drag, zone = dropZone(g, e);
     endDrag();
     if (foreign) takeTab(e.dataTransfer.getData(TAB_DATA), g.id);
-    else if (file) {
-      openDropped(file, g.id);
-      if (zone !== 'centre') splitTab(g.id, fileTab(file).key, zone, { moveIt: true });
-    } else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !(e.ctrlKey || e.metaKey), beside: g.id });
+    else if (open) open({ drop: { group: g.id, zone } });
+    else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !(e.ctrlKey || e.metaKey), beside: g.id });
     else if (from !== g.id) setLayout(Layout.move(S.layout, key, from, g.id, Infinity, { copy: e.ctrlKey || e.metaKey }));
   });
 }
@@ -451,9 +453,12 @@ async function readTab(tab) {
   return { r: r.error ? raw : r };
 }
 const fileTab = (path) => ({ kind: 'file', key: `file:${path}`, path });
-function openDropped(path, gid, at = Infinity) {
-  const was = S.layout, key = fileTab(path).key, l = Layout.move(Layout.open(was, fileTab(path), { group: gid }), key, gid, gid, at);
+function openDropped(tab, { group: gid, at = Infinity, zone: asked = 'centre' }) {
+  const was = S.layout, { key } = tab, zone = Layout.group(was, gid).tabs.length ? asked : 'centre', opened = Layout.open(was, tab, { group: gid }), has = (l) => Layout.group(l, gid).tabs.findIndex((t) => t.key === key);
+  const from = has(opened) < 0 ? Layout.groupOf(opened, key).id : gid, before = has(was) >= 0 && has(was) < at;
+  const l = zone === 'centre' ? Layout.move(opened, key, from, gid, before ? at - 1 : at) : opened;
   setLayout(was.zoom ? l : { ...l, zoom: null, pair: null });
+  if (zone !== 'centre') splitTab(from, key, zone, { moveIt: true, beside: gid });
 }
 function keepEdited(key) {
   const next = S.layout.groups.reduce((l, g) => Layout.keepOpen(l, g.id, key), S.layout);
@@ -683,7 +688,7 @@ function deleteFile(path, folder) {
     return status(`Deleted ${path}. Kept in ${r.kept}.`, 'ok');
   });
 }
-const rowMenu = (e, row, label, items) => { e.preventDefault(); M3.menu({ label, items }).open(row, M3.atPointer(e)); };
+const rowMenu = (e, row, label, items) => { e.preventDefault(); M3.menu({ label, items: pickedIds(row).length > 1 ? items : [...rowItems(row), ...items] }).open(row, M3.atPointer(e)); };
 const pickedIds = (row) => { const all = row.closest('[aria-multiselectable]')?.picked() || []; return all.includes(row.dataset.id) ? all : [row.dataset.id]; };
 const manyItems = (ids, { noun, link, copy = link, remove }) => [
   { value: 'open', label: `Open ${ids.length} in one tab`, icon: 'stacks', onClick: () => openStack(ids.map(link)) },
@@ -721,6 +726,7 @@ function fileMenu(path, folder, row, e) {
       { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
       { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
     ] : []),
+    ...(path && !folder ? ['divider', ...rowItems(row)] : []),
   ] }).open(row, M3.atPointer(e));
 }
 
@@ -770,9 +776,9 @@ function paintNoteTab(tab) {
   $('#pad-body').scrollTop = 0;
   Figure.drawAll($('#pad-body'));
 }
-function paintSettingsTab() {
+function paintSettingsTab(tab) {
   Settings.paint();
-  if (!$('#view-settings').firstChild) Settings.open();
+  if (!$('#view-settings').firstChild) Settings.open(tab.page);
 }
 
 function showDiff({ repo, path, letter, stage = null, commit = null, from = null }, how = FROM_SIDE) {

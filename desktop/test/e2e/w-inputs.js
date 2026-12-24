@@ -138,14 +138,14 @@ module.exports = (step, T) => {
     const ROW = `#grp-chats [data-chat="${T.SESSION}"]`;
     await T.until('the session row', `!!document.querySelector('${ROW}')`, 15000);
     await rightClick(ROW);
-    assert.deepEqual(await items(), ['Rename', 'Hand off', 'End session']);
+    assert.deepEqual(await items(), ['Open to the side', 'Rename', 'Hand off', 'End session']);
     await T.shot('w-inputs-session-menu');
     T.key('Escape');
     await T.until('Esc closes it', `!document.querySelector('[role=menu]')`);
     await T.js(`document.querySelector('${ROW}').focus()`);
     T.key('F10', ['shift']);
     await T.until('Shift+F10 opens the menu', `!!document.querySelector('[role=menu]')`);
-    assert.deepEqual(await items(), ['Rename', 'Hand off', 'End session']);
+    assert.deepEqual(await items(), ['Open to the side', 'Rename', 'Hand off', 'End session']);
     T.key('Escape');
     await T.until('Esc closes it', `!document.querySelector('[role=menu]')`);
   });

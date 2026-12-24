@@ -28,8 +28,9 @@ function decisionMenu(e) {
 
 async function refreshNotes() {
   const got = await Promise.all(NOTE_KINDS.map((k) => api.call(k.cmd, {}).catch(() => null)));
-  const lists = Object.fromEntries(NOTE_KINDS.map((k, i) => [k.id, got[i]?.ok ? got[i][k.id] : []]));
-  if (!got[0]?.ok && S.st?.words?.length) lists.words = S.st.words.map((w) => ({ word: w.term, meaning: w.meaning, readOnly: true }));
+  const lists = Object.fromEntries(NOTE_KINDS.map((k, i) => [k.id, got[i]?.ok ? got[i][k.id] : NOTES.lists[k.id] || []]));
+  Panes.said('notes:decisions', got[1]?.ok ? '' : got[1]?.error || 'Could not read the decisions.');
+  if (!got[0]?.ok && !lists.words.length && S.st?.words?.length) lists.words = S.st.words.map((w) => ({ word: w.term, meaning: w.meaning, readOnly: true }));
   const key = JSON.stringify(lists);
   if (key === NOTES.key) return;
   NOTES.key = key;
@@ -316,6 +317,7 @@ function paintNoteKinds() {
 paintNoteKinds();
 paintCommentList();
 noteSections.forEach((s) => Panes.adopt(s));
+Panes.reloads('notes:decisions', refreshNotes);
 noteSections[0].addEventListener('contextmenu', decisionMenu);
 
 addEventListener('DOMContentLoaded', () => refreshNotes());

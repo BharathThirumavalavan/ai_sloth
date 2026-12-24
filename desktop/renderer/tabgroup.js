@@ -28,15 +28,10 @@ function wireStrip(strip) {
     D.drag = { key: t.dataset.key, from: from(t), half: inPill(t) };
     const tab = Layout.group(S.layout, from(t))?.tabs.find((x) => x.key === t.dataset.key);
     if (e.dataTransfer) {
-      e.dataTransfer.setData('text/plain', t.dataset.key);
       e.dataTransfer.setData(TAB_DATA, JSON.stringify({ win: S.info.id, from: from(t), tab }));
       e.dataTransfer.effectAllowed = 'copyMove';
     }
     document.body.classList.add('tab-dragging');
-  });
-  strip.addEventListener('dragend', (e) => {
-    const x = e.screenX - window.screenX, y = e.screenY - window.screenY, out = x < 0 || y < 0 || x > window.outerWidth || y > window.outerHeight;
-    if (D.drag?.key && !D.drag.half && e.dataTransfer?.dropEffect === 'none' && (e.screenX || e.screenY) && out) tearOut(D.drag.from, D.drag.key, { x: e.screenX, y: e.screenY });
   });
   strip.addEventListener('dragover', (e) => {
     if (!D.drag) return;
@@ -50,14 +45,13 @@ function wireStrip(strip) {
   strip.addEventListener('drop', (e) => {
     if (!D.drag) return;
     e.preventDefault();
-    const { key, from: was, shell, file, half, to, foreign } = D.drag, pill = strip.querySelector('.tab-group')?.getBoundingClientRect();
+    const { key, from: was, open, half, to, foreign } = D.drag, pill = strip.querySelector('.tab-group')?.getBoundingClientRect();
     const intoPill = pill && e.clientX >= pill.left && e.clientX <= pill.right;
     endDrag();
     const gid = to?.el.dataset.from || S.layout.focus, tabs = Layout.group(S.layout, gid).tabs;
     const at = to ? tabs.findIndex((t) => t.key === to.el.dataset.key) + (to.after ? 1 : 0) : Infinity, now = tabs.findIndex((t) => t.key === key);
     if (foreign) return takeTab(e.dataTransfer.getData(TAB_DATA), gid, at);
-    if (shell) return shellToEditor(shell, gid, at);
-    if (file) return openDropped(file, gid, at);
+    if (open) return open({ drop: { group: gid, at } });
     if (half) return intoPill ? null : setLayout(Layout.ungroup(S.layout, was));
     if (intoPill) return null;
     return setLayout(Layout.move(S.layout, key, was, gid, was === gid && now >= 0 && now < at ? at - 1 : at, { quiet: true }));
@@ -66,15 +60,12 @@ function wireStrip(strip) {
 wireStrip(HEAD.strip);
 document.addEventListener('dragenter', (e) => { if (!D.drag && e.dataTransfer?.types.includes(TAB_DATA)) D.drag = { foreign: true }; });
 document.addEventListener('dragleave', (e) => { if (D.drag?.foreign && !e.relatedTarget) endDrag(); });
-document.addEventListener('dragstart', (e) => {
-  const r = e.target.closest?.('#grp-files .ft-file');
-  if (!r) return;
-  D.drag = { file: r.dataset.path };
-  const name = r.dataset.path.split('/').pop(), ghost = withId(M3.editorTab({ label: name, picture: Files.picture(name), active: true }), null, { class: 'fixed -top-20 left-0 shadow-level-2' });
-  document.body.append(ghost);
-  e.dataTransfer?.setDragImage(ghost, 16, 14);
-  setTimeout(() => ghost.remove());
-});
+document.addEventListener('dragend', (e) => {
+  const x = e.screenX - window.screenX, y = e.screenY - window.screenY, out = x < 0 || y < 0 || x > window.outerWidth || y > window.outerHeight;
+  if (!out || e.dataTransfer?.dropEffect !== 'none' || !(e.screenX || e.screenY)) return;
+  const { key, from, shell } = D.drag || {}, at = { x: e.screenX, y: e.screenY };
+  if (key) tearOut(from, key, at); else if (shell) shellOut(shell, at);
+}, true);
 
 const tabGroup = (pill) => h('div', { class: `tab-group${pill[0].on ? ' on' : ''}`, role: 'group', 'aria-label': `Side by side: ${pill.map((r) => r.name).join(', ')}` },
   pill.flatMap((r, i) => [i ? h('span', { class: 'tab-group-line', 'aria-hidden': 'true' }) : null,

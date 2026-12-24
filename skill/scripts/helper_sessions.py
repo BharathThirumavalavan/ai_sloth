@@ -9,16 +9,16 @@ import disk
 import steps
 import system
 import user_skills
+from claude_models import is_model
 from launch_session import check_signed_in, check_trusted, launch, preset_parts
 from session_names import free_name, pick_name
 from session_prompt import build_prompt
 from session_terminal import end_terminal, remove_terminal, tell_terminal
 from task_record import TaskRecord, die, skill_folder, stop_with
 
-USE = ('group.sh helper <issue> new <fable|opus|sonnet|haiku> <low|medium|high|xhigh|max> <type: a step id> [<file to '
+USE = ('group.sh helper <issue> new <fable|opus|sonnet|haiku, or a full model name> <low|medium|high|xhigh|max> <type: a step id> [<file to '
        'start from, or ""> [on|off|"": may change code [<the goal in one line>]]] | name <type> | ask <name> "<line>" '
        '| handoff <name> | give <name> <file> | label <name> "<title>" | end <name> [--handoff]')
-MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -80,8 +80,8 @@ def show_name(task: TaskRecord, step_id: str, _rest: list[str]) -> int:
 
 
 def check_model(model: str, effort: str) -> None:
-    if model not in MODELS:
-        die(f"helper: the model is fable, opus, sonnet or haiku (got '{model}')")
+    if not is_model(model):
+        die(f"helper: the model is fable, opus, sonnet, haiku or a full name such as claude-opus-5-5 (got '{model}')")
     if effort not in EFFORTS:
         die(f"helper: the effort is low, medium, high, xhigh or max (got '{effort}')")
 

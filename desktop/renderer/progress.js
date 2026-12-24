@@ -5,8 +5,6 @@ const bridgeGot = async (cmd, args) => {
   return r && !r.error && r.ok !== false ? r : null;
 };
 
-const modelName = (m) => (m ? capital(String(m).replace(/^claude-/, '').split('-')[0]) : '');
-const STEP_MODELS = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
 const STEP_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => [e, e === 'xhigh' ? 'Extra high' : capital(e)]);
 
 const SESSION_TYPES = ['normal', 'brainstorm', 'research', 'identify', 'plan', 'implement', 'test', 'review', 'write-up', 'setup'];
@@ -71,7 +69,7 @@ function sessionCard(s) {
   const card = M3.card({ variant: 'outlined', onClick: ended ? undefined : () => { pickChat(s.name); showChat(); }, children: [
     h('div', { class: 'flex items-center gap-2' }, M3.icon(s.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }), h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized text-on-surface', text: s.label }),
       M3.statusBadge({ role, label: word, icon: null, small: true })),
-    h('span', { class: 'text-body-small text-on-surface-variant', text: s.model || '' }),
+    h('span', { class: 'text-body-small text-on-surface-variant', text: sessionModel(s.model) }),
     h('div', { class: 'text-body-medium text-on-surface', text: s.goal ? s.goal.by_end : 'No goal yet.' }),
     checks.length > 0 && h('div', { class: 'flex flex-col gap-0.5' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: `${done} of ${plural(checks.length, 'check')} done` }),
       checks.slice(0, 4).map((c) => line(c.done ? 'check_circle' : 'radio_button_unchecked', c.text, c.done ? 'text-on-surface' : 'text-on-surface-variant'))),
@@ -241,18 +239,23 @@ const parkedCard = (open, done) => panelCard('parked', 'inventory_2', 'Parked', 
   ...done.map((p) => h('div', { class: 'flex flex-col', 'data-parked': 'decided' }, panelLine(p.text, 'text-body-medium text-on-surface-variant line-through'), panelLine(capital(p.outcome))))], 'Nothing parked.',
 { count: open.length ? `${open.length} to decide` : done.length ? `${done.length} decided` : '' });
 
+const unreadLine = (what, who, host) => h('div', { class: 'flex items-center gap-2 text-body-medium text-error', role: 'alert', 'data-unread': '' },
+  h('span', { class: 'min-w-0 flex-1', text: `Could not read: ${what.join(', ')}.` }), M3.button({ label: 'Try again', variant: 'text', onClick: () => paintProgress(who, host) }));
+
 async function paintProgress(who, host) {
   const asked = host.progressAsked = (host.progressAsked || 0) + 1;
   const [team, prog, dec, park] = await Promise.all([bridgeGot('sessions'), bridgeGot('progress_list'), bridgeGot('decisions_list'), bridgeGot('parked_list')]);
   if (asked !== host.progressAsked) return;
+  const unread = [[team, 'goal'], [prog, 'work'], [dec, 'decisions'], [park, 'parked items']].filter(([r]) => !r).map(([, what]) => what);
   const s = (team?.sessions || []).find((x) => x.name === who), label = s?.label || roleName(who);
   const mine = (prog?.items || []).filter((x) => (x.session || x.step) === who), parkedBy = (p) => p.by === label;
   host.replaceChildren(h('div', { class: 'flex flex-col gap-2', 'data-progress-panel': who },
     REFS.opened && openedCard(REFS.opened),
-    goalCard(s?.goal, who, s?.state === 'ended'),
-    decisionsCard((dec?.decisions || []).filter((d) => sessionOf(d.by) === who)),
-    parkedCard((park?.items || []).filter(parkedBy), (park?.decided || []).filter(parkedBy)),
-    workCard(who, mine, prog?.allowed || [])));
+    unread.length ? unreadLine(unread, who, host) : null,
+    team && goalCard(s?.goal, who, s?.state === 'ended'),
+    dec && decisionsCard((dec?.decisions || []).filter((d) => sessionOf(d.by) === who)),
+    park && parkedCard((park?.items || []).filter(parkedBy), (park?.decided || []).filter(parkedBy)),
+    prog && workCard(who, mine, prog?.allowed || [])));
 }
 
 const RECORD_TITLE = { review: (x) => `Review ${x.handle}, round ${x.round}`, error: (x) => x.summary, terminal: (x) => `Terminal ${x.handle}`, chat: (x) => x.title,

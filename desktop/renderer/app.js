@@ -245,6 +245,7 @@ const readTeam = async () => {
   paintTeam();
   paintChats();
   repaintSessions();
+  if (!S.peek) refreshPeek();
   return announceWaiting();
 };
 
@@ -761,7 +762,7 @@ function chatRow(c) {
   const on = S.chatWith === c.name, [role, words, tip] = rowWhy(c) || [];
   const ink = on ? (c.type === 'setup' ? 'text-on-primary-container' : 'text-on-secondary-container') : c.group === 'done' ? 'text-on-surface-variant' : 'text-on-surface';
   const setup = c.type === 'setup';
-  return h('div', { role: 'listitem', 'data-chat': c.name, 'data-area': setup ? 'setup' : null, tabindex: '0', 'aria-current': on ? 'true' : null,
+  return h('div', { role: 'listitem', draggable: 'true', 'data-chat': c.name, 'data-area': setup ? 'setup' : null, tabindex: '0', 'aria-current': on ? 'true' : null,
     class: `group/row state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-medium pl-3 pr-1 text-left font-sans${on ? (setup ? ' bg-primary-container' : ' bg-secondary-container') : ''}` },
   M3.icon(c.icon, { size: 18, cls: setup ? 'text-primary' : on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
   h('span', { class: `min-w-0 flex-1 truncate text-label-large ${ink}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
@@ -810,7 +811,7 @@ async function pressChat(name) {
   await M3.painted();
   if (S.chatWith === name) pickChat(name);
 }
-const typeDefaults = (type) => ({ model: STEP_MODELS.map(([id]) => id).find((id) => String(type.model || '').includes(id)) || 'sonnet',
+const typeDefaults = (type) => ({ model: familyOf(type.model) || 'sonnet',
   effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code });
 async function startChat(label, args) {
   S.opening = label;
@@ -839,7 +840,7 @@ async function newChat(after, parked = null) {
   const field = (key, label, options, then, placeholder) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], placeholder, onChange: (v) => { pick[key] = v; then?.(); } });
   const name = dialogField('chat-new-name', { label: 'Name', maxlength: '40' });
   const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
-  const model = field('model', 'Model', STEP_MODELS), effort = field('effort', 'Effort', STEP_EFFORTS);
+  const model = field('model', 'Model', modelOptions()), effort = field('effort', 'Effort', STEP_EFFORTS);
   const codeSwitch = withId(M3.switchControl({ selected: pick.code, label: 'May change code', onChange: (on) => { pick.code = on; } }), 'chat-new-code');
   const kind = field('type', 'Type', types.map((t) => [t.id, t.name, t.icon]), () => {
     type = types.find((t) => t.id === pick.type);
@@ -1308,6 +1309,7 @@ async function start() {
   Statusbar.readPulls();
   syncShells();
   bringSessionsBack();
+  readModels();
   paintSecrets();
   api.term.onData(() => {
     clearTimeout(peekChangeTimer);

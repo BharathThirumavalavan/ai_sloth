@@ -138,7 +138,7 @@ module.exports = (step, T) => {
     await T.shot('w82-3-comment-row-actions');
     await rightClick(row);
     await T.until('the menu', `!!document.querySelector('body > [role=menu]')`);
-    assert.deepEqual(await menuRows(), ['checkResolve', 'closeClose comment']);
+    assert.deepEqual(await menuRows(), ['vertical_splitOpen to the side', 'checkResolve', 'closeClose comment']);
     T.key('Escape');
     await T.click(`${row} .row-acts button:last-child`);
     await T.until('the comment closed and off the list', `!document.querySelector('${row}')`, 10000);

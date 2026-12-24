@@ -461,7 +461,7 @@ module.exports = (step, T) => {
       assert.deepEqual(await T.js(`return ${shown(name)}`), ['Normal', 'Normal'], 'a new session is named for its type on its row and its tab, not its id');
       await menuAt(name);
       await T.until('its right-click menu', `!!document.querySelector('[role=menu]')`);
-      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Rename', 'Hand off', 'End session'], 'the menu has Rename, Hand off and End session');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Open to the side', 'Rename', 'Hand off', 'End session'], 'the menu has Rename, Hand off and End session');
       await T.js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.querySelector('.flex-1').textContent === 'Rename').click()`);
       await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === 'Normal'`);
       await T.js(`${field}.value = 'Build watch'`);

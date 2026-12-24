@@ -478,7 +478,7 @@ function onScmMenu(e) {
   const found = menuItemsAt(e.target);
   if (!found) return;
   e.preventDefault();
-  M3.menu({ label: 'Source Control actions', items: found[1] }).open(found[0], M3.atPointer(e));
+  M3.menu({ label: 'Source Control actions', items: [...found[1], ...rowItems(found[0])] }).open(found[0], M3.atPointer(e));
 }
 
 const stopped = (fn) => (e) => { e.stopPropagation(); fn(); };

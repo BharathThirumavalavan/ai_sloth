@@ -128,14 +128,14 @@ module.exports = (step, T) => {
     await T.until('both in Changes', `!!document.querySelector('${file('app/w28.txt')}') && !!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
     assert.deepEqual(await labels('app/w28.txt'), ['Open File', 'Discard Changes', 'Stage Changes'], 'VS Code\'s three, in its order');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#changes-acts .scm-act')].map((b) => b.getAttribute('aria-label'))`), ['Discard All Changes', 'Stage All Changes'], 'the Changes header has Discard All and Stage All');
-    assert.deepEqual(await rightClick(file('app/w28.txt')), ['Open Changes', 'Open File', '-', 'Stage Changes', 'Discard Changes', 'Add to .gitignore', '-', 'Open Containing Folder', 'Reveal in Explorer View'], 'a changed file\'s right-click menu');
+    assert.deepEqual(await rightClick(file('app/w28.txt')), ['Open Changes', 'Open File', '-', 'Stage Changes', 'Discard Changes', 'Add to .gitignore', '-', 'Open Containing Folder', 'Reveal in Explorer View', 'Open to the side', 'Save a copy…'], 'a changed file\'s right-click menu');
     await T.shot('w28-file-menu');
     await pickIn('Source Control actions', 'Stage Changes');
     await T.until('under Staged Changes, above Changes', `!!document.querySelector('${file('app/w28.txt', 'staged')}') && !document.querySelector('${file('app/w28.txt')}')
       && [...document.querySelectorAll('#grp-changes .scm-part')].map((p) => p.querySelector('span.flex-1').textContent).join() === 'Staged Changes,Changes'`, 10000);
     assert.equal(git(fx.repo, 'diff', '--cached', '--name-only'), 'app/w28.txt');
     assert.deepEqual(await labels('app/w28.txt', 'staged'), ['Open File', 'Unstage Changes']);
-    assert.deepEqual(await rightClick(file('app/w28.txt', 'staged')), ['Open Changes', 'Open File', '-', 'Unstage Changes', '-', 'Open Containing Folder', 'Reveal in Explorer View'], 'a staged file\'s right-click menu');
+    assert.deepEqual(await rightClick(file('app/w28.txt', 'staged')), ['Open Changes', 'Open File', '-', 'Unstage Changes', '-', 'Open Containing Folder', 'Reveal in Explorer View', 'Open to the side', 'Save a copy…'], 'a staged file\'s right-click menu');
     await pickIn('Source Control actions', 'Reveal in Explorer View');
     await T.until('Reveal in Explorer View opens Files at the file', `S.layout.activity === 'code' && document.activeElement?.closest('#grp-files [data-path]')?.dataset.path === taskPath(${JSON.stringify(fx.repo)}, 'app/w28.txt')`, 10000);
     await T.js(`setLayout({ ...S.layout, activity: 'scm' }); return 1`);

@@ -18,6 +18,7 @@ addEventListener('keydown', (e) => {
 
 M3.contextMenu(document, '#grp-chats [data-chat]', (el) => [
   sessionRow(el.dataset.chat)?.state === 'stopped' && { label: 'Resume', icon: 'play_arrow', onClick: () => resumeSession(el.dataset.chat) },
+  ...rowItems(el),
   { label: 'Rename', icon: 'edit', shortcut: 'F2', onClick: () => renameChat(el.dataset.chat) },
   { label: 'Hand off', icon: 'move_up', onClick: async () => { status(`Asking ${roleName(el.dataset.chat)} for its handoff…`); say(await api.call('helper_handoff', { name: el.dataset.chat })); } },
   { label: 'End session', icon: 'logout', onClick: () => endChat(el.dataset.chat) },

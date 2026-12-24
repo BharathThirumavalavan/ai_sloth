@@ -266,7 +266,7 @@ function chatTune(anchor, role = S.chatWith) {
     resumeSession(role, to.model || null, to.effort || null);
   };
   M3.menu({ label: 'Model and effort', items: [
-    { label: `Model: ${capital(model || 'its own')}`, icon: 'neurology', items: STEP_MODELS.map(([v, l]) => ({ value: v, label: l, selected: !!model?.includes(v), onClick: () => change({ model: v }) })) },
+    { label: `Model: ${modelName(model) || 'Its own'}`, icon: 'neurology', items: modelOptions().map(([v, l]) => ({ value: v, label: l, selected: v === modelPick(model), onClick: () => change({ model: v }) })) },
     { label: `Effort: ${STEP_EFFORTS.find(([v]) => v === effort)?.[1] || 'its own'}`, icon: 'speed', items: STEP_EFFORTS.map(([v, l]) => ({ value: v, label: l, selected: v === effort, onClick: () => change({ effort: v }) })) },
     { label: `Reply length: ${REPLY_LENGTHS.find(([v]) => v === replyLength())[1]}`, icon: 'short_text', items: REPLY_LENGTHS.map(([v, l]) => ({ value: v, label: l, selected: v === replyLength(), onClick: () => setReplyLength(v) })) },
   ] }).open(anchor);
@@ -292,7 +292,7 @@ function wireComposer() {
     $('#drop').hidden = false;
   };
   let depth = 0;
-  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  const hasFiles = (e) => !D.drag && [...(e.dataTransfer?.types || [])].includes('Files');
   addEventListener('dragenter', (e) => { if (hasFiles(e) && !depth++) cover(); });
   addEventListener('dragleave', (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('#drop').hidden = true; } });
   addEventListener('dragover', (e) => hasFiles(e) && e.preventDefault());

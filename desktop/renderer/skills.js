@@ -148,6 +148,7 @@ const openSkills = (ids) => openStack(ids.map((full) => `skill:${full}`));
 function skillMenu(e) {
   const row = e.target.closest('[data-id]'), ids = row && !row.dataset.id.startsWith('source:') ? pickedIds(row) : [];
   if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} skills`, [{ value: 'open', label: `Open ${ids.length} in one tab`, icon: 'stacks', onClick: () => openSkills(ids) }]);
+  else if (ids.length) rowMenu(e, row, 'Actions on this skill', []);
 }
 
 async function readSkill(full, s) {

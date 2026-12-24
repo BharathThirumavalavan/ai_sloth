@@ -111,6 +111,7 @@ function fakePtyHost(fx, where = fx.hostAddress('pty')) {
         let msg;
         try { msg = JSON.parse(line); } catch { continue; }
         if (child) { if (typeof msg.i === 'string') child.stdin.write(msg.i.replace(/\r/g, '\n')); continue; }
+        if (msg.cmd === 'watch' && fx.watchers) { fx.watchers.add(sock); sock.on('close', () => fx.watchers?.delete(sock)); continue; }
         if (msg.cmd !== 'attach' || !fs.existsSync(path.join(fx.hcDir, 'attach.txt'))) { send({ ok: false }); sock.end(); return; }
         const [program, ...args] = scriptCommand(PYTHON, fx.fakeHc, 'attach', String(msg.name));
         child = spawn(program, args, { env: { ...process.env, FAKE_HC_DIR: fx.hcDir } });

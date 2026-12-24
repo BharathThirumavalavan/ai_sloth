@@ -240,7 +240,7 @@ module.exports = (step, T) => {
     for (const n of names) await open(n);
     await groupsAre('four files open', ['Build a.txt b.txt c.txt d.txt*']);
     await menuOn('b.txt');
-    assert.deepEqual(await menuSays(), ['Close', 'Close others', 'Close to the right', 'Close saved', 'Close all', '-', 'Copy path', 'Copy relative path', '-', 'Reveal in side bar', '-', 'Keep open', 'Make temporary', 'Pin', '-', 'Split right', 'Split down']);
+    assert.deepEqual(await menuSays(), ['Close', 'Close others', 'Close to the right', 'Close saved', 'Close all', '-', 'Copy path', 'Copy relative path', '-', 'Reveal in side bar', '-', 'Keep open', 'Make temporary', 'Pin', '-', 'Split right', 'Split down', 'Move to a new window']);
     assert.deepEqual(await menuOff(), ['Keep open'], 'a kept tab has nothing to keep');
     assert.deepEqual(await T.js(`const m = document.querySelector('${MENU}'), r = m.getBoundingClientRect(), t = document.querySelector('${FILE_TAB}[data-key="file:b.txt"]').getBoundingClientRect(), rows = [...m.querySelectorAll('[role=menuitem]')];
       return [document.activeElement.textContent, r.left >= t.left && r.top >= t.top && r.bottom <= innerHeight, [...m.querySelectorAll('.text-label-medium')].map((k) => k.textContent), [rows[0], rows[1], rows.at(-1)].map((x) => getComputedStyle(x).borderTopLeftRadius)]`),

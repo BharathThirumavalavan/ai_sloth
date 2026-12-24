@@ -125,7 +125,7 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return [...document.querySelectorAll('[data-board-group] h3')].map((x) => x.textContent).join('|')`), 'Ready to review1|Working1', 'the board has the same sections, in the same order, with counts');
       const text = (n) => T.js(`return ${card(n)}.textContent`);
       const plan = await text('chat1'), build = await text('chat2');
-      for (const w of ['Plan', 'Working', 'opus · medium', 'the reminder names the right technician', '1 of 2 checks done', 'the reminder test passes', 'Reading how the reminder picks the technician', 'Terminal']) assert.ok(plan.includes(w), `the Plan card says ${w}`);
+      for (const w of ['Plan', 'Working', 'Opus · medium', 'the reminder names the right technician', '1 of 2 checks done', 'the reminder test passes', 'Reading how the reminder picks the technician', 'Terminal']) assert.ok(plan.includes(w), `the Plan card says ${w}`);
       for (const w of ['Build', 'Idle', 'No goal yet', 'Handoff ready', 'Terminal']) assert.ok(build.includes(w), `the Build card says ${w}`);
       const cardIcon = (n) => `${card(n)}.querySelector('.text-title-medium-emphasized').previousElementSibling.textContent`;
       assert.deepEqual(await T.js(`return [${cardIcon('chat1')}, ${cardIcon('chat2')}]`), ['checklist', 'build'], 'each card shows its type\'s icon before its name');

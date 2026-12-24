@@ -192,6 +192,10 @@ def live_terminals(issue):
     return out is not None, {name: s.get("state") if isinstance(s, dict) else s for name, s in live.items()}
 
 
+def asks_on_screen(name):
+    return at_prompt(hc("read", "--lines", "60", name) or "")
+
+
 def team_snapshot(issue, roles):
     ok, live = live_terminals(issue)
     running = [r for r in roles if f"{issue}-{r}" in live]
