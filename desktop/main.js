@@ -9,6 +9,7 @@ const { pathToFileURL, fileURLToPath } = require('node:url');
 const { randomUUID } = require('node:crypto');
 const { watchHost } = require('./ptyhost');
 const systems = require('./systems');
+const inspector = require('./inspector/window');
 
 if (process.argv.includes('--pty-host')) {
   app.disableHardwareAcceleration();
@@ -335,6 +336,12 @@ function openGroup(folder) {
     return null;
   }
   return makeWindow(folder);
+}
+
+function openToInspect(folder) {
+  const win = openGroup(folder);
+  if (win) inspector.turnOn(win, 'inspect');
+  return win;
 }
 
 function makeWindow(folder, torn = null) {
@@ -837,10 +844,10 @@ function handlers() {
   });
 }
 
-const first = groupOf(process.argv);
-if (!app.requestSingleInstanceLock({ group: first })) app.quit();
+const first = groupOf(process.argv), inspecting = process.argv.includes(inspector.FLAG);
+if (!app.requestSingleInstanceLock({ group: first, inspecting })) app.quit();
 else {
-  app.on('second-instance', (e, argv, cwd, data) => data?.group && openGroup(data.group));
+  app.on('second-instance', (e, argv, cwd, data) => data?.group && (data.inspecting ? openToInspect : openGroup)(data.group));
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => { if (!MACOS || quitting) app.quit(); });
   let watchesEnded = false;
@@ -863,7 +870,7 @@ else {
       dialog.showErrorBox(APP_NAME, `No task started. Start one with the folder to work in:\n\n  ${APP_NAME} <folder>     (or: cd <folder>, then ${APP_NAME})`);
       return app.quit();
     }
-    if (!openGroup(group)) return app.quit();
+    if (!(inspecting ? openToInspect : openGroup)(group)) return app.quit();
     app.on('activate', () => { if (!windows.size) openGroup(lastTask() || group); });
   });
 }

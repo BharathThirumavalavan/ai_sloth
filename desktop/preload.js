@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('sloth', {
   files: {
     onChanged: (fn) => ipcRenderer.on('files:changed', (_e, paths) => fn(paths)),
   },
+  inspector: (what, args) => ipcRenderer.invoke('inspector', what, args || {}),
   pathOf,
   attachFile: (file) => { const src = pathOf(file); return src ? ipcRenderer.invoke('attach:path', src) : null; },
   attachBytes: (name, bytes) => ipcRenderer.invoke('attach:bytes', name, bytes),

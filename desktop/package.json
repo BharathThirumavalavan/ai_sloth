@@ -29,6 +29,7 @@
       "**/*",
       "!test/",
       "!tools/",
+      "!inspector/tour/",
       "!build/",
       "!icon-original.png",
       "!**/__pycache__/"

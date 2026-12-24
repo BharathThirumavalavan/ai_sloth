@@ -26,7 +26,7 @@ test('the check finds text under 12 px or under weight 500, and passes readable 
 });
 
 test('no file in the window sets text under 12 px or under weight 500', () => {
-  const files = [...fs.readdirSync(RENDERER), ...fs.readdirSync(path.join(RENDERER, 'components')).map((f) => `components/${f}`)];
+  const files = [...fs.readdirSync(RENDERER), ...fs.readdirSync(path.join(RENDERER, 'components')).map((f) => `components/${f}`), ...['card.js', 'page.js', 'tour/panel.js'].map((f) => `../inspector/${f}`)];
   const bad = files.filter((f) => own(path.basename(f))).flatMap((f) => unreadable(fs.readFileSync(path.join(RENDERER, f), 'utf8')).map((l) => `${f}:${l}`));
   assert.deepEqual(bad, []);
 });

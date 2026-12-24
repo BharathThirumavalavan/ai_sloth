@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "skill/scripts"))
 import app_paths
 import cli_secrets
+import inspector.command
 import settings
 import system
 from cli_help import SETTINGS_HELP, USAGE
@@ -215,6 +216,7 @@ COMMANDS: dict[str, Callable[[list[str]], None]] = {
     **dict.fromkeys(("help", "-h", "--help"), show_help),
     **dict.fromkeys(("version", "--version", "-v"), show_version),
     "start": start,
+    **dict.fromkeys(("inspect", "--inspect"), inspector.command.inspect),
     "ls": list_tasks,
     "status": show_status,
     "open": open_task,

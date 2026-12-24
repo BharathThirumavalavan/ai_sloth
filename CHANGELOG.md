@@ -8,6 +8,7 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 | Area | What changed |
 |---|---|
+| Inspect mode | `ai_sloth --inspect` opens the window for a review: ctrl+shift+i freezes the screen, you point at a part or draw on it and say what should change, as often as you like, and Submit review saves one report. `ai_sloth --inspect tour` plays changes part by part and saves your answers. A badge in the title bar names the mode |
 | Own account | Sessions use ai_sloth's own Claude Code folder and sign-in, so your own Claude's skills, hooks, tool servers and memory no longer reach them. Sign in once in Settings, Connections. Older tasks resume from your own folder as before |
 | Add your tools | A new session type, ai_sloth setup, adds tool servers and skills for one task or for every task; you answer a card before anything is added. Settings, Connections lists them with a switch, Test, Sign in and Remove |
 | Import with a chat | Tell an ai_sloth setup chat what to bring over from your own Claude, the Claude desktop app or a project folder; it finds it and shows one card before copying anything. The Import page stays |
