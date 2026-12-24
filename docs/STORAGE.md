@@ -12,12 +12,14 @@ These are the same on Linux, macOS and Windows; `~` is the user's home folder on
 | `~/.config/ai_sloth/config.json` | User-wide settings: default preset, saved presets, card permissions, the session command. `skill/scripts/settings.py` checks it and fills in defaults. `CLAUDE_GROUP_CONFIG` can point to another file. Until `~/.config/ai_sloth` has anything in it, the older `~/.config/claude-group` is read. |
 | `~/.config/ai_sloth/presets/<name>/` | A folder preset: `preset.json`, and optionally `roles/` and `sections/`. |
 | `~/.config/ai_sloth/notepads/` | The Guidelines. The first run copies in the shipped ones from `skill/notepads/`. |
-| `~/.config/ai_sloth/skills/` | The user's own skills (`skill/scripts/skills.py`). |
+| `~/.config/ai_sloth/claude/` | ai_sloth's own Claude Code folder: its sign-in, the sign-ins of web tool servers, and the transcripts of its sessions. The user's own `~/.claude` is never changed (`skill/scripts/claude_folder.py`). |
+| `~/.config/ai_sloth/mcp.json`, `setup.json`, `skills/` | What the user added for every task: tool servers, the record of hooks, never-allow rules and what is switched off, and skills (`skill/scripts/additions.py`). |
+| `~/.config/ai_sloth/readable/` | Optional: `readable.py`, `rules.md` and `shorthand.md`, the user's own checks on how replies read. Without them the checks are skipped. |
 | `~/.config/ai_sloth/steps/` | The user's own session types (`skill/scripts/steps.py`). |
 | `~/.claude/shared-spaces/` | Where task folders live. On first use it links to `~/.local/share/claude-shared-spaces/`. `SHARED_SPACE_ROOT` can override it. |
 | `<shared-spaces>/sloth-<id>/` | One task's folder: the records described below. |
 | The folder in `group.json` `cwd` | The user's working folder and Git repositories. Every session of the task works there. |
-| `~/.claude/projects/` | Claude Code session transcripts. `group.json` keeps the session IDs needed to resume. |
+| `~/.config/ai_sloth/claude/projects/` | Claude Code session transcripts. A task started before ai_sloth had its own folder keeps its transcripts in `~/.claude/projects/`. `group.json` keeps the session IDs needed to resume. |
 | The app's Electron `userData` folder: `~/.config/ai_sloth` on Linux, `~/Library/Application Support/ai_sloth` on macOS, `%APPDATA%\ai_sloth` on Windows | `tasks.json` (tasks shown in the app), `window.json` (window size and place), `backups/` (copies kept when old records are moved). `AI_SLOTH_USER_DATA` can override it for a test run. |
 | `~/.local/state/ai_sloth/desktop.log` | The window's output when the command opens it. |
 | `<shared-spaces>/shared-secrets/` | Secrets marked as shared, for every task under that root. |
@@ -48,6 +50,25 @@ dialog, with the session type's own as the default.
 `permissions` sets each card kind (`implement`, `commit`, `push`, `pull-request`, `pull-request-edit`) to `ask`
 or `deny` (an old `ask-each-time` reads as `ask`). `session_command` is `claude` or `ccs claude`. `desktop/ai_sloth preset` and
 `desktop/ai_sloth settings` show the presets and settings; `settings.py` is the source of truth.
+
+## What the user adds
+
+Tool servers, skills, hooks and never-allow rules are kept at two levels with the same files: the settings folder for
+every task, and `<task folder>/setup/` for one task. The task's version of a name wins, and a preset's connection wins
+over both.
+
+```json
+{"skills": {"release-notes": {"types": []}}, "servers": {"issues": {"types": []}},
+ "off": {"skills": [], "servers": []}, "never": ["Bash(git push *)"]}
+```
+
+An empty `types` means every session type. A secret is written as `${NAME}`; its value stays in Secrets, and
+`skill/scripts/server_launch.py` gives it to that server only. Sessions cannot write these files: only a card the user
+answers, or Settings, changes them.
+
+Settings › Connections › Export saves a `.zip` with `manifest.json` and the picked skills, tool servers, hooks and rules
+(`skill/scripts/setup_file.py`). It holds no secret values and no sign-ins; the export names what was left out. Presets,
+the user's session types and Guidelines are not in it.
 
 ## Task folder layout
 

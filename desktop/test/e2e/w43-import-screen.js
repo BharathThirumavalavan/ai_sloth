@@ -13,7 +13,8 @@ const LIST = { ok: true, status: 'Found 5 items', groups: {
   subagents: [item({ group: 'subagents', name: 'deep-think', from: '~/.claude/agents', about: 'Read-only analysis agent', state: 'new' })],
   servers: [item({ group: 'servers', name: 'figma', from: '~/.claude.json', about: 'npx figma-mcp', state: 'new', secrets: [{ name: 'FIGMA_KEY', set: true }] }),
     item({ group: 'servers', name: 'docs-server', from: '~/.claude.json', about: 'npx docs-mcp', state: 'new', secrets: [{ name: 'API_TOKEN', set: false }] })],
-  hooks: [] } };
+  hooks: [],
+  never: [item({ group: 'never', name: 'Bash(git clean *)', from: '~/.claude/settings.json', about: 'Sessions may never do this', state: 'new' })] } };
 const RUN_ANSWER = { ok: true, status: '2 items imported; running sessions see them after a restart.', imported: 2, items: [
   { group: 'skills', name: 'graphify', ok: true, status: 'Imported' },
   { group: 'skills', name: 'pr-review', ok: true, status: 'Imported' },
@@ -38,8 +39,8 @@ async function opensEmptyWithoutBackend(T) {
   await T.js(`await Settings.open('appearance')`);
   await T.until('Settings open', `document.querySelector('#view-settings h1')?.textContent === 'Appearance'`);
   await T.click('#side-settings [data-import-open]');
-  await T.until('the empty page while the backend has no answer', `document.querySelector('#view-settings h1')?.textContent === 'Import from this device' && !!document.querySelector('${PAGE} [data-import-empty]')`);
-  assert.equal(await T.js(`return document.querySelector('${PAGE} [data-import-empty]').textContent`), 'Import is not available yet');
+  await T.until('the empty page while the backend has no answer', `document.querySelector('#view-settings h1')?.textContent === 'Import' && !!document.querySelector('${PAGE} [data-import-empty]')`);
+  assert.equal(await T.js(`return document.querySelector('${PAGE} [data-import-empty]').textContent`), 'unknown request: import_list');
   assert.equal(await T.js(`return document.querySelector('#side-settings [data-import-open]').getAttribute('aria-pressed')`), 'true', 'the download button is selected while the page is open');
 }
 
@@ -48,13 +49,13 @@ async function startsWithNothingTicked(T) {
   await T.click('#side-settings [data-id="appearance"]');
   await T.until('back on Appearance', `document.querySelector('#view-settings h1')?.textContent === 'Appearance'`);
   await T.click('#side-settings [data-import-open]');
-  await T.until('the four groups', `document.querySelectorAll('${PAGE} [data-import-group]').length === 4`);
-  assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PAGE} [data-import-group] h2')].map((x) => x.textContent)`), ['Skills', 'Subagents', 'Tool servers', 'Hooks']);
+  await T.until('the seven groups', `document.querySelectorAll('${PAGE} [data-import-group]').length === 7`);
+  assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PAGE} [data-import-group] h2')].map((x) => x.textContent)`), ['Skills', 'Subagents', 'Commands', 'Instructions', 'Tool servers', 'Hooks', 'Never allow']);
   assert.deepEqual([...new Set(await states(T, PAGE))], ['false'], 'nothing ticked at first');
   assert.deepEqual(await runButton(T), ['Pick items', true], 'the main button is off until something is ticked');
   assert.equal(await T.js(`return document.querySelector('${ITEM('skills', 'graphify')} .st-sub').textContent`), '~/.claude/skills · Turns any input into a knowledge graph');
   assert.deepEqual(await badges(T, GROUP('skills')), [['info', 'Changed'], ['neutral', 'Imported'], ['info', 'New']], 'imported before: New, Changed and Imported');
-  assert.equal(await T.js(`return document.querySelector('${GROUP('hooks')} .st-list').textContent + ' ' + document.querySelector('${GROUP('hooks')} .st-dim').textContent`), 'No hooks on this device 0 of 0');
+  assert.equal(await T.js(`return document.querySelector('${GROUP('hooks')} .st-list').textContent + ' ' + document.querySelector('${GROUP('hooks')} .st-dim').textContent`), 'No hooks on this computer 0 of 0');
 }
 
 async function ticksAndSelectsAll(T) {

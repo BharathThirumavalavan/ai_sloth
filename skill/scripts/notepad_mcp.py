@@ -580,9 +580,9 @@ def answer_card(g, cid, n, typed=""):
         elif card["kind"] == "push_back":
             said = f"You took the advice: {b['better']}."
             db.add_decision(g, what=b["better"], reason=b["why"], by="user")
-        elif card["kind"] in SKILL_ANSWERS or card["kind"] in session_tools.card_tools.ANSWERS:
+        elif card["kind"] in SKILL_ANSWERS or card["kind"] in session_tools.ANSWERS:
             done, said = (SKILL_ANSWERS[card["kind"]](g, b, n) if card["kind"] in SKILL_ANSWERS
-                          else session_tools.card_tools.ANSWERS[card["kind"]](g, b, n, typed))
+                          else session_tools.ANSWERS[card["kind"]](g, b, n, typed))
             if not done:
                 return False, said
         else:

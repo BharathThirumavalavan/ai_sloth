@@ -56,8 +56,12 @@ def unquoted(value: str) -> str:
     return value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value
 
 
+def uses_proxy() -> bool:
+    return session_command() != "claude"
+
+
 def proxy_settings() -> dict[str, str]:
-    if session_command() == "claude":
+    if not uses_proxy():
         return {}
     ccs = find_ccs()
     path = os.pathsep.join([str(Path(ccs).parent), os.environ["PATH"]])

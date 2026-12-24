@@ -79,16 +79,16 @@ def check_guarded_sessions() -> None:
         for name in NAMES:
             assert {"Read(**/.env)", "Read(**/.env.*)", "Edit(**/.env)", "Edit(**/env.yaml)"} <= set(deny[name])
         assert "Read(**/.env)" not in " ".join(args_of("tdemo-chat2"))
-    with case("user settings: every hook entry and deny rule of the user's settings.json reaches each ai_sloth "
-              "session's settings, beside the engine's own guards; its allow rules do not"):
+    with case("user settings: no hook entry or rule of the user's settings.json reaches a new task's sessions, which "
+              "have the engine's own guards"):
         user = read_json(USER_SETTINGS)
         for name in NAMES:
             settings = settings_of(f"{SLOTH}-{name}")
             wanted = [(event, entry) for event, entries in user["hooks"].items() for entry in entries]
             assert len(wanted) == 5
-            assert [e for event, e in wanted if e not in settings["hooks"].get(event, [])] == []
+            assert [e for event, e in wanted if e in settings["hooks"].get(event, [])] == []
             assert any("cards.py gate" in c for c in hook_commands(f"{SLOTH}-{name}", "PreToolUse"))
-            assert set(user["permissions"]["deny"]) <= set(deny[name])
+            assert set(user["permissions"]["deny"]).isdisjoint(deny[name])
             assert "Bash(ls*)" not in settings["permissions"]["allow"]
             assert len(deny[name]) == len(set(deny[name]))
         assert "/stand-in/" not in " ".join(args_of("tdemo-chat2"))

@@ -8,6 +8,19 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 | Area | What changed |
 |---|---|
+| Own account | Sessions use ai_sloth's own Claude Code folder and sign-in, so your own Claude's skills, hooks, tool servers and memory no longer reach them. Sign in once in Settings, Connections. Older tasks resume from your own folder as before |
+| Add your tools | A new session type, ai_sloth setup, adds tool servers and skills for one task or for every task; you answer a card before anything is added. Settings, Connections lists them with a switch, Test, Sign in and Remove |
+| Import with a chat | Tell an ai_sloth setup chat what to bring over from your own Claude, the Claude desktop app or a project folder; it finds it and shows one card before copying anything. The Import page stays |
+| Setup and question cards | A setup card lists each thing on its own row with its icon, and one click on a choice answers it. Docked cards have even corners, a single question shows its title once, and the pink of Settings and setup chats follows Google's Material colour tool |
+| Dark backgrounds | They carry Material's slight tint of the background colour again, in place of plain grey. The light theme is unchanged |
+| Two Back arrows | The arrow beside the word Settings moves only between Settings pages. The ones in the title bar move between tabs and chats, with Settings as one stop. An arrow that can be used is filled; one that cannot is grey |
+| Import | Two named sources: Claude Code on this computer, or a saved setup file, which opens the file window. A setup card names each thing: MCP server, Skill, Hook and so on |
+| First chat in a new folder | ai_sloth asks whether Claude may work in the folder before it starts the chat. Claude's own question was hidden in the terminal, and the first message closed the session |
+| Setup chats open by themselves | The first message says what the chat can do, what you do yourself and what is not possible, with links that open Secrets, Connections or Import. No Goal card for this type |
+| Setup chats | ai_sloth setup is in the + menu of Sessions and its chats are pink. Import and the Import page also bring slash commands, CLAUDE.md, rules and output styles; sessions read the instructions when they start |
+| Back and forward | Two buttons in the title bar, alt+left and alt+right, and a mouse's side buttons go through the pages and tabs you had open |
+| Export and import | Settings, Connections saves your skills, tool servers, hooks and rules to one file and reads it back on another computer. Secret values are never in the file |
+| For any user | No company's names or services in the shipped skills, prompts or examples. ai_sloth no longer copies skills from your own Claude on first use, and your own reply checks are read from `readable` in the settings folder |
 | Lighter | At rest the window uses about 5% of a core instead of 61% and starts 3 programs a minute instead of about 1600: one socket to the pty host, git status only when it can have changed, paused while minimised |
 | Source Control | No longer view only: a commit box, Pull, Push, Publish, Force push (with lease), Fetch, Checkout, Create branch and Stash, each on the user's own click, with Material dialogs. Changes show as a folder tree, a lone folder sharing its parent's row |
 | Sessions | The main chat (Sloth), the coordinator, builder, tester and Q&A sessions, and the fixed step chain with its stage cards are gone. A task starts with no session; the + in Sessions starts Normal, Brainstorm, Research, Root cause, Plan, Build, Test, Review or Write-up, with a name, model, effort, May change code and a handoff to start from. Sessions are grouped Needs you, Ready to review, Working and Done in the side bar and on the Sessions board, whose cards have Terminal and Progress. Messages, comments and card answers go only to a session. Only card buttons approve; the plan card is the one way to approve a plan |
@@ -88,7 +101,7 @@ does before it stops for you.
 |---|---|
 | Settings pages | "Settings" under Tasks in the side bar (or ctrl+,) opens them as a page of their own, with the way back at the top: Team, Human intervention, Steps, Tasks. One line per setting; its detail opens on a click. Every change is checked whole before it is saved, and a mistake says which part is wrong |
 | Team | A preset's sessions (name, role card, model, effort, extra instructions, with a large editor), and copy, rename or delete a preset, or save a running task's team as one |
-| Presets as JSON | A preset can be copied as JSON and imported from JSON on the Team page. [`docs/presets/zuper.json`](docs/presets/zuper.json) is an example: three agents, each with Zuper's own rules as its extra instructions |
+| Presets as JSON | A preset can be copied as JSON and imported from JSON on the Team page. |
 | Team sizes | The window calls the three built-in presets Small, Medium and Large. The new-task box says what each team is in one line and shows each agent's model and effort when asked. Their names in the file and the command stay `low`, `medium`, `high` |
 | Human intervention | Every task starts Hands on: each approval waits for your own click. The footer's switch gives a run one of three positions: Hands on, Moderate (work on a plan and commits happen by themselves; anything sent outside still asks) or Vibe frenzy (the same, and each kind sent outside happens by itself after your one "Approve always" for it). The settings page sets the most any task may do, with the same three positions or each kind of approval by itself: ask, ask every time, never allow. A push to a main branch always asks |
 | Steps, side bar | Set for a preset or for every task, or for the open task only, and the open window follows at once |
@@ -135,4 +148,4 @@ The first version in this repository. Alpha: it works on its author's machine an
 | Packaging | An AppImage build |
 
 Known limits: needs Claude Code, herdr, gpg, jq, git and python3 on the machine; the role instructions assume the
-author's own Claude set-up (Linear, Slack, Agent Smith); tested on Ubuntu only.
+author's own Claude set-up; tested on Ubuntu only.

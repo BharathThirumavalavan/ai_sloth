@@ -41,8 +41,8 @@ module.exports = (step, T) => {
     const tree = () => T.js(`return [...document.querySelectorAll(${JSON.stringify(`${TREE} [role=treeitem]`)})].map((r) => (r.hasAttribute('aria-expanded') ? '> ' : '  ') + r.querySelector('.truncate').textContent)`);
     await T.until('the bundled skills are listed', `!!document.querySelector(${JSON.stringify(BROW('ai-sloth:writing-plans'))})`);
     const all = await tree();
-    assert.deepEqual(all.filter((r) => r.startsWith('> ')), ['> pstack', '> ponytail', '> superpowers', '> yours', '> ai_sloth'], 'one sub-group per source, in sources.json\'s order');
-    assert.deepEqual(all.slice(all.indexOf('> superpowers') + 1, all.indexOf('> yours')), ['  brainstorming', '  executing-plans', '  receiving-code-review', '  systematic-debugging', '  writing-plans'], 'superpowers by name');
+    assert.deepEqual(all.filter((r) => r.startsWith('> ')), ['> pstack', '> ponytail', '> superpowers', '> mattpocock', '> ai_sloth'], 'one sub-group per source, in sources.json\'s order');
+    assert.deepEqual(all.slice(all.indexOf('> superpowers') + 1, all.indexOf('> mattpocock')), ['  brainstorming', '  executing-plans', '  receiving-code-review', '  systematic-debugging', '  writing-plans'], 'superpowers by name');
     assert.equal(await T.js(`return !!document.querySelector('#side-scroll .group[data-group="bundled"] .skill-readonly')`), true, 'marked read only');
     await T.click(`${TREE} [data-id="source:pstack"]`);
     await T.until('pstack folds', `document.querySelector(${JSON.stringify(`${TREE} [data-id="source:pstack"]`)})?.getAttribute('aria-expanded') === 'false' && !document.querySelector(${JSON.stringify(BROW('ai-sloth:architect'))})`);

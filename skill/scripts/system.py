@@ -12,6 +12,7 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TextIO
 
 if os.name == "nt":
     import _winapi
@@ -126,6 +127,16 @@ def file_lock(fd: int) -> Iterator[None]:
         yield
     finally:
         msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+
+def private_input() -> TextIO:
+    if not WINDOWS:
+        return sys.stdin
+    # On Windows a program that shares an input being read hangs until the next line arrives.
+    kept = os.fdopen(os.dup(sys.stdin.fileno()), encoding="utf-8")
+    with Path(os.devnull).open("rb") as nothing:
+        os.dup2(nothing.fileno(), sys.stdin.fileno())
+    return kept
 
 
 def replace_file(source: Path | str, target: Path | str) -> None:

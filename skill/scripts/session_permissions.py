@@ -2,6 +2,8 @@ import json
 import os
 from pathlib import Path
 
+import additions
+import claude_folder
 import settings
 import skills
 import steps
@@ -66,15 +68,18 @@ def allowed(task: TaskRecord, name: str, parts: dict) -> list[str]:
 
 
 def denied(task: TaskRecord, parts: dict, user: dict) -> list[str]:
+    with stop_with("the rules under Never allow could not be read (said above); nothing was started"):
+        never = additions.never(task.folder) if task.is_ai_sloth() else []
     secrets = [f"{tool}({path})" for path in SECRET_FILES for tool in ("Read", "Edit")] if task.is_ai_sloth() else []
-    return list(dict.fromkeys([*NEEDS_A_CARD, *secrets, *ANSWERS_IN_CHAT_ONLY, *parts["deny"],
+    return list(dict.fromkeys([*NEEDS_A_CARD, *secrets, *ANSWERS_IN_CHAT_ONLY, *never, *parts["deny"],
                                *((user.get("permissions") or {}).get("deny") or [])]))
 
 
 def session_settings(task: TaskRecord, name: str, parts: dict) -> str:
     user, off = {}, {}
+    own_folder = claude_folder.folder_of(task.read())
     if task.is_ai_sloth():
-        user = user_settings(name)
+        user = {} if own_folder else user_settings(name)
         with stop_with(f"the skills to turn off for {name} could not be worked out (said above)"):
             off = skills.overrides(task.folder, name)
     hooks = our_hooks(task, name)
@@ -83,5 +88,6 @@ def session_settings(task: TaskRecord, name: str, parts: dict) -> str:
             hooks[event] = [*hooks.get(event, []), *entries]
     out = {"permissions": {"allow": allowed(task, name, parts), "deny": denied(task, parts, user),
                            "additionalDirectories": [str(task.folder)]},
-           "hooks": hooks, **({"skillOverrides": off} if off else {})}
+           "hooks": hooks, **({"skillOverrides": off} if off else {}),
+           **({"claudeMdExcludes": claude_folder.personal_instructions()} if own_folder else {})}
     return json.dumps(out, separators=(",", ":"), ensure_ascii=False)

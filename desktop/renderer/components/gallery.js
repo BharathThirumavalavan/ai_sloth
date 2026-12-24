@@ -95,7 +95,7 @@
     row(cell('one toggle', M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit this note', toggle: true, size: 48 })] })),
       cell('connected, one selected', M3.buttonGroup({ label: 'View', buttons: [M3.iconButton({ icon: 'code', label: 'Source', toggle: true, size: 48 }),
         M3.iconButton({ icon: 'visibility', label: 'Preview', toggle: true, selected: true, size: 48 }), M3.iconButton({ icon: 'more_horiz', label: 'More', size: 48 })] })),
-      cell('connected halves, pick one', M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Preset zuper' }, { id: 'task', label: 'This task only' }], onChange: () => {} })),
+      cell('connected halves, pick one', M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Preset work' }, { id: 'task', label: 'This task only' }], onChange: () => {} })),
       cell('split button', M3.splitButton({ label: 'Commit', icon: 'check', menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }, { label: 'Commit & Sync', icon: 'sync' }] })),
       cell('action pill', M3.actionPill({ label: 'The selection', actions: [{ id: 'all', icon: 'content_copy', label: 'Copy all' }, { id: 'pad', icon: 'note_stack_add', label: 'Copy to notepad' }] }))));
   section('chip-filter', 'Filter chips',
@@ -229,7 +229,7 @@
         return c;
       })())),
     row(...[true, false].map((open) => cell(open ? 'fold card, open' : 'fold card, folded', M3.foldCard({ icon: 'flag', title: 'Goal checks', count: '1 of 3 checked', open,
-      children: [h('span', { class: 'text-body-medium text-on-surface', text: 'Reminder emails name the assigned technician.' })] })))));
+      children: [h('span', { class: 'text-body-medium text-on-surface', text: 'Reminder emails name the assigned person.' })] })))));
   section('floating-card', 'Floating card',
     M3.floatingCard({ title: 'Sloth suggests', body: 'Extract the palette into tokens.ts',
       actions: [M3.button({ label: 'Apply', variant: 'tonal' }), M3.button({ label: 'Dismiss', variant: 'text' })] }));
@@ -280,20 +280,20 @@
     h('div', { id: 'index-list-demo', class: 'flex w-85 gap-1 rounded-extra-large bg-surface-container-low p-3' },
       M3.jumpStrip({ label: 'Jump to letter', onJump: (id) => console.log('jump', id), items: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => ({ id: l, label: l, enabled: 'CDS'.includes(l) })) }),
       h('div', { class: 'min-w-0 flex-1' }, M3.indexList({ label: 'Words', selected: 'dispatch', onSelect: (id) => console.log('pick', id), groups: [
-        { id: 'C', label: 'C', items: [{ id: 'callback', title: 'callback', text: 'a second visit for the same fault' }, { id: 'crew', title: 'crew', text: 'the technicians sent to one job' }] },
-        { id: 'D', label: 'D', items: [{ id: 'dispatch', title: 'dispatch', text: 'sending a technician to a job' }] },
+        { id: 'C', label: 'C', items: [{ id: 'callback', title: 'callback', text: 'a second call about the same fault' }, { id: 'crew', title: 'crew', text: 'the technicians sent to one job' }] },
+        { id: 'D', label: 'D', items: [{ id: 'dispatch', title: 'dispatch', text: 'sending a person to a job' }] },
         { id: 'S', label: 'S', items: [{ id: 'sla', title: 'sla', text: 'the promised response time' }, { id: 'slot', title: 'slot', text: 'an hour a customer can book' }] }] }))));
 
   const task = (id, title, step, more = {}) =>
     M3.taskCard({ id, title, step, at: Date.now() - 120000, ...more, onClick: () => console.log('task', id) });
   section('board', 'Board column and task card',
     h('div', { id: 'board-demo', class: 'flex items-start gap-2 overflow-x-auto' },
-      M3.boardColumn({ title: 'Plan', icon: 'lightbulb', cards: [task('PLA-2230', 'Map webhook retries', 'Plan', { waiting: true })] }),
-      M3.boardColumn({ title: 'Build', icon: 'construction', cards: [inState(task('PLA-2216', 'Brief posting retry', 'Implement', { running: true, current: true }), 'hover'),
-        task('PLA-2221', 'Rate limit banner', 'Implement')] }),
+      M3.boardColumn({ title: 'Plan', icon: 'lightbulb', cards: [task('ABC-2230', 'Map webhook retries', 'Plan', { waiting: true })] }),
+      M3.boardColumn({ title: 'Build', icon: 'construction', cards: [inState(task('ABC-2216', 'Brief posting retry', 'Implement', { running: true, current: true }), 'hover'),
+        task('ABC-2221', 'Rate limit banner', 'Implement')] }),
       M3.boardColumn({ title: 'Test', icon: 'science' })),
     row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
-  const bar = { folder: 'ai_sloth', branch: 'pla-2216-retry', pulls: [{ number: 31, title: 'Brief posting retry', state: 'open', url: 'https://github.com/acme/app/pull/31' }],
+  const bar = { folder: 'ai_sloth', branch: 'abc-2216-retry', pulls: [{ number: 31, title: 'Brief posting retry', state: 'open', url: 'https://github.com/acme/app/pull/31' }],
     session: 42, week: 18, errors: 0 };
   section('status-bar', 'Status bar',
     h('div', { id: 'status-bar-demo', class: 'flex flex-col gap-3' }, M3.statusBar({ ...bar, onClick: (name) => console.log('status bar', name) }),
@@ -328,13 +328,16 @@
     row(cell('message link', M3.messageLink('u12'))));
   const say = (what) => () => console.log(what);
   const dock = (folded) => M3.dockCard({ kind: 'Approval', title: 'Case, plan and diff', meta: 'Speedrun · 1 of 1', folded, onFold: (f) => console.log('folded', f),
-    body: 'The reminder names every technician on the job.',
+    body: 'The reminder names everyone on the job.',
     actions: [M3.button({ label: 'Deny', variant: 'text' }), M3.button({ label: 'Change', variant: 'tonal' }), M3.button({ label: 'Approve' })] });
   section('dock-card', 'Docked card',
     row(cell('open', h('div', { class: 'w-xl' }, dock(false))), cell('folded', h('div', { class: 'w-xl' }, dock(true)))));
   const MSGS = [['chat', 'forum', 'Implement replied', 'The retry is built and the tests pass.', 2], ['chat', 'forum', 'Plan replied', 'Two choices are waiting for you.', 14],
     ['words', 'dictionary', '2 new words', 'card row, step session', 50], ['waiting', 'key', 'Permission needed', 'Bash: npm test', 130]]
     .map(([source, icon, title, text, mins]) => ({ source, icon, title, text, at: Date.now() - mins * 60000, onClick: say(`go ${title}`), onClose: say(`close ${title}`) }));
+  section('segmented-list', 'Segmented list',
+    row(cell('icon, name, supporting text', h('div', { class: 'w-xl' }, M3.segmentedList({ label: 'What comes over', items: [
+      { icon: 'dns', title: 'issues', text: 'connects to https://issues.example' }, { icon: 'psychology', title: 'meeting-notes' }] })))));
   section('notice-list', 'Notifications',
     row(cell('grouped', M3.noticeList({ items: MSGS, onClear: say('clear') })),
       cell('one card with buttons', M3.noticeCard({ ...MSGS[3], buttons: ['Allow', 'Deny'], onButton: say('button') })),

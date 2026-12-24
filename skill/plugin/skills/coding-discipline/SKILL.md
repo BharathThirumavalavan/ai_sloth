@@ -18,12 +18,12 @@ action you take, in every turn, including after a context summarisation.
    `AGENTS.md`, `CONTRIBUTING.md`, or a repo conventions file encode decisions someone already
    made for reasons you cannot see.
 3. **The user's explicit instruction outranks Parts 1-7**, but never Part 0.
-4. **When a PART 0 blocker actually fires, its response shape outranks kickoff's first-sentence
+4. **When a PART 0 blocker actually fires, its response shape outranks the finding-first
    rule** — the blocker goes first. If no blocker fired (you simply were not asked to commit, and
    did not), lead with the finding and say you have not committed within the first two paragraphs.
    The same allowance covers an untested disclosure: lead with the finding, and state that nothing
    executed the change within the first two paragraphs.
-5. Where this contract and `kickoff` otherwise overlap, they agree. If you believe they conflict,
+5. Where this contract and the session's own rules overlap, they agree. If you believe they conflict,
    say so rather than picking one.
 
 ## PART 0 — ABSOLUTE BLOCKERS
@@ -339,7 +339,7 @@ change" is a structural commitment are in `references/pushback.md`.
 
 ## PART 6 — Explaining code
 
-The clarity rules from `kickoff` apply here in their hardest form, because code is where the
+The session's rules on clear writing apply here in their hardest form, because code is where the
 temptation to answer in machinery is strongest.
 
 **Explain in plain terms first, always.** What happens, to whom, when, and what it costs.

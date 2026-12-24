@@ -6,6 +6,7 @@ import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 
+import settings
 import system
 import terms
 import window
@@ -64,12 +65,12 @@ def labels_back(text: str) -> list[str]:
     lines = outside_code_blocks(text, re.compile(r"[ \t\v\f\r]*\|"))
     found = in_order(m[0] for line in lines for m in LABEL.finditer(line))
     return [f"{', '.join(found)} may point back to something the user cannot see here. Often it reads better said in "
-            "full ('the case where a reminder goes to the wrong technician') or spelled out beside the label: "
-            "'case 5 (a reminder goes to the wrong technician)'."] if found else []
+            "full ('the case where a reminder goes to the wrong person') or spelled out beside the label: "
+            "'case 5 (a reminder goes to the wrong person)'."] if found else []
 
 
 def unexplained(text: str) -> list[str]:
-    readable = Path(os.environ.get("READABLE_PY") or Path.home() / ".claude/readable/readable.py")
+    readable = Path(os.environ.get("READABLE_PY") or settings.CONFIG.parent / "readable/readable.py")
     if not readable.is_file():
         return []
     with tempfile.TemporaryDirectory() as folder:

@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
-<div id="titlebar"><span id="brand"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
+<div id="titlebar"><span id="brand"></span><span id="trail" class="flex gap-1"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
 <div id="app" class="side-hidden">
 
   <nav id="activity" aria-label="Side bar parts"></nav>
@@ -187,6 +187,8 @@
 <script src="editor.js"></script>
 <script src="viz.js"></script>
 <script src="settings.js"></script>
+<script src="account.js"></script>
+<script src="additions.js"></script>
 <script src="lint.js"></script>
 <script src="import.js"></script>
 <script src="refresh.js"></script>
@@ -194,6 +196,7 @@
 <script src="paneview.js"></script>
 <script src="shell.js"></script>
 <script src="docs.js"></script>
+<script src="trail.js"></script>
 <script src="tabgroup.js"></script>
 <script src="problems.js"></script>
 <script src="comments.js"></script>

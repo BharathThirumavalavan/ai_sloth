@@ -28,6 +28,8 @@ const KEYS = [
   ['ctrl+shift+t', 'Reopen the closed tab', 'reopenTab', () => closedTabs.length > 0 && openTab(closedTabs.pop())],
   ['ctrl+tab', 'Open the tab shown before', 'recentTab', () => { showTab(Layout.recent(S.layout, false)); Docs.focus(); }],
   ['ctrl+shift+tab', 'Open the tab shown before, the other way', 'recentTabBack', () => { showTab(Layout.recent(S.layout, true)); Docs.focus(); }],
+  ['alt+left', 'Go back to the page before', 'back', () => Trail.step(-1)],
+  ['alt+right', 'Go forward again', 'forward', () => Trail.step(1)],
   ['ctrl+pagedown', 'Open the next tab', 'nextTab', () => stepTab(1)],
   ['ctrl+pageup', 'Open the previous tab', 'previousTab', () => stepTab(-1)],
   ['ctrl+\\', 'Split: the tab in a new group at the right', 'split', () => { const tab = activeTab(); return tab ? splitTab(S.layout.focus, tab.key, 'right') : false; }],
@@ -674,6 +676,7 @@ function applyLayout() {
   if (S.st) paintSideBar();
   readChat();
   Unread.paint();
+  Trail.visit();
   const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
@@ -739,10 +742,11 @@ function popWaiting(c, mark) {
 }
 function chatRow(c) {
   const on = S.chatWith === c.name, [role, words, tip] = rowWhy(c) || [];
-  const ink = on ? 'text-on-secondary-container' : c.group === 'done' ? 'text-on-surface-variant' : 'text-on-surface';
-  return h('div', { role: 'listitem', 'data-chat': c.name, tabindex: '0', 'aria-current': on ? 'true' : null,
-    class: `group/row state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-medium pl-3 pr-1 text-left font-sans${on ? ' bg-secondary-container' : ''}` },
-  M3.icon(c.icon, { size: 18, cls: on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
+  const ink = on ? (c.type === 'setup' ? 'text-on-primary-container' : 'text-on-secondary-container') : c.group === 'done' ? 'text-on-surface-variant' : 'text-on-surface';
+  const setup = c.type === 'setup';
+  return h('div', { role: 'listitem', 'data-chat': c.name, 'data-area': setup ? 'setup' : null, tabindex: '0', 'aria-current': on ? 'true' : null,
+    class: `group/row state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-medium pl-3 pr-1 text-left font-sans${on ? (setup ? ' bg-primary-container' : ' bg-secondary-container') : ''}` },
+  M3.icon(c.icon, { size: 18, cls: setup ? 'text-primary' : on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
   h('span', { class: `min-w-0 flex-1 truncate text-label-large ${ink}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
   popWaiting(c, M3.stateMark({ state: c.state })),
   role ? withId(M3.statusBadge({ role, label: words, icon: null, small: true }), null, { 'data-why': c.group })
@@ -814,11 +818,12 @@ async function newChat(after, parked = null) {
   status(`Starting a ${type.name} session…`);
   const label = name.input.value.trim() || name.input.placeholder;
   const goalText = goal ? goal.input.value.trim() : '';
-  const r = await api.call('helper_new', { model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
+  const r = await AccountRow.startChat({ model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
     ...(goalText ? { goal: goalText } : {}) });
-  if (!r.ok) return say(r);
+  if (!r.ok) return AccountRow.notStarted(r);
   const decided = parked && await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
   status('');
+  if (r.status) status(r.status, 'bad');
   if (decided && !decided.ok) say(decided);
   if (decided) reloadDock();
   await readTeam();

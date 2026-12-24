@@ -4,7 +4,10 @@ const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, 
 const hostOf = (url) => (URL.canParse(url) ? new URL(url).host : url);
 const recordRule = (kind, who = `the ${kind}`) => ({ opens: (id, how) => openAddress(`${kind}:${id}`, how), says: () => `Shows ${who} in the chat's Progress` });
 const PROGRESS_RULE = { opens: (id, how) => openChatProgress(how), says: () => 'Opens the chat\'s Progress' };
+const showSecrets = () => { if (!S.layout.sideOpen || S.layout.activity !== 'notes') showSideTab('notes'); };
+const SETTINGS_WORDS = { connections: 'Settings, Connections', import: 'Settings, Import', secrets: 'Secrets' };
 const LINK_RULES = {
+  settings: { opens: (id) => (id === 'secrets' ? showSecrets() : Settings.open(id)), says: (id) => `Opens ${SETTINGS_WORDS[id]}` },
   path: { opens: (ref, how) => openPathRef(ref, how), says: (ref) => `Opens ${ref.replace(/:\d+(-\d+)?$/, '').split('/').pop()} in the editor` },
   web: { opens: (url) => openWeb(url), says: (url) => `Opens ${hostOf(url)} in your browser` },
   doc: { opens: (id, how) => openDocAt(id, how), says: () => 'Opens the doc in a tab' },

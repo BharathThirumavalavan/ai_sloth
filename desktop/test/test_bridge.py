@@ -1252,8 +1252,11 @@ def put(f, text):
 for n in ("coding-discipline", "graphify"):
     put(CH / "skills" / n / "SKILL.md", f"---\nname: {n}\ndescription: Does {n}.\n---\n# {n}\n")
 put(CH / "plugins/cache/ponytail/ponytail/5.2.0/skills/ponytail/SKILL.md", "---\nname: ponytail\ndescription: Lazy.\n---\n")
+check("skills_list: nothing is copied from the user's own Claude unasked",
+      [p["skills"] for p in bridge.call("g", SG, "skills_list", {})["plugins"]], [[]])
+bridge.call("g", SG, "import_run", {"items": [{"group": "skills", "name": n} for n in ("coding-discipline", "ponytail:ponytail")]})
 got = bridge.call("g", SG, "skills_list", {})
-check("skills_list: the first call copies the usual skills from ~/.claude; the user's own plugin first and named; the bundled ones",
+check("skills_list: the imported skills; the user's own plugin first and named; the bundled ones",
       (got["own"], [(p["plugin"], [(s["full"], s["description"]) for s in p["skills"]]) for p in got["plugins"]], len(got["builtin"]), got["folder"]),
       ("aisloth", [("aisloth", [("aisloth:coding-discipline", "Does coding-discipline.")]), ("ponytail", [("ponytail:ponytail", "Lazy.")])], len(bridge.R.SET.BUNDLED_SKILLS), str(SKD)))
 plans = next(s for b in got["bundled"] for s in b["skills"] if s["name"] == "writing-plans")
@@ -1261,7 +1264,7 @@ check("skills_list: the bundled skills by their source in sources.json order; ea
       ([b["source"] for b in got["bundled"]], [s["name"] for b in got["bundled"] if b["source"] == "superpowers" for s in b["skills"]], plans["full"], plans["types"],
        bridge.call("g", SG, "skill_read", {"skill": "ai-sloth:writing-plans"})["text"].startswith("---\nname: writing-plans\n"),
        bridge.call("g", SG, "skill_save", {"skill": "ai-sloth:writing-plans", "text": "x"})),
-      (["pstack", "ponytail", "superpowers", "mattpocock", "user", "ai_sloth"], ["brainstorming", "executing-plans", "receiving-code-review", "systematic-debugging", "writing-plans"],
+      (["pstack", "ponytail", "superpowers", "mattpocock", "ai_sloth"], ["brainstorming", "executing-plans", "receiving-code-review", "systematic-debugging", "writing-plans"],
        "ai-sloth:writing-plans", [{"name": "Plan", "icon": "checklist"}], True, {"problems": ["There is no skill ai-sloth:writing-plans; make one with new."]}))
 BAD_SKILLS = ("coding-discipline", "aisloth:../x", "../aisloth:coding-discipline", "aisloth:Kick", "-x:y", "", None, ["aisloth:coding-discipline"])
 check("skills: a name that is not <plugin>:<name> is refused by every call before the engine is asked",
@@ -1552,6 +1555,15 @@ check("a goal given in the start dialog goes to the engine on one line after the
        bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "type": "plan", "goal": "x" * 301})["ok"],
        bridge.call("sloth-qa", QA, "helper_new", {"model": "sonnet", "goal": "the retry"})["ok"]),
       (True, ["helper", "new", "sonnet", "medium", "plan", "", "", "the retry sends twice"], False, False))
+answers = bridge.CL.group_sh
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: (1, "", said_by_engine + "\n")
+said_by_engine = bridge.claude_folder.SIGNED_OUT
+signed_out = bridge.call("sloth-qa", QA, "helper_new", {"model": "haiku"})
+said_by_engine = "chat9 could not be started."
+other_fault = bridge.call("sloth-qa", QA, "helper_new", {"model": "haiku"})
+bridge.CL.group_sh = answers
+check("a session refused because ai_sloth is signed out says so to the window; any other fault does not",
+      (signed_out["ok"], signed_out["signed_out"], other_fault["ok"], other_fault["signed_out"]), (False, True, False, False))
 GR = D / "sloth-gr"
 (GR / "docs" / "goals").mkdir(parents=True)
 for n in ("chat3", "chat4"):
@@ -1598,6 +1610,7 @@ cards_of = lambda: {n: bridge.goal_card(SB, n, json.loads((SB / "group.json").re
 check("the Goal card: none once a goal is saved; empty for a session started plainly; filled from the proposal of one started from a file",
       cards_of(), {"chat1": None, "chat2": {"by_end": "", "checks": [], "not_touching": ""},
                    "chat3": {"by_end": "the cases", "checks": ["five cases"], "not_touching": "the code"}, "chat4": {"by_end": "", "checks": [], "not_touching": ""}})
+check("a type that opens by itself has no Goal card", bridge.goal_card(SB, "chat9", {"step": "setup"}), None)
 ASKED.clear()
 sent = bridge.call("sloth-sb", SB, "goal_send", {"name": "chat3", "by_end": " the five  cases ", "checks": "five cases\n\n  the user agrees\n", "not_touching": "the code"})
 check("Send writes the goal file itself in the owner's words, drops the proposal, and tells the session in one message",

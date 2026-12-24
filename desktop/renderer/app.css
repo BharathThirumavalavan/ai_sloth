@@ -79,7 +79,7 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 .dragging iframe { pointer-events: none; }
 .side-hidden #resizer { display: none; }
 .side-hidden #main, .torn #main { margin-left: var(--card-gap); }
-.torn :is(#activity, #side, #resizer, #title-center, #title-tools, #layout-ctl) { display: none; }
+.torn :is(#activity, #side, #resizer, #title-center, #title-tools, #layout-ctl, #trail) { display: none; }
 section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 section.group > :first-child { flex-shrink: 0; }
 section.group.docked { flex: none; }

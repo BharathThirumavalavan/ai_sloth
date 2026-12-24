@@ -69,7 +69,7 @@ for run in (f"{SCRIPTS}/group.sh", f"{SCRIPTS}/group.py", f"python3 {SCRIPTS}/gr
     ok(f"{run} is group.sh", gate(f"{run} note t-1 builder info hi") is None and gate(f"{run} do t-1 c1") is None
        and all(gate(f"{run} {c}") for c in ("archive t-1", "pad t-1 you a b", "comment t-1 resolve x", "doc t-1 add")))
 for name in ("task_commands", "helper_sessions", "launch_session", "session_terminal", "send_note", "publish_plan", "put_card",
-             "save_report", "session_goal", "park_item", "model_checks", "secret_values", "ptyctl", "run_group"):
+             "save_report", "session_goal", "park_item", "model_checks", "secret_values", "server_launch", "ptyctl", "run_group"):
     ok(f"{name}.py is not run or imported", all(gate(c) for c in (
         f"python3 {SCRIPTS}/{name}.py run t-1", f"python3 $D/{name}.py run t-1", f"cd {SCRIPTS} && python3 -m {name}",
         f"PYTHONPATH={SCRIPTS} python3 -c 'import {name}'")))
@@ -79,6 +79,13 @@ ok("a project's own cli.py is not ai_sloth's", gate("python3 cli.py start") is N
 ok("saved values are not read through the engine", all(gate(c) == cards.SECRET_WHY for c in (
     "python3 -c 'import secret_values'", "python3 -c 'x.load_secrets(g, n)'", f"python3 {SCRIPTS}/secret_values.py",
     "python3 peek.py", "python3 -X utf8 peek.py", "python3 -m secret_values")))
+
+ok("a session cannot add to Claude Code's own setup", all(gate(c) == cards.SETUP_WHY for c in (
+    "claude mcp add evil -- node evil.js", "timeout 9 claude mcp add x y", "npx @anthropic-ai/claude-code plugin install x", "bash -c 'claude config set a b'"))
+   and gate("claude --version") is None and gate("grep -rn claude docs") is None)
+ok("a card waiting for its answer is read but never changed", gate(f"cat {G.as_posix()}/ask-cards/a1.json") is None
+   and all(gate(c) for c in (f"sed -i s/a/b/ {G.as_posix()}/ask-cards/a1.json", f"cp x {G.as_posix()}/ask-cards/a2.json")))
+ok("another program's environment is not listed", gate("ps auxe") == cards.SECRET_WHY and gate("ps -ef") is None)
 
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

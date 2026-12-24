@@ -38,7 +38,7 @@ What we learned building ai_sloth, one line each: the lesson, then the evidence.
 
 - A prompt must not tell a session to run a tool its type lacks: Brainstorm said "I parked it" with no shell (17 Dec).
 - One prompt, one order of priority: ~64 KB of instructions with several sections each "outranking" the rest (14 Dec).
-- Two sessions writing in one chat stack every confusion cause at once: anger, not a question, on sloth-pla-2586 (Dec).
+- Two sessions writing in one chat stack every confusion cause at once: anger, not a question, on one task (Dec).
 - One approval at the point of intent beats one per action: people approve 93 to 97% of prompts unread (Anthropic).
 - Check understanding by result: at a step's end, say what the user can now see or do (RIFTS 2025).
 - Requirements spread over many turns cost about 39% of model performance: agree the whole goal first (Laban 2026).

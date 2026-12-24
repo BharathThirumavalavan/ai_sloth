@@ -6,7 +6,7 @@ const NEW = { id: 'a1', kind: 'cases', title: 'Are these the cases?', by: 'agent
   body: { cases: [{ title: 'Retry once', input: 'one drop', expected: 'sent' }], show: 4 } };
 const OLD = { id: 'a2', kind: 'pick', title: 'Keep the old retry?', by: 'agent:chat1', answer: null, options: ['Keep it', 'Drop it'], body: {} };
 const CHAT2 = { id: 'a3', kind: 'helper_pick', title: 'Which list should the retry use?', by: 'agent:chat2', answer: null, options: ['The old list', 'The new list'],
-  about: 'The retry list for the reminder bug', why: 'Chat 2 asked it', changes: ['Keeps the old list', 'Uses the new list'], body: {} };
+  about: 'The retry lists:\n- old\n- new', why: 'Chat 2 asked it', changes: ['Keeps the old list', 'Uses the new list'], body: {} };
 
 const SKILL = { id: 'a1', kind: 'user_skill', by: 'agent:chat1', at: '2026-12-17T15:57:06Z',
   title: 'The research step uses your skill deep-research, which is not installed in your Claude Code',
@@ -35,11 +35,12 @@ module.exports = (step, T) => {
       await T.openSession();
       await T.js(`reloadDock(); await refreshState(true)`);
       await T.until('the questions card', `document.querySelector('${CARD_SEL} h3')?.textContent === 'Questions for you'`);
-      const lines = await T.js(`return [...document.querySelectorAll('${CARD_SEL} .text-label-large-emphasized')].map((t) => [t.textContent, ...[...t.parentElement.querySelectorAll(':scope > .text-body-small')].map((s) => s.textContent)])`);
+      const lines = await T.js(`return [...document.querySelectorAll('${CARD_SEL} .text-title-medium')].map((t) => [t.textContent, ...[...t.parentElement.querySelectorAll(':scope > span.max-w-prose')].map((s) => s.textContent)])`);
       assert.deepEqual(lines, [[NEW.title, NEW.about, NEW.why], [OLD.title]], 'what it is about and why under the new card; the old card has its title alone; Chat 2\'s question is not in this chat');
-      const titles = `return [...document.querySelectorAll('${CARD_SEL} .text-label-large-emphasized')].map((t) => t.textContent)`;
+      const titles = `return [...document.querySelectorAll('${CARD_SEL} .text-title-medium')].map((t) => t.textContent)`;
       await T.js(`S.chatWith = 'chat2'; paintCard()`);
-      assert.deepEqual(await T.js(titles), [CHAT2.title], 'Chat 2 shows only its own question');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD_SEL} h3')].map((t) => t.textContent)`), [CHAT2.title], 'Chat 2 shows only its own question, its title once');
+      assert.equal(await T.js(`return [...document.querySelectorAll('${CARD_SEL} span')].find((x) => x.textContent === ${JSON.stringify(CHAT2.about)}).innerText`), CHAT2.about, 'a list keeps a line for each item');
       await T.js(`S.chatWith = ${JSON.stringify(T.SESSION)}; paintCard()`);
       assert.deepEqual(await T.js(titles), [NEW.title, OLD.title], 'back in the first chat, its two questions again');
       const tips = await T.js(`return [...document.querySelectorAll('${CARD_SEL} button[aria-pressed]')].map((b) => [b.lastChild.textContent, b.dataset.tip ?? null])`);
@@ -75,7 +76,7 @@ module.exports = (step, T) => {
     try {
       await T.openSession();
       await T.js(`setPane(true); reloadDock(); await refreshState(true)`);
-      await T.until('the questions card in the chat', `document.querySelector('#chat-col ${CARD_SEL} h3')?.textContent === 'Questions for you' && !document.querySelector('#progress-pane ${CARD_SEL}')`);
+      await T.until('the questions card in the chat', `document.querySelector('#chat-col ${CARD_SEL} h3')?.textContent === ${JSON.stringify(SKILL.title)} && !document.querySelector('#progress-pane ${CARD_SEL}')`);
       await T.sleep(800);
       await pressThroughRepaint(`${CARD_SEL} button[aria-pressed]`, 1);
       await T.until('Continue without it picked, Send answers on', `document.querySelectorAll('${CARD_SEL} button[aria-pressed]')[1]?.getAttribute('aria-pressed') === 'true' && !document.querySelector('${CARD_SEL} button[data-variant="filled"]').disabled`);

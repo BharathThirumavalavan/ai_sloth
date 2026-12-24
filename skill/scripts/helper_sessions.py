@@ -9,7 +9,7 @@ import disk
 import steps
 import system
 import user_skills
-from launch_session import launch, preset_parts
+from launch_session import check_signed_in, check_trusted, launch, preset_parts
 from session_names import free_name, pick_name
 from session_prompt import build_prompt
 from session_terminal import end_terminal, remove_terminal, tell_terminal
@@ -30,6 +30,7 @@ def restart(task: TaskRecord, args: list[str]) -> int:
     name = "".join(args[:1])
     if not task.has_session(name):
         die(f"restart: this task has no session named '{name}'")
+    check_signed_in(task)
     remove_terminal(f"{task.issue}-{name}")
     launch(task, name, f"You were restarted. Read {system.shell_path(task.folder)}/notes/{name}.md, then carry on.")
     print(f"started {task.issue}-{name}")
@@ -110,6 +111,8 @@ def start_new(task: TaskRecord, model: str, rest: list[str]) -> int:
     effort, goal = effort or "medium", one_line(goal)
     check_model(model, effort)
     check_start(step_id, after, code, goal)
+    check_signed_in(task)
+    check_trusted(task)
     name = free_session(task)
     handoff = task.folder / f"docs/handoffs/{name}.md"
     handoff.parent.mkdir(parents=True, exist_ok=True)

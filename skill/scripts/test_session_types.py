@@ -238,5 +238,11 @@ ok("N4 a name whose session ended stays taken while its parked items are kept, s
    agents[r.stdout.strip()]["label"] not in (named, *labels)
    and [i["by"] for i in PK.undecided(G) if i["text"] == "the retry for the second build"] == [named])
 
+r, ran, agents = start("sonnet", "medium", "setup")
+name = r.stdout.strip()
+prompt = (G / "prompts" / f"{name}.md").read_text() if r.returncode == 0 else ""
+ok("T5b a setup session opens by itself with what it can do, what the user does and where, and waits for no Goal card",
+   "Before the user writes anything, run `setup_list`" in ran and "[Secrets](settings:secrets)" in ran and "not possible" in ran
+   and "Wait for the user's goal" not in ran and "## Your goal first" not in prompt and "opens_with" not in prompt and "This type has no Goal card" in prompt)
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

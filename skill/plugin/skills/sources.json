@@ -5,13 +5,12 @@
     "ponytail": { "repo": "https://github.com/DietrichGebert/ponytail", "commit": "2961b52fc1fe6a5a87c7a959a79512e5c2f3ffe5", "version": "5.2.0", "path": "skills/<name>", "license": "MIT (licenses/ponytail-MIT.txt)" },
     "superpowers": { "repo": "https://github.com/obra/superpowers", "commit": "22f0b463e7a5e579904dd6211a520321035526f7", "version": "7.0.2", "path": "skills/<name>", "license": "MIT (licenses/superpowers-MIT.txt)" },
     "mattpocock": { "repo": "https://github.com/mattpocock/skills", "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb", "path": "skills/productivity/<name>/SKILL.md", "license": "MIT (licenses/mattpocock-skills-MIT.txt)" },
-    "user": { "repo": "", "path": "~/.claude/skills/<name> on the user's machine", "license": "the user's own" },
     "ai_sloth": { "repo": "", "path": "written for ai_sloth", "license": "ai_sloth's" }
   },
   "skills": [
     { "name": "architect", "source": "pstack", "changed": "effort paragraph replaced: the step file sets model and effort (no pstack effort agents); trimmed to Ground, Sketch and Agree: the session draws two shapes itself (no arena runners, references/runner-prompt.md no longer used), screens them against design-red-flags.md and shows them with plan_card for the user's choice (the no-checkpoint default, Implement and Scrap phases, Models section and links to unbundled skills removed); rationale-template's Synthesis decision became Choice as D-lines, Implementation reconciliation removed" },
     { "name": "blast-radius", "source": "pstack", "changed": "step 6 asks a second helper with the Agent tool instead of running an arena (not bundled)" },
-    { "name": "how", "source": "pstack", "changed": "effort paragraph replaced: the step file sets model and effort (no pstack effort agents)" },
+    { "name": "how", "source": "pstack", "changed": "effort paragraph replaced: the step file sets model and effort (no pstack effort agents); links to the unbundled poteto-mode platform mappings removed" },
     { "name": "principle-boundary-discipline", "source": "pstack", "changed": "the pure-function test applies to the code being changed; code the task does not touch stays as it is (CODING.md W8)" },
     { "name": "principle-migrate-callers-then-delete-legacy-apis", "source": "pstack", "changed": "" },
     { "name": "principle-minimize-reader-load", "source": "pstack", "changed": "link to principle-guard-the-context-window removed (not bundled)" },
@@ -23,9 +22,9 @@
     { "name": "technical-writing", "source": "pstack", "changed": "" },
     { "name": "thermo-nuclear-code-quality-review", "source": "pstack", "changed": "" },
     { "name": "thermo-nuclear-review", "source": "pstack", "changed": "" },
-    { "name": "thermos", "source": "pstack", "changed": "helper agents named ai-sloth:… instead of pstack:…" },
+    { "name": "thermos", "source": "pstack", "changed": "helper agents named ai-sloth:… instead of pstack:…; links to the unbundled poteto-mode platform mappings removed" },
     { "name": "unslop", "source": "pstack", "changed": "" },
-    { "name": "why", "source": "pstack", "changed": "effort paragraph replaced (no pstack effort agents); inside ai_sloth it finds no outside tool servers and uses git history only" },
+    { "name": "why", "source": "pstack", "changed": "effort paragraph replaced (no pstack effort agents); inside ai_sloth it finds no outside tool servers and uses git history only; links to the unbundled poteto-mode platform mappings removed" },
     { "name": "ponytail", "source": "ponytail", "changed": "no comments, to match Code guidelines C1: 'Comment only the why' became 'a why goes into a name', and the `shortcut:` comment became a decision log row (decision_add)" },
     { "name": "ponytail-review", "source": "ponytail", "changed": "a shortcut recorded in the decision log, not a `shortcut:` comment, is a decision and not a finding" },
     { "name": "brainstorming", "source": "superpowers", "changed": "ends with the handoff skill instead of superpowers:writing-plans" },
@@ -34,8 +33,8 @@
     { "name": "writing-plans", "source": "superpowers", "changed": "no worktree setup; plan saved as doc:plan, not docs/superpowers/plans; a task ends by marking it done in progress, not a commit; ends with the handoff skill for a Build session instead of subagent-driven-development or executing-plans" },
     { "name": "executing-plans", "source": "superpowers", "changed": "no subagent-driven-development, worktree setup, scripts or ledger file: the plan comes from the handoff, progress items and decision_add are the ledger; tdd, systematic-debugging and principle-prove-it-works instead of superpowers skills; no commits; final review is a Review session the user starts; finishing stops for the user's cards and Publish button" },
     { "name": "receiving-code-review", "source": "superpowers", "changed": "feedback comes from the user's Send comments message or a Review session's findings; answers go in the chat, never as GitHub thread replies" },
-    { "name": "coding-discipline", "source": "user", "changed": "removed the Sense-only references/repos/agent-builder.md" },
-    { "name": "dehallucination-check", "source": "user", "changed": "" },
+    { "name": "coding-discipline", "source": "ai_sloth", "changed": "removed a reference file about one company's repository and the mentions of a skill that is not bundled" },
+    { "name": "dehallucination-check", "source": "ai_sloth", "changed": "" },
     { "name": "handoff", "source": "ai_sloth", "changed": "" }
   ],
   "agents": [

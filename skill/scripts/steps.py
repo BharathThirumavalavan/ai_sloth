@@ -32,7 +32,7 @@ ID = re.compile(r"[a-z]+(?:-[a-z]+)*")
 TYPES = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float), "boolean": bool, "null": type(None)}
 HANDOFF_SHAPE = {"type": "object", "required": ["file_sections"], "properties": {
     "file_sections": {"type": "array", "items": {"type": "object", "required": ["heading"], "properties": {"heading": {"type": "string"}}}}}}
-OWN = ("id", "name", "kind", "model", "effort", "instruction", "custom_instruction", "removed", "made_by", "based_on", "may_change_code", "icon", "names")
+OWN = ("id", "name", "kind", "model", "effort", "instruction", "custom_instruction", "opens_with", "removed", "made_by", "based_on", "may_change_code", "icon", "names")
 
 
 def validate(schema, data, at=""):

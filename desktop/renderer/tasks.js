@@ -38,7 +38,7 @@ function paintTasks() {
 async function taskDo(issue, act) {
   const t = S.tasks.find((x) => x.issue === issue);
   if (!t) return null;
-  if (act === 'remove' && !await M3.choose({ icon: 'delete', headline: `Remove ${t.id}?`, body: 'Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.',
+  if (act === 'remove' && !await M3.choose({ icon: 'delete', headline: `Remove ${t.id}?`, body: 'Its notes, plan, attachments, saved secrets and tools added only for it are deleted. The folder it works in is not touched.',
     choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Yes, remove', variant: 'error', value: true }] })) return null;
   if (act === 'sessions') return t.current ? openSessions() : switchTask(issue);
   if (act === 'hide' || act === 'show') await api.tasks.show(issue, act === 'show');
@@ -65,7 +65,7 @@ function paintNewTask(host) {
   const folder = M3.textField({ placeholder: '/full/path/to/the/code', value: NEW.folder || '', mono: true });
   folder.input.id = 'new-task-folder';
   folder.input.addEventListener('input', () => { NEW.folder = folder.input.value.trim() || null; });
-  const id = M3.textField({ placeholder: 'pla-2586', maxlength: 60 });
+  const id = M3.textField({ placeholder: 'abc-123', maxlength: 60 });
   id.input.id = 'task-id';
   const title = NEW.parked && M3.textField({ value: NEW.parked.text, maxlength: 300 });
   if (title) title.input.id = 'task-title';

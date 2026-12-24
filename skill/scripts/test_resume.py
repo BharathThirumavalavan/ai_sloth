@@ -10,6 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import claude_folder
 import system
 
 T = Path(tempfile.mkdtemp()).resolve()
@@ -21,6 +22,7 @@ STAND_IN = """#!/usr/bin/env node
 const { env, argv, stdout } = process;
 const net = require('net');
 const sayHello = () => net.connect(Number(env.STAND_IN_PORT), '127.0.0.1').write(JSON.stringify(argv.slice(2)) + '\\n');
+if (argv[2] === 'auth') { stdout.write('{"loggedIn": true}'); process.exit(0); }
 stdout.write('claude stand-in ready\\n', sayHello);
 """
 SHIM = '@ECHO off\r\nnode  "%dp0%\\claude.js" %*\r\n'
@@ -101,13 +103,16 @@ def check_resume(server: socket.socket) -> None:
     server.settimeout(LONGEST_WAIT)
     ok("start: the task is made with no session running", "start its sessions from +" in said and quiet
        and json.loads((group / "group.json").read_text())["agents"] == {})
+    claude_folder.trust(T / "config/claude", T / "work")
     said = run(HERE / "group.py", "helper", "sloth-t1", "new", "sonnet", "medium", "normal")
     session, words = started_session(server, said)
     session_id = json.loads((group / "group.json").read_text())["sessions"]["chat1"]
     ok("a typed session runs in the pty host, started new with its own session id",
        "claude stand-in ready" in terminal("read", "sloth-t1-chat1")
        and words[words.index("--session-id") + 1] == session_id and "chat1: idle" in line_of(app("ls")))
-    (T / "projects/p" / f"{session_id}.jsonl").write_text("")
+    history = T / "config/claude/projects/p" / f"{session_id}.jsonl"
+    history.parent.mkdir(parents=True)
+    history.write_text("")
     host = watch_host()
     terminal("shutdown")
     ok("quitting the app ends the host and the session; ls says stopped",

@@ -358,6 +358,7 @@ function wirePeek() {
     const t = S.terms.get(name);
     if (t) { Object.assign(t, { live: false, over: Date.now() }); paintTerms(); }
     if (name.startsWith(SHELL_PREFIX) || name.startsWith(RUN_PREFIX)) syncShells();
+    AccountRow.terminalEnded(name);
   });
   $('#page-session').addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.value || !watchingSession() || !S.peek?.prompt?.options.some(([n]) => n === e.key)) return;

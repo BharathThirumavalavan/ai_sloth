@@ -197,11 +197,8 @@ def parts(g):
 
 
 def installed():
-    home = Path(os.environ.get("AI_SLOTH_CLAUDE_HOME", "~/.claude")).expanduser()
     skills = {f"{f.parents[2].name}:{f.parent.name}" for f in skills_dir().glob("*/skills/*/SKILL.md") if not f.parents[2].name.startswith(".")}
-    tools = set()
-    for f in (home.parent / ".claude.json", home / ".claude.json") if "AI_SLOTH_CLAUDE_HOME" not in os.environ else (home / ".claude.json",):
-        tools |= set((load(f, {}) or {}).get("mcpServers") or {})
+    tools = (load(CONFIG.parent / "mcp.json", {}) or {}).get("mcpServers") or {}
     return {"skills": sorted(skills | set(BUNDLED_SKILLS)), "tools": sorted(tools)}
 
 
@@ -240,11 +237,6 @@ def install(src, replace=False):
         shutil.rmtree(dest)
     tmp.replace(dest)
     return name
-
-
-def with_imported(p: dict) -> dict:
-    imported = (load(CONFIG.parent / "mcp.json", {}) or {}).get("mcpServers") or {}
-    return {**p, "mcp": {"mcpServers": {**imported, **(p["mcp"].get("mcpServers") or {})}}} if imported else p
 
 
 def parts_for(name):
@@ -738,14 +730,9 @@ def selftest():
         act("preset_copy", {"from": "team", "name": "team-two"})
         assert json.loads((presets_dir() / "team-two/preset.json").read_text())["name"] == "team-two"
         assert act("preset_delete", {"name": "team-two"}) == "Deleted preset team-two." and not (presets_dir() / "team-two").exists()
-        (Path(d) / "claude").mkdir()
-        (Path(d) / "claude/.claude.json").write_text(json.dumps({"mcpServers": {"helper": {}}}))
+        (CONFIG.parent / "mcp.json").write_text(json.dumps({"mcpServers": {"helper": {}}}))
         act("preset_save", {"name": "team", "connections": {"tools": ["helper", "gone"]}})
-        os.environ["AI_SLOTH_CLAUDE_HOME"] = str(Path(d) / "claude")
-        try:
-            assert check("team") == {"missing_tools": ["gone"]}
-        finally:
-            del os.environ["AI_SLOTH_CLAUDE_HOME"]
+        assert check("team") == {"missing_tools": ["gone"]}
     CONFIG = keep
     print("settings: self-test passed")
 
@@ -777,7 +764,7 @@ def main(argv):
         elif argv == ["folders"]:
             print(f"{CONFIG.parent}\t{OLD_DIR}")
         elif argv[:1] == ["parts"] and len(argv) == 2:
-            print(json.dumps(with_imported(parts(argv[1]))))
+            print(json.dumps(parts(argv[1])))
         elif argv[:1] == ["check"] and len(argv) <= 2:
             print(json.dumps(check(argv[1] if len(argv) == 2 else None)))
         elif argv[:1] == ["install"] and len(argv) in (2, 3) and argv[2:] in ([], ["--replace"]):

@@ -162,7 +162,7 @@
     const setFolded = (on) => { bd.hidden = on; fold.setAttribute('aria-expanded', String(!on)); fold.set({ label: on ? 'Unfold' : 'Fold' }); turn(on); onFold?.(on); };
     fold.setAttribute('aria-expanded', String(!folded));
     if (folded) fold.firstChild.style.transform = 'rotate(180deg)';
-    const el = h('section', { 'aria-label': `${kind}: ${typeof title === 'string' ? title : ''}`, 'data-dock-card': '', class: 'box-border flex flex-col rounded-t-large-increased rounded-b-small bg-surface-container px-4 py-3 font-sans' },
+    const el = h('section', { 'aria-label': `${kind}: ${typeof title === 'string' ? title : ''}`, 'data-dock-card': '', class: 'box-border flex flex-col rounded-extra-large bg-surface-container p-4 font-sans' },
       h('div', { class: 'flex min-w-0 items-center gap-2' },
         kind && h('span', { class: 'shrink-0 rounded-small bg-primary-container px-2 text-label-small-emphasized text-on-primary-container', text: kind }),
         h('h3', { class: 'm-0 min-w-0 truncate text-title-small-emphasized text-on-surface' }, title),

@@ -30,6 +30,7 @@ sys.path.insert(0, str(SKILL / "scripts"))
 import viz as VZ
 import filetree as FT
 import cards as C
+import claude_folder
 import terms as TM
 import group_read as R
 import activity as A
@@ -260,7 +261,7 @@ def team(issue, g, cached_git=False):
     ok, hsnap = R.team_snapshot(issue, names)
     facts = session_facts(g, j, names, hsnap, R.jsonl(g / "inbox.jsonl")) if names else {}
     icons = S.icons() if names else {}
-    chats = [{"name": n, "label": agents[n].get("label") or "Chat", "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
+    chats = [{"name": n, "label": agents[n].get("label") or "Chat", "type": agents[n].get("step"), "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
               "handoff": slashed(agents[n].get("handoff")), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
               "handed": bool(facts[n]["handoff"]), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
     usage = usage_of(issue, [n for n in names if hsnap[n][0] != "stopped"])
@@ -483,12 +484,14 @@ def helper_new(issue, g, model, effort="medium", type=None, after=None, code=Non
         rest.pop()
     rc, out, err = CL.group_sh(issue, g, ["helper", "new", model, effort, *rest])
     if rc:
-        return {"ok": False, "status": f"The chat did not start: {CL.last_line(err, out)}"}
+        return {"ok": False, "status": f"The chat did not start: {CL.last_line(err, out)}", "signed_out": claude_folder.SIGNED_OUT in err,
+                "untrusted": err.partition(claude_folder.UNTRUSTED)[2].strip()}
     name = out.strip().splitlines()[-1]
     if label:
         CL.group_sh(issue, g, ["helper", "label", name, label])
     RC.indexed(g, lambda c: ids.chat_opened(c, name, chat_label(g, name)))
-    return {"ok": True, "name": name}
+    lost = ". ".join(line for line in err.splitlines() if "not saved in Secrets" in line)
+    return {"ok": True, "name": name, **({"status": lost} if lost else {})}
 
 
 def session_name(issue, g, type):
@@ -542,6 +545,8 @@ def goal_of(g: Path, name: str) -> dict | None:
 
 
 def goal_card(g: Path, name: str, agent: dict) -> dict | None:
+    if (S.load()[0].get(agent.get("step")) or {}).get("opens_with"):
+        return None
     if goal_file(g, name).exists() or goal_file(g, name, "skipped").exists():
         return None
     if proposed := goal_parse(goal_file(g, name, "proposed")):
@@ -1454,7 +1459,7 @@ def main():
             sys.stdout.flush()
 
     with ThreadPoolExecutor(6) as pool:
-        for line in sys.stdin:
+        for line in system.private_input():
             if line.strip():
                 pool.submit(run, line)
 
