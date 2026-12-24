@@ -6,7 +6,6 @@ const moveInto = (host, el, before = null) => (el.isConnected && host.isConnecte
 const msg = $('#msg');
 
 const warnIcon = () => M3.icon('warning', { size: 16 });
-const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
 const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check_circle', 'Approved'], used: ['check_circle', 'Approved and done'], change: ['edit', 'Change asked'],
   rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
 const SETTLE_MS = 700;
@@ -51,7 +50,7 @@ const S = {
   padId: null, padEdit: null, padFiles: [], padText: null, terms: new Map(), termFocus: null, termsShown: [], tasks: [],
   attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0,
   held: {}, chatWith: null,
-  doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,
+  doc: null, fileFind: null, finds: null, filesTree: null, treeDue: new Set(), treeAllDue: false, changedKey: null,
 };
 const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
   try { return JSON.parse(localStorage.getItem('sloth-prefs')) || {}; } catch { return {}; }
@@ -162,7 +161,7 @@ function wireFold(g) {
   if (!fold) return;
   const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
   show();
-  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });
+  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); refreshShownTree(); });
 }
 
 function foldSum(name, text, onlyFolded, count) {
@@ -193,7 +192,7 @@ function status(text, kind = '', action) {
   if (action) Tabs.paint();
   if (said) M3.motion.fadeIn(el);
   if (said && role === 'fail') Statusbar.remember({ source: 'error', icon: 'error', title: 'Error', text: said });
-  if (said && role !== 'fail') statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
+  if (said && role !== 'fail' && !said.endsWith('…')) statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
 }
 
 const say = (r) => status(r.error || r.status, r.ok ? 'ok' : 'bad');
@@ -208,15 +207,26 @@ async function once(name, fn) {
 }
 
 async function refreshState(force) {
-  const asked = ++S.stateAsked;
-  const r = await api.call('state', { since: force ? null : S.st?.stamp || null });
-  if (asked < S.stateShown) return;
+  let asked, r;
+  do {
+    asked = ++S.stateAsked;
+    r = await api.call('state', { since: force ? null : S.st?.stamp || null });
+    if (asked < S.stateShown) return;
+  } while (asked <= S.saidAfter);
   S.stateShown = asked;
   if (r.error) { status(`Could not read the group: ${r.error}`, 'bad'); return; }
   if (r.same) return;
   S.st = r;
   paintState();
   announceWaiting();
+}
+
+function drawSaid(item) {
+  if (!S.st || S.st.items.some((it) => it.msg === item.msg)) return;
+  S.saidAfter = S.stateAsked;
+  const last = S.st.items.at(-1), repeats = last?.type === 'you' && last.text === item.asked;
+  S.st = { ...S.st, items: [...S.st.items, { ...item, asked: repeats ? null : item.asked }] };
+  paintItems();
 }
 
 const refreshTeam = (cachedGit = false) => {
@@ -228,7 +238,8 @@ const readTeam = async () => {
   S.teamGit = false;
   const r = await api.call('team', { cached_git: !git });
   Panes.said('team', r.error);
-  if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
+  S.teamError = r.error || null;
+  if (r.error) { paintTop(); return status(`Could not read the team: ${r.error}`, 'bad'); }
   S.team = r;
   syncChatTab();
   paintTeam();
@@ -242,7 +253,7 @@ const refreshPeek = () => once('peek', async () => {
   if (!watchingSession() || !isSession(role)) return null;
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;
-  if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
+  if (r.error) { S.peek = { lines: [], prompt: null, role, failed: r.error }; paintPeek(); return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad'); }
   S.peek = r.lines.length || S.peek?.role !== role ? { ...r, role } : { ...S.peek, prompt: null };
   return paintPeek();
 });
@@ -253,16 +264,18 @@ function paintTop() {
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   paintCommandCenter();
   const asks = openChat()?.state === 'waiting' && openChat();
-  keyed($('#alerts'), [asks?.label, S.team?.ok, !S.team, st.settings_problem], () => [
+  keyed($('#alerts'), [asks?.label, S.team?.ok, !S.team, !S.team && S.teamError, st.settings_problem], () => [
     st.settings_problem ? h('div', { class: 'alert-amber flex items-center gap-1', title: 'ai_sloth settings says where the settings file is and what it may hold' }, warnIcon(), `A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}`) : null,
     asks && M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `${asks.label} waits for your answer in its terminal.`, onClick: () => openSession(asks.name) }), null, { class: 'self-start' }), 'Click to see it'),
-    !S.team ? teamNotice('alert-dim', 'hourglass_empty', 'Checking the team…')
-      : !S.team.ok && teamNotice('alert-red', 'error', 'The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.'),
+    !S.team && !S.teamError && teamNotice('alert-dim', 'hourglass_empty', 'Checking the team…'),
+    !S.team && S.teamError && teamNotice('alert-red', 'error', `The sessions could not be read: ${S.teamError}`, true),
+    S.team && !S.team.ok && teamNotice('alert-red', 'error', 'The sessions cannot be reached: whether they run is not known, and lines cannot be sent.', true),
   ]);
 }
 
-const teamNotice = (cls, glyph, words) => h('div', { class: `${cls} flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-large bg-surface-container-high py-2 pl-4 pr-2 font-sans text-body-medium text-on-surface` },
-  M3.icon(glyph, { size: 20, cls: 'shrink-0' }), h('span', { class: 'min-w-0 flex-1', text: words }));
+const teamNotice = (cls, glyph, words, retry = false) => h('div', { class: `${cls} flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-large bg-surface-container-high py-2 pl-4 pr-2 font-sans text-body-medium text-on-surface` },
+  M3.icon(glyph, { size: 20, cls: 'shrink-0' }), h('span', { class: 'min-w-0 flex-1', text: words }),
+  retry && M3.button({ label: 'Try again', icon: 'refresh', variant: 'text', onClick: (e) => M3.busyWhile(e.currentTarget, readTeam()) }));
 
 function announceWaiting() {
   const st = S.st;
@@ -410,6 +423,7 @@ function paintUnanswered() {
 
 function paintLate() {
   if (!S.st) return;
+  paintNow();
   const stopped = openChat()?.state === 'stopped';
   const late = S.rows.map((r, i) => (r.noReply && S.st.items[i]?.unanswered && chatOf(S.st.items[i]) === S.chatWith && Date.now() >= Date.parse(S.st.items[i].late_at) ? i : -1)).filter((i) => i >= 0);
   const secs = late.length ? Math.floor((Date.now() - Date.parse(S.st.items[late[0]].at)) / 1000) : 0, mins = Math.floor(secs / 60);
@@ -467,18 +481,20 @@ function paintItems() {
   const from = firstChange(S.rows.map((r) => r.key), keys);
   if (from < S.rows.length || from < keys.length) {
     $('#chat').classList.toggle('jump', firstPaint);
-    for (const r of S.rows.splice(from)) r.el.remove();
+    const known = new Set(S.rows.splice(from).map((r) => { r.el.remove(); return r.it.msg; }).filter(Boolean));
     const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
     $('#items').append(...fresh.map((r) => r.el));
     for (const r of fresh) {
       if (r.it.msg) r.el.dataset.msg = r.it.msg;
+      if (known.has(r.it.msg)) r.el.style.animation = 'none';
       const box = r.it.picture && r.el.querySelector('.note-picture');
       if (box) Viz.draw(box, r.it.picture);
       if (r.head) Figure.drawAll(r.el);
     }
     S.rows.push(...fresh);
-    if (!firstPaint) newMessages(fresh.map((r) => r.it));
+    newMessages(fresh.filter((r) => !known.has(r.it.msg) && (!firstPaint || Rest.missed(r.key))).map((r) => r.it));
     if (firstPaint || S.stick) toBottom();
+    if (firstPaint) Rest.painted();
     else paintNewHint(true);
   }
   S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
@@ -582,7 +598,9 @@ const answerRows = (form) => [...form.querySelectorAll('.ask-row')].map((row) =>
 async function answerQuestion(q, reject = false) {
   const form = document.querySelector(`.answer-form[data-q="${q}"]`);
   if (!form) return;
-  const r = await api.call('answer_question', reject ? { q, reject } : { q, answers: answerRows(form) });
+  const pressed = form.querySelector(reject ? '.ask-reject' : '.ask-send');
+  if (pressed.ariaBusy === 'true') return;
+  const r = await M3.waveWhile(pressed, api.call('answer_question', reject ? { q, reject } : { q, answers: answerRows(form) }));
   form.querySelector('.ask-error').textContent = r.ok ? '' : r.error || r.status;
   if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
@@ -612,7 +630,7 @@ function sideTab() {
 }
 const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
-const sessionsRun = () => (S.team?.chats || []).length > 0;
+const sessionsRun = () => !!S.opening || (S.team?.chats || []).length > 0;
 const withChat = (l) => (sessionsRun() ? Layout.open(l, CHAT_TAB) : l);
 const showChat = () => setLayout(withChat({ ...S.layout, activity: 'chat', sideOpen: true }));
 const showChatBeside = () => sessionsRun() && setLayout(Layout.placeBeside(S.layout, CHAT_TAB));
@@ -627,6 +645,7 @@ function syncChatTab() {
 function paintSideBar() {
   const [tab, shown] = sideTab();
   paintRail(tab, shown);
+  $('#side').dataset.tab = tab;
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
   if (paintSideBar.tab && paintSideBar.tab !== tab) M3.motion.fadeIn($('#side-scroll'));
   paintSideBar.tab = tab;
@@ -674,6 +693,7 @@ function applyLayout() {
   markCurrent();
   paintWaitingDocs();
   if (S.st) paintSideBar();
+  refreshShownTree();
   readChat();
   Unread.paint();
   Trail.visit();
@@ -714,11 +734,6 @@ function paintCards() {
   paintChatBadge();
 }
 
-function paintNow() {
-  const me = openChat(), said = me?.state === 'working' ? `${me.label} is working` : '';
-  if ($('#working-text').textContent !== said) $('#working-text').textContent = said;
-}
-
 const chatOf = (it) => { const n = it.type === 'you' || it.type === 'comment' ? it.to : it.from; return /^chat\d+$/.test(n || '') ? n : null; };
 const SESSION_GROUPS = [['needs_you', 'Needs you'], ['review', 'Ready to review'], ['working', 'Working'], ['done', 'Done']];
 const inGroups = (list) => SESSION_GROUPS.map(([id, label]) => [id, label, list.filter((s) => s.group === id)]).filter(([, , rows]) => rows.length);
@@ -729,9 +744,11 @@ function waitsFor(c) {
   const card = waitingCards().find((x) => mine(x.by));
   if (card) return CARD_WORDS[card.kind] || 'card';
   if (DOCK.asks.some((x) => mine(x.by)) || Object.values(S.st?.asks || {}).some((q) => q.from === c.name)) return 'question';
-  return c.state === 'waiting' ? 'prompt' : c.state === 'stopped' ? 'stopped' : 'your turn';
+  return c.state === 'waiting' ? 'prompt' : c.state === 'unknown' ? 'not known' : 'your turn';
 }
 const rowWhy = (c) => { const [done, total] = c.checks || [0, 0];
+  if (stateOf(c) === 'resuming') return ['info', 'resuming'];
+  if (c.state === 'stopped' && c.group !== 'done') return ['warn', 'stopped'];
   if (c.group === 'needs_you') return ['warn', waitsFor(c)];
   if (c.group === 'review') return ['info', c.handed ? 'handoff' : 'checks done'];
   return total > 0 ? [null, `${done} of ${total}`, `${done} of ${plural(total, 'goal check')} done`] : null; };
@@ -753,6 +770,8 @@ function chatRow(c) {
     : words && h('span', { class: 'shrink-0 pr-2 text-label-small text-on-surface-variant', title: tip, 'data-checks': '', text: words }),
   h('span', { class: 'hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': c.name })));
 }
+const openingRow = (label) => h('div', { role: 'status', 'data-opening': '', class: 'flex h-8 shrink-0 items-center gap-2 px-3 font-sans' },
+  M3.loadingIndicator({ size: 20, label: `Opening ${label}` }), h('span', { class: 'min-w-0 flex-1 truncate text-label-large text-on-surface-variant', text: `Opening ${label}…` }));
 function paintChats() {
   const groups = inGroups(S.team?.chats || []), first = groups[0]?.[2][0]?.name || null;
   if (S.team && !groups.some(([, , rows]) => rows.some((c) => c.name === S.chatWith)) && S.chatWith !== first) { S.chatWith = first; if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); } }
@@ -760,8 +779,8 @@ function paintChats() {
   Island.follow();
   if (S.chatNaming) return;
   const why = groups.map(([, , rows]) => rows.map(rowWhy));
-  keyed($('#grp-chats'), [S.chatWith, groups, why], () => groups.length > 0 && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
-    groups.map(([id, label, rows]) => [h('div', { class: 'px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id, text: label }),
+  keyed($('#grp-chats'), [S.chatWith, groups, why, S.opening], () => (S.opening || groups.length > 0) && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
+    S.opening && openingRow(S.opening), groups.map(([id, label, rows]) => [h('div', { class: 'px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id, text: label }),
       h('div', { role: 'list', 'aria-label': label, class: 'flex flex-col gap-0.5' }, rows.map(chatRow))])));
   SEEN_WAITING.names = new Set((S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name));
   if (S.layout) paintTabs();
@@ -778,19 +797,41 @@ function renameChat(name) {
   ask.start();
 }
 function pickChat(name, show = showChat) {
+  S.openingShown = false;
+  $('#page-chat > [data-loading]')?.remove();
   S.chatWith = name;
   paintChats();
   if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); }
   show();
 }
+async function pressChat(name) {
+  S.chatWith = name;
+  paintChats();
+  await M3.painted();
+  if (S.chatWith === name) pickChat(name);
+}
 const typeDefaults = (type) => ({ model: STEP_MODELS.map(([id]) => id).find((id) => String(type.model || '').includes(id)) || 'sonnet',
   effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code });
+async function startChat(label, args) {
+  S.opening = label;
+  S.openingShown = true;
+  paintChats();
+  showChat();
+  const started = AccountRow.startChat(args).then(async (r) => { if (r.ok) await readTeam(); return r; });
+  const r = await M3.loadingOver($('#page-chat'), started, `Opening ${label}, a new Claude session…`).finally(() => { S.opening = null; });
+  syncChatTab();
+  paintChats();
+  if (r.ok && S.openingShown) pickChat(r.name);
+  return r;
+}
 async function newChat(after, parked = null) {
-  const types = await sessionTypes();
-  if (!types.length) return status('The session types could not be read.', 'bad');
   let type = null, go = null;
+  const form = h('div', { class: 'flex flex-col gap-3' }, M3.loadingBlock('Reading the session types…'));
+  const confirmed = askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false, content: [(b) => { go = b; return form; }] });
+  const [types, listed] = await Promise.all([sessionTypes(), api.call('taskdocs_list', {})]);
+  if (!types.length) { form.replaceChildren(dialogText('The session types could not be read.')); return null; }
   const pick = { type: '', ...typeDefaults({}), after: after || '' };
-  const handoffs = ((await api.call('taskdocs_list', {}))?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
+  const handoffs = (listed?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
     .sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at)));
   const same = handoffs.find((d) => after && (after === d.path || after.endsWith(`/${d.path}`)));
   if (same) pick.after = same.path;
@@ -813,29 +854,26 @@ async function newChat(after, parked = null) {
     go.setLabel('Start session');
   }, 'Pick a type');
   const code = h('div', { class: 'flex items-center gap-3' }, codeSwitch, h('span', { class: 'text-body-large text-on-surface', text: 'May change code' }));
-  if (!await askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false,
-    content: [(b) => { go = b; return h('div', { class: 'flex flex-col gap-3' }, kind, goal, name, model, effort, code, starts.length > 1 && field('after', 'Start from', starts)); }] })) return null;
-  status(`Starting a ${type.name} session…`);
+  form.replaceChildren(...[kind, goal, name, model, effort, code, starts.length > 1 && field('after', 'Start from', starts)].filter(Boolean));
+  if (!await confirmed) return null;
   const label = name.input.value.trim() || name.input.placeholder;
   const goalText = goal ? goal.input.value.trim() : '';
-  const r = await AccountRow.startChat({ model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
+  const r = await startChat(label || type.name, { model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
     ...(goalText ? { goal: goalText } : {}) });
   if (!r.ok) return AccountRow.notStarted(r);
-  const decided = parked && await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
-  status('');
   if (r.status) status(r.status, 'bad');
+  const decided = parked && await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
   if (decided && !decided.ok) say(decided);
   if (decided) reloadDock();
-  await readTeam();
-  return pickChat(r.name);
+  return null;
 }
 async function sendHandoff(anchor, it) {
-  const running = (S.team?.chats || []).filter((c) => c.name !== it.from && !c.ending);
+  const others = (S.team?.chats || []).filter((c) => c.name !== it.from && !c.ending);
   const give = async (c) => { const r = await api.call('handoff_give', { name: c.name, file: it.file }); say(r); if (r.ok) pickChat(c.name); };
   return M3.menu({ label: 'Send the handoff to', items: [
     { label: 'New session…', value: 'new', onClick: () => newChat(it.file) },
-    ...(running.length ? ['divider'] : []),
-    ...running.map((c) => ({ label: `${c.label}, running`, value: `chat:${c.name}`, onClick: () => give(c) }))] }).open(anchor);
+    ...(others.length ? ['divider'] : []),
+    ...others.map((c) => ({ label: `${c.label}, ${sessionLook(c)[1].toLowerCase()}`, disabled: c.state === 'stopped', value: `chat:${c.name}`, onClick: () => give(c) }))] }).open(anchor);
 }
 addChatItemType('handoff', (it) => {
   const label = it.label || it.from;
@@ -872,8 +910,10 @@ function paintTeam() {
   paintNow();
   Statusbar.paintBar();
   paintUnanswered();
+  const names = JSON.stringify(S.team?.names ?? null);
+  if (names !== S.namesKey) { S.namesKey = names; paintTaskDocs(); }
   const changed = JSON.stringify(S.team?.changes ?? null);
-  if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refreshCached(); }
+  if (changed !== S.changedKey) { S.changedKey = changed; S.treeAllDue = true; refreshShownTree(); Scm.refreshCached(); }
   if (S.st) paintSideBar();
   paintCards();
   if (S.st) { paintTicks(); paintCard(); }
@@ -991,11 +1031,20 @@ function go(view, { role = null } = {}) {
 }
 const back = () => go('chat');
 
-async function filesLevel(sub) {
-  const r = await api.call('files_list', { sub, compact: prefs.compactFolders });
+function refreshTree() {
+  if (!S.filesTree || !(S.treeAllDue || S.treeDue.size)) return;
+  const paths = S.treeAllDue ? undefined : [...S.treeDue];
+  S.treeAllDue = false;
+  S.treeDue.clear();
+  S.filesTree.refresh(paths);
+}
+const refreshShownTree = () => $('#grp-files').checkVisibility() && refreshTree();
+
+async function filesLevel(sub, first = false) {
+  const r = await api.call('files_list', { sub, compact: prefs.compactFolders, first });
   if (!sub) Panes.said('files', r.error);
   if (r.error) throw new Error(r.error);
-  return r.entries;
+  return r;
 }
 
 function held(kind) {
@@ -1161,11 +1210,11 @@ function onInputKey(e, empty) {
   if (atHistory && e.key === 'ArrowUp' && S.histPos > 0) {
     e.preventDefault();
     msg.value = S.history[--S.histPos];
-    grow();
+    sendReady();
   } else if (atHistory && e.key === 'ArrowDown' && S.histPos < S.history.length) {
     e.preventDefault();
     msg.value = S.history[++S.histPos] || '';
-    grow();
+    sendReady();
   }
 }
 
@@ -1186,8 +1235,9 @@ function wire() {
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  $('#working-wave').replaceWith(M3.wavyProgress({ label: 'Working' }));
-  $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'), row = e.target.closest('[data-chat]'); if (end) endChat(end.dataset.end); else if (row && !e.target.closest('input')) pickChat(row.dataset.chat); });
+  $('#working-wave').append(M3.wavyProgress({ label: 'Working' }));
+  $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'); if (end) endChat(end.dataset.end); });
+  M3.onPress($('#grp-chats'), (e) => { const row = e.target.closest('[data-chat]'); if (row && !e.target.closest('input, [data-end]')) pressChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('dblclick', (e) => { const row = e.target.closest('[data-chat]'); if (row && e.target.closest('.truncate')) renameChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('keydown', (e) => {
     const row = e.target.closest?.('[data-chat]');
@@ -1203,9 +1253,9 @@ function wire() {
     load: filesLevel, onOpen: (path, e) => openFile(path, null, null, howOpened(e, 'side')), onOpenMany: openFiles, onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
   S.filesTree.comments(openUnder);
-  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
+  api.files.onChanged((paths) => { paths.forEach((p) => S.treeDue.add(p)); refreshShownTree(); diskChanged(paths); Scm.changed(); });
   addEventListener('sloth:scm-updated', () => { refreshTeam(true); refreshDiffs(); });
-  addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));
+  addEventListener('sloth:scm-refresh-needed', () => { refreshTree(); Scm.refresh().finally(Scm.refreshed); });
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));
   M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, button.crumb, .chip .remove):not(:disabled)');
@@ -1227,7 +1277,7 @@ function wire() {
 }
 
 async function start() {
-  api.onAsk({ leave: () => Docs.leaveOk(), give: (gid, key) => release(gid, key) });
+  api.onAsk({ leave: () => Docs.leaveOk(), rest: () => Rest.ready(), give: (gid, key) => release(gid, key) });
   S.info = await api.info();
   buildShell();
   document.body.classList.toggle('torn', !!TORN);
@@ -1236,6 +1286,7 @@ async function start() {
   wire();
   applyLayout();
   Board.reopen();
+  Rest.start(S.info.restAfter);
   refreshTasks();
   let peekChangeTimer;
   const cameBack = () => {
@@ -1249,13 +1300,14 @@ async function start() {
   };
   S.router = Refresh.router({ run: (name) => { ROUTE_RUNS[name](); if (name === 'taskdocs') repaintSessions(); }, shown: () => !document.hidden });
   api.onChanged((paths) => { S.router.changed(paths); Island.changed(paths); });
+  api.onSaid(drawSaid);
   api.onTasksChanged(() => S.router.mark('tasks'));
-  api.onTerminalsChanged((t) => S.router.mark(t.status ? 'working' : 'terminals'));
+  api.onTerminalsChanged((t) => S.router.mark(Refresh.forTerminal(t, S.info.issue)));
   await refreshState();
   refreshTeam();
   Statusbar.readPulls();
   syncShells();
-  api.sessionsBack().then((r) => { if (r.back?.length) { status(`Resumed with their history: ${r.back.map(roleName).join(', ')}.`); refreshTeam(); } });
+  bringSessionsBack();
   paintSecrets();
   api.term.onData(() => {
     clearTimeout(peekChangeTimer);
@@ -1265,6 +1317,7 @@ async function start() {
   addEventListener('focus', cameBack);
 }
 const refreshAsking = () => { refreshTasks(); refreshState(); refreshTeam(true); };
+const refreshWorking = () => { refreshTeam(true); S.router.mark('tasks'); };
 const ROUTE_RUNS = {
   asking: refreshAsking,
   cards: () => { refreshState(); dispatchEvent(new Event('sloth:cards-changed')); },
@@ -1272,7 +1325,8 @@ const ROUTE_RUNS = {
   tasks: () => refreshTasks(),
   team: () => refreshTeam(),
   terminals: () => { syncShells(); refreshTeam(); },
-  working: () => { refreshTeam(true); refreshTasks(); },
+  working: refreshWorking,
+  stopped: refreshWorking,
   comments: () => once('comments', refreshComments),
   taskdocs: () => once('taskdocs', refreshTaskDocs),
   db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); repaintSessions(); paintSecrets(); },

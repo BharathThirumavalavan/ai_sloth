@@ -47,7 +47,7 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return document.querySelectorAll('#step-add, [data-group="steps"] [aria-label^="Start a session"]').length`), 0, 'Steps has no + of its own: one way to start a session');
       await T.until('the Sessions + on screen', onScreen('#chat-new'));
       await T.click('#chat-new');
-      await T.until('the start dialog, no menu of types', `!!${DIALOG} && !document.querySelector('[role=menu]')`, 10000);
+      await T.until('the start dialog, no menu of types', `!!${DIALOG}?.querySelector('#chat-new-type') && !document.querySelector('[role=menu]')`, 10000);
       assert.deepEqual(await T.js(`const d = ${DIALOG}; return [d.querySelector('h2, [class*=headline]')?.textContent.trim() || d.textContent.slice(0, 40), d.querySelector('button[id^="chat-new"], input') === d.querySelector('#chat-new-type'), ['Left empty', 'You talk to it directly', 'It reads the code', 'It changes code only'].some((w) => d.textContent.includes(w)), !!d.querySelector('#chat-new-after'), ${onScreen('[data-scm-dialog="chat-new"] button, [data-scm-dialog="chat-new"] input')}]`),
         ['New session', true, false, false, true], 'headline New session, Type is the first field, no helper sentences, no Start from with no handoff yet; every field and button on screen');
       assert.deepEqual(await T.js(readDialog), ['Type', 'Model', 'Effort', 'false', '', 'Pick a type', true], 'nothing picked: the main button is off and says what is missing');
@@ -119,7 +119,7 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       assert.ok(await T.js(`return ${onScreen('[role=menu] [role=menuitem]')}`), 'every row of the menu is on screen');
       await T.shot('w71-send-menu');
       await T.click('[role=menu] [data-value="new"]');
-      await T.until('the start dialog from the handoff', `/^Start fromHandoff from Plan · \\d\\d:\\d\\d$/.test(${DIALOG}?.querySelector('#chat-new-after').textContent.replace('expand_more', '').trim())`);
+      await T.until('the start dialog from the handoff', `/^Start fromHandoff from Plan · \\d\\d:\\d\\d$/.test(${DIALOG}?.querySelector('#chat-new-after')?.textContent.replace('expand_more', '').trim())`);
       await pickType('implement');
       assert.equal(await T.js(`return ${DIALOG}.querySelector('#chat-new-code').getAttribute('aria-checked')`), 'true', 'a Build session may change code unless switched off');
       assert.ok(await T.js(`return ${onScreen('[data-scm-dialog="chat-new"] button')}`), 'the dialog buttons are on screen');

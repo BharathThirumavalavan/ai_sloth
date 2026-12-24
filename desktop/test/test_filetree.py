@@ -416,11 +416,24 @@ check("git: untracked U, staged A, folders take their strongest change, ignored,
 check("git: one level down, the letters of its own names", marks("src"), {"deep": "M", "kept.txt": None, "new.txt": "U", "run.log": "ignored"})
 check("git: inside an ignored folder everything is ignored; inside an untracked one, untracked",
       (marks(".venv"), marks(".venv/lib"), marks("fresh")), ({"lib": "ignored"}, {"x.py": "ignored"}, {"one.txt": "U"}))
+check("git: a folder below the repository's top is asked for by its path from there",
+      (filetree.prefix_in_repository(G), filetree.prefix_in_repository(G / "src" / "deep")), ("", "src/deep/"))
 check("git: outside a repository, no word at all but node_modules dimmed",
       [e["name"] for e in filetree.entries(ROOT) if "git" in e], ["node_modules"])
 filetree.LIMIT = REAL_LIMIT
 check("a file of a few megabytes opens editable in full; the limit is 50 MB",
       (filetree.read(ROOT, "big.log", raw=True)["lines"], REAL_LIMIT), (3000, 50 * 1024 * 1024))
+
+LONG = D / "long"
+(LONG / "zeta" / "only").mkdir(parents=True)
+for i in range(120):
+    put(LONG / f"row{i:03}.txt", "1\n")
+START = filetree.first_entries(LONG, compact=True)
+check("a long folder starts with its first rows, folders first, and says how many it holds",
+      (START["total"], len(START["entries"]), START["entries"][0]["name"], START["entries"][1]["name"]), (121, 50, "zeta/only", "row000.txt"))
+check("the first rows are the full list's first rows", START["entries"], filetree.entries(LONG, compact=True)[:50])
+check("a short folder comes whole, with no count", filetree.first_entries(ROOT), {"entries": filetree.entries(ROOT)})
+refused("the first rows of a folder outside", lambda: filetree.first_entries(ROOT, ".."), ".. is outside this folder, so it is not shown.")
 
 portable.remove(D)
 print(f"{passed} passed, {failed} failed")

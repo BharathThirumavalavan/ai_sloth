@@ -19,6 +19,7 @@ import threading
 import time
 import traceback
 from collections import Counter
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +41,7 @@ import ids
 import task_pad as TP
 import db as DB
 import publish as PB
+import session_terminal as ST
 import scm as SCM
 import skills as SK
 import task_steps as TS
@@ -50,8 +52,7 @@ import lists as LS
 import parked as PK
 import progress_items as PI
 import system
-from note_words import known_terms
-from talk_render import blocks
+from note_words import blocks, known_terms
 
 TERMS = known_terms()
 TERM_LIST = sorted(TERMS, key=len, reverse=True)
@@ -264,7 +265,7 @@ def team(issue, g, cached_git=False):
     chats = [{"name": n, "label": agents[n].get("label") or "Chat", "type": agents[n].get("step"), "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
               "handoff": slashed(agents[n].get("handoff")), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
               "handed": bool(facts[n]["handoff"]), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
-    usage = usage_of(issue, [n for n in names if hsnap[n][0] != "stopped"])
+    usage = usage_of(issue, [n for n in names if hsnap[n][0] not in ("stopped", "unknown")])
     changes = None
     repos = R.repositories((j.get("cwd") or {}).get("coordinator"))
     if repos:
@@ -288,12 +289,9 @@ def running(issue, role):
     return f"{issue}-{role}" in R.live_terminals(issue)[1]
 
 
-def prompt_on(issue, role):
-    if not running(issue, role):
-        return "", None
-    raw = R.hc("read", "--lines", "300", f"{issue}-{role}") or ""
+def prompt_in(raw: str) -> dict | None:
     if not R.at_prompt(raw):
-        return raw, None
+        return None
     lines = R.prompt_lines(raw)
     if p := R.numbered_of(lines):
         question, options, block = p
@@ -303,8 +301,13 @@ def prompt_on(issue, role):
         found = {"question": question, "options": options, "menu": True,
                  "keys": {n: ["down" if int(n) > cursor else "up"] * abs(int(n) - cursor) + ["enter"] for n, _ in options}}
     else:
-        return raw, None
-    return raw, {"id": hashlib.sha1("\n".join(block).encode()).hexdigest()[:16], **found}
+        return None
+    return {"id": hashlib.sha1("\n".join(block).encode()).hexdigest()[:16], **found}
+
+
+def prompt_on(issue, role):
+    raw = (R.hc("read", "--lines", "300", f"{issue}-{role}") or "") if running(issue, role) else ""
+    return raw, prompt_in(raw)
 
 
 def peek(issue, g, role):
@@ -439,6 +442,28 @@ def saved_words(g: Path, line: str) -> list[dict]:
     return [w for w in DB.list_words(g) if TM.W.used(w["word"], line) >= 0][:6] if CL.has_words(g) else []
 
 
+SEND_LIMIT = 120
+NO_ANSWER = 124
+FIRST_SCREEN_LIMIT = 4
+
+
+def first_screen(issue: str, name: str) -> str:
+    # Words typed before a new session has drawn anything are lost when its first screen is a question.
+    wait = ["--drawn", str(FIRST_SCREEN_LIMIT)] if R.hc_is_ours() else []
+    return R.hc("read", *wait, "--lines", "300", f"{issue}-{name}") or ""
+
+
+def to_session(issue: str, g: Path, name: str, line: str) -> tuple[int, str, str]:
+    if prompt_in(first_screen(issue, name)):
+        return 1, "", f"{chat_label(g, name)} is waiting for an answer in its terminal. Answer it there first, then send this again"
+    try:
+        sent = ST.tell_terminal("send", f"{issue}-{name}", line, seconds=SEND_LIMIT)
+    except TimeoutError:
+        return NO_ANSWER, "", (f"No answer from the session in {SEND_LIMIT} seconds. Your message may have arrived: "
+                               "look at the session before you send it again.")
+    return (0, "", "") if sent else (1, "", f"{chat_label(g, name)} is not running")
+
+
 def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, length: str | None = None) -> dict:
     found = saved_words(g, line)
     meanings = "".join(f"\nWord: {w['word']} means {w['meaning']}" for w in found)
@@ -446,9 +471,9 @@ def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, le
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
         told = (f"[from the user, message {n}] {line}" + (f"\n[words from ai_sloth]{meanings}" if found else "") + attached(files)
                 + (f"\nReply length: {length}" if length else ""))
-        code, out, err = CL.group_sh(issue, g, ["helper", "ask", name, told])
+        code, out, err = to_session(issue, g, name, told)
         if code:
-            return {"ok": False, "status": f"Not sent to the chat: {CL.last_line(err, out)}"}
+            return {"ok": False, "status": err if code == NO_ANSWER else f"Not sent to the chat: {err}"}
         R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": name, **({"files": files} if files else {}),
                                         **({"words": [w["word"] for w in found]} if found else {})})
     return {"ok": True, "status": "Sent."}
@@ -633,7 +658,7 @@ def progress_answer(issue, g, id, answer):
         return {"ok": False, "status": "Not sent: write an answer to an assumed item of a running session."}
     PI.keep_answer(g, x["id"], answer, True)
     with SENDING:
-        code, out, err = CL.group_sh(issue, g, ["helper", "ask", to, f"[from the user, assumption] {PI.answer_text(x, answer)}"])
+        code, out, err = to_session(issue, g, to, f"[from the user, assumption] {PI.answer_text(x, answer)}")
     if code:
         return {"ok": True, "status": f"{chat_label(g, to)} gets your answer at its next message: {CL.last_line(err, out)}"}
     PI.keep_answer(g, x["id"], answer, False)
@@ -778,10 +803,10 @@ def settings_do(issue, g, action, data=None):
 
 
 def rules_show(issue, g):
-    out = rules_cli("show")[1]
-    if not isinstance(out, dict) or "rules" not in out:
-        return {"error": " ".join(out.get("problems") or []) or "The Guidelines could not be read."}
-    return {**out, "notepads": notepads_list(issue, g)["notepads"]}
+    try:
+        return {**RU.shown(), "notepads": notepads_list(issue, g)["notepads"]}
+    except (OSError, ValueError) as e:
+        return {"error": f"The Guidelines could not be read: {e}"}
 
 
 def rule_level(issue: str, g: Path, rule: str, level: str) -> dict:
@@ -855,10 +880,11 @@ def notepad_of(p):
 
 
 def notepads_list(issue, g):
-    out = rules_cli("notepads")[1]
-    if not isinstance(out, list):
-        return {"error": " ".join(out.get("problems") or []), "folder": slashed(R.SET.notepads_dir()), "notepads": []}
-    return {"folder": slashed(R.SET.notepads_dir()), "notepads": [{**notepad_of(p), "rules": p.get("rules", 0)} for p in out]}
+    head = {"folder": slashed(R.SET.notepads_dir())}
+    try:
+        return {**head, "notepads": [{**notepad_of(p), "rules": p["rules"]} for p in RU.counted_notepads()]}
+    except (OSError, ValueError) as e:
+        return {**head, "error": str(e), "notepads": []}
 
 
 def notepad_read(issue, g, name):
@@ -893,8 +919,7 @@ def notepad_save(name, text, new):
         return {"ok": False, "status": str(e)}
     if len(text.encode("utf-8")) > NOTEPAD_MAX:
         return {"ok": False, "status": f"Not saved: a guideline holds at most {NOTEPAD_MAX // 1024} KB."}
-    pads = rules_cli("notepads")[1]
-    there = [p["format"] for p in pads if p["name"] == stem] if isinstance(pads, list) else []
+    there = [p["format"] for p in RU.notepads() if p["name"] == stem]
     if new and there:
         return {"ok": False, "status": f"There is a guideline called {stem} already."}
     if not new and kind not in there:
@@ -985,8 +1010,10 @@ def skill_ok(full):
 
 
 def skills_list(issue, g):
-    out = skills_cli("list")
-    return {**out, "own": SK.OWN} if "plugins" in out else out
+    try:
+        return {**SK.listing(), "own": SK.OWN}
+    except (OSError, ValueError) as e:
+        return {"problems": [f"The skills could not be read: {e}"]}
 
 
 def skill_read(issue, g, skill):
@@ -1022,12 +1049,12 @@ def task_folder(g):
     return (R.load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
 
 
-def files_list(issue, g, sub="", compact=False):
+def files_list(issue, g, sub="", compact=False, first=False):
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
     try:
-        return {"entries": FT.entries(folder, sub, compact is True)}
+        return FT.first_entries(folder, sub, compact is True) if first is True else {"entries": FT.entries(folder, sub, compact is True)}
     except ValueError as e:
         return {"error": str(e)}
 
@@ -1178,10 +1205,11 @@ def tasks(issue, g):
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}
-        states = [st for n, st in R.live_terminals(d.name)[1].items() if n not in shells]
+        reached, live = R.live_terminals(d.name)
+        states = [st for n, st in live.items() if n not in shells]
         out.append({"issue": d.name, "waiting": LS.board.waiting(d), "id": j.get("name") or d.name[len("sloth-"):], "folder": slashed(d),
                     "cwd": slashed((j.get("cwd") or {}).get("coordinator")), "title": j.get("task_title"),
-                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
+                    "state": "unknown" if not reached else "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
     return {"tasks": out}
 
 
@@ -1331,7 +1359,7 @@ def review_submit(issue, g, verdict=None, to=None):
     if not rows:
         return {"ok": True, "sent": sent}
     with SENDING:
-        code, out, err = CL.group_sh(issue, g, ["helper", "ask", to, f"[from the user, review] {RC.chat_text(rows)}"])
+        code, out, err = to_session(issue, g, to, f"[from the user, review] {RC.chat_text(rows)}")
     if code:
         for r in rows:
             RC.queue_for_chat(g, r, to)
@@ -1434,8 +1462,27 @@ def call(issue, g, cmd, args):
     return COMMANDS[cmd](issue, g, **args)
 
 
+PANEL_COMMANDS = {
+    "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
+    "secrets_status", "files_list", "files_paths", "files_exist", "words_list", "decisions_list", "parked_list",
+    "search", "taskdocs_list", "scm"}
+
+
+def hand_out(requests: Iterable[str], run: Callable[[dict], None]) -> None:
+    with ThreadPoolExecutor(4) as chat, ThreadPoolExecutor(3) as panels:
+        for line in requests:
+            if line.strip():
+                try:
+                    req = json.loads(line)
+                except ValueError:
+                    log_error("request", traceback.format_exc())
+                    continue
+                (panels if req.get("cmd") in PANEL_COMMANDS else chat).submit(run, req)
+
+
 def main():
     issue, g = sys.argv[1], Path(sys.argv[2])
+    requests = system.private_input()
     out = threading.Lock()
 
     def uncaught(kind, error, tb):
@@ -1444,24 +1491,17 @@ def main():
     sys.excepthook = uncaught
     threading.excepthook = lambda args: uncaught(args.thread.name, args.exc_value, args.exc_traceback)
 
-    def run(line):
-        rid = None
-        req = None
+    def run(req: dict) -> None:
         try:
-            req = json.loads(line)
-            rid = req.get("id")
             res = call(issue, g, req["cmd"], req.get("args") or {})
         except Exception as e:
-            log_error(req.get("cmd", "request") if isinstance(req, dict) else "request", traceback.format_exc())
+            log_error(req.get("cmd", "request"), traceback.format_exc())
             res = {"error": f"{type(e).__name__}: {e}"}
         with out:
-            sys.stdout.write(json.dumps({"id": rid, "result": res}) + "\n")
+            sys.stdout.write(json.dumps({"id": req.get("id"), "result": res}) + "\n")
             sys.stdout.flush()
 
-    with ThreadPoolExecutor(6) as pool:
-        for line in system.private_input():
-            if line.strip():
-                pool.submit(run, line)
+    hand_out(requests, run)
 
 
 if __name__ == "__main__":

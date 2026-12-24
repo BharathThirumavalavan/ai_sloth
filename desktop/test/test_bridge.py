@@ -615,7 +615,7 @@ check("scm: the branch, the main checkout of a worktree, the commits ahead of it
       {"repos": [{"repo": bridge.slashed(SR), "name": "repo", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "main": "", "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "deploy.pem", "letter": "U"}, {"path": "new.txt", "letter": "U"}]}],
-       "touched": max(p.lstat().st_ctime for p in [SR, *(SR / n for n in ("renamed.txt", "staged.txt", "mod.txt", "deploy.pem", "new.txt"))])})
+       "touched": max(bridge.system.changed_at(p.lstat()) for p in [SR, *(SR / n for n in ("renamed.txt", "staged.txt", "mod.txt", "deploy.pem", "new.txt"))])})
 sgit("branch", "-q", "--unset-upstream")
 with portable.unreadable(SR):
     check("scm: a repository git cannot read is an error, not a repository left out", bridge.scm("g", SG), {"error": "git cannot read repo."})
@@ -1454,24 +1454,29 @@ check("a line to a session answers the question it names, else that session's ol
       (bridge.R.open_questions(ASKS, [{"at": "2026-12-06T09:31:00Z", "text": "the first", "to": "chat1"}]),
        bridge.R.open_questions(ASKS, [{"at": "2026-12-06T09:31:00Z", "text": "Q2: the second", "to": "chat1"}]),
        bridge.R.open_questions(ASKS, [{"at": "2026-12-06T09:31:00Z", "text": "anything", "to": "chat3"}])), ({2, 3}, {1, 3}, {1, 2, 3}))
+check("a line in the same second as a question was sent before it, so the question stays open unless the line names it",
+      [bridge.R.open_questions(ASKS[:1], [{"at": ASKS[0]["at"], "text": text, "to": "chat1"}]) for text in ("And the backoff?", "Q1: this one")], [{1}, set()])
 
 (QA / "group.json").write_text(json.dumps({**QA_GROUP, "agents": {**QA_GROUP["agents"], "chat1": {"role": "helper", "helper": True, "label": "Why it flakes", "step": "implement"}}}))
 ASKED = []
+TOLD = []
+real_tell = bridge.ST.tell_terminal
+bridge.ST.tell_terminal = lambda *words, seconds=None: TOLD.append(list(words)) or True
 bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "chat2\n" if args[1] == "new" else "ok\n", "")
 said = bridge.call("sloth-qa", QA, "send", {"line": " Why does it flake? ", "role": "chat1"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
-check("a message in a helper chat goes to group.sh helper ask, numbered as the user's next message, kept for that chat",
-      (said, ASKED[-1], sent[-1]["text"], sent[-1]["to"]),
-      ({"ok": True, "status": "Sent."}, ["helper", "ask", "chat1", f"[from the user, message {len(sent)}] Why does it flake?"], "Why does it flake?", "chat1"))
+check("a message in a helper chat goes straight to its terminal, numbered as the user's next message, kept for that chat",
+      (said, TOLD[-1], sent[-1]["text"], sent[-1]["to"]),
+      ({"ok": True, "status": "Sent."}, ["send", "sloth-qa-chat1", f"[from the user, message {len(sent)}] Why does it flake?"], "Why does it flake?", "chat1"))
 said = bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "short"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("the reply length goes to the session as the message's last line and is not kept in the user's line; another length is refused",
-      (said["ok"], ASKED[-1][3], sent[-1]["text"], bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "huge"})["ok"]),
+      (said["ok"], TOLD[-1][2], sent[-1]["text"], bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "huge"})["ok"]),
       (True, f"[from the user, message {len(sent)}] Why?\nReply length: short", "Why?", False))
 said = bridge.call("sloth-qa", QA, "send", {"line": "And now?", "role": "chat1"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("Auto sends no length: the next message without one carries no Reply length line",
-      (said["ok"], ASKED[-1][3]), (True, f"[from the user, message {len(sent)}] And now?"))
+      (said["ok"], TOLD[-1][2]), (True, f"[from the user, message {len(sent)}] And now?"))
 
 
 def replied_finding(cid: str) -> str:
@@ -1482,20 +1487,19 @@ def replied_finding(cid: str) -> str:
 
 (QA / "comments.jsonl").write_text(replied_finding("k1"))
 review = bridge.review_submit("sloth-qa", QA, "request_changes", "chat1")
-check("Submit review goes to the session at once through group.sh helper ask, as the comments' chat text; nothing waits for its next prompt",
-      (review, ASKED[-1][:3], ASKED[-1][3], bool(bridge.RC.records(QA)[0]["delivered_at"]), bridge.R.jsonl(QA / "inbox.jsonl")[-1]["comments"][0]["id"],
+check("Submit review goes to the session's terminal at once, as the comments' chat text; nothing waits for its next prompt",
+      (review, TOLD[-1][:2], TOLD[-1][2], bool(bridge.RC.records(QA)[0]["delivered_at"]), bridge.R.jsonl(QA / "inbox.jsonl")[-1]["comments"][0]["id"],
        bridge.RC.take_delivered(QA, "chat1")),
-      ({"ok": True, "sent": ["k1"]}, ["helper", "ask", "chat1"],
+      ({"ok": True, "sent": ["k1"]}, ["send", "sloth-qa-chat1"],
        '[from the user, review] {"kind": "comments", "comments": [{"id": "k1", "file": "src/a.ts", "line": 3, "end_line": null, "level": "major", '
        '"body": "Await it.", "answer": "Yes, await it", "status": "resolved", "review": "request_changes", "chat_change": null, "said": null}]}', True, "k1", ""))
 with open(QA / "comments.jsonl", "a") as fh:
     fh.write(replied_finding("k2"))
-bridge.CL.group_sh = lambda issue, g, args, timeout=120: (1, "", "chat1 is not running")
-review = bridge.review_submit("sloth-qa", QA, "approve", "chat1")
+with mock.patch.object(bridge.ST, "tell_terminal", return_value=False):
+    review = bridge.review_submit("sloth-qa", QA, "approve", "chat1")
 check("a review the session cannot be sent now waits for its next prompt, and the user is told so",
       (review, json.loads(bridge.RC.take_delivered(QA, "chat1"))["comments"][0]["id"]),
-      ({"ok": True, "sent": ["k2"], "told": "Why it flakes gets the review at its next message: chat1 is not running"}, "k2"))
-bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "chat2\n" if args[1] == "new" else "ok\n", "")
+      ({"ok": True, "sent": ["k2"], "told": "Why it flakes gets the review at its next message: Why it flakes is not running"}, "k2"))
 check("a typed session's model reads from what it runs on, else from what it was started with",
       (bridge.model_of("x", {"agents": {"chat1": {"model": "opus", "effort": "medium"}}}, "chat1"),
        bridge.model_of("x", {"models": {"chat1": {"model": "haiku", "effort": "low"}}, "agents": {"chat1": {"model": "opus", "effort": "medium"}}}, "chat1")),
@@ -1611,12 +1615,12 @@ check("the Goal card: none once a goal is saved; empty for a session started pla
       cards_of(), {"chat1": None, "chat2": {"by_end": "", "checks": [], "not_touching": ""},
                    "chat3": {"by_end": "the cases", "checks": ["five cases"], "not_touching": "the code"}, "chat4": {"by_end": "", "checks": [], "not_touching": ""}})
 check("a type that opens by itself has no Goal card", bridge.goal_card(SB, "chat9", {"step": "setup"}), None)
-ASKED.clear()
-sent = bridge.call("sloth-sb", SB, "goal_send", {"name": "chat3", "by_end": " the five  cases ", "checks": "five cases\n\n  the user agrees\n", "not_touching": "the code"})
+TOLD.clear()
+sent =bridge.call("sloth-sb", SB, "goal_send", {"name": "chat3", "by_end": " the five  cases ", "checks": "five cases\n\n  the user agrees\n", "not_touching": "the code"})
 check("Send writes the goal file itself in the owner's words, drops the proposal, and tells the session in one message",
-      (sent["ok"], (SB / "docs" / "goals" / "chat3.md").read_text(), (SB / "notes" / "goal-proposed-chat3.md").exists(), ASKED, cards_of()["chat3"]),
+      (sent["ok"], (SB / "docs" / "goals" / "chat3.md").read_text(), (SB / "notes" / "goal-proposed-chat3.md").exists(), TOLD, cards_of()["chat3"]),
       (True, "**By the end:** the five cases\n**How we'll know:**\n- [ ] five cases\n- [ ] the user agrees\n**Not touching:** the code\n", False,
-       [["helper", "ask", "chat3", "[from the user, message 1] My goal for this session (saved as docs/goals/chat3.md):\nBy the end: the five cases\n"
+       [["send", "sloth-sb-chat3", "[from the user, message 1] My goal for this session (saved as docs/goals/chat3.md):\nBy the end: the five cases\n"
          "How we'll know:\n- five cases\n- the user agrees\nNot touching: the code"]], None))
 check("a goal with nothing by the end is not sent, and nothing is written",
       (bridge.call("sloth-sb", SB, "goal_send", {"name": "chat2", "by_end": "  "})["ok"], (SB / "docs" / "goals" / "chat2.md").exists()), (False, False))
@@ -1624,9 +1628,9 @@ bridge.call("sloth-sb", SB, "goal_send", {"name": "chat1", "by_end": "the remind
 check("editing a goal keeps a check's tick and proof while its words stay the same",
       (SB / "docs" / "goals" / "chat1.md").read_text(), "**By the end:** the reminder names the right technician\n**How we'll know:**\n"
       "- [x] the test passes\n  Proof: npm test, 12 passed\n- [ ] the email shows the name\n")
-ASKED.clear()
+TOLD.clear()
 check("Skip tells the session to write the goal from the owner's first message, and the Goal card goes",
-      (bridge.call("sloth-sb", SB, "goal_skip", {"name": "chat4"})["ok"], [c[3] for c in ASKED], cards_of()["chat4"]),
+      (bridge.call("sloth-sb", SB, "goal_skip", {"name": "chat4"})["ok"], [c[2] for c in TOLD], cards_of()["chat4"]),
       (True, ["[from the user, message 3] I skipped the Goal card: write this session's goal from my first message and save it (see Your goal first)."], None))
 check("the parked list keeps decided items with their outcome beside the undecided ones",
       (len(bridge.call("sloth-sb", SB, "parked_list", {})["items"]), bridge.call("sloth-sb", SB, "parked_list", {})["decided"]),
@@ -1634,19 +1638,18 @@ check("the parked list keeps decided items with their outcome beside the undecid
 bridge.DB.add_progress(SB, kind="case", title="Times are in the technician's zone", state="assumed", session="chat1")
 bridge.DB.with_task(SB, lambda c: bridge.DB.keep_step(c, {"id": "chat2", "step_id": "implement"}))
 bridge.DB.add_progress(SB, kind="case", title="Old item from before sessions were kept", state="assumed", step="chat2")
-ASKED.clear()
-bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "ok\n", "")
+TOLD.clear()
 got = bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-1", "answer": "  No, the  office zone "})
 item = bridge.PI.listing(SB)["items"][0]
-check("answering an assumed item sends it to the session that wrote it through group.sh helper ask, and keeps the answer on the item, sent",
-      (got, ASKED, item["answer"], item["answer_waiting"], item["state"], bridge.PI.answers_waiting(SB, "chat1")),
-      ({"ok": True, "status": "Sent to Plan."}, [["helper", "ask", "chat1", "[from the user, assumption] About your assumption \"Times are in the technician's zone\": No, the office zone"]],
+check("answering an assumed item sends it to the session that wrote it, straight to its terminal, and keeps the answer on the item, sent",
+      (got, TOLD, item["answer"], item["answer_waiting"], item["state"], bridge.PI.answers_waiting(SB, "chat1")),
+      ({"ok": True, "status": "Sent to Plan."}, [["send", "sloth-sb-chat1", "[from the user, assumption] About your assumption \"Times are in the technician's zone\": No, the office zone"]],
        "No, the office zone", 0, "assumed", ""))
-bridge.CL.group_sh = lambda issue, g, args, timeout=120: (1, "", "chat2 is not running")
-got = bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-2", "answer": "Yes"})
+with mock.patch.object(bridge.ST, "tell_terminal", return_value=False):
+    got = bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-2", "answer": "Yes"})
 check("an old item with no session goes to the session its step names; one that cannot be sent now waits for that session's next prompt, once",
       (got, bridge.PI.answers_waiting(SB, "chat1"), bridge.PI.answers_waiting(SB, "chat2"), bridge.PI.answers_waiting(SB, "chat2")),
-      ({"ok": True, "status": "Build gets your answer at its next message: chat2 is not running"}, "",
+      ({"ok": True, "status": "Build gets your answer at its next message: Build is not running"}, "",
        "About your assumption \"Old item from before sessions were kept\": Yes", ""))
 check("an empty answer, or an item that is not assumed, is not sent",
       (bridge.call("sloth-sb", SB, "progress_answer", {"id": "p-1", "answer": "  "})["ok"],
@@ -1665,17 +1668,77 @@ for k in "abcdefg":
 bridge.call("sloth-sb", SB, "send", {"line": "Run the local before you push", "role": "chat1"})
 sent = bridge.R.jsonl(SB / "talk-sent.jsonl")
 check("a message using a saved word gets its meaning under it for the session; the user's line is kept as typed, with the word",
-      (ASKED[-1][3], sent[-1]["text"], sent[-1]["words"], bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]["words"]),
+      (TOLD[-1][2], sent[-1]["text"], sent[-1]["words"], bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]["words"]),
       (f"[from the user, message {len(sent)}] Run the local before you push\n[words from ai_sloth]\nWord: the local means the check ai_sloth runs on this machine",
        "Run the local before you push", ["the local"], ["the local"]))
 bridge.call("sloth-sb", SB, "send", {"line": "Is local fine?", "role": "chat1"})
 sent = bridge.R.jsonl(SB / "talk-sent.jsonl")
 check("a message with no saved word is sent exactly as typed: \"local\" alone does not match the word \"the local\"",
-      (ASKED[-1][3], "words" in sent[-1], "words" in bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]),
+      (TOLD[-1][2], "words" in sent[-1], "words" in bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]),
       (f"[from the user, message {len(sent)}] Is local fine?", False, False))
 bridge.call("sloth-sb", SB, "send", {"line": "worda wordb wordc wordd worde wordf wordg", "role": "chat1"})
-check("at most 6 meanings go with one message", ASKED[-1][3].count("\nWord: "), 6)
+check("at most 6 meanings go with one message", TOLD[-1][2].count("\nWord: "), 6)
 bridge.CL.group_sh = real_group_sh
+bridge.ST.tell_terminal = real_tell
+
+TERMINALS = """
+const [address, answer, heard] = process.argv.slice(1);
+require('net').createServer((c) => { let said = '';
+  c.on('error', () => {}).on('data', (d) => { said += d; if (!said.endsWith('\\n')) return; require('fs').appendFileSync(heard, said); if (answer) c.end(answer + '\\n'); });
+}).listen(address, () => console.log('up'));
+setTimeout(() => process.exit(1), 60000).unref();"""
+SOCKETS = Path(tempfile.mkdtemp(prefix="slt.", dir=None if bridge.system.WINDOWS else "/tmp"))
+LONG = "Say \"it's\" & 100% of C:\\new\\table | done\nsecond line é ❯\n" + "x" * 40000
+
+
+def sent_to_terminals(answer: str, *lines: str, role: str = "chat1") -> tuple[list, list, list]:
+    address = rf"\\.\pipe\slt-{os.getpid()}-{SOCKETS.name}" if bridge.system.WINDOWS else str(SOCKETS / "pty.sock")
+    (SOCKETS / "pty.sock").unlink(missing_ok=True)
+    heard = SOCKETS / "heard.jsonl"
+    heard.write_bytes(b"")
+    before = len(bridge.R.jsonl(SB / "talk-sent.jsonl"))
+    with subprocess.Popen([shutil.which("node"), "-e", TERMINALS, address, answer, str(heard)], stdout=subprocess.PIPE, encoding="utf-8") as host:
+        host.stdout.readline()
+        with mock.patch.dict(os.environ, {"AI_SLOTH_PTY_SOCK": address}), mock.patch.object(bridge.R, "HC", bridge.R.HC_OWN), mock.patch.object(subprocess, "Popen", side_effect=AssertionError("started a program")):
+            os.environ.pop("HC")
+            said = [bridge.call("sloth-sb", SB, "send", {"line": line, "role": role}) for line in lines]
+        host.kill()
+    asked = [json.loads(line) for line in heard.read_text(encoding="utf-8").splitlines()]
+    return said, [a for a in asked if a["cmd"] != "read"], bridge.R.jsonl(SB / "talk-sent.jsonl")[before:]
+
+
+DRAWN = '{"ok":true,"text":"ready"}'
+said, heard, kept = sent_to_terminals(DRAWN, LONG)
+check("a message reaches the terminal program word for word, longer than a command line may be, and no Python is started for it",
+      (said, [(h["cmd"], h["name"], h["text"].split("] ", 1)[1]) for h in heard], [k["text"] for k in kept]),
+      ([{"ok": True, "status": "Sent."}], [("send", "sloth-sb-chat1", LONG)], [LONG]))
+check("a session that is not running is named, and its message is not kept as sent", sent_to_terminals('{"ok":false,"error":"it ended"}', "Hello")[::2],
+      ([{"ok": False, "status": "Not sent to the chat: Plan is not running"}], []))
+TRUST_NOW = f"{RULE}\n Trust this folder?\n\n C:\\work\\shop\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel"
+check("while the session asks a question in its terminal nothing is typed there: Enter would pick No, exit and end it",
+      sent_to_terminals(json.dumps({"ok": True, "text": TRUST_NOW}), "Hello"),
+      ([{"ok": False, "status": "Not sent to the chat: Plan is waiting for an answer in its terminal. Answer it there first, then send this again"}], [], []))
+check("Claude Code 2.1.358's trust question: both choices, and Down then Enter for Yes",
+      (bridge.prompt_in(TRUST_NOW)["options"], bridge.prompt_in(TRUST_NOW)["keys"]["2"]), ([("1", "No, exit"), ("2", "Yes, I trust this folder")], ["down", "enter"]))
+with mock.patch.object(bridge.R, "HC", bridge.R.HC_OWN), mock.patch.object(bridge.R, "hc_run", return_value=(0, TRUST_NOW)) as read:
+    check("the screen is read only once the session has drawn one, within the time a read may take, so a message is never lost to its first question",
+          (bridge.to_session("sloth-sb", SB, "chat1", "x")[0], read.call_args.args[0][1:3], bridge.FIRST_SCREEN_LIMIT < bridge.R.HC_TIMEOUT),
+          (1, ("--drawn", str(bridge.FIRST_SCREEN_LIMIT)), True))
+with mock.patch.object(bridge, "SEND_LIMIT", 0.5), mock.patch.object(bridge.R, "HC_TIMEOUT", 0.5):
+    said, heard, kept = sent_to_terminals("", "First", "Second")
+check("a terminal program that never answers holds up no later message; the user is told the message may have arrived, not that the session stopped",
+      (said, len(heard), kept), ([{"ok": False, "status": "No answer from the session in 0.5 seconds. Your message may have arrived: look at the session before you send it again."}] * 2, 2, []))
+with mock.patch.object(bridge.ST.subprocess, "run", side_effect=subprocess.TimeoutExpired("hc", 1)):
+    check("another terminal command that takes too long is told apart the same way", bridge.to_session("sloth-sb", SB, "chat1", "x")[0], 124)
+check("the other callers of tell_terminal still hear only yes or no", bridge.ST.tell_terminal.__kwdefaults__, {"seconds": None})
+kept_group = (SB / "group.json").read_text(encoding="utf-8")
+ended = json.loads(kept_group)
+ended["agents"]["chat1"]["ended"] = "2026-12-24T00:00:00Z"
+(SB / "group.json").write_text(json.dumps(ended), encoding="utf-8")
+check("an ended session, or one the task does not have, is refused before its terminal is asked",
+      [sent_to_terminals(DRAWN, "Hello", role=r) for r in ("chat1", "chat99")], [([{"ok": False, "error": "this task has no session of that name."}], [], [])] * 2)
+(SB / "group.json").write_text(kept_group, encoding="utf-8")
+shutil.rmtree(SOCKETS, ignore_errors=True)
 
 
 def chat1_label() -> str:

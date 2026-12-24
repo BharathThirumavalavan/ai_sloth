@@ -14,6 +14,8 @@ from Material 3 Expressive components. The components and their options are in
 - Inform, never block. The window and the chat tell the user when something is bad code or a bad implementation, once
   and grouped, then let them go ahead; a rule stops work only when the user set it to Blocks, and even then a waiver
   is one click away. Some friction is fine; a flood of cards that makes the user give up is not.
+- Every action answers at once. Something visible changes within 50 ms of the press, and nothing freezes the window for
+  longer than that. 50 ms is the hard limit; the aim is the next frame. See Answering a press.
 - Quiet by default: little bold, few borders, one short line per thing; detail opens on a click.
 - Colour says a state: the five status roles (neutral, fail, warn, success, info) and the primary teal (seed `#167D8D`).
 - Show the work, not the workers: the title bar names the task; each session's state shows in Sessions and on the
@@ -27,7 +29,7 @@ from Material 3 Expressive components. The components and their options are in
 | Topic | Rule | Where |
 |---|---|---|
 | Colour | The M3 dark scheme of seed `#167D8D`, every role made from four base colours the user can change in Settings, Appearance: `bg-surface-container-high`, `text-on-surface`, `bg-primary-container` | `theme.css` `--theme-*` and `--color-*` |
-| Fonts | Plus Jakarta Sans for the interface, chat included; JetBrains Mono only for code, code blocks, link chips and terminals | `tw.src.css` `--font-sans`, `--font-mono` |
+| Fonts | Plus Jakarta Sans for the interface, chat included; JetBrains Mono only for code, code blocks, link chips and terminals. On Windows the space between words is 35% wider (`Wider Space`) | `tw.src.css` `--font-sans`, `--font-mono` |
 | Icons | Material Symbols Rounded, by name | `components/core.js` `icon()` |
 | Corners | `rounded-extra-small` 4, `small` 8, `medium` 12, `large` 16, `large-increased` 20, `extra-large` 28, up to `extra-extra-large` 48 px | `theme.css` `--radius-*` |
 | Elevation | Levels 0 to 5: tone (`bg-level-3`) and shadow (`shadow-level-3`) | `theme.css` `--shadow-level-*` |
@@ -95,6 +97,27 @@ set, `Layout.place` in `desktop/renderer/layout.js`.
 A temporary tab shows `swap_horiz` on its tab; a click keeps it and the icon goes. Kept tabs show no icon. The chat tab
 is never temporary, and it is open only while a session runs. Plans and reports a session writes do not open by
 themselves: they wait in Docs with a count badge on the Context rail item.
+
+## Answering a press
+
+| How long the work takes | What the user sees |
+|---|---|
+| Under 50 ms | The result itself |
+| Over 50 ms, or unknown | The place it will appear opens within 50 ms with `M3.loadingBlock` or `M3.loadingOver` and words that name the work: "Opening Build, a new Claude session…", "Reading the session types…" |
+| Several steps | The words change with the step that runs |
+
+1. A page, tab or dialog opens first and fills when its data arrives; it never waits for the data to open.
+2. Picking a place (a side bar icon, a chat) answers the press, not the release: `M3.onPress`.
+3. The user can leave while it loads: a loader covers only its own page, and never pulls them back when it ends.
+4. A long list shows its first rows at once and the rest in chunks, with a loader line at its end ("Reading the rest of
+   5,000 items…"); rows already shown stay where they are. Its rows sit in blocks of 100 (`Tree.blocks`), so the browser
+   skips the ones out of view.
+5. A tab shows before its file: `M3.painted()` waits for the frame, then the heavy part is drawn.
+6. No style rule rechecks a whole area for one change: no `:has()` on `#side` or another large part, and `.code-host` sets
+   the section's tint colours itself, so a change of section does not restyle every line of an open file.
+7. Loading is a library part (`M3.loadingIndicator`, `loadingBlock`, `loadingOver`, `busyWhile`), never hand-made.
+
+`desktop/test/e2e/w94-instant.js` fails when an action breaks this.
 
 ## Interaction rules
 

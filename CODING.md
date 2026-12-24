@@ -42,7 +42,7 @@ Existing code is not rewritten at once. Each check keeps a list of the breaks th
 | J6 | Walk a tree with a loop | `const left = [root]; while (left.length) visit(left.pop());` | `function walk(n) { n.children.forEach(walk); }` |
 | J7 | No debugging output left in | `status('Saved', 'good')` | `console.log(x)` |
 | J8 | A new bridge call has its name in `COMMANDS` in both `bridge.py` and `main.js` | | |
-
+| J9 | No action freezes the window or stays silent for more than 50 ms: show the page, dialog or loader first, then wait, and say what is happening (DESIGN.md, Answering a press) | `M3.loadingOver(page, api.call('helper_new', args), 'Opening Build…')` | `const types = await api.call(…); openDialog(types)` |
 ## 3. Python
 
 | # | Rule | Good | Bad |

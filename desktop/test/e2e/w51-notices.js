@@ -58,7 +58,7 @@ module.exports = (step, T) => {
 
   step('W51 a rebase stopped on a conflict: Merge Changes lists the file marked !, the box holds the replayed commit\'s message, the button says Continue', async () => {
     const { execFileSync } = require('node:child_process');
-    const git = (...a) => execFileSync('git', ['-C', T.fx.repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const git = (...a) => execFileSync('git', ['-C', T.fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const base = git('branch', '--show-current'), file = T.path.join(T.fx.repo, 'w51-clash.txt');
     git('stash', '--include-untracked');
     try {

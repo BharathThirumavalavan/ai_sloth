@@ -11,14 +11,18 @@ import system
 QUIET = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 
 
-def tell_terminal(*words: str) -> bool:
+def tell_terminal(*words: str, seconds: float | None = None) -> bool:
     command = system.terminal_command()
     try:
         # A pasted message can be longer than a command line may be on Windows, so our own terminal host is asked from here.
         if Path(command[-1]).name == "ptyctl.py":
-            return ptyctl.call(list(words))[0] == 0
-        return subprocess.run([*command, *words], **QUIET, check=False).returncode == 0
-    except OSError:
+            return ptyctl.call(list(words), timeout=seconds)[0] == 0
+        return subprocess.run([*command, *words], **QUIET, timeout=seconds, check=False).returncode == 0
+    except subprocess.TimeoutExpired as e:
+        raise TimeoutError from e
+    except OSError as e:
+        if seconds and isinstance(e, TimeoutError):
+            raise
         return False
 
 

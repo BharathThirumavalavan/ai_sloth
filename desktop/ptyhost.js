@@ -3,10 +3,12 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
-const { WINDOWS, terminalHostAddress, programToStart } = require('./systems');
+const { WINDOWS, terminalEnvironment, terminalHostAddress, programToStart } = require('./systems');
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const SCROLLBACK = 5000;
+// A redraw clears the working line for a few milliseconds before it writes it again.
+const IDLE_FOR = 500;
 const WORKING = /(esc|ctrl\+c) to interrupt/i;
 const KEYS = { enter: '\r', esc: '\x1b', tab: '\t', space: ' ', backspace: '\x7f', up: 'A', down: 'B', right: 'C', left: 'D' };
 
@@ -35,15 +37,34 @@ class Host {
     for (const c of this.watchers) c.send({ changed: name, ...(status && { status }) });
   }
 
+  said({ folder, item }) {
+    for (const c of this.watchers) c.send({ said: { folder, item } });
+    return {};
+  }
+
   status(t) {
     return t.state === 'live' ? (WORKING.test(this.lines(t, 20).join('\n')) ? 'working' : 'idle') : 'done';
   }
 
   flipped(t) {
     const now = this.status(t);
+    if (now !== 'idle') { clearTimeout(t.settling); t.settling = null; }
     if (now === t.status || now === 'done') return;
-    t.status = now;
-    this.changed(t.name, now);
+    if (now === 'working') this.settle(t, now);
+    else t.settling ??= setTimeout(() => { t.settling = null; if (this.status(t) === 'idle') this.settle(t, 'idle'); }, IDLE_FOR);
+  }
+
+  settle(t, status) {
+    t.status = status;
+    this.changed(t.name, status);
+  }
+
+  // A session's first screen can already be a question, and no change of status tells the window of it.
+  firstDrawn(t) {
+    if (t.drawn || !this.lines(t, 1).length) return;
+    t.drawn = true;
+    t.sawScreen();
+    if (t.status === 'idle') this.changed(t.name);
   }
 
   watch(conn) {
@@ -54,7 +75,7 @@ class Host {
 
   info(t) {
     const program = path.basename(t.argv[0] || '').replace(/\.(exe|cmd)$/i, '');
-    return { name: t.name, address: t.name, state: t.state, status: this.status(t),
+    return { name: t.name, address: t.name, state: t.state, status: t.state === 'live' ? t.status : 'done',
       agent: program === 'claude' ? 'claude-code' : program,
       argv: t.argv, cwd: t.cwd, labels: t.labels, pid: t.pid, exit_code: t.exitCode, created: t.created };
   }
@@ -74,24 +95,31 @@ class Host {
     const term = new this.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
     const serialize = new this.Serialize();
     term.loadAddon(serialize);
-    const childEnv = { ...(env || process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-    delete childEnv.ELECTRON_RUN_AS_NODE;
+    const childEnv = terminalEnvironment(env || process.env);
     const p = this.pty.spawn(...programToStart(argv, { env: childEnv }), { name: 'xterm-256color', cols, rows, cwd: cwd || os.homedir(), env: childEnv });
     const t = { name, argv, cwd, labels: labels || {}, term, serialize, proc: p, pid: p.pid, state: 'live', status: 'idle', exitCode: null,
       created: new Date().toISOString(), clients: new Set() };
+    t.firstScreen = new Promise((r) => { t.sawScreen = r; });
     this.terms.set(name, t);
-    p.onData((d) => { term.write(d, () => this.flipped(t)); for (const c of t.clients) c.send({ o: d }); });
+    p.onData((d) => { term.write(d, () => { this.flipped(t); this.firstDrawn(t); }); for (const c of t.clients) c.send({ o: d }); });
     p.onExit(({ exitCode }) => {
       Object.assign(t, { state: 'exited', exitCode });
       for (const c of t.clients) { c.send({ x: exitCode }); c.end(); }
       t.clients.clear();
       for (const w of t.waiters || []) w();
+      t.sawScreen();
       this.changed(name);
       // On Windows node-pty keeps a thread for each ended terminal until it is told to end it.
       if (WINDOWS) end(t);
     });
     this.changed(name);
     return { name, pid: p.pid };
+  }
+
+  async read({ name, lines, drawn }) {
+    const t = this.find(name);
+    if (drawn > 0) await Promise.race([t.firstScreen, new Promise((r) => setTimeout(r, drawn * 1000))]);
+    return { text: `${this.lines(t, lines | 0).join('\n')}\n` };
   }
 
   find(name) {
@@ -177,13 +205,14 @@ class Host {
       case 'run': return this.run(req);
       case 'get': return this.info(this.find(req.name));
       case 'ls': return this.ls(req);
-      case 'read': return { text: `${this.lines(this.find(req.name), req.lines | 0).join('\n')}\n` };
+      case 'read': return this.read(req);
       case 'send': return this.send(req);
       case 'keys': return this.keys(req);
       case 'kill': return this.kill(req);
       case 'rm': return this.rm(req);
       case 'attach': this.attach(conn, req); return null;
       case 'watch': this.watch(conn); return null;
+      case 'said': return this.said(req);
       case 'shutdown': return this.shutdown();
       default: throw new Error(`unknown command: ${req.cmd}`);
     }

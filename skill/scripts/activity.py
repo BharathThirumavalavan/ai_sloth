@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 
+import chat_line
 import comments
 import disk
 import group_read as R
@@ -221,8 +222,10 @@ def answer_to_chat(g: Path, role: str, text) -> None:
     with disk.locked(g / ".inbox.lock"):
         if not text or any(x.get("from") == role and str(x.get("at") or "") >= since for x in R.jsonl(g / "inbox.jsonl")):
             return
-        R.record(g, "inbox.jsonl", {"at": R.now(), "from": role, "kind": "info", "text": text, "report": None,
-                                    **({"re": n, "asked": str(sent[n - 1].get("text") or "")} if n else {})})
+        row = {"at": R.now(), "from": role, "kind": "info", "text": text, "report": None,
+               **({"re": n, "asked": str(sent[n - 1].get("text") or "")} if n else {})}
+        R.record(g, "inbox.jsonl", row)
+        chat_line.tell_window(g, row)
 
 
 def record_messages(g: Path, role: str, transcript) -> None:

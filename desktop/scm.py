@@ -10,6 +10,7 @@ import system
 
 WROTE = [0]
 STATUS = {}
+COUNTS = {}
 STATUS_ARGS = ("status", "--porcelain=v2", "-z", "-uall")
 LOCKS = {}
 LOCKS_GUARD = threading.Lock()
@@ -61,10 +62,24 @@ def untracked_lines(file: Path) -> str:
     return "?" if b"\0" in data else str(len(data.splitlines()))
 
 
+def numstat_once(repo: str | Path, current: dict) -> dict:
+    tracked = {f["path"] for f in current["staged"] + current["files"] if f["letter"] != "U"}
+    known = (status_raw(repo), tuple((p, system.stamp_of(Path(repo) / p)) for p in sorted(tracked)))
+    key = str(repo)
+    if not tracked:
+        return {}
+    if key not in COUNTS or COUNTS[key][0] != known:
+        counts = numstat(repo)
+        if not counts:
+            return {}
+        COUNTS[key] = (known, counts)
+    return COUNTS[key][1]
+
+
 def team_changes(repo, current):
     if current is None:
         return None
-    counts, files = numstat(repo), {}
+    counts, files = numstat_once(repo, current), {}
     untracked = [f["path"] for f in current["files"] if f["letter"] == "U"]
     lines = {p: untracked_lines(Path(repo) / p) for p in untracked[:UNTRACKED_COUNTED]}
     for item in current["staged"] + current["files"]:
@@ -123,7 +138,7 @@ def touched_at(path: Path) -> float:
     # A deleted file leaves its time on its folder.
     for p in (path, path.parent):
         try:
-            return p.lstat().st_ctime
+            return system.changed_at(p.lstat())
         except OSError:
             continue
     return 0
@@ -176,6 +191,13 @@ def merge_message(gd):
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def git_folders(repo: str | Path, own: Path) -> tuple[Path, Path]:
+    if own.is_dir():
+        return own, own
+    dirs = (R.git(repo, "rev-parse", "--absolute-git-dir", "--git-common-dir") or "").splitlines()
+    return (Path(dirs[0]), Path(repo, dirs[1]).resolve()) if len(dirs) == 2 else (Path(repo), own)
+
+
 def view(repo):
     head = {"repo": repo, "name": Path(repo).name}
     raw = status_raw(repo)
@@ -183,8 +205,7 @@ def view(repo):
     if changed is None:
         return {**head, "error": f"git cannot read {Path(repo).name}.", "staged": [], "files": []}
     info, own = branch_info(raw), (Path(repo) / ".git").resolve()
-    dirs = (R.git(repo, "rev-parse", "--absolute-git-dir", "--git-common-dir") or "").splitlines()
-    gd, common = (Path(dirs[0]), Path(repo, dirs[1]).resolve()) if len(dirs) == 2 else (Path(repo), own)
+    gd, common = git_folders(repo, own)
     branch, state = info.get("branch.head", "").removeprefix("(detached)"), state_in(gd)
     ahead, behind = info.get("branch.ab", "+0 -0").split()
     return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or info.get("branch.oid", "").removeprefix("(initial)")[:7],

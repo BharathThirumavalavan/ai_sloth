@@ -920,11 +920,23 @@ def set_level(rid, level):
     return {"saved": rid, "level": level} if "saved" in out else out
 
 
+def counted_notepads() -> list[dict]:
+    rules = load()[0]
+    return [{**p, "rules": sum(r["notepad"] == p["name"] for r in rules)} for p in notepads()]
+
+
+def shown() -> dict:
+    rules, problems = load()
+    lint, lint_bad = lint_rules()
+    return {"folder": str(folder()), "rules": table(rules), "problems": problems,
+            "checkers": [{"name": k, "target": t, "argument": a, "reads": sorted(f) if f is not None else "any file"} for k, (t, a, _, f) in CHECKERS.items()],
+            "lint": {"file": str(lint_file()), "rules": lint, "problems": lint_bad}}
+
+
 def main(argv):
     cmd = argv[0] if argv else ""
     if cmd == "notepads":
-        rules = load()[0]
-        out = [{**p, "rules": sum(r["notepad"] == p["name"] for r in rules)} for p in notepads()]
+        out = counted_notepads()
     elif cmd == "names" and len(argv) <= 2:
         print(", ".join(p["name"] for p in for_step(argv[1] if len(argv) == 2 else None)) or "none")
         return 0
@@ -943,11 +955,7 @@ def main(argv):
     elif cmd == "save" and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] == "--format"):
         out = save(argv[1], sys.stdin.read(), argv[3] if len(argv) == 4 else None)
     elif cmd == "show":
-        rules, problems = load()
-        lint, lint_bad = lint_rules()
-        out = {"folder": str(folder()), "rules": table(rules), "problems": problems,
-               "checkers": [{"name": k, "target": t, "argument": a, "reads": sorted(f) if f is not None else "any file"} for k, (t, a, _, f) in CHECKERS.items()],
-               "lint": {"file": str(lint_file()), "rules": lint, "problems": lint_bad}}
+        out = shown()
     elif cmd == "level" and len(argv) == 3:
         out = set_level(argv[1], argv[2])
     elif cmd == "lint-repo" and len(argv) in (2, 3):

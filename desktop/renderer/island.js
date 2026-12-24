@@ -4,7 +4,7 @@ const Island = (() => {
   const KEEP_DONE = 5 * 60000;
   const WATCHED = /^(progress\.jsonl$|docs\/parked\.md$|docs\/goals\/|ai_sloth\.db)/;
   const closed = new Set();
-  let el = null, was = null, shown = '', asked = 0;
+  let el = null, was = null, shown = '', asked = 0, drawnState = null;
 
   const agentKey = (r) => `${r.agent}@${r.at}`;
   const since = (at) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : hm(at); };
@@ -46,12 +46,19 @@ const Island = (() => {
 
   const ticked = (x) => (x?.s?.goal?.checks || []).filter((c) => c.done).length;
 
+  function doing(running) {
+    const state = stateOf(openChat());
+    if (running.length && state !== 'stopped') return { working: true, word: `${plural(running.length, 'agent')} working`, hint: running.at(-1).working_on || '' };
+    return { working: ['working', 'resuming'].includes(state), word: sessionLook(openChat())[1], hint: '' };
+  }
+
   function draw({ who, s, agents, decisions, parked }, up = false) {
+    drawnState = stateOf(openChat());
     const cut = Date.now() - KEEP_DONE, checks = s?.goal?.checks || [], d = decisions.at(-1), p = parked.at(-1);
     const running = agents.filter((r) => r.state === 'working');
     const listed = agents.filter((r) => r.state === 'working' || (r.state === 'done' && Date.parse(r.at) > cut && !closed.has(agentKey(r))));
     const none = (glyph, text, cls) => M3.islandRow({ lead: M3.icon(glyph, { size: 18, cls }), text, quiet: true });
-    el.set({ title: s?.goal?.by_end || roleName(who), working: running.length, word: running.length ? `${plural(running.length, 'agent')} working` : 'Idle', hint: running.at(-1)?.working_on || '', checks: checks.length ? [ticked({ s }), checks.length] : null, up, sections: [
+    el.set({ title: s?.goal?.by_end || roleName(who), ...doing(running), checks: checks.length ? [ticked({ s }), checks.length] : null, up, sections: [
       [M3.islandRow({ lead: M3.icon('flag', { size: 18, cls: 'text-on-surface-variant' }), text: !s?.goal ? 'No goal yet' : checks.length ? `Goal · ${ticked({ s })} of ${plural(checks.length, 'check')}` : 'Goal · no checks yet',
         action: s?.goal && openButton('Open the goal file', () => openLink(`docs/goals/${who}.md`)) })],
       listed.length ? listed.map(agentRow) : [none('smart_toy', 'No agents working', 'text-on-surface-variant')],
@@ -75,8 +82,13 @@ const Island = (() => {
     if (told) el.tell(...told);
   }
 
+  function follow() {
+    if (shown !== `${S.chatWith}|${isSession(S.chatWith)}`) paint();
+    else if (was && drawnState !== stateOf(openChat())) draw(was);
+  }
+
   return {
-    follow: () => { if (shown !== `${S.chatWith}|${isSession(S.chatWith)}`) paint(); },
+    follow,
     changed: (paths) => { if (paths.some((p) => WATCHED.test(p))) paint(); },
   };
 })();

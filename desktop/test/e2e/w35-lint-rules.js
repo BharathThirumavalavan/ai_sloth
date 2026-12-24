@@ -7,9 +7,16 @@ module.exports = (step, T) => {
     { id: 'L2', words: 'Don\'t use useEffect without dependencies', scope: 'react', approved: 'w35',
       enforce: { javascript: { linter: 'eslint', plugin: 'eslint-plugin-react-hooks', rule: 'react-hooks/exhaustive-deps' } } },
     { id: 'L3', words: 'No print calls', approved: 'w35', enforce: { python: { linter: 'ruff', rule: 'T201' } } }] };
-  const ESLINT = `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify([{ filePath: path.join(fx.repo, 'app/reminders.js'),
-    messages: [{ ruleId: 'no-console', message: 'Unexpected console statement.', line: 2, endLine: 2 }] }])}\nEOF\n`;
-  const installEslint = () => { fs.mkdirSync(BIN, { recursive: true }); fx.standIn(path.join(BIN, 'eslint'), ESLINT); };
+  const SAYS = JSON.stringify([{ filePath: path.join(fx.repo, 'app/reminders.js'),
+    messages: [{ ruleId: 'no-console', message: 'Unexpected console statement.', line: 2, endLine: 2 }] }]);
+  const installEslint = () => {
+    const pack = path.join(BIN, '..', 'eslint');
+    for (const dir of [BIN, pack]) fs.mkdirSync(dir, { recursive: true });
+    fx.standIn(path.join(BIN, 'eslint'), `#!/bin/sh\ncat <<'EOF'\n${SAYS}\nEOF\n`);
+    // Windows starts the package's own script.
+    fs.writeFileSync(path.join(pack, 'package.json'), '{"bin": "eslint.js"}');
+    fs.writeFileSync(path.join(pack, 'eslint.js'), `console.log(${JSON.stringify(SAYS)});`);
+  };
 
   step('W35 the lint rules grouped by scope, one line each; Run a lint check lists every finding of the repository and adds a report notepad', async () => {
     fs.mkdirSync(NP, { recursive: true });

@@ -90,6 +90,8 @@ function skillMatch() {
 }
 
 function paintBundled() {
+  const inner = $('#side-scroll .group[data-group="bundled"] .fold-inner');
+  if (!inner) return;
   const groups = SK.list?.bundled || [], shown = shownSkill(), match = skillMatch();
   const items = groups.flatMap((b) => {
     const rows = b.skills.filter((s) => !match || match(`${s.full} ${b.source} ${s.description}`)), open = !!match || !SK.shut.has(b.source);
@@ -98,7 +100,7 @@ function paintBundled() {
   });
   const count = groups.reduce((n, b) => n + b.skills.length, 0);
   foldSum('bundled', count ? plural(count, 'skill') : '', true);
-  keyed($('#side-scroll .group[data-group="bundled"] .fold-inner'), [items, shown], () => (items.length ? M3.list({ tree: true, multi: true, label: 'Bundled skills', selected: shown, items,
+  keyed(inner, [items, shown], () => (items.length ? M3.list({ tree: true, multi: true, label: 'Bundled skills', selected: shown, items,
     onSelect: pickSkill, onPick: pickedSum, onOpen: openSkills,
     onToggle: (id, open) => { SK.shut[open ? 'delete' : 'add'](id.slice(7)); paintSkillLists(); } })
     : SK.list ? h('div', { class: 'side-empty', text: match ? 'No bundled skill matches.' : 'None bundled.' }) : null));

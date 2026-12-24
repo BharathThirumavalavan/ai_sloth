@@ -12,7 +12,7 @@ module.exports = (step, T) => {
   }).filter(Boolean)`);
 
   step('W61 the prompt card: opens above the chat box from its icon, Goal is fixed, titles rename in place, sections delete and add from suggestions or typed', async () => {
-    await T.js(`go('chat'); msg.value = 'typed in the box'; grow(); return 1`);
+    await T.js(`go('chat'); msg.value = 'typed in the box'; sendReady(); return 1`);
     await T.click('#chat-prompt-toggle');
     await T.until('the card open, the icon pressed', `!!document.querySelector('#chat-prompt') && document.querySelector('#chat-prompt-toggle').getAttribute('aria-pressed') === 'true'`);
     assert.deepEqual(await titles(), ['Goal', 'Context', 'Output']);
@@ -98,6 +98,6 @@ module.exports = (step, T) => {
     await T.until('open', `!!document.querySelector('#chat-prompt')`);
     await T.click('#chat-prompt-toggle');
     await T.until('the icon closes it', `!document.querySelector('#chat-prompt')`);
-    await T.js(`msg.value = ''; grow(); return 1`);
+    await T.js(`msg.value = ''; sendReady(); return 1`);
   });
 };

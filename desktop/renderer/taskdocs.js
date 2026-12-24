@@ -90,7 +90,7 @@ function paintDocKind(kind, docs, shown) {
   if (!inner) return;
   const dirs = kind === 'doc' ? docDirs(docs) : [];
   foldSum(name, docs.length ? plural(docs.length, kind) : '', true, docs.length);
-  keyed(inner, [docs, naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
+  keyed(inner, [docs, docs.map((d) => d.by && byName(d.by)), naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
     dirs.length ? M3.list({ label: 'Docs', tree: true, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, onToggle: toggleDir, items: docTree(docs, dirs) })
       : docs.length ? M3.list({ label: `${capital(kind)}s`, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, items: docs.map(docItem) })
         : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: + above adds one.' : 'None yet: + makes one.' })]);

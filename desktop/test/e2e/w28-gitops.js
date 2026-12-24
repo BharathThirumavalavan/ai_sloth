@@ -1,5 +1,5 @@
 const { execFileSync } = require('node:child_process');
-const { WINDOWS } = require('../../systems');
+const { WINDOWS, slashes } = require('../../systems');
 
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
@@ -335,7 +335,7 @@ module.exports = (step, T) => {
   });
 
   step('w28 Worktrees: Create Worktree on a new branch in the folder offered, Open says where one outside the task is, Delete asks first (again with force when it has changes)', async () => {
-    const tree = path.join(path.dirname(fx.repo), `${path.basename(fx.repo)}.worktrees`, 'w28-tree');
+    const tree = slashes(path.join(path.dirname(fx.repo), `${path.basename(fx.repo)}.worktrees`, 'w28-tree'));
     await menu('Worktrees', 'Create Worktree…');
     await pick('worktree-ref', ' new');
     await words('worktree-branch', 'w28-tree');

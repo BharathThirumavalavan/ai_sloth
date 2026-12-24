@@ -79,12 +79,17 @@
     const flag = (el) => { const n = errorsOf(el.dataset.path); el.classList.toggle('ft-problem', n > 0); el.querySelector('.ft-count').textContent = n || ''; };
 
     let anchor = null;
-    const shownFiles = () => [...list.querySelectorAll('.ft-file')].filter((r) => r.getClientRects().length);
+    const shownFiles = () => [...list.querySelectorAll('.ft-file')].filter((r) => !r.closest('[hidden]'));
     function pickRange(el) {
       const all = shownFiles(), to = all.indexOf(el), from = Math.max(0, all.findIndex((r) => r.dataset.path === anchor));
       all.forEach((r, i) => r.toggleAttribute('data-picked', i >= Math.min(from, to) && i <= Math.max(from, to)));
     }
     const picked = () => [...list.querySelectorAll('.ft-file[data-picked]')].map((r) => r.dataset.path);
+    const redraw = (kids, rows) => {
+      const kept = new Set(picked());
+      kids.replaceChildren(...rows);
+      list.querySelectorAll('.ft-file').forEach((r) => r.toggleAttribute('data-picked', kept.has(r.dataset.path)));
+    };
     const pickNone = () => list.querySelectorAll('.ft-file[data-picked]').forEach((r) => r.removeAttribute('data-picked'));
 
     function file(entry, depth) {
@@ -100,7 +105,7 @@
         list.querySelector('.ft-row.current')?.classList.remove('current');
         el.classList.add('current');
         current = anchor = entry.path;
-        return onOpen(entry.path, e);
+        return M3.answerFirst(el, () => onOpen(entry.path, e));
       });
       return el;
     }
@@ -116,11 +121,11 @@
         if (want) open.add(entry.path); else open.delete(entry.path);
         el.setAttribute('aria-expanded', String(want));
         el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, want));
-        if (want && !loaded.has(kids)) await fill(kids, entry.path, depth + 1);
+        if (want && !loaded.has(kids)) await sayReading(kids, entry.path, depth + 1, fill(kids, entry.path, depth + 1));
         if (want === open.has(entry.path)) Tree.fold(kids, want);
       };
       el.showKids = show;
-      el.addEventListener('click', () => show(!open.has(entry.path)));
+      el.addEventListener('click', () => M3.answerFirst(el, () => show(!open.has(entry.path))));
       el.addEventListener('keydown', (e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
@@ -134,6 +139,50 @@
       return [el, kids];
     }
 
+    function readingLine(words, depth) {
+      const line = note(words, depth, 'gap-2');
+      line.setAttribute('role', 'status');
+      line.prepend(root.M3.loadingIndicator({ size: 16, label: words }));
+      return line;
+    }
+    function sayReading(kids, path, depth, work) {
+      const timer = setTimeout(() => {
+        if (!open.has(path) || kids.querySelector('.ft-row')) return;
+        kids.replaceChildren(readingLine('Reading the folder…', depth));
+        Tree.fold(kids, true);
+      }, 50);
+      return work.finally(() => clearTimeout(timer));
+    }
+
+    const rowsFor = (entries, depth) => Promise.all(entries.map((e) => (e.dir ? folder(e, depth) : file(e, depth))));
+    async function* chunksOf(entries, depth) {
+      for (let i = 0; i < entries.length; i += Tree.BLOCK) {
+        if (i) await root.scheduler.yield();
+        yield rowsFor(entries.slice(i, i + Tree.BLOCK), depth);
+      }
+    }
+    async function rowsOf(entries, depth) {
+      const rows = [];
+      for await (const chunk of chunksOf(entries, depth)) rows.push(...chunk);
+      return rows.length ? Tree.blocks(rows) : [note('empty', depth)];
+    }
+
+    const setMark = (el, entry) => { if (entry.git) { el.dataset.git = entry.git; el.querySelector('.ft-git').replaceWith(mark(entry)); } };
+    async function fillInChunks(kids, sub, depth, start) {
+      const rows = await rowsFor(start.entries, depth), end = readingLine(`Reading the rest of ${start.total.toLocaleString()} items…`, depth);
+      redraw(kids, [Tree.block(rows), end]);
+      Tree.fold(kids, open.has(sub));
+      const { entries } = await load(sub), shown = start.entries.length;
+      if (end.parentNode !== kids) return;
+      if (start.entries.some((e, i) => e.path !== entries[i]?.path)) { redraw(kids, await rowsOf(entries, depth)); return; }
+      rows.forEach((r, i) => setMark([r].flat()[0], entries[i]));
+      for await (const chunk of chunksOf(entries.slice(shown), depth)) {
+        if (end.parentNode !== kids) return;
+        end.before(Tree.block(chunk));
+      }
+      end.remove();
+    }
+
     const filling = new Set();
     function fill(kids, sub, depth) {
       const p = fillKids(kids, sub, depth);
@@ -143,11 +192,12 @@
     async function fillKids(kids, sub, depth) {
       listed.set(sub, { kids, depth });
       try {
-        const entries = await load(sub);
-        const rows = await Promise.all(entries.map((e) => (e.dir ? folder(e, depth) : file(e, depth))));
-        kids.replaceChildren(...(rows.length ? rows.flat() : [note('empty', depth)]));
+        const got = await load(sub, kids.isConnected && !loaded.has(kids));
         loaded.add(kids);
+        if (got.total) await fillInChunks(kids, sub, depth, got);
+        else redraw(kids, await rowsOf(got.entries, depth));
       } catch (e) {
+        loaded.delete(kids);
         kids.replaceChildren(note(String((e && e.message) || e), depth, 'ft-error'));
       }
     }
@@ -175,7 +225,7 @@
         let seen;
         do { seen = changes; await fill(fresh, '', 0); } while (seen !== changes);
         const focused = list.contains(document.activeElement) ? document.activeElement.dataset.path : undefined;
-        list.replaceChildren(...fresh.childNodes);
+        redraw(list, fresh.childNodes);
         listed.set('', { kids: list, depth: 0 });
         if (focused !== undefined) [...list.querySelectorAll('.ft-row')].find((r) => r.dataset.path === focused)?.focus();
       })().finally(() => { refreshing = null; });

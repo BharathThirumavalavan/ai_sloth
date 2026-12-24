@@ -19,7 +19,7 @@ import progress_items
 import secret_values
 import session_tools
 import system
-from run_group import run_group
+from run_group import run_group, run_here
 
 TEXT ={"type": "string"}
 TOOLS = [
@@ -261,7 +261,7 @@ WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "writ
 
 
 def pad(group, issue, *args, verb="pad"):
-    done = run_group(verb, issue, *args, timeout=120)
+    done = run_here(verb, issue, *args) if verb == "note" else run_group(verb, issue, *args, timeout=120)
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
 
 

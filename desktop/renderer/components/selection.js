@@ -40,7 +40,7 @@
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
     const input = h(rows > 1 || grow ? 'textarea' : 'input', { rows: grow ? '1' : rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label || placeholder,
       class: `box-border w-full text-on-surface ${inline ? '' : 'outline-none '}${look} ${mono ? 'font-mono text-code' : inline ? 'font-sans text-label-large' : heading ? 'font-sans text-headline-medium-emphasized' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
-    input.value = value;
+    input.defaultValue = input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
     const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled || compact ? '' : 'absolute right-3'}` });
     const el = heading || inline ? h('label', { class: `flex flex-col${inline ? ' min-w-0 flex-1' : ''}` }, h('span', { class: 'sr-only', text: label }), input) : compact
@@ -55,7 +55,7 @@
   function chipField({ label, value = '', chips = [], end, onInput } = {}) {
     const input = h('textarea', { rows: '1', spellcheck: 'false', 'aria-label': label,
       class: 'field-sizing-content m-0 box-border min-w-24 flex-1 resize-none overflow-hidden border-0 bg-transparent px-0 py-1 font-sans text-body-medium text-on-surface outline-none' });
-    input.value = value;
+    input.defaultValue = input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
     const tray = h('span', { class: 'contents' });
     const row = h('div', { class: 'flex min-w-0 flex-1 flex-wrap items-center gap-1' }, tray, input);

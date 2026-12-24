@@ -103,7 +103,7 @@
           <div id="goal-card"></div>
           <div id="pending"></div>
           <div id="chat-empty" class="flex flex-col items-center gap-1 px-4 pt-16 text-center" hidden><span class="icon text-5xl leading-none text-on-surface-variant" aria-hidden="true">forum</span><div class="text-title-medium text-on-surface">No session running</div><div class="text-body-medium text-on-surface-variant">Start one with + in Sessions.</div></div>
-          <div id="working" role="status"><span id="working-wave"></span><span id="working-text"></span></div>
+          <div id="working" role="status"><span id="working-wave"></span><span id="working-text"></span><span id="working-action"></span></div>
         </div>
         </div>
         <button id="new-hint" class="state-layer" type="button" title="Go to the newest message" hidden><span class="icon text-sm leading-none" aria-hidden="true">arrow_downward</span><span class="label">Latest</span></button>
@@ -116,7 +116,7 @@
       <div id="tray" hidden></div>
       <div id="box" class="flex flex-col gap-2 rounded-extra-large bg-surface-container-high p-3 outline-primary/40 transition duration-150 ease-effects-fast focus-within:bg-surface-container-highest focus-within:outline-1">
         <div id="reply-strip" hidden></div>
-        <textarea id="msg" rows="1" aria-label="Message" class="m-0 max-h-45 min-h-7 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant"></textarea>
+        <textarea id="msg" rows="1" aria-label="Message" class="m-0 field-sizing-content max-h-45 min-h-7 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant"></textarea>
         <div id="box-tools" class="flex items-center justify-between"></div>
       </div>
     </div>
@@ -168,58 +168,60 @@
   <div id="viewer" hidden><div id="viewer-box"></div></div>
 </div>
 <footer id="statusbar" aria-label="Status bar"><span id="status" role="status"></span><span id="sb-file-facts" class="px-2 font-sans text-label-small text-on-surface-variant empty:hidden"></span></footer>
-<script src="vendor/motion.js"></script>
-<script src="components/core.js"></script>
-<script src="components/buttons.js"></script>
-<script src="components/chat.js"></script>
-<script src="components/selection.js"></script>
-<script src="components/navigation.js"></script>
-<script src="components/surfaces.js"></script>
-<script src="components/workflow.js"></script>
-<script src="components/island.js"></script>
-<script src="md.js"></script>
-<script src="outline.js"></script>
-<script src="figure.js"></script>
-<script src="icons.js"></script>
-<script src="tree.js"></script>
-<script src="files.js"></script>
-<script src="layout.js"></script>
-<script src="editor.js"></script>
-<script src="viz.js"></script>
-<script src="settings.js"></script>
-<script src="account.js"></script>
-<script src="additions.js"></script>
-<script src="lint.js"></script>
-<script src="import.js"></script>
-<script src="refresh.js"></script>
-<script src="app.js"></script>
-<script src="paneview.js"></script>
-<script src="shell.js"></script>
-<script src="docs.js"></script>
-<script src="trail.js"></script>
-<script src="tabgroup.js"></script>
-<script src="problems.js"></script>
-<script src="comments.js"></script>
-<script src="refs.js"></script>
-<script src="taskdocs.js"></script>
-<script src="reply.js"></script>
-<script src="statusbar.js"></script>
-<script src="search.js"></script>
-<script src="palette.js"></script>
-<script src="scm.js"></script>
-<script src="unread.js"></script>
-<script src="cards.js"></script>
-<script src="pad.js"></script>
-<script src="skills.js"></script>
-<script src="peek.js"></script>
-<script src="tasks.js"></script>
-<script src="composer.js"></script>
-<script src="promptcard.js"></script>
-<script src="suggest.js"></script>
-<script src="progress.js"></script>
-<script src="island.js"></script>
-<script src="notes.js"></script>
-<script src="stack.js"></script>
-<script src="menus.js"></script>
+<script defer src="vendor/motion.js"></script>
+<script defer src="components/core.js"></script>
+<script defer src="components/buttons.js"></script>
+<script defer src="components/chat.js"></script>
+<script defer src="components/selection.js"></script>
+<script defer src="components/navigation.js"></script>
+<script defer src="components/surfaces.js"></script>
+<script defer src="components/workflow.js"></script>
+<script defer src="components/island.js"></script>
+<script defer src="md.js"></script>
+<script defer src="outline.js"></script>
+<script defer src="figure.js"></script>
+<script defer src="icons.js"></script>
+<script defer src="tree.js"></script>
+<script defer src="files.js"></script>
+<script defer src="layout.js"></script>
+<script defer src="editor.js"></script>
+<script defer src="viz.js"></script>
+<script defer src="settings.js"></script>
+<script defer src="account.js"></script>
+<script defer src="additions.js"></script>
+<script defer src="lint.js"></script>
+<script defer src="import.js"></script>
+<script defer src="refresh.js"></script>
+<script defer src="app.js"></script>
+<script defer src="paneview.js"></script>
+<script defer src="shell.js"></script>
+<script defer src="docs.js"></script>
+<script defer src="trail.js"></script>
+<script defer src="tabgroup.js"></script>
+<script defer src="problems.js"></script>
+<script defer src="comments.js"></script>
+<script defer src="refs.js"></script>
+<script defer src="taskdocs.js"></script>
+<script defer src="reply.js"></script>
+<script defer src="statusbar.js"></script>
+<script defer src="search.js"></script>
+<script defer src="palette.js"></script>
+<script defer src="scm.js"></script>
+<script defer src="unread.js"></script>
+<script defer src="rest.js"></script>
+<script defer src="cards.js"></script>
+<script defer src="pad.js"></script>
+<script defer src="skills.js"></script>
+<script defer src="peek.js"></script>
+<script defer src="tasks.js"></script>
+<script defer src="composer.js"></script>
+<script defer src="promptcard.js"></script>
+<script defer src="suggest.js"></script>
+<script defer src="progress.js"></script>
+<script defer src="session-state.js"></script>
+<script defer src="island.js"></script>
+<script defer src="notes.js"></script>
+<script defer src="stack.js"></script>
+<script defer src="menus.js"></script>
 </body>
 </html>

@@ -7,8 +7,8 @@ const { LINUX, pythonOf, scriptCommand } = require('../systems');
 const DESKTOP = path.join(__dirname, '..');
 // GitHub's Linux computers have no graphics card, and drawing as if they had one crashes the window.
 const WINDOW_FLAGS = LINUX ? ['--no-sandbox', '--ozone-platform=x11', ...(process.env.CI ? ['--disable-gpu'] : [])] : [];
-const NODE_TESTS = ['unit', 'viz', 'no-arbitrary', 'readable-text', 'outline', 'code-rules', 'secret_store'];
-const PYTHON_TESTS = ['test_bridge', 'test_p1_steps', 'test_calls', 'test_filetree', 'test_viz', 'test_cli', 'test_ptyhost', 'test_p1_lists', 'test_scm', 'test_account', 'test_setup_rows', 'test_inspector'];
+const NODE_TESTS = ['unit', 'viz', 'no-arbitrary', 'readable-text', 'outline', 'code-rules', 'secret_store', 'windows-package'];
+const PYTHON_TESTS = ['test_bridge', 'test_p1_steps', 'test_calls', 'test_filetree', 'test_viz', 'test_cli', 'test_ptyhost', 'test_p1_lists', 'test_scm', 'test_account', 'test_setup_rows', 'test_inspector', 'test_requests'];
 // Each is shorter than its step's limit in .github/workflows/tests.yml, so a hang is named before the step is stopped.
 const UNIT_FILE_MINUTES = 3, COMPONENTS_MINUTES = 4, END_TO_END_MINUTES = 28;
 const failed = [];

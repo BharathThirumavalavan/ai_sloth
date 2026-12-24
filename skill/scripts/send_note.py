@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import ask_kind
+import chat_line
 import disk
 import model_checks
 import service_claims
@@ -228,7 +229,7 @@ def asks_in_text(text: str) -> bool:
 
 def picture_problems(path: Path) -> list[str]:
     viz = os.environ.get("AI_SLOTH_VIZ") or f"{os.environ['AI_SLOTH_DESKTOP']}/viz.py"
-    checked = subprocess.run(system.script_command(Path(viz), "check", str(path)), stdout=subprocess.PIPE,
+    checked = subprocess.run(system.script_command(Path(viz), "check", str(path)), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, encoding="utf-8", check=False)
     try:
         found = json.loads(checked.stdout)
@@ -333,7 +334,12 @@ def message_row(note: Note, extra: dict, words: str) -> dict:
 
 def deliver(task: TaskRecord, note: Note, extra: dict, hints: list[str]) -> None:
     extra["files"] = keep_images(task, note.images)
-    task.append_line("inbox.jsonl", message_row(note, extra, extra.get("words", "")))
+    row = message_row(note, extra, extra.get("words", ""))
+    task.append_line("inbox.jsonl", row)
+    chat_line.tell_window(task.folder, row)
+    if task.is_ai_sloth():
+        # This check starts a program and only ever hints, so the user does not wait for it.
+        hints = hints + text_checks.unexplained(f"{note.text}\n{question_words(note)}")
     print("ok", *(f"Hint: {hint}" for hint in hints), sep="\n")
     if task.is_ai_sloth():
         keep_report(task, note)
@@ -354,7 +360,8 @@ def run(task: TaskRecord, args: list[str]) -> int:
     if note.kind != "question" and asked.strip():
         die("note: --question, --why, --changes and --if-no-answer belong to a question note")
     everything = f"{note.text}\n{asked}"
-    extra, hints, check_after = word_checks(task, note, text_checks.readable(everything) + id_hints(everything))
+    check = text_checks.wording if task.is_ai_sloth() else text_checks.readable
+    extra, hints, check_after = word_checks(task, note, check(everything) + id_hints(everything))
     problems = text_checks.asks_yes(task, note.text)
     if note.kind == "question":
         extra["ask"], found = question_card(note)

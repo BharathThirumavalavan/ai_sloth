@@ -1,7 +1,6 @@
 'use strict';
 
 const SC = { repos: null, asked: 0, message: {}, box: null, template: {} };
-let changedTimer = null, changedPending = false, changedAt = 0, changedRunning = false;
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
 const LETTER_LOOK = { M: 'bg-secondary-container text-on-secondary-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
   D: 'bg-fail-container text-on-fail-container', R: 'bg-info-container text-on-info-container', C: 'bg-fail-container text-on-fail-container' };
@@ -19,30 +18,9 @@ async function scmRefresh(refresh = true) {
   if (refresh) dispatchEvent(new Event('sloth:scm-updated'));
 }
 
-function runChangedRefresh() {
-  clearTimeout(changedTimer);
-  if (!changedPending || changedRunning || document.hidden) return;
-  const wait = Math.max(0, 1000 - (Date.now() - changedAt));
-  if (wait) { changedTimer = setTimeout(runChangedRefresh, wait); return; }
-  changedPending = false;
-  changedRunning = true;
-  dispatchEvent(new Event('sloth:scm-refresh-needed'));
-}
-
-function scmRefreshed() {
-  changedAt = Date.now();
-  changedRunning = false;
-  if (changedPending) runChangedRefresh();
-}
-
-function scmChanged() {
-  changedPending = true;
-  clearTimeout(changedTimer);
-  changedTimer = setTimeout(runChangedRefresh, 300);
-}
-
-addEventListener('focus', runChangedRefresh);
-addEventListener('visibilitychange', () => !document.hidden && runChangedRefresh());
+const scmPace = Refresh.paced({ run: () => dispatchEvent(new Event('sloth:scm-refresh-needed')), shown: () => !document.hidden });
+addEventListener('focus', scmPace.cameBack);
+addEventListener('visibilitychange', scmPace.cameBack);
 
 function useTemplate(repo) {
   const old = SC.template[repo.repo] || '', now = repo.message || '', typed = SC.message[repo.repo] || '';
@@ -58,8 +36,8 @@ function scmTree(files, key, depth, fileRow, dirActs) {
     at.files.push(f);
   }
   const under = (node) => [...node.files, ...Object.values(node.dirs).flatMap(under)];
-  const rows = (node, d, prefix) => [
-    ...Object.keys(node.dirs).sort().flatMap((name) => {
+  const rows = (node, d, prefix) => Tree.blocks([
+    ...Object.keys(node.dirs).sort().map((name) => {
       let label = name, sub = node.dirs[name], path = `${prefix}${name}`;
       while (!sub.files.length && Object.keys(sub.dirs).length === 1) { const [only] = Object.keys(sub.dirs); label += `/${only}`; path += `/${only}`; sub = sub.dirs[only]; }
       const fold = `${key}:${path}`, open = !prefs.foldedDirs[fold];
@@ -67,7 +45,7 @@ function scmTree(files, key, depth, fileRow, dirActs) {
         h('span', { class: 'min-w-0 flex-1 truncate', text: label }), dirActs(under(sub))), d, open),
         open && Tree.kids(h('div', {}, rows(sub, d + 1, `${path}/`)), d + 1)];
     }),
-    ...node.files.sort((a, b) => a.path.localeCompare(b.path)).map((f) => fileRow(f, d))];
+    ...node.files.sort((a, b) => a.path.localeCompare(b.path)).map((f) => fileRow(f, d))]);
   return rows(top, depth, '');
 }
 
@@ -586,7 +564,7 @@ function paintScm() {
   };
   const group = (repo, staged, depth, files = staged ? repo.staged : repo.files, key = staged ? `staged:${repo.repo}` : repo.repo) => {
     const row = (f, d) => fileRow(repo, f, d, staged);
-    return list ? files.map((f) => row(f, depth)) : scmTree(files, key, depth, row, (under) => groupActs(repo, under, staged));
+    return list ? Tree.blocks(files.map((f) => row(f, depth))) : scmTree(files, key, depth, row, (under) => groupActs(repo, under, staged));
   };
   const changes = (repo) => {
     const merge = repo.files.filter((f) => f.letter === 'C'), rest = repo.files.filter((f) => f.letter !== 'C');
@@ -627,13 +605,16 @@ function onScmClick(e) {
   const pick = e.target.closest('[data-pick]'), fold = e.target.closest('[data-fold]'), file = e.target.closest('.scm-file');
   const more = e.target.closest('[data-repo-menu]');
   if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
-  if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
+  if (pick) return M3.answerFirst(pick, () => { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); });
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
-  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null }, howOpened(e, 'side'));
+  if (file) {
+    const { repo, path, letter, stage = null, from = null } = file.dataset, how = howOpened(e, 'side');
+    return M3.answerFirst(file, () => showDiff({ repo, path, letter, stage: stage || null, from: from || null }, how));
+  }
   return null;
 }
 
-const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmChanged, refreshed: scmRefreshed };
+const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmPace.changed, refreshed: scmPace.finished, waiting: scmPace.waiting };
 addEventListener('DOMContentLoaded', () => {
   $('#grp-changes').append(h('div', { class: 'scm-list' }));
   Tree.mount($('#grp-repos'));

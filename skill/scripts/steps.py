@@ -21,9 +21,11 @@ import random
 import re
 import sys
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 import disk
+import system
 
 ROOT = Path(os.environ.get("AI_SLOTH_STEPS_ROOT") or Path(__file__).resolve().parent.parent)
 NOTES = {"$schema", "$id", "$comment", "title", "description", "examples", "default"}
@@ -126,10 +128,20 @@ def offered():
     return {i: s for i, s in load()[0].items() if not s.get("removed")}
 
 
-def icons():
+def stamps(folder: Path) -> tuple:
+    return tuple(sorted((f.name, *system.stamp_of(f)) for f in folder.glob("*.json")))
+
+
+def icons() -> defaultdict[str, str]:
+    own = user_dir()
+    return defaultdict(lambda: "chat_bubble", icons_at((str(ROOT), str(own), stamps(ROOT / "steps"), stamps(own))))
+
+
+@lru_cache(maxsize=1)
+def icons_at(_stamps: tuple) -> dict:
     shipped = files(ROOT / "steps")[0]
     found = {i: s.get("icon") or shipped.get(i, {}).get("icon") for i, s in load()[0].items()}
-    return defaultdict(lambda: "chat_bubble", {i: x for i, x in found.items() if x})
+    return {i: x for i, x in found.items() if x}
 
 
 def session_name(sid, used):

@@ -149,7 +149,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(gjWas), sessions: { [T.SESSION]: 's1' } }));
     fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(was), [T.SESSION]: undefined }));
     try {
-      assert.deepEqual(await T.js(`return window.sloth.sessionsBack()`), { ok: true, back: [T.SESSION] }, 'a session that is not running comes back');
+      assert.deepEqual(await T.js(`await bringSessionsBack(); return [...RESUME.failed.keys()]`), [], 'a session that is not running comes back');
       assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} ${T.SESSION}\n`, 'by the usual resume, with its history');
     } finally {
       delete process.env.AI_SLOTH_CLI;

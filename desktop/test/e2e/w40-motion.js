@@ -58,8 +58,10 @@ module.exports = (step, T) => {
       const pill = document.querySelector('#activity [data-id="search"] .-z-20 > span');
       railBadge('notes', null); railBadge('notes', M3.countBadge({ count: 2 }));
       status('W40 said');
-      return { side: document.querySelector('#side-scroll').getAnimations().length > 0, pill: pill.style.width !== '100%' || pill.getAnimations().length > 0,
-        badge: document.querySelector('#activity [data-badge="notes"] > span').getAnimations().length > 0, status: document.querySelector('#status').getAnimations().length > 0 }`);
+      const now = { pill: pill.style.width !== '100%' || pill.getAnimations().length > 0,
+        badge: document.querySelector('#activity [data-badge="notes"] > span').getAnimations().length > 0, status: document.querySelector('#status').getAnimations().length > 0 };
+      const faded = await new Promise((done) => { const look = () => { if (document.querySelector('#side-scroll').getAnimations().length) done(true); else if (S.layout.activity !== 'search') setTimeout(look, 5); else done(false); }; look(); });
+      return { side: faded, ...now }`);
     assert.deepEqual(rail, { side: true, pill: true, badge: true, status: true });
     await T.js(`railBadge('notes', null); status('')`);
   });

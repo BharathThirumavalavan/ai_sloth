@@ -76,6 +76,14 @@
         }
       ],
       "artifactName": "ai_sloth-${version}-windows-setup.${ext}",
+      "files": [
+        "package.json",
+        "!node_modules/!(@fontsource|@lydell|@material-symbols|@parcel|@xterm|detect-libc|is-extglob|is-glob|mermaid|motion|picomatch)/**",
+        "!node_modules/mermaid/dist/!(mermaid.min.js)",
+        "!node_modules/mermaid/dist/!(mermaid.min.js)/**",
+        "!node_modules/motion/dist/!(motion.js)",
+        "!node_modules/motion/dist/!(motion.js)/**"
+      ],
       "icon": "icons/512x512.png",
       "publish": null
     }

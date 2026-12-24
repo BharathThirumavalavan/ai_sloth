@@ -544,6 +544,7 @@ async function paintFileTab(tab, { group }) {
   let rt = D.open.get(tab.key);
   if (!rt) D.open.set(tab.key, rt = { r: null });
   if (!rt.r) await (rt.reading = rt.reading || M3.loadingOver(g.body, readTab(tab).then((got) => { Object.assign(rt, got); })));
+  await M3.painted();
   if (!shows() || !rt.r) return null;
   const r = rt.r;
   return filePage(g, () => {

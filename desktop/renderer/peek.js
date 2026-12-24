@@ -201,6 +201,7 @@ async function attachTerm(name) {
   const frame = frameOf(name), mine = { live: false };
   if (!frame) return;
   S.terms.set(name, mine);
+  paintTerms();
   if (!frame.getAttribute('src')) frame.src = 'term.html';
   const w = frame.contentWindow;
   if (!w?.termWrite) return;
@@ -221,7 +222,12 @@ function paintTerms() {
     f.hidden = !mine || !live(f.dataset.term) || (session && asking);
     if (session && mine) f.id = 'peek-term'; else f.removeAttribute('id');
   }
-  for (const note of document.querySelectorAll('[data-shell-note]')) note.hidden = live(note.dataset.shellNote);
+  for (const note of document.querySelectorAll('[data-shell-note]')) {
+    const name = note.dataset.shellNote, over = !!S.terms.get(name)?.over;
+    note.hidden = live(name);
+    keyed(note, String(over), () => (!over ? 'Opening the terminal…' : h('div', { class: 'flex items-center gap-3' }, 'This terminal is not running.',
+      M3.button({ label: 'Try again', icon: 'refresh', variant: 'tonal', onClick: () => attachTerm(name) }))));
+  }
 }
 
 function peekChanged() {
@@ -229,6 +235,7 @@ function peekChanged() {
   S.peekAsked++;
   if (!S.role) return;
   paintPeek();
+  refreshPeek();
   if (!S.terms.get(S.role)?.live) $('#peek-screen').focus({ preventScroll: true });
 }
 
@@ -262,25 +269,21 @@ function screenLines(lines) {
 function resumeCard(role, model) {
   const known = STEP_MODELS.map(([id]) => id).find((x) => model?.includes(x));
   const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...STEP_MODELS] });
-  const resume = async () => {
-    status(`Resuming ${roleName(role)}…`);
-    say(await api.restartSession(role, pick.value || null));
-    refreshTeam();
-  };
+  const going = RESUME.going.has(role), failed = RESUME.failed.get(role);
   return withId(h('div', { class: 'flex h-10 w-full items-center gap-3 font-sans text-body-large text-on-surface' },
-    M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `${roleName(role)} is stopped` }), pick,
-    M3.button({ label: 'Resume', icon: 'play_arrow', onClick: resume })), 'resume-card');
+    going ? M3.loadingIndicator({ size: 20, label: `Bringing ${roleName(role)} back` }) : M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: going ? `Bringing ${roleName(role)} back…` : failed || `${roleName(role)} is stopped`, title: failed }), pick,
+    M3.button({ label: failed ? 'Try again' : 'Resume', icon: 'play_arrow', disabled: going, onClick: () => resumeSession(role, pick.value || null) })), 'resume-card');
 }
 
 function paintPeek() {
   const role = S.role, m = sessionRow(role), stopped = m?.state === 'stopped';
   sayBox.hidden = true;
-  keyed(peekSession, [role, stopped, m?.model], () => (stopped ? resumeCard(role, m.model) : []));
+  keyed(peekSession, [role, stopped, m?.model, RESUME.going.has(role), RESUME.failed.get(role)], () => (stopped ? resumeCard(role, m.model) : []));
   $('#peek-label').hidden = !m || stopped;
   $('#peek-label').textContent = [roleName(role), m?.model].filter(Boolean).join(' · ');
   const box = $('#peek-screen'), follow = atBottom(box);
-  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, document.documentElement.dataset.scheme], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
-    : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'font-sans text-on-surface-variant', text: 'Nothing on its screen yet.' })));
+  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, S.peek?.failed, stopped, document.documentElement.dataset.scheme], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
+    : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'font-sans text-on-surface-variant', text: S.peek.failed ? `Its screen could not be read: ${S.peek.failed}` : stopped ? 'It is stopped, so there is no screen to show. Resume it to see it work.' : 'Nothing on its screen yet.' })));
   if (fresh && follow) box.scrollTop = box.scrollHeight;
   paintPrompt();
 }

@@ -6,7 +6,9 @@ import threading
 from try_command import T, finish, make_task, ok, rows, run, write
 
 import model_checks
+import ptyctl
 import send_note
+import text_checks
 
 later = []
 model_checks.check_later = lambda task, session, note: later.append(note)
@@ -87,4 +89,32 @@ ok("unknown phrases are checked after the note is sent", any("scanner login" in 
 ok("older tasks take no ai_sloth flags", "--term is for tasks" in run(send_note.run, old, "chat1", "info", "x", "--term", "a=b")[2])
 later.clear()
 ok("and their notes are read by the model afterwards", run(send_note.run, old, "chat1", "info", "Done.")[0] == 0 and "words" in later[0])
+
+handed: list[dict] = []
+ptyctl.ask = lambda req, **_: handed.append(req)
+note("chat1", "info", "Links work\nAll four pass.")
+item = handed[-1]["item"]
+ok("a sent message is handed to the window at once, under the number it has in the file",
+   [item["title"], item["body"], item["msg"], item["from"]] == ["Links work", "All four pass.", f"n{len(rows(task, 'inbox.jsonl'))}", "chat1"]
+   and handed[-1]["folder"] == str(task.folder))
+order: list[str] = []
+ptyctl.ask = lambda *_, **__: order.append("shown")
+look_up, text_checks.unexplained = text_checks.unexplained, lambda _: order.append("looked up") or ["Unexplained terms: ABC."]
+ok("the user sees the message before its words are looked up, and the session still gets the hint",
+   "Hint: Unexplained terms: ABC." in note("chat1", "info", "ABC is done.")[1] and order == ["shown", "looked up"])
+text_checks.unexplained = look_up
+ptyctl.ask = lambda req, **_: handed.append(req)
+handed.clear()
+said("chat1", "info", "")
+note("chat1", "question", "Which one?", "--question", "Which one?", "--choice", "This one", "--choice", "That one")
+ok("an empty message and a question are not handed over", not handed)
+
+
+def closed(*_: object, **__: object) -> None:
+    raise ConnectionRefusedError
+
+
+ptyctl.ask = closed
+before = len(rows(task, "inbox.jsonl"))
+ok("with nobody listening the message is still sent and kept", note("chat1", "info", "Done.")[0] == 0 and len(rows(task, "inbox.jsonl")) == before + 1)
 finish()

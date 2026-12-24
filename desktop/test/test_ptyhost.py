@@ -88,10 +88,18 @@ try:
     check("rm of a running terminal ends it first", (hc("run", "--bg", "--name", "t2", *SLEEPER)[0], hc("rm", "t2")[0], hc("get", "t2")[0]), (0, 0, 1))
     check("send to a terminal that does not exist fails", hc("send", "nope", "x")[0], 1)
 
+    hc("run", "--bg", "--name", "slow", *SHELL, "sleep 1; echo 'Trust this folder?'; sleep 60")
+    check("read --drawn waits for a first screen; a plain read does not", (hc("read", "slow")[1].strip(), hc("read", "--drawn", "4", "slow")[1].strip()),
+          ("", "Trust this folder?"))
+    hc("rm", "slow")
+    hc("run", "--bg", "--name", "mute", *SHELL, "sleep 60")
+    check("it gives up on a session that draws nothing", hc("read", "--drawn", "1", "mute")[1], "\n")
+    hc("rm", "mute")
+
     watcher, unread = system.connect(ADDRESS), bytearray()
     watcher.sendall(b'{"cmd": "watch"}\n')
     watcher.settimeout(10)
-    hc("run", "--bg", "--name", "w1", *SHELL, 'read -r a; echo "esc to interrupt"; read -r b; seq 30; sleep 60')
+    hc("run", "--bg", "--name", "w1", *SHELL, 'read -r a; echo "Trust this folder?"; read -r a; echo "esc to interrupt"; read -r b; seq 30; sleep 60')
 
     def next_event() -> dict:
         while b"\n" not in unread:
@@ -107,12 +115,27 @@ try:
         return [m.get("status") for m in heard if m.get("changed") == "w1"]
 
     check("a watcher hears the spawn, with no status", flips(2), [None])
+    hc("send", "w1", "draw")
+    check("its first screen is a plain change, so a question there is seen", flips(1), [None])
     hc("send", "w1", "go")
     check("the moment the screen shows it is working, the watcher hears 'working'", flips(1), ["working"])
     hc("send", "w1", "on")
     check("then 'idle' when the working line leaves the screen, once each, no repeats", flips(1), ["idle"])
     hc("rm", "w1")
     check("ending it is a plain change again", flips(1), [None])
+    redraw = (r'for i in 1 2 3 4 5; do printf "esc to interrupt"; sleep 0.2; printf "\r\033[2K"; sleep 0.05; done; '
+              r'printf "esc to interrupt"; read -r a; sleep 60')
+    hc("run", "--bg", "--name", "w1", *SHELL, redraw)
+    heard = flips(3)
+    time.sleep(2)
+    hc("rm", "w1")
+    check("a session that redraws its working line stays working: no 'idle' in between",
+          heard + flips(1), [None, None, "working", None])
+    reply = {"folder": "/a task", "item": {"msg": "n1", "title": "Bäu is done"}}
+    with system.connect(ADDRESS) as teller:
+        teller.sendall(json.dumps({"cmd": "said", **reply}).encode() + b"\n")
+        check("a session's message goes straight to the watchers", 
+              (json.loads(teller.recv(65536)), next(m for m in iter(next_event, None) if "said" in m)), ({"ok": True}, {"said": reply}))
     watcher.close()
 
     import app_paths

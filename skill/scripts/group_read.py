@@ -6,6 +6,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 from disk import now, save
@@ -18,8 +19,9 @@ HC_OWN = os.path.realpath(Path(__file__).resolve().parent / "hc")
 RUNTIME_COPIES = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "ai_sloth/runtime"
 
 
-def hc_is_ours():
-    path = Path(os.path.realpath(HC))
+@lru_cache(maxsize=4)
+def is_own_terminal_command(command: str) -> bool:
+    path = Path(os.path.realpath(command))
     if str(path) == HC_OWN:
         return True
     try:
@@ -27,6 +29,12 @@ def hc_is_ours():
     except (OSError, ValueError):
         return False
     return len(parts) == 4 and parts[1:] == ("skill", "scripts", "hc")
+
+
+def hc_is_ours():
+    return is_own_terminal_command(str(HC))
+
+
 HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))
 
 KINDS = {"info": ("ℹ️  Result", ""), "question": ("❓ Decision needed", "waiting for you"),
@@ -113,14 +121,15 @@ def open_questions(notes, sent):
     events = sorted([(n["at"], 0, i + 1, str(n.get("from") or "").removeprefix("agent:")) for i, n in enumerate(asks)]
                     + [(s["at"], 1, str(s.get("text", "")), str(s.get("to") or "")) for s in sent])
     still = []
-    for _, what, x, session in events:
+    for at, what, x, session in events:
         if what == 0:
-            still.append((x, session))
+            still.append((x, session, at))
             continue
         named = {int(q) for q in re.findall(r"\d+", (re.match(r"\s*(?:q\d+\b(?:\s*(?:,|&|and)\s*)?)+", x, re.I) or [""])[0])}
-        oldest = next((q for q in still if q[1] == session), None)
+        # times are whole seconds: a message in the question's own second was sent before it
+        oldest = next((q for q in still if q[1] == session and q[2] < at), None)
         still = [q for q in still if q[0] not in named] if named else [q for q in still if q is not oldest]
-    return {q for q, _ in still}
+    return {q for q, *_ in still}
 
 
 CODE_RE = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`)", re.S)
@@ -191,7 +200,7 @@ def team_snapshot(issue, roles):
     team = {}
     for role in roles:
         if role not in screens:
-            team[role] = ("stopped", [])
+            team[role] = ("stopped" if ok else "unknown", [])
             continue
         status = live[f"{issue}-{role}"]
         raw = "\n".join([l for l in screens[role].splitlines() if l.strip()][-60:])
@@ -378,11 +387,11 @@ def text_question(note):
 SLOW_GIT = {"status", "diff"}
 
 
-def git_run(cwd, *args, timeout=None, env=None):
+def git_run(cwd, *args, timeout=None, env=None, program="git"):
     started = time.monotonic()
     timeout = timeout or (60 if SLOW_GIT & set(args[:2]) else 5)
     try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, encoding="utf-8",
+        r = subprocess.run([program, "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, encoding="utf-8",
                            errors="surrogateescape" if "-z" in args else "replace",
                            timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})})
     except OSError as e:
@@ -400,7 +409,8 @@ def git_run(cwd, *args, timeout=None, env=None):
 def git(cwd, *args, ok=(0,)):
     if not cwd:
         return None
-    code, out, _ = git_run(cwd, *args)
+    program, env = system.git_reader()
+    code, out, _ = git_run(cwd, *args, env=env, program=program)
     return out if code in ok else None
 
 
