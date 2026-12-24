@@ -677,8 +677,10 @@ async function moveFile(path, to) {
 const renameFile = (path) => S.filesTree.rename(path, (to) => moveFile(path, to));
 const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
 
-function confirmDelete(name, body, run) {
-  const d = M3.dialog({ icon: 'delete', headline: `Delete ${name}?`, body, onClose: () => d.remove(),
+const HEADLINE_NAME_MAX = 40;
+function confirmDelete(name, body, run, kind = 'file') {
+  const long = name.length > HEADLINE_NAME_MAX;
+  const d = M3.dialog({ icon: 'delete', headline: `Delete ${long ? `this ${kind}` : name}?`, body: long ? `"${name}"\n\n${body}` : body, onClose: () => d.remove(),
     actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: () => { d.closeDialog(); return run(); } })] });
   d.openDialog();
 }

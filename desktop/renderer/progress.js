@@ -61,6 +61,15 @@ const countLine = (s) => (s.decisions || s.parked) ? h('div', { class: 'flex ite
   [['gavel', s.decisions, 'decision'], ['inventory_2', s.parked, 'parked item']].filter(([, n]) => n).map(([icon, n, word]) =>
     h('span', { class: 'flex items-center gap-1', title: plural(n, word) }, M3.icon(icon, { size: 16 }), String(n)))) : null;
 
+function cardActions(s) {
+  const stopped = stateOf(s) === 'stopped', pressed = (run) => (e) => { e.stopPropagation(); run(s.name); };
+  const open = (label, icon, run) => (stopped ? M3.iconButton({ icon, label, onClick: pressed(run) }) : M3.button({ label, icon, variant: 'text', size: 32, onClick: pressed(run) }));
+  return h('div', { class: 'mt-1 flex items-center gap-2' },
+    stopped && withId(M3.button({ label: 'Resume', icon: 'play_arrow', size: 32, onClick: pressed(resumeSession) }), null, { 'data-session-resume': s.name }),
+    withId(open('Terminal', 'terminal', openSession), null, { 'data-session-terminal': s.name }),
+    withId(open('Progress', 'timeline', openProgress), null, { 'data-session-progress': s.name }));
+}
+
 function sessionCard(s) {
   const [role, word] = sessionLook(s);
   const checks = s.goal?.checks || [], done = checks.filter((c) => c.done).length;
@@ -77,10 +86,7 @@ function sessionCard(s) {
       h('span', { class: 'line-clamp-2 text-body-small text-on-surface', text: s.now })),
     countLine(s),
     s.handoff && h('div', { class: 'mt-1 flex' }, M3.statusBadge({ role: 'success', label: 'Handoff ready', icon: null, small: true })),
-    !ended && h('div', { class: 'mt-1 flex gap-2' },
-      stateOf(s) === 'stopped' && withId(M3.button({ label: 'Resume', icon: 'play_arrow', size: 32, onClick: (e) => { e.stopPropagation(); resumeSession(s.name); } }), null, { 'data-session-resume': s.name }),
-      withId(M3.button({ label: 'Terminal', icon: 'terminal', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openSession(s.name); } }), null, { 'data-session-terminal': s.name }),
-      withId(M3.button({ label: 'Progress', icon: 'timeline', variant: 'text', size: 32, onClick: (e) => { e.stopPropagation(); openProgress(s.name); } }), null, { 'data-session-progress': s.name }))] });
+    !ended && cardActions(s)] });
   card.classList.add('w-72');
   card.dataset.session = s.name;
   return card;

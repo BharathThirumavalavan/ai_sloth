@@ -42,3 +42,14 @@ test('the Windows package holds the app itself, without tests, tools and earlier
   assert.deepEqual(['main.js', 'renderer/app.js', 'package.json'].filter((f) => !own(f)), []);
   assert.deepEqual(['test/e2e.js', 'tools/run-tests.js', 'build/x.js', 'icon-original.png'].filter(own), []);
 });
+
+test('a build whose package lacks a library the terminal needs is refused', (t) => {
+  const { missingFrom } = require('../tools/check-package.js');
+  const packed = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sloth-packed-'));
+  t.after(() => fs.rmSync(packed, { recursive: true, force: true }));
+  const terminal = `@lydell/node-pty-${process.platform}-${process.arch}`, put = (name) => { fs.mkdirSync(path.join(packed, name), { recursive: true }); fs.writeFileSync(path.join(packed, name, 'package.json'), '{}'); };
+  put('@lydell/node-pty');
+  assert.deepEqual(missingFrom(packed, ['@lydell/node-pty']), [terminal]);
+  put(terminal);
+  assert.deepEqual(missingFrom(packed, ['@lydell/node-pty']), []);
+});

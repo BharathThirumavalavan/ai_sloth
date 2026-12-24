@@ -9,7 +9,7 @@ function watchComments(ed, where) {
   ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x) });
   ed.addAction({ id: 'sloth.ask-chat', label: 'Ask in chat', contextMenuGroupId: 'navigation', contextMenuOrder: 4, precondition: 'editorHasSelection', run: (x) => askInChat(x) });
   ed.onMouseDown((e) => { if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) foldAt(ed, e.target.position?.lineNumber); });
-  ed.onMouseUp(() => setTimeout(() => codePill(ed), 0));
+  ed.onMouseUp((e) => { if (e.event.leftButton) setTimeout(() => codePill(ed), 0); });
   ed.onKeyUp((e) => { if (e.shiftKey) codePill(ed); });
   ed.onDidChangeCursorSelection((e) => { if (e.selection.isEmpty() && REPLY.pillKey?.startsWith(`code|${ed.getId()}|`)) hidePill(); });
 }

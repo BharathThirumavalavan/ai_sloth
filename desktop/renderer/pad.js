@@ -384,7 +384,7 @@ function checkPadEdit(t, rt) {
 Tabs.register('note-edit', { view: 'file', glyph: 'edit_note', name: (t) => padName(t.id), title: (t) => padTip(t.id), icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'),
   paint: (t, at) => paintFileTab(t, at), head: (t) => titleLine(padName(t.id), noteRenamer(t.id)), read: readPadEdit, write: writePad, changed: checkPadEdit, reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 const askRemovePad = (id) => { const name = globalName(id);
-  confirmDelete(padName(id), name ? 'It goes to ai_sloth\'s backups folder, out of the guidelines folder; nothing is erased.' : 'It goes to ai_sloth\'s backups folder; nothing is erased.', () => removePad(name ? { id, global: name } : { id })); };
+  confirmDelete(padName(id), name ? 'It goes to ai_sloth\'s backups folder, out of the guidelines folder; nothing is erased.' : 'It goes to ai_sloth\'s backups folder; nothing is erased.', () => removePad(name ? { id, global: name } : { id }), 'note'); };
 function discardPad(t) {
   drop(t.key);
   const at = Layout.groupOf(S.layout, t.key);

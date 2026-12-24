@@ -25,6 +25,7 @@
     "productName": "ai_sloth",
     "artifactName": "ai_sloth-${version}.AppImage",
     "asar": false,
+    "afterPack": "./tools/check-package.js",
     "files": [
       "**/*",
       "!test/",

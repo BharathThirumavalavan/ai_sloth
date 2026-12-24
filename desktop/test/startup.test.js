@@ -7,7 +7,7 @@ const path = require('node:path');
 const ParcelWatcher = require('@parcel/watcher');
 const { subscribe, unsubscribeAll } = require('../changes');
 
-test("watching a folder names the system's own watcher, so no program is started to look for another", async () => {
+test("watching a folder names the system's own watcher, so no program is started to look for another", { skip: process.platform === 'win32' && 'on Windows Node watches the folder' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-watch-')), real = ParcelWatcher.subscribe;
   let asked;
   ParcelWatcher.subscribe = (folder, heard, options) => { asked = options; return real(folder, heard, options); };
@@ -18,7 +18,7 @@ test("watching a folder names the system's own watcher, so no program is started
     await unsubscribeAll();
     fs.rmSync(dir, { recursive: true });
   }
-  assert.deepEqual(asked, { ignore: ['kept/**'], backend: { win32: 'windows', darwin: 'fs-events' }[process.platform] || 'inotify' });
+  assert.deepEqual(asked, { ignore: ['kept/**'], backend: process.platform === 'darwin' ? 'fs-events' : 'inotify' });
 });
 
 test('every script of the window is deferred, so they are fetched together and not one after another', () => {

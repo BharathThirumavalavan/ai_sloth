@@ -89,4 +89,14 @@ module.exports = (step, T) => {
       T.wc.ipc.removeHandler('bridge');
     }
   });
+
+  step('W94 a session that does not start says so in a dialog with the reason, not only in the status bar', async () => {
+    const said = `document.querySelector('[data-scm-dialog="not-started"]')`;
+    await T.js(`AccountRow.notStarted({ ok: false, status: 'The chat did not start: chat1 could not be started. The program that runs the terminals did not start.' }); return 1`);
+    await T.until('the dialog', `${said}?.innerText.includes('The session did not start') && ${said}.innerText.includes('runs the terminals')`);
+    await T.sleep(400);
+    await T.shot('w94-not-started');
+    await T.js(`[...${said}.querySelectorAll('button')].find((b) => b.textContent === 'Close').click()`);
+    await T.until('closed', `!${said}`);
+  });
 };

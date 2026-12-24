@@ -225,7 +225,8 @@ function drawSaid(item) {
   if (!S.st || S.st.items.some((it) => it.msg === item.msg)) return;
   S.saidAfter = S.stateAsked;
   const last = S.st.items.at(-1), repeats = last?.type === 'you' && last.text === item.asked;
-  S.st = { ...S.st, items: [...S.st.items, { ...item, asked: repeats ? null : item.asked }] };
+  const answered = S.st.items.map((it) => (it.unanswered && chatOf(it) === chatOf(item) ? { ...it, unanswered: false } : it));
+  S.st = { ...S.st, items: [...answered, { ...item, asked: repeats ? null : item.asked }] };
   paintItems();
 }
 
