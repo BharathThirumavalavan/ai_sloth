@@ -12,13 +12,15 @@ module.exports = (step, T) => {
     const c = ${drawnRgb}(getComputedStyle(m.querySelector('[aria-checked="true"] .icon:last-child')).color), area = m.dataset.area || null; m.close(); return [area, c]`);
   const SIDE = [['chat', '--sec-chat'], ['code', '--sec-code'], ['search', '--sec-search'], ['scm', '--sec-scm'], ['rules', '--sec-rules'], ['skills', '--sec-skills']];
 
-  step('W77 the Search box in a 300px side bar shows at least 20 characters of the query; Toggle Replace sits left of it', async () => {
+  step('W77 the Search box in a 300px side bar shows at least 20 characters of the query; every field of Search has the same edges', async () => {
     await T.openTab('search');
     await T.js(`sideWidth(300); const i = document.querySelector('#search-panel .sr-q'); i.value = 'technician'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
     await T.sleep(300);
-    const [side, room, twistLeft] = await T.js(`const i = document.querySelector('#search-panel .sr-q'), s = getComputedStyle(i), c = document.createElement('canvas').getContext('2d'); c.font = s.font;
-      return [document.querySelector('#side').offsetWidth, Math.floor(i.clientWidth / c.measureText('x').width), document.querySelector('#search-panel .sr-twist').getBoundingClientRect().right <= document.querySelector('#search-panel [role=search]').getBoundingClientRect().left]`);
-    assert.ok(side <= 302 && room >= 20 && twistLeft, `a ${side}px side bar holds ${room} characters of the query; Toggle Replace on the left: ${twistLeft}`);
+    const [side, room, edges] = await T.js(`const i = document.querySelector('#search-panel .sr-q'), s = getComputedStyle(i), c = document.createElement('canvas').getContext('2d'); c.font = s.font;
+      return [document.querySelector('#side').offsetWidth, Math.floor(i.clientWidth / c.measureText('x').width), (document.querySelector('#search-panel .sr-twist').click(), document.querySelector('#search-panel .sr-more').click(), new Set([...document.querySelectorAll('#search-panel .sr-in')].map((x) => { const r = x.parentElement.getBoundingClientRect(); return r.left + ' ' + r.right; })).size)]`);
+    await T.shot('w77-search');
+    await T.js(`document.querySelector('#search-panel .sr-twist').click(); document.querySelector('#search-panel .sr-more').click(); return 1`);
+    assert.ok(side <= 302 && room >= 20 && edges === 1, `a ${side}px side bar holds ${room} characters of the query; its fields have ${edges} pair of edges`);
   });
 
   step('W77 a dialog or menu opened from an area wears that area\'s colour with no argument from its caller: Context\'s new-secret dialog is rose, Chats keeps the teal', async () => {

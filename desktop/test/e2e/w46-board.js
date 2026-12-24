@@ -28,7 +28,7 @@ async function pickMore(T, value) {
 const search = (T, words) => T.js(`const i = document.querySelector('#board-search input'); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event('input')); return 1`);
 
 module.exports = (step, T) => {
-  step('W46 Task board like Jira (screen only, fake bridge for board — not proof the backend works): always six columns Chat, Plan, Build, Test, Review, Done; waiting tasks first, marked with a hand and an amber edge; a card shows its step bar and when; Needs you only and search narrow it; archived tasks stay hidden until Show archived (N)', async () => {
+  step('W46 Task board like Jira (screen only, fake bridge for board — not proof the backend works): always six columns Chat, Plan, Build, Test, Review, Done; waiting tasks first, marked with a hand; a card shows its step bar and when; Needs you only and search narrow it; archived tasks stay hidden until Show archived (N)', async () => {
     fakeBridge(T);
     try {
       await T.js(`Board.toggle(true)`);
@@ -38,7 +38,7 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return document.querySelector('#board-sloth-pla-2215 [data-step]').textContent`), 'Implement');
       assert.deepEqual(await T.js(`return ['2298', '2180'].map((n) => !!document.querySelector('#board-sloth-pla-' + n + ' [data-step]'))`), [false, false], 'no step bar in Chat or Done');
       assert.deepEqual(await T.js(`return ['2244', '2215'].map((n) => { const c = document.querySelector('#board-sloth-pla-' + n); return [!!c.querySelector('[data-waiting]'), getComputedStyle(c).borderLeftWidth]; })`),
-        [[true, '4px'], [false, '0px']], 'a hand and an amber edge only where a task waits for you');
+        [[true, '0px'], [false, '0px']], 'a hand only where a task waits for you, and no coloured edge');
       assert.ok((await T.text('#board-sloth-pla-2244')).includes('2h'), 'when it last changed');
       assert.ok(await T.js(`const b = document.querySelector('#board').getBoundingClientRect(); return [...document.querySelectorAll('#board-columns > section')].every((s) => { const r = s.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right; })`),
         'all six columns fit across the board');

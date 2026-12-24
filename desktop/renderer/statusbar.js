@@ -20,7 +20,7 @@
   const repoBranch = (r) => `${r.name}/${r.branch}${r.state === 'rebase' ? ' (Rebasing)' : ''}`;
   const pick = (r) => () => { prefs.scmRepo = r.repo; savePrefs(); showSideTab('scm'); paintScm(); };
   function branchMenu(repos) {
-    M3.menu({ label: 'Repositories and their branches', items: repos.map((r) => ({ label: repoBranch(r), icon: 'fork_right', onClick: pick(r) })) }).open(document.querySelector('#sb-branches'));
+    M3.menu({ label: 'Repositories and their branches', choices: true, items: repos.map((r) => ({ label: repoBranch(r), icon: 'fork_right', onClick: pick(r) })) }).open(document.querySelector('#sb-branches'));
   }
 
   const PULLS = [], PULLS_SEEN = { urls: null };
@@ -34,7 +34,7 @@
     if (item) M3.motion.pop(item);
   }
   function pullMenu() {
-    M3.menu({ label: 'Pull requests', items: PULLS.map((p) => ({ label: M3.pullWords(p), icon: 'merge', onClick: () => openLink(p.url) })) }).open(document.querySelector('#sb-pulls'));
+    M3.menu({ label: 'Pull requests', choices: true, items: PULLS.map((p) => ({ label: M3.pullWords(p), icon: 'merge', onClick: () => openLink(p.url) })) }).open(document.querySelector('#sb-pulls'));
   }
 
   function paintBar(force) {
@@ -99,7 +99,7 @@
     const saved = MSG.list;
     MSG.list = [];
     paintMessages();
-    status('Notifications cleared', '', { action: 'Undo', onAction: () => { MSG.list = [...MSG.list, ...saved].slice(0, KEEP); paintMessages(); } });
+    status('Notifications cleared', '', { action: 'Undo', ms: 10000, onAction: () => { MSG.list = [...MSG.list, ...saved].slice(0, KEEP); paintMessages(); } });
   }
 
   function remember({ source, icon, title, text, buttons, onClick, onButton }) {

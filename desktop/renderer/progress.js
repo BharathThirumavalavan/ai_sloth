@@ -249,13 +249,10 @@ async function paintProgress(who, host) {
   const unread = [[team, 'goal'], [prog, 'work'], [dec, 'decisions'], [park, 'parked items']].filter(([r]) => !r).map(([, what]) => what);
   const s = (team?.sessions || []).find((x) => x.name === who), label = s?.label || roleName(who);
   const mine = (prog?.items || []).filter((x) => (x.session || x.step) === who), parkedBy = (p) => p.by === label;
+  const cards = [team && goalCard(s?.goal, who, s?.state === 'ended'), dec && decisionsCard(dec.decisions.filter((d) => sessionOf(d.by) === who)),
+    park && parkedCard(park.items.filter(parkedBy), park.decided.filter(parkedBy)), prog && workCard(who, mine, prog.allowed || [])];
   host.replaceChildren(h('div', { class: 'flex flex-col gap-2', 'data-progress-panel': who },
-    REFS.opened && openedCard(REFS.opened),
-    unread.length ? unreadLine(unread, who, host) : null,
-    team && goalCard(s?.goal, who, s?.state === 'ended'),
-    dec && decisionsCard((dec?.decisions || []).filter((d) => sessionOf(d.by) === who)),
-    park && parkedCard((park?.items || []).filter(parkedBy), (park?.decided || []).filter(parkedBy)),
-    prog && workCard(who, mine, prog?.allowed || [])));
+    REFS.opened && openedCard(REFS.opened), unread.length ? unreadLine(unread, who, host) : null, cards));
 }
 
 const RECORD_TITLE = { review: (x) => `Review ${x.handle}, round ${x.round}`, error: (x) => x.summary, terminal: (x) => `Terminal ${x.handle}`, chat: (x) => x.title,

@@ -143,3 +143,6 @@ folder. In short:
    the Commit menu beside Commit, Commit & Push and Commit & Sync), never one button that opens a dialog of ticks.
 8. Every drag has a menu item that does the same; side lists take Ctrl+click, Shift+click and Ctrl+A, and the row menu
    acts on every picked row; Ctrl+R runs the refresh of the tab or side bar part you are in.
+9. A settings form with many fields is titled sections, the common ones first and open. The rest are `M3.foldSection`
+   rows with a count beside the title. Each section has one line saying what it changes, the exception to rule 3. A
+   list of internal names is ticks in plain words, the name small under each (Settings › Steps).

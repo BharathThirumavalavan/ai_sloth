@@ -22,6 +22,34 @@ module.exports = (step, T) => {
     await allWhole('dialog[open] button', 'the dialog buttons');
     await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === ${JSON.stringify(label)}).click(); return 1`);
   };
+  const unfold = async (ed, ...parts) => {
+    for (const part of parts) await T.js(`const el = document.querySelector('${ed} [data-fold-part="${part}"]'); if (!el.open) el.querySelector('summary').click(); return 1`);
+    await T.until(`${parts.join(', ')} open`, `${JSON.stringify(parts)}.every((p) => document.querySelector('${ed} [data-fold-part="' + p + '"]').open)`);
+  };
+  const editorOf = async (id) => {
+    const ed = `${V} [data-step-editor="${id}"]`;
+    if (!await T.js(`return !!document.querySelector('${ed}')`)) await T.click(`${V} [data-step="${id}"]`);
+    await T.until(`the ${id} editor`, `!!document.querySelector('${ed}')`);
+    return ed;
+  };
+  const savedStep = (id) => JSON.parse(fs.readFileSync(path.join(MINE, `${id}.json`), 'utf8'));
+  const addSkillBySearch = async (ed) => {
+    await T.click(`${ed} [data-add-chip="skills"]`);
+    await T.until('the skills in a five-row list under a search', `!!document.querySelector('[role=menu] [data-menu-search] input') && !!document.querySelector('[role=menu] [data-menu-list]')`);
+    await T.shot('w64-add-skill');
+    const shownSkills = () => T.js(`return [...document.querySelectorAll('[data-menu-list] [data-value]')].filter((r) => !r.hidden).map((r) => r.dataset.value)`);
+    const all = await shownSkills();
+    assert.ok(all.length > 5, 'more than five skills to pick from');
+    const skill = all.at(-1);
+    await typeIn('[role=menu] [data-menu-search] input', skill);
+    await T.until('typing narrows the list', `[...document.querySelectorAll('[data-menu-list] [data-value]')].filter((r) => !r.hidden).length < ${all.length}`);
+    assert.equal((await shownSkills())[0], skill, 'the first match');
+    await T.js(`document.querySelector('[role=menu] [data-menu-search] input').focus(); return 1`);
+    await T.key('Enter');
+    await T.until('Enter added it, and closed the list', `!document.querySelector('[role=menu]') && !!document.querySelector('${ed} [data-chips="skills"] [data-chip="${skill}"]')`);
+    return skill;
+  };
+  const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
   const openSteps = async () => {
     await T.js(`await Settings.open('steps'); return 1`);
     await T.until('the step list', `document.querySelectorAll('${V} [data-step]').length >= 9`, 15000);
@@ -31,8 +59,6 @@ module.exports = (step, T) => {
     fs.mkdirSync(NP, { recursive: true });
     for (const n of OURS) fs.writeFileSync(path.join(NP, n), `# ${n.slice(0, -3)}\n\n- G1 Name each part.\n`);
     assert.equal((await T.call('guideline_steps_set', { name: 'Planning guidelines.md', steps: ['plan'] })).ok, true);
-    const skill = (await T.call('steps_catalog', {})).skills[0];
-    assert.ok(skill, 'some skill is installed');
     await openSteps();
     assert.deepEqual([await tag('plan'), await tag('review'), await tag('test')], ['Shipped', 'Shipped', 'Shipped']);
     assert.deepEqual(await T.js(`return ['plan', 'test'].map((id) => document.querySelector('${V} [data-step="' + id + '"]').textContent)`),
@@ -47,8 +73,8 @@ module.exports = (step, T) => {
     await typeIn(`${ed} [data-field="goal"] textarea`, 'No secret leaves in the diff.');
     await typeIn(`${ed} [data-field="instruction"] textarea`, 'Look for secrets in the diff.');
     await typeIn(`${ed} [data-field="custom"] textarea`, 'Name each file you read.');
-    await T.click(`${ed} [data-add-chip="skills"]`);
-    await pickMenu(skill);
+    await unfold(ed, 'words', 'done', 'tools', 'skills', 'guidelines', 'kind');
+    const skill = await addSkillBySearch(ed);
     await T.click(`${ed} [data-add-chip="guidelines"]`);
     await pickMenu('Planning guidelines.md');
     await T.until('the skill and the guideline as chips; Code guidelines locked as every step', `!!document.querySelector('${ed} [data-chips="skills"] [data-chip="${skill}"]')
@@ -62,7 +88,7 @@ module.exports = (step, T) => {
     const file = JSON.parse(fs.readFileSync(path.join(MINE, 'security-check.json'), 'utf8'));
     assert.deepEqual([file.name, file.kind, file.skills, file.instruction, file.custom_instruction, file.made_by, file.tools],
       ['Security check', 'builder', [skill], ['Look for secrets in the diff.'], 'Name each file you read.', 'user', ['Read', 'Grep', 'Glob', 'Bash']]);
-    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan', 'security-check'] });
+    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines['Planning guidelines'], ['plan', 'security-check']);
 
     await T.js(`go('chat'); return 1`);
     await allWhole('#chat-new', 'the Sessions + button');
@@ -100,6 +126,81 @@ module.exports = (step, T) => {
     assert.equal(fs.existsSync(path.join(MINE, 'review.json')), false);
   });
 
+  step('W64 Settings › Steps: Model offers Claude Code\'s own list; a saved model that is not in it stays as it is until another is picked', async () => {
+    const was = await T.js('return MODELS.list');
+    const picker = (ed) => `${ed} [data-step-model]`;
+    try {
+      await T.js(`takeModels({ models: [{ id: 'opus', name: 'Opus 9.1', older: false }, { id: 'haiku', name: 'Haiku 9.3', older: false }, { id: 'claude-opus-9-0', name: 'Opus 9.0', older: true }] }); return 1`);
+      await openSteps();
+      const shipped = (await T.call('steps_catalog', {})).steps.map((r) => r.step), old = shipped.find((s) => s.id === 'review').model;
+      assert.ok(!shipped.some((s) => s.model === 'haiku') && old.startsWith('claude-opus-'), 'no step uses Haiku; Review holds a full id');
+      let ed = await editorOf('review');
+      const version = old.slice('claude-opus-'.length).replace('-', '.');
+      assert.equal(await T.js(`return document.querySelector('${picker(ed)}').value`), old);
+      assert.ok((await T.js(`return document.querySelector('${picker(ed)}').textContent`)).includes(`Opus ${version} · starts as Opus 9.1`), 'its version in words, and what starts');
+      await T.js(`document.querySelector('${ed} [data-field="goal"] textarea').focus(); return 1`);
+      await T.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); return 1`);
+      await T.until('Ctrl+Enter saved it and the row has the keyboard', `!document.querySelector('${ed}') && document.activeElement?.dataset.step === 'review' && document.activeElement.dataset.tag === 'Edited'`, 15000);
+      const [kept, before] = [savedStep('review'), shipped.find((s) => s.id === 'review')].map((x) => without(x, 'made_by', 'based_on', 'custom_instruction'));
+      assert.deepEqual(kept, before, 'opening and saving changes no field, the model included');
+      ed = await editorOf('review');
+      await T.click(picker(ed));
+      await T.until('its list', `!!document.querySelector('[role=menu] [data-value="haiku"]')`);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [data-value]')].map((m) => m.dataset.value)`), [old, 'opus', 'haiku', 'claude-opus-9-0']);
+      await T.shot('w64-step-models');
+      await pickMenu('haiku');
+      await T.click(`${ed} [data-step-save]`);
+      await T.until('saved', `!document.querySelector('${ed}')`, 15000);
+      assert.equal(savedStep('review').model, 'haiku', 'the engine takes a model of the list');
+    } finally {
+      await T.call('step_reset', { step: 'review' });
+      await T.js(`MODELS.list = ${JSON.stringify(was)}; return 1`);
+    }
+  });
+
+  step('W64 Settings › Steps: the common fields are in view with the rest folded; tools read in plain words; drafts and open parts survive a repaint', async () => {
+    const plan = (await T.call('steps_catalog', {})).steps.find((r) => r.step.id === 'plan').step;
+    assert.equal((await T.call('step_save', { step: { ...plan, tools: [...plan.tools, 'NotebookEdit'] } })).ok, true);
+    try {
+      await openSteps();
+      const ed = await editorOf('plan');
+      await T.js(`document.querySelector('${ed}').scrollIntoView({ block: 'start' }); return 1`);
+      await T.shot('w64-step-closed');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('${ed} [data-fold-part]')].map((f) => [f.dataset.foldPart, f.open])`),
+        ['words', 'done', 'tools', 'skills', 'guidelines', 'kind'].map((p) => [p, false]));
+      assert.deepEqual(await T.js(`return ['[data-field="name"]', '[data-field="goal"]', '[data-step-model]', '[data-may-change-code]', '[data-field="custom"]'].filter((s) => !document.querySelector('${ed} ' + s).checkVisibility())`), []);
+      const summary = () => T.js(`return document.querySelector('${ed} [data-fold-part="tools"] summary').textContent`);
+      assert.ok((await summary()).includes(`${plan.tools.length + 1} from Claude Code, ${plan.app_tools.length} from ai_sloth`));
+      await unfold(ed, 'tools');
+      const ticks = (key) => T.js(`return [...document.querySelectorAll('${ed} [data-chips="${key}"] [data-chip]')].filter((c) => c.getAttribute('aria-checked') === 'true').map((c) => c.dataset.chip).sort()`);
+      assert.deepEqual([await ticks('tools'), await ticks('app-tools')], [[...plan.tools, 'NotebookEdit'].sort(), [...plan.app_tools].sort()]);
+      assert.deepEqual(await T.js(`return ['plan_card', 'NotebookEdit'].map((n) => document.querySelector('${ed} [data-chip="' + n + '"]').closest('label').innerText.split('\\n').at(-1))`), ['plan_card', 'NotebookEdit'], 'a tool with no words shows by its own name');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('${ed} [data-chips="app-tools"] [aria-label="Other"] [data-chip]')].map((c) => c.dataset.chip)`), [], 'every ai_sloth tool has its words');
+      await T.js(`document.querySelector('${ed} [data-fold-part="tools"]').scrollIntoView({ block: 'start' }); return 1`);
+      await T.shot('w64-step-tools');
+      await T.click(`${ed} [data-chip="WebSearch"]`);
+      await T.click(`${ed} [data-chip="plan_card"]`);
+      await typeIn(`${ed} [data-field="goal"] textarea`, 'A half-typed goal');
+      await unfold(ed, 'words', 'done', 'skills', 'guidelines', 'kind');
+      await typeIn(`${ed} [data-chips="skills"] textarea`, 'half-a-skill');
+      const scrolled = await T.js(`const m = document.querySelector('${V} .st-main'); m.scrollTop = 300; return m.scrollTop`);
+      await T.js(`Settings.paint(); return 1`);
+      assert.deepEqual(await T.js(`return [document.querySelector('${ed} [data-field="goal"] textarea').value, document.querySelector('${ed} [data-chips="skills"] textarea').value, document.querySelectorAll('${ed} [data-fold-part][open]').length, document.querySelector('${V} .st-main').scrollTop]`),
+        ['A half-typed goal', 'half-a-skill', 6, scrolled]);
+      await allWhole(`${ed} button:not([disabled])`, 'every button with all parts open');
+      await T.js(`document.querySelector('${ed}').scrollIntoView({ block: 'end' }); return 1`);
+      await T.shot('w64-step-open-end');
+      await T.js(`document.querySelector('${ed} [data-fold-part="words"]').scrollIntoView({ block: 'start' }); return 1`);
+      await T.shot('w64-step-open-words');
+      await T.click(`${ed} [data-step-save]`);
+      await T.until('saved', `!document.querySelector('${ed}')`, 15000);
+      const kept = savedStep('plan');
+      assert.deepEqual([kept.goal, kept.tools, kept.app_tools], ['A half-typed goal', [...plan.tools, 'NotebookEdit', 'WebSearch'], plan.app_tools.filter((t) => t !== 'plan_card')]);
+    } finally {
+      await T.call('step_reset', { step: 'plan' });
+    }
+  });
+
   step('W64 Settings › Steps: your own type has Delete, asked first, and leaves Settings and the start dialog; a shipped type has Remove, no Delete', async () => {
     const menuValues = () => T.js(`return [...document.querySelectorAll('[role=menu] [data-value]')].map((m) => m.dataset.value)`);
     await openSteps();
@@ -122,7 +223,7 @@ module.exports = (step, T) => {
     await T.shot('w64-user-type-delete-ask');
     await confirm('Delete');
     await T.until('gone from the list', `!document.querySelector('${V} [data-step="security-check"]') && document.querySelectorAll('${V} [data-step]').length >= 9`, 15000);
-    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines, { 'Planning guidelines': ['plan'] }, 'the type left the guideline\'s list');
+    assert.deepEqual(JSON.parse(fs.readFileSync(MAP, 'utf8')).guidelines['Planning guidelines'], ['plan'], 'the type left the guideline\'s list');
     assert.ok(fx.python([path.join(SCRIPTS, 'steps.py'), 'prompt', 'security-check']).includes('## Your step: Security check\n\nLook for secrets in the diff.'),
       'a running session of the type still gets its prompt');
     await T.js(`go('chat'); setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); return 1`);

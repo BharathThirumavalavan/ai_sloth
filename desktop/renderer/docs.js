@@ -190,7 +190,7 @@ function tabMenu(gid, key, e) {
 }
 function tabList(gid, button) {
   const lg = Layout.group(S.layout, gid);
-  M3.menu({ label: 'Open tabs', items: lg.tabs.map((t) => ({ value: t.key, label: tabKind(t).name(t), icon: tabKind(t).icon(t), selected: t.key === lg.active, onClick: () => showTab(t.key, gid) })) })
+  M3.menu({ label: 'Open tabs', choices: true, items: lg.tabs.map((t) => ({ value: t.key, label: tabKind(t).name(t), icon: tabKind(t).icon(t), selected: t.key === lg.active, onClick: () => showTab(t.key, gid) })) })
     .open(button, { align: 'end' });
 }
 

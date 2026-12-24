@@ -138,4 +138,16 @@ module.exports = (step, T) => {
     await T.until('removed: its tab and row are gone', `!document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}) && !document.querySelector('.doc-tab[data-key="skill:aisloth:review-notes"]')`);
     assert.deepEqual([fs.existsSync(path.join(SKD, 'aisloth/skills/review-notes')), fs.existsSync(path.join(SKD, '.prev/aisloth/review-notes/SKILL.md'))], [false, true], 'moved to .prev');
   });
+
+  step('W19 every heading in Skills stays on one line, with its count whole, in a narrow side bar', async () => {
+    await T.openTab('skills');
+    await T.until('the bundled skills', `!!document.querySelector('.group[data-group="bundled"] .skill-readonly')?.getClientRects().length`, 15000);
+    await T.shot('w19-open');
+    await T.js(`document.querySelectorAll('#side-scroll .fold[aria-expanded="true"]').forEach((f) => f.click()); return 1`);
+    await T.until('the count beside the folded name', `document.querySelector('.group[data-group="bundled"] .fold-sum').getClientRects().length > 0`);
+    const broken = await T.js(`return [...document.querySelectorAll('#side-scroll .fold')].filter((f) => f.getClientRects().length).filter((f) => {
+      const name = f.querySelector('.fold-name'), sum = f.querySelector('.fold-sum'); return name.offsetHeight > 20 || name.scrollWidth > name.clientWidth || sum.scrollWidth > sum.offsetWidth || sum.getBoundingClientRect().right > f.getBoundingClientRect().right + 1; }).map((f) => f.textContent)`);
+    assert.deepEqual(broken, []);
+    await T.shot('w19-headings');
+  });
 };

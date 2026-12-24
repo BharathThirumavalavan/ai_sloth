@@ -21,7 +21,7 @@
     return true;
   }
 
-  function list({ items = [], selected = null, tree = false, multi = false, label, onSelect, onToggle, onPick, onOpen } = {}) {
+  function list({ items = [], selected = null, tree = false, multi = false, roomy = false, label, onSelect, onToggle, onPick, onOpen } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, 'aria-multiselectable': multi ? 'true' : null, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map(), picks = new Set(), pickable = (r) => !r.it.folder;
     let anchor = null;
@@ -29,14 +29,14 @@
       const on = it.id === selected;
       const tabStop = on || (selected == null && it === items[0]);
       const [layer, pill] = indicator('bg-primary-container', on);
-      const chevron = tree && it.folder ? icon('chevron_right', { size: 18, cls: 'shrink-0 text-on-surface-variant' }) : null;
-      if (chevron && it.expanded) chevron.style.transform = 'rotate(90deg)';
+      const chevron = tree && it.folder ? icon('arrow_drop_down', { size: 18, cls: 'ml-auto shrink-0 text-on-surface-variant' }) : null;
+      if (chevron && it.expanded) chevron.style.transform = 'rotate(180deg)';
       const glyph = it.icon ? icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }) : null;
       const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
         'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
-        class: `state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container${it.trailing ? '' : ' aria-selected:self-start'}`,
-        style: { maxWidth: 'calc(100% - 16px)', paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
-      layer, chevron, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing);
+        class: `state-layer relative mr-2 flex ${roomy ? 'h-10' : 'h-7'} shrink-0 cursor-pointer select-none items-center gap-2 rounded-full px-3 text-label-large text-on-surface-variant aria-expanded:bg-surface-container-high aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container`,
+        style: { marginLeft: `calc(var(--list-pad, 12px) + ${(it.depth || 0) * 16 - 4}px)` } },
+      layer, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing, chevron);
       rows.set(it.id, { row, pill, chevron, it, glyph });
       row.addEventListener('click', (e) => {
         if (multi && !it.folder && e.shiftKey) pickRange(it.id);
@@ -85,7 +85,7 @@
       if (!r.chevron) return;
       const open = r.row.getAttribute('aria-expanded') !== 'true';
       r.row.setAttribute('aria-expanded', String(open));
-      animate(r.chevron, { transform: open ? 'rotate(90deg)' : 'rotate(0deg)' });
+      animate(r.chevron, { transform: open ? 'rotate(180deg)' : 'rotate(0deg)' });
       onToggle?.(id, open);
     }
     el.addEventListener('keydown', (e) => {
@@ -113,7 +113,7 @@
       const [layer, pill] = indicator('bg-primary-container', on);
       const glyph = icon(it.icon, { size: 20, filled: on });
       const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary ${on ? 'text-on-primary-container' : 'text-on-surface-variant'}` },
-        layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
+        layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 top-1.5 ml-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
       box, labels && h('span', { class: 'text-label-small', text: it.label }));

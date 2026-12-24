@@ -17,7 +17,7 @@ const Palette = (() => {
     let files = null, filesSaid = 'Reading the files…', at = 0, shown = [], picked = null;
     const field = M3.searchField({ label: 'Command palette', value: start });
     const box = h('div', { class: 'max-h-80 overflow-y-auto' });
-    const d = M3.dialog({ onClose: () => { d.remove(); picked?.run(); } });
+    const d = M3.dialog({ label: 'Go to a file or run a command', onClose: () => { d.remove(); picked?.run(); } });
     d.id = 'palette';
     d.firstElementChild.classList.replace('items-center', 'items-start');
     d.panel.prepend(field, box);

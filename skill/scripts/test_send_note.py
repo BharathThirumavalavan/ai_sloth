@@ -108,6 +108,10 @@ handed.clear()
 said("chat1", "info", "")
 note("chat1", "question", "Which one?", "--question", "Which one?", "--choice", "This one", "--choice", "That one")
 ok("an empty message and a question are not handed over", not handed)
+note("chat1", "info", "The first one.")
+first = rows(task, "inbox.jsonl")[-1]
+note("chat1", "info", "The second one.")
+ok("a message handed over late keeps its own number", send_note.chat_line.shown(task.folder, first)["msg"] == f"n{len(rows(task, 'inbox.jsonl')) - 1}")
 
 
 def closed(*_: object, **__: object) -> None:

@@ -109,7 +109,7 @@ function paintBundled() {
 function skillExtras() {
   const first = $('#side-scroll .group[data-group^="skills:"]');
   for (const g of document.querySelectorAll('#side-scroll .group[data-group="bundled"], #side-scroll .group[data-group="builtin"]'))
-    if (!g.querySelector('.skill-readonly')) g.querySelector('.fold-name').after(h('span', { class: 'skill-readonly ml-2' }, M3.statusBadge({ role: 'neutral', label: 'Read only', icon: null, small: true })));
+    if (!g.querySelector('.skill-readonly')) g.querySelector('.fold-name').after(M3.tooltip(h('span', { class: 'skill-readonly flex shrink-0', role: 'img', 'aria-label': 'Read only' }, M3.icon('lock', { size: 16, cls: 'text-on-surface-variant' })), 'Read only'));
   if (!first) return;
   let tools = $('#skills-tools');
   if (!tools) {

@@ -87,10 +87,15 @@ module.exports = (step, T) => {
     await T.until('opening the panel clears it', `!document.querySelector('${DOT('scm')}')`, 10000);
   });
 
-  step('W91 the Chats icon: a dot in its own colour for a new message, readable on the selected icon; a hollow ring while a session runs', async () => {
+  step('W91 the Chats icon: a dot in its own colour for a new message, readable on the selected icon; a solid green one while a session runs, both on the icon\'s corner', async () => {
     await T.js(`S.unread = 0; S.working = true; paintChatBadge(); return 1`);
-    assert.equal(await T.js(`const r = document.querySelector('#activity [data-badge="chat"] > .running-ring'), s = getComputedStyle(r); return s.borderTopWidth === '2px' && s.backgroundColor !== s.borderTopColor`), true, 'hollow');
+    assert.deepEqual(await T.js(`const r = document.querySelector('#activity [data-badge="chat"] > .running-dot'), at = r.getBoundingClientRect(), glyph = document.querySelector('#activity [data-sec="chat"] .icon').getBoundingClientRect();
+      return [getComputedStyle(r).borderTopWidth, at.left < glyph.right && at.right > glyph.right - 4, at.bottom > glyph.top && at.top < glyph.top + 4]`), ['0px', true, true], 'solid, over the top right corner of the icon');
     await T.shot('w91-chat-running');
+    const cards = await T.js(`return [...document.querySelectorAll('.cm-zone .cm-card')].map((c) => { const r = c.firstElementChild.getBoundingClientRect(), x = c.querySelector('[data-fold]').getBoundingClientRect(), face = c.querySelector('[data-fold]').parentElement.parentElement.firstElementChild.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, level: Math.abs((x.top + x.bottom) - (face.top + face.bottom)) < 4 }; }).sort((a, b) => a.top - b.top)`);
+    assert.equal(cards.length, 3);
+    assert.deepEqual([cards.slice(1).every((c, i) => Math.round(c.top - cards[i].bottom) === 8), cards.every((c) => c.level)], [true, true], `comments on one line have a gap, and × stays beside the badge: ${JSON.stringify(cards)}`);
     await T.js(`S.unread = 1; paintChatBadge(); window.__dot = document.querySelector('${DOT('chat')}'); paintChatBadge(); return 1`);
     assert.deepEqual([await T.js(`return window.__dot.isConnected`), await sameColour('chat')], [true, true]);
     await T.js(`S.unread = 2; paintChatBadge(); return 1`);

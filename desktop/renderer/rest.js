@@ -6,7 +6,8 @@ const Rest = (() => {
   const typedIn = (e) => e.value !== e.defaultValue && !e.closest('.monaco-editor') && !['checkbox', 'radio', 'range'].includes(e.type);
   const unsent = () => S.attachments.length > 0 || [...document.querySelectorAll('textarea, input')].some(typedIn);
   const unsaved = () => (S.layout?.groups || []).some((g) => g.tabs.some((t) => Tabs.isDirty(t.key)));
-  const busy = () => !!TORN || !S.st || !S.announced || !!overlay() || [...document.querySelectorAll('dialog, [role=dialog]')].some((e) => e.checkVisibility()) || unsent() || unsaved();
+  const ticked = () => !!document.querySelector('.ask-choice[aria-checked="true"]');
+  const busy = () => !!TORN || !S.st || !S.announced || !!overlay() || [...document.querySelectorAll('dialog, [role=dialog]')].some((e) => e.checkVisibility()) || unsent() || ticked() || unsaved();
 
   const before = (() => {
     const text = sessionStorage.getItem(KEPT);
@@ -16,7 +17,7 @@ const Rest = (() => {
   const seen = before && new Set(before.seen);
 
   function keep() {
-    sessionStorage.setItem(KEPT, JSON.stringify({ seen: S.rows.map((r) => r.key), announced: [...S.announced], team: S.team, chatWith: S.chatWith, unread: S.unread || 0,
+    sessionStorage.setItem(KEPT, JSON.stringify({ seen: S.rows.map((r) => r.key), announced: [...S.announced], team: S.team, tasks: S.tasks, chatWith: S.chatWith, unread: S.unread || 0,
       scroll: S.stick ? null : $('#chat').scrollTop, notices: Statusbar.kept() }));
   }
 
@@ -24,6 +25,7 @@ const Rest = (() => {
     if (before) {
       S.announced = new Set(before.announced);
       S.team = before.team;
+      S.tasks = before.tasks;
       S.chatWith = before.chatWith;
       S.unread = before.unread;
       Statusbar.restore(before.notices);
@@ -49,5 +51,5 @@ const Rest = (() => {
     return true;
   }
 
-  return { start, ready, painted, busy, missed: (key) => !!seen && !seen.has(key) };
+  return { woke: !!before, start, ready, painted, busy, missed: (key) => !!seen && !seen.has(key) };
 })();

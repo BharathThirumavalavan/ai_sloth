@@ -102,7 +102,7 @@ const Settings = (() => {
   function addChip(kind, what, list) {
     const more = have(kind).filter((n) => !list.includes(n));
     const add = withId(M3.button({ label: `Add ${what}`, icon: 'add', size: 32, disabled: !more.length,
-      onClick: () => M3.menu({ label: `Add a ${what}`, items: more.map((n) => ({ label: n, value: n, onClick: repaint(() => { list.push(n); }) })) }).open(add) }), null, { 'data-add-chip': kind });
+      onClick: () => M3.menu({ label: `Add a ${what}`, choices: true, items: more.map((n) => ({ label: n, value: n, onClick: repaint(() => { list.push(n); }) })) }).open(add) }), null, { 'data-add-chip': kind });
     return add;
   }
 
@@ -119,7 +119,18 @@ const Settings = (() => {
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
   }
 
-  const HARNESS_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash', 'Agent', 'WebSearch', 'WebFetch'];
+  const CLAUDE_TOOLS = [['From Claude Code', { Read: 'Read files', Grep: 'Search inside files', Glob: 'Find files by name', Edit: 'Change files', Write: 'Create files',
+    Bash: 'Run commands (every session can)', Agent: 'Start helper agents', WebSearch: 'Search the web', WebFetch: 'Read a web page' }]];
+  const APP_TOOLS = [
+    ['Ask you on a card', { cases_card: 'Show the cases for you to approve', plan_card: 'Show the plan, and you pick a way', push_back: 'Say what is wrong with a choice and offer a better one',
+      skill_request: 'Ask you to install a skill', request_throwaway: 'Ask for a throwaway branch to try something', lint_cant_fix: 'Ask about a lint finding it cannot fix' }],
+    ['Keep track of the work', { progress: 'Update the "where we are" list', decision_add: 'Save a decision with its reason', add_word: 'Add words to the task\'s word list',
+      evidence_add: 'Attach test evidence to a case', handoff_read: 'Read the previous step\'s handoff', handoff_write: 'Write a handoff for the next session' }],
+    ['Documents and comments', { read: 'Read the task\'s documents', list: 'List the task\'s records', add_doc: 'Write a new document', update_doc: 'Replace a document\'s text',
+      comment_add: 'Add a comment', comment_resolve: 'Mark a comment on a document resolved' }],
+    ['Check the work', { browser: 'Test real screens in ai_sloth\'s browser', lint_run: 'Run the lint checks' }],
+    ['Set up ai_sloth', { setup_list: 'See what is set up now', setup_find: 'Find what you already have on this computer', setup_import: 'Ask to bring over what it found',
+      setup_add: 'Propose one addition', setup_test: 'Test an added tool server', setup_remove: 'Ask to remove an addition' }]];
   const NEW_STEP = { name: '', kind: 'builder', goal: '', pushes_back_when: [], instruction: [], custom_instruction: '', skills: [], mcp_tools: [], tools: ['Read', 'Grep', 'Glob', 'Bash'],
     app_tools: ['progress', 'push_back', 'handoff_read', 'handoff_write', 'add_word', 'decision_add'], model: '', effort: 'medium', may_change_code: false, checks: [], done_when: [] };
   const NEW_ID = '\0new';
@@ -136,26 +147,34 @@ const Settings = (() => {
   function pickChips(field, items, { words = (x) => x, choices = [], add, onAdd, onRemove, locked = () => false, note = () => null }) {
     const more = choices.filter((c) => !items.includes(c));
     const button = withId(M3.button({ label: add, icon: 'add', variant: 'text', size: 28, disabled: !more.length,
-      onClick: () => M3.menu({ label: add, items: more.map((c) => ({ label: words(c), value: c, onClick: () => onAdd(c) })) }).open(button) }), null, { 'data-add-chip': field });
+      onClick: () => M3.menu({ label: add, choices: true, items: more.map((c) => ({ label: words(c), value: c, onClick: () => onAdd(c) })) }).open(button) }), null, { 'data-add-chip': field });
     return h('div', { class: 'st-chips', 'data-chips': field },
       items.map((x) => withId(M3.inputChip({ label: words(x), detail: note(x), onRemove: locked(x) ? null : () => onRemove(x) }), null, { 'data-chip': x })), button);
   }
-  const openStep = (r) => { SS.step = SS.step?.id === r.step.id ? null : { id: r.step.id, row: r, draft: copy(r.step), map: copy(SS.cat.guideline_steps), said: null }; paint(); };
+  const paintAt = (place) => { paint(); document.querySelector(`#view-settings ${place}`)?.focus(); };
+  const stepRow = (id) => `[data-step="${id}"]`;
+  const stepDraft = (row, draft) => ({ id: row?.step.id ?? null, isNew: !row, row, draft, map: copy(SS.cat.guideline_steps), said: null, open: new Set(), skillText: '' });
+  const openStep = (r) => { SS.step = SS.step?.id === r.step.id ? null : stepDraft(r, copy(r.step)); paintAt(stepRow(r.step.id)); };
+  function closeStep() {
+    const { id, isNew } = SS.step;
+    SS.step = null;
+    paintAt(isNew ? '[data-add="step"]' : stepRow(id));
+  }
   function newStep() {
     const used = {};
     for (const r of SS.cat.steps) if (r.step.model) used[r.step.model] = (used[r.step.model] || 0) + 1;
-    const model = Object.keys(used).sort((a, b) => used[b] - used[a])[0] || '';
-    SS.step = { id: null, isNew: true, row: null, draft: { ...copy(NEW_STEP), model }, map: copy(SS.cat.guideline_steps), said: null };
-    paint();
-    document.querySelector('#view-settings [data-step-editor="new"] input')?.focus();
+    const model = modelPick(Object.keys(used).sort((a, b) => used[b] - used[a])[0]) || '';
+    SS.step = stepDraft(null, { ...copy(NEW_STEP), model });
+    paintAt('[data-step-editor="new"] input');
   }
 
   async function saveStep() {
     const st = SS.step, s = { ...st.draft, name: st.draft.name.trim() };
-    if (!s.name) { st.said = 'A step needs a name.'; return paint(); }
+    const typedIn = document.activeElement?.closest('[data-field]')?.dataset.field;
+    if (!s.name) { st.said = 'A step needs a name.'; return paintAt('[data-field="name"] input'); }
     if (st.isNew) s.id = s.name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '');
     const r = await api.call('step_save', { step: s, new: !!st.isNew });
-    if (!r.ok) { st.said = r.status || r.error; return paint(); }
+    if (!r.ok) { st.said = r.status || r.error; return paintAt(typedIn ? `[data-field="${typedIn}"] :is(input, textarea)` : '[data-step-save]'); }
     const files = Object.fromEntries(SS.cat.guidelines.map((g) => [stem(g), g]));
     for (const [g, ids] of Object.entries(st.map)) {
       const now = ids.map((x) => (x === NEW_ID ? s.id : x));
@@ -165,7 +184,8 @@ const Settings = (() => {
     }
     status(r.status, 'ok');
     SS.step = null;
-    return loadCatalog();
+    await loadCatalog();
+    return paintAt(stepRow(s.id));
   }
   async function stepAction(r, call, ask) {
     if (ask && !(await M3.choose(ask))) return;
@@ -193,59 +213,136 @@ const Settings = (() => {
   const askDelete = (r) => stepAction(r, () => api.call('step_remove', { step: r.step.id }), { icon: 'delete', headline: `Delete ${r.step.name}?`,
     body: 'Sessions already using it keep it.', choices: [{ label: 'Cancel', value: false, variant: 'text' }, { label: 'Delete', value: true, variant: 'error' }] });
 
-  function stepEditor() {
-    const st = SS.step, s = st.draft, r = st.row, cat = SS.cat, app = s.kind === 'app', me = st.id || NEW_ID;
-    const redo = (change) => () => { change(); paint(); };
-    const text = (key, label, value, on, opts) => withId(M3.textField({ label, value, onInput: on, ...opts }), null, { 'data-field': key });
-    const listChips = (key, list, choices, add) => pickChips(key, list, { choices, add, onAdd: (x) => redo(() => list.push(x))(), onRemove: (x) => redo(() => list.splice(list.indexOf(x), 1))() });
-    const skillChip = (n, own) => withId(M3.inputChip({ label: n, detail: own ? 'you install it' : null, onRemove: redo(() => { const l = own ? s.user_skills : s.skills; l.splice(l.indexOf(n), 1); }) }), null, { 'data-chip': n });
-    const addSkill = withId(M3.iconButton({ icon: 'add', label: 'Add an installed skill', onClick: () => M3.menu({ label: 'Add a skill',
-      items: cat.skills.filter((n) => !s.skills.includes(n)).map((n) => ({ label: n, value: n, onClick: redo(() => s.skills.push(n)) })) }).open(addSkill) }), null, { 'data-add-chip': 'skills' });
-    const skills = withId(M3.chipField({ label: 'Skills', chips: [...s.skills.map((n) => skillChip(n, false)), ...(s.user_skills || []).map((n) => skillChip(n, true))], end: addSkill }), null, { 'data-chips': 'skills' });
-    skills.input.placeholder = 'A skill you install yourself';
-    skills.input.addEventListener('keydown', (e) => {
-      const n = skills.input.value.trim();
+  function savedModelName(id) {
+    const [, family, version] = /^claude-([a-z]+)-(\d+(?:-\d{1,2})?)(?=[-[]|$)/.exec(id) || [];
+    return family ? `${capital(family)} ${version.replace('-', '.')}` : id;
+  }
+  function stepModels(saved) {
+    if (!saved || MODELS.list.some((m) => m.id === saved)) return modelOptions();
+    const own = savedModelName(saved), others = modelOptions().filter(([, name]) => name !== own);
+    const starts = /\d/.test(modelName(saved)) && familyOf(saved) && others.length === MODELS.list.length ? ` · starts as ${modelName(saved)}` : '';
+    return [[saved, own + starts], ...others];
+  }
+  const stepText = (key, label, value, on, opts) => withId(M3.textField({ label, value, onInput: on, ...opts }), null, { 'data-field': key });
+  function stepBox(key, name, value, on, opts) {
+    const box = stepText(key, null, value, on, opts);
+    box.input.setAttribute('aria-label', name);
+    return box;
+  }
+  const stepHint = (words) => h('p', { class: 'm-0 text-body-small text-on-surface-variant', text: words });
+  const stepPart = (title, hint, ...body) => h('section', { class: 'flex flex-col gap-3', 'aria-label': title },
+    h('div', { class: 'flex flex-col gap-1' }, h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: title }), stepHint(hint)), body);
+  function stepFold(id, title, summary, hint, ...body) {
+    const { open } = SS.step, words = h('span', { class: 'ml-2 text-label-medium text-on-surface-variant', text: summary() });
+    const el = withId(M3.foldSection({ title: [title, words], body: [stepHint(hint), body], open: open.has(id) }), null, { 'data-fold-part': id });
+    el.addEventListener('toggle', () => { if (el.open) open.add(id); else open.delete(id); });
+    for (const kind of ['input', 'click']) el.addEventListener(kind, () => { words.textContent = summary(); });
+    return el;
+  }
+
+  function toolTicks(key, groups, offered, allowed) {
+    const names = [...new Set([...offered, ...allowed])], known = groups.flatMap(([, words]) => Object.keys(words));
+    const tick = (name, words) => labelled(M3.checkbox({ checked: allowed.includes(name), label: words || name, onChange: (on) => { if (on) allowed.push(name); else allowed.splice(allowed.indexOf(name), 1); } }),
+      h('span', { class: 'flex min-w-0 flex-col' }, h('span', { text: words || name }), words && h('span', { class: 'font-mono text-label-small text-on-surface-variant', text: name })), { 'data-chip': name });
+    const rest = Object.fromEntries(names.filter((n) => !known.includes(n)).map((n) => [n, '']));
+    return h('div', { class: 'flex flex-col gap-3', 'data-chips': key }, [...groups, ['Other', rest]].map(([title, words]) => {
+      const rows = Object.keys(words).filter((n) => names.includes(n));
+      return rows.length ? h('div', { role: 'group', 'aria-label': title }, h('div', { class: 'text-label-medium-emphasized text-on-surface-variant', text: title }),
+        h('div', { class: 'st-tools' }, rows.map((n) => tick(n, words[n])))) : null;
+    }));
+  }
+  function stepTools(s) {
+    const fromClaude = [...Object.keys(CLAUDE_TOOLS[0][1]), ...SS.cat.steps.flatMap((x) => x.step.tools || [])];
+    return stepFold('tools', 'Tools', () => `${s.tools.length} from Claude Code, ${s.app_tools.length} from ai_sloth`,
+      'What the session can do by itself. While May change code is off, a change to the task\'s code is refused whatever is ticked here.',
+      toolTicks('tools', CLAUDE_TOOLS, fromClaude, s.tools), toolTicks('app-tools', APP_TOOLS, SS.cat.app_tools, s.app_tools));
+  }
+
+  function stepSkills(st, s) {
+    const mine = s.user_skills || [], typing = '[data-chips="skills"] textarea';
+    const change = (then) => () => { then(); paintAt(typing); };
+    const chip = (n, list, detail) => withId(M3.inputChip({ label: n, detail, onRemove: change(() => list.splice(list.indexOf(n), 1)) }), null, { 'data-chip': n });
+    const add = withId(M3.iconButton({ icon: 'add', label: 'Add an installed skill', onClick: () => M3.menu({ label: 'Add a skill', choices: true,
+      items: SS.cat.skills.filter((n) => !s.skills.includes(n)).map((n) => ({ label: n, value: n, onClick: change(() => s.skills.push(n)) })) }).open(add) }), null, { 'data-add-chip': 'skills' });
+    const box = withId(M3.chipField({ label: 'Skills', value: st.skillText, onInput: (v) => { st.skillText = v; }, end: add,
+      chips: [...s.skills.map((n) => chip(n, s.skills)), ...mine.map((n) => chip(n, mine, 'you install it'))] }), null, { 'data-chips': 'skills' });
+    box.input.placeholder = 'A skill you install yourself';
+    box.input.addEventListener('keydown', (e) => {
+      const n = box.input.value.trim();
       if (e.key !== 'Enter' || !n) return;
       e.preventDefault();
-      const list = cat.skills.includes(n) ? s.skills : (s.user_skills ||= []);
+      const list = SS.cat.skills.includes(n) ? s.skills : (s.user_skills ||= []);
       if (!list.includes(n)) list.push(n);
-      paint();
-      document.querySelector('#view-settings [data-chips="skills"] textarea')?.focus();
+      st.skillText = '';
+      paintAt(typing);
     });
-    const reaching = cat.guidelines.filter((g) => !st.map[stem(g)] || st.map[stem(g)].includes(me));
-    const guides = pickChips('guidelines', reaching, { words: stem, choices: cat.guidelines.filter((g) => st.map[stem(g)]), add: 'Add a guideline',
-      note: (g) => (st.map[stem(g)] ? null : 'every step'), locked: (g) => !st.map[stem(g)] || st.map[stem(g)].join() === me,
-      onAdd: (g) => redo(() => { st.map[stem(g)] = [...st.map[stem(g)], me]; })(), onRemove: (g) => redo(() => { st.map[stem(g)] = st.map[stem(g)].filter((x) => x !== me); })() });
-    const models = [...new Set([s.model, ...cat.steps.map((x) => x.step.model)].filter(Boolean))];
+    return stepFold('skills', 'Skills', () => `${s.skills.length + mine.length}`, 'Ready-made ways of working that the session uses in this step.', box);
+  }
+
+  function stepGuides(st) {
+    const me = st.id || NEW_ID, { guidelines } = SS.cat, stepsOf = (g) => st.map[stem(g)];
+    const reaching = guidelines.filter((g) => !stepsOf(g) || stepsOf(g).includes(me)), onlyHere = (g) => stepsOf(g)?.join() === me;
+    const change = (g, ids) => { st.map[stem(g)] = ids; paintAt('[data-fold-part="guidelines"] summary'); };
+    const chips = pickChips('guidelines', reaching, { words: stem, choices: guidelines.filter(stepsOf), add: 'Add a guideline',
+      note: (g) => (!stepsOf(g) ? 'every step' : onlyHere(g) ? 'only this step' : null), locked: (g) => !stepsOf(g) || onlyHere(g),
+      onAdd: (g) => change(g, [...stepsOf(g), me]), onRemove: (g) => change(g, stepsOf(g).filter((x) => x !== me)) });
+    return stepFold('guidelines', 'Guidelines', () => `${reaching.length}`,
+      'Your rules that sessions of this step follow. One marked "every step" or "only this step" is changed on its own page in Rules, with Used in.', chips);
+  }
+
+  function stepWords(s, own) {
+    const paragraphs = [s.instruction].flat().join('\n\n');
+    const instruction = (name, rows) => stepBox('instruction', name, paragraphs, (v) => { s.instruction = v.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean); }, { rows });
+    const custom = (name) => stepBox('custom', name, s.custom_instruction || '', (v) => { s.custom_instruction = v; }, { rows: 3, placeholder: 'Such as: check the error messages too.' });
+    if (own) {
+      return [stepPart('Instructions', 'What a session of this step is told to do.', instruction('Instructions', 6)),
+        stepFold('words', 'Extra instructions', () => (s.custom_instruction?.trim() ? 'Yours' : 'None'), 'Added after the instructions above.', custom('Extra instructions'))];
+    }
+    return [stepPart('Your own instructions', 'Added after ai_sloth\'s instruction. Write here what you want done differently.', custom('Your own instructions')),
+      stepFold('words', 'ai_sloth\'s instruction', () => plural([s.instruction].flat().filter(Boolean).length, 'paragraph'),
+        'What ai_sloth already tells the session. Change it only to replace those words; to add to them, use Your own instructions.', instruction('ai_sloth\'s instruction', 12))];
+  }
+
+  const KINDS = { builder: 'Builder: thinks, may change code', tester: 'Tester: runs cases, never changes code' };
+  const stepKind = (s) => stepFold('kind', 'Kind', () => capital(s.kind), 'A label only. The May change code switch decides what the session may do.',
+    select(s.kind, s.kind === 'app' ? [['app', 'Done by the app']] : Object.entries(KINDS), (v) => { s.kind = v; paintAt('[data-fold-part="kind"] [aria-haspopup]'); }, { disabled: s.kind === 'app', 'aria-label': 'Kind' }));
+  const stepRuns = (s) => stepPart('How it runs', 'What a new session starts with. You can still change it when you start one.',
+    h('div', { class: 'flex gap-3' },
+      field('Model', select(s.model, stepModels(s.model), (v) => { s.model = v; }, { 'aria-label': 'Model', 'data-step-model': '' }), 'flex-1'),
+      field('Effort', select(s.effort, STEP_EFFORTS, (v) => { s.effort = v; }, { 'aria-label': 'Effort' }), 'flex-1')),
+    labelled(M3.switchControl({ selected: s.may_change_code, label: 'May change code', onChange: (v) => { s.may_change_code = v; } }), 'May change code', { 'data-may-change-code': '' }));
+
+  function stepActions(r) {
     const more = r && withId(M3.iconButton({ icon: 'more_vert', label: 'More actions', onClick: () => M3.menu({ label: `Actions on ${r.step.name}`, items: [
       r.removed ? { label: 'Put back', icon: 'undo', value: 'put-back', onClick: () => putBack(r) }
         : r.made_by === 'user' && !r.edited ? { label: 'Delete', icon: 'delete', value: 'delete', onClick: () => askDelete(r) } : { label: 'Remove', icon: 'delete', value: 'remove', onClick: () => removeStep(r) },
       r.edited && { label: 'Reset to shipped', icon: 'restart_alt', value: 'reset', onClick: () => askReset(r) }].filter(Boolean) }).open(more) }), null, { 'data-step-more': '' });
-    return h('div', { class: 'st-edit flex flex-col gap-4', 'data-step-editor': st.id || 'new', onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveStep(); } },
-      h('div', { class: 'flex gap-3' }, withId(text('name', 'Name', s.name, (v) => { s.name = v; }, { maxlength: 40 }), null, { class: 'min-w-0 flex-1' }),
-        field('Kind', select(s.kind, app ? [['app', 'Done by the app']] : [['builder', 'Builder: thinks, may change code'], ['tester', 'Tester: runs cases, never changes code']],
-          (v) => { s.kind = v; }, { disabled: app, 'aria-label': 'Kind' }), 'w-72')),
-      text('goal', 'Goal', s.goal, (v) => { s.goal = v; }, { rows: 2 }),
-      text('instruction', 'Instruction', [s.instruction].flat().join('\n\n'), (v) => { s.instruction = v.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean); }, { rows: 6 }),
-      text('custom', 'Your own instructions', s.custom_instruction || '', (v) => { s.custom_instruction = v; }, { rows: 3 }),
-      field('Skills', skills),
-      field('Guidelines', guides),
-      app ? null : h('div', { class: 'flex flex-col gap-2', 'data-permissions': '' }, h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Permissions' }),
-        labelled(M3.switchControl({ selected: s.may_change_code, label: 'May change code', onChange: (v) => { s.may_change_code = v; } }), 'May change code', { 'data-may-change-code': '' }),
-        field('Tools it may use', listChips('tools', s.tools, [...new Set([...HARNESS_TOOLS, ...cat.steps.flatMap((x) => x.step.tools || [])])], 'Add a tool')),
-        field('ai_sloth tools', listChips('app-tools', s.app_tools, cat.app_tools, 'Add an ai_sloth tool'))),
-      app ? null : h('div', { class: 'flex gap-3' },
-        field('Model', select(s.model, models.map((m) => [m, m]), (v) => { s.model = v; }, { 'aria-label': 'Model' }), 'flex-1'),
-        field('Effort', select(s.effort, SS.data.efforts.map((e) => [e, capital(e)]), (v) => { s.effort = v; }, { 'aria-label': 'Effort' }), 'flex-1')),
-      text('done', 'Done when (one per line)', s.done_when.join('\n'), (v) => { s.done_when = lines(v); }, { rows: 3 }),
+    return h('div', { class: 'st-actions' }, more, h('span', { class: 'ml-auto' }),
+      withId(M3.button({ label: 'Cancel', variant: 'text', onClick: closeStep }), null, { 'data-step-cancel': '' }),
+      withId(M3.button({ label: 'Save', variant: 'filled', icon: 'check', onClick: saveStep }), null, { 'data-step-save': '' }));
+  }
+
+  function stepEditor() {
+    const st = SS.step, s = st.draft, r = st.row, app = s.kind === 'app';
+    const [words, extraWords] = stepWords(s, st.isNew || (r.made_by === 'user' && !r.edited));
+    const saveOnCtrlEnter = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveStep(); } };
+    return h('div', { class: 'st-edit', 'data-step-editor': st.id || 'new', onkeydown: saveOnCtrlEnter },
+      stepPart('What it is for', 'The session works towards this goal, and says so when a request goes against it.',
+        stepText('name', 'Name', s.name, (v) => { s.name = v; }, { maxlength: 40 }),
+        stepText('goal', 'Goal', s.goal, (v) => { s.goal = v; }, { rows: 3 })),
+      app ? null : stepRuns(s),
+      words,
+      h('div', { class: 'flex flex-col gap-2' }, h('div', { class: 'text-label-medium text-on-surface-variant', text: 'Rarely changed' }),
+        extraWords,
+        stepFold('done', 'Done when', () => plural(s.done_when.length, 'condition'), 'What must be true before the session hands over, one per line. It never stops you.',
+          stepBox('done', 'Done when, one per line', s.done_when.join('\n'), (v) => { s.done_when = lines(v); }, { rows: 5 })),
+        app ? null : stepTools(s), stepSkills(st, s), stepGuides(st), stepKind(s)),
       st.said ? h('div', { class: 'st-said bad', role: 'alert', text: st.said }) : null,
-      h('div', { class: 'st-actions' }, more, h('span', { class: 'ml-auto' }),
-        withId(M3.button({ label: 'Cancel', variant: 'text', onClick: redo(() => { SS.step = null; }) }), null, { 'data-step-cancel': '' }),
-        withId(M3.button({ label: 'Save', variant: 'filled', icon: 'check', onClick: saveStep }), null, { 'data-step-save': '' })));
+      stepActions(r));
   }
 
   function pageSteps() {
-    const head = pageHead('Steps', 'Shipped with ai_sloth, edited by you, or yours.');
+    const head = pageHead('Steps', 'The types of session you can start.');
     if (!SS.cat) {
       if (!SS.catLoading) { SS.catLoading = true; loadCatalog().finally(() => { SS.catLoading = false; }); }
       return [head, M3.loadingBlock('Reading the steps…')];
@@ -336,10 +433,11 @@ const Settings = (() => {
 
   function paint() {
     if (!SS.data) return;
+    const scrolled = SS.shown === SS.page ? $('#view-settings .st-main')?.scrollTop : 0;
     remember();
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'connections';
-    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '' })),
+    const links = (pages, label) => M3.list({ label, roomy: true, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '' })),
       onSelect: (id) => { if (id !== SS.page) showPage(id); } });
     const showPage = (id) => { turnTo(id); paint(); };
     const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
@@ -358,6 +456,7 @@ const Settings = (() => {
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);
     if (bar && said) bar.lastChild.replaceWith(said);
+    $('#view-settings .st-main').scrollTop = scrolled || 0;
     markSave();
     Tabs.paint();
     Trail.visit();

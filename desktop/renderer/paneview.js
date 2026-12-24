@@ -80,7 +80,7 @@ const Panes = (() => {
   const watch = new ResizeObserver(later);
   watch.observe(box);
   box.addEventListener('click', () => { if (!moving) drawn = new Map(shown.map((g) => [g, g.offsetHeight])); }, true);
-  const loaders = {}, running = new Set();
+  const loaders = {}, firstWith = (load) => Object.keys(loaders).find((n) => loaders[n] === load);
   const named = (name) => `#side-scroll .group:is([data-group="${name}"], [data-group^="${name}:"])`;
   const tool = (name, cls, size) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', size }), null, { class: cls, 'data-refresh': name });
   function addTool(g) {
@@ -95,17 +95,17 @@ const Panes = (() => {
     for (const name of [names].flat()) document.querySelectorAll(named(name)).forEach(addTool);
   }
   async function reload(name) {
-    const load = loaders[name], same = Object.keys(loaders).filter((n) => loaders[n] === load);
-    if (!load || running.has(load)) return;
-    running.add(load);
+    const load = loaders[name];
+    if (load) await once(`reload:${firstWith(load)}`, () => loadOnce(load));
+  }
+  async function loadOnce(load) {
+    const same = Object.keys(loaders).filter((n) => loaders[n] === load);
     const work = Promise.all([Promise.resolve().then(load), new Promise((done) => setTimeout(done, 400))]);
     same.forEach((n) => document.querySelectorAll(`[data-refresh="${n}"]`).forEach((b) => M3.busyWhile(b, work.catch(() => {}))));
     try {
       await work;
     } catch (e) {
       said(same, String(e?.message || e));
-    } finally {
-      running.delete(load);
     }
   }
   function said(names, error) {

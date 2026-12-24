@@ -223,7 +223,7 @@ module.exports = (step, T) => {
     await drop(`{ key: 'shell:${b}', from: S.layout.focus }`, a);
     await T.until('B back in the panel before A, out of the editor', `!Layout.groupOf(S.layout, 'shell:${b}') && JSON.stringify(shellTabs().map(shellName)) === '${JSON.stringify([c, b, a])}'`);
     await T.until('B live in the panel, its text shown', `Panel.shown() === 'term:${b}' && S.terms.get('${b}')?.live && (frameOf('${b}').contentWindow.termText?.() || '').includes('A DRAGGED SHELL')`, 8000);
-    assert.ok((await T.js('return window.sloth.shells.list()')).includes(b), 'B was not ended');
+    assert.ok((await T.js('return window.sloth.shells.list()')).here.includes(b), 'B was not ended');
     await T.shot('w55-panel-drag');
     await T.js(`D.drag = { key: 'file:README.md', from: S.layout.focus }; const t = document.querySelector('#panel-tabs [data-panel="term:${a}"]'); const e = new DragEvent('dragover', { bubbles: true, cancelable: true }); t.dispatchEvent(e); window.w55 = e.defaultPrevented; endDrag()`);
     assert.equal(await T.js('return window.w55'), false, 'a file is not taken by the panel');

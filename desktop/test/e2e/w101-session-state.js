@@ -83,13 +83,21 @@ module.exports = (step, T) => {
     await T.js(`hideSession('${T.SESSION}')`);
   });
 
-  step('W101 the highlight of a picked row ends with its words; a long name stays inside the list, a row with something at its end keeps the full width', async () => {
-    const widths = await T.js(`const box = document.body.appendChild(M3.h('div', { style: { position: 'fixed', inset: '0 auto auto 0', width: '280px' } }));
-      const list = box.appendChild(M3.list({ label: 'w101', items: [{ id: 'a', label: 'tdd', icon: 'bolt' }, { id: 'b', label: 'a very long name '.repeat(8), icon: 'bolt' }, { id: 'c', label: 'c', trailing: M3.h('span', { text: '3' }) }] }));
-      const width = (id) => { list.select(id); return Math.round(list.querySelector('[data-id="' + id + '"]').getBoundingClientRect().width); };
-      const out = ['a', 'b', 'c'].map(width); box.remove(); return out;`);
-    assert.ok(widths[0] < 100, `a short name has a short highlight: ${widths[0]} px`);
-    assert.deepEqual(widths.slice(1), [264, 264]);
+  step('W101 the highlight of a picked row starts at its indent and runs to the right edge, whatever the length of its name', async () => {
+    const edges = await T.js(`const box = document.body.appendChild(M3.h('div', { style: { position: 'fixed', inset: '0 auto auto 0', width: '280px' } }));
+      const list = box.appendChild(M3.list({ label: 'w101', tree: true, items: [{ id: 'a', label: 'pack', folder: true, expanded: true }, { id: 'b', label: 'tdd', depth: 1 }, { id: 'c', label: 'a very long name '.repeat(8), depth: 1 }] }));
+      const edge = (id) => { list.select(id); const r = list.querySelector('[data-id="' + id + '"]').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; };
+      const out = ['a', 'b', 'c'].map(edge); box.remove(); return out;`);
+    assert.deepEqual(edges, [[8, 272], [24, 272], [24, 272]]);
+    await T.openTab('code');
+    await T.until('a file', `!!document.querySelector('.tree .ft-row')`, 8000);
+    const file = await T.js(`const row = document.querySelector('.tree .ft-row'), text = () => Math.round(row.querySelector('.ft-name').getBoundingClientRect().left), end = () => Math.round(row.getBoundingClientRect().right);
+      row.classList.remove('current'); const plain = [text(), end()]; row.classList.add('current'); return [plain, [text(), end()]];`);
+    assert.deepEqual(file[1], file[0], 'picking a file moves neither its name nor its right edge');
+    await T.shot('w101-files');
+    await T.js(`await Settings.open('steps'); return 1`);
+    await T.sleep(500);
+    await T.shot('w101-settings');
   });
 
   step('W101 the window hears a session stop when the terminal host started after the window did', async () => {

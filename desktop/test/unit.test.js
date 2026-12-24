@@ -858,3 +858,9 @@ test('the login shell prints every variable, line breaks too, with what macOS an
     assert.ok(out.split('\0').includes('TWO=a\nb=c'), platform);
   }
 });
+
+test('Restart accepts the same model names as the engine', () => {
+  const engine = source('../../skill/scripts/claude_models.py'), families = engine.match(/FAMILIES = \((.*)\)/)[1].replace(/[" ]/g, '').split(',');
+  const full = engine.match(/FULL_NAME = re\.compile\(r"(.*)"\)/)[1];
+  assert.ok(source('../main.js').includes(`/^(${families.join('|')}|${full})$/`));
+});

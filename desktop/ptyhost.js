@@ -9,6 +9,8 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const SCROLLBACK = 5000;
 // A redraw clears the working line for a few milliseconds before it writes it again.
 const IDLE_FOR = 500;
+// Claude Code drops what is typed before it turns pasting on; one that never does is typed to after this long.
+const INPUT_LIMIT = 15000;
 const WORKING = /(esc|ctrl\+c) to interrupt/i;
 const KEYS = { enter: '\r', esc: '\x1b', tab: '\t', space: ' ', backspace: '\x7f', up: 'A', down: 'B', right: 'C', left: 'D' };
 
@@ -67,6 +69,13 @@ class Host {
     if (t.status === 'idle') this.changed(t.name);
   }
 
+  async inputOpen(t) {
+    if (this.info(t).agent !== 'claude-code') return;
+    const late = setTimeout(t.takesInput, INPUT_LIMIT);
+    await t.input;
+    clearTimeout(late);
+  }
+
   watch(conn) {
     this.watchers.add(conn);
     conn.onClose = () => this.watchers.delete(conn);
@@ -100,14 +109,16 @@ class Host {
     const t = { name, argv, cwd, labels: labels || {}, term, serialize, proc: p, pid: p.pid, state: 'live', status: 'idle', exitCode: null,
       created: new Date().toISOString(), clients: new Set() };
     t.firstScreen = new Promise((r) => { t.sawScreen = r; });
+    t.input = new Promise((r) => { t.takesInput = r; });
     this.terms.set(name, t);
-    p.onData((d) => { term.write(d, () => { this.flipped(t); this.firstDrawn(t); }); for (const c of t.clients) c.send({ o: d }); });
+    p.onData((d) => { term.write(d, () => { this.flipped(t); this.firstDrawn(t); if (term.modes.bracketedPasteMode) t.takesInput(); }); for (const c of t.clients) c.send({ o: d }); });
     p.onExit(({ exitCode }) => {
       Object.assign(t, { state: 'exited', exitCode });
       for (const c of t.clients) { c.send({ x: exitCode }); c.end(); }
       t.clients.clear();
       for (const w of t.waiters || []) w();
       t.sawScreen();
+      t.takesInput();
       this.changed(name);
       // On Windows node-pty keeps a thread for each ended terminal until it is told to end it.
       if (WINDOWS) end(t);
@@ -136,6 +147,8 @@ class Host {
 
   async send({ name, text }) {
     const t = this.live(name);
+    await this.inputOpen(t);
+    this.live(name);
     t.proc.write(t.term.modes.bracketedPasteMode ? `\x1b[200~${text}\x1b[201~` : String(text));
     await new Promise((r) => setTimeout(r, 60));
     if (t.state === 'live') t.proc.write('\r');

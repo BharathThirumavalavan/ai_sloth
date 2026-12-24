@@ -54,6 +54,11 @@ async function bringSessionsBack() {
   const { away } = await api.sessionsAway(), back = [];
   away.forEach((role) => RESUME.going.add(role));
   paintSessionState();
-  for (const role of away) if ((await resumeSession(role)).ok) back.push(role);
+  for (const role of away) {
+    // A restart ends the terminal first, so one that came up meanwhile is left alone.
+    if (!(await api.sessionsAway()).away.includes(role)) { RESUME.going.delete(role); continue; }
+    if ((await resumeSession(role)).ok) back.push(role);
+  }
+  paintSessionState();
   if (back.length && back.length === away.length) status(`Resumed with their history: ${back.map(roleName).join(', ')}.`);
 }

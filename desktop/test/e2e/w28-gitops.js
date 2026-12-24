@@ -441,7 +441,7 @@ module.exports = (step, T) => {
     await T.until('the repository read', `!!document.querySelector('#grp-repos [data-repo-menu]')`, 10000);
     await T.sleep(1000);
     assert.equal(await T.js(`return document.querySelectorAll('#side-scroll .group:is([data-group="changes"], [data-group="repos"]) [data-refresh]').length`), 0, 'no second Refresh on the section headers');
-    await T.js(`window.w28ScmRefresh = Scm.refresh; Scm.refresh = () => {}`);
+    await T.js(`window.w28Scm = { ...Scm }; Scm.refresh = Scm.refreshCached = () => Promise.resolve()`);
     try {
       fs.writeFileSync(outside, 'outside\n');
       await T.sleep(1500);
@@ -464,7 +464,7 @@ module.exports = (step, T) => {
         && !${row} && document.querySelectorAll('#grp-repos [data-repo-menu]').length === 1`, 10000);
     } finally {
       readable();
-      await T.js(`Scm.refresh = window.w28ScmRefresh`);
+      await T.js(`Object.assign(Scm, window.w28Scm)`);
     }
   });
 
