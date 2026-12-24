@@ -15,6 +15,7 @@ The chat is the main module: every other area serves it. Rank work by its effect
 | `desktop/` | The window: `main.js`, `bridge.py`, `preload.js`, `ptyhost.js`, `renderer/`, `test/`, `tools/` |
 | `desktop/renderer/` | The page: plain global scripts, `index.html`, CSS, `tw.src.css` (built into `tailwind.css`) |
 | `desktop/renderer/components/` | `window.M3`: the Material components, `theme.css`, `gallery.html` |
+| `desktop/inspector/` | Inspect and tour modes, kept apart from the app: `ai_sloth --inspect`. To show the user a change, write a tour; to read their notes, `ai_sloth --inspect list`. See its [README](desktop/inspector/README.md) |
 | `skill/` | The engine: `scripts/` (`group.py` and the Python beside it, `test_*`), `roles/`, `steps/` (session types), `notepads/` |
 | `docs/` | Setup, architecture, storage, backend, releasing |
 | `python/` | The bundled Python, built by `desktop/tools/build_python.py` |

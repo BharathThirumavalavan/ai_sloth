@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).with_name("code-rules.baseline.json")
-SOURCES = ("skill/scripts/*.py", "desktop/*.py", "desktop/test/*.py", "desktop/tools/*.py")
+SOURCES = ("skill/scripts/*.py", "desktop/*.py", "desktop/inspector/*.py", "desktop/test/*.py", "desktop/tools/*.py")
 MAX_FUNCTION_LINES = 60
 MAX_FILE_LINES = 1000
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)

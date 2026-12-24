@@ -31,6 +31,7 @@ from task_record import TaskRecord
 HERE = Path(__file__).resolve().parent
 LOG = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "ai_sloth/desktop.log"
 LONGEST_ID = 60
+INSPECT_FLAG = "--ai-sloth-inspect"
 
 
 def refuse_with_usage(message: str) -> None:
@@ -66,7 +67,7 @@ def sandbox_flags() -> list[str]:
     return [] if ready else ["--no-sandbox"]
 
 
-def open_window(group: Path) -> None:
+def open_window(group: Path, inspecting: bool = False) -> None:
     if no_window():
         print("window not opened (AI_SLOTH_NO_WINDOW)")
         return
@@ -74,7 +75,7 @@ def open_window(group: Path) -> None:
     # A terminal inside VS Code passes on its own desktop name, and the window would show VS Code's icon.
     env = {**os.environ, "CHROME_DESKTOP": "ai_sloth.desktop"}
     with LOG.open("ab") as log:
-        subprocess.Popen([os.environ["AI_SLOTH_ELECTRON"], *sandbox_flags(), str(HERE), f"--group={group}"], env=env,
+        subprocess.Popen([os.environ["AI_SLOTH_ELECTRON"], *sandbox_flags(), str(HERE), f"--group={group}", *([INSPECT_FLAG] if inspecting else [])], env=env,
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, **system.detached())
 
 
@@ -170,7 +171,7 @@ def reopen_task(group: Path, folder: str, preset: str) -> None:
     print(f"{'resumed' if stopped else 'opening'} {named(group)} in {folder}")
 
 
-def start(args: list[str]) -> None:
+def start(args: list[str], inspecting: bool = False) -> None:
     words, preset = read_start(args)
     chosen, folder = id_and_folder(words)
     folder = os.path.normpath(Path(current_folder()) / folder)
@@ -181,4 +182,4 @@ def start(args: list[str]) -> None:
         reopen_task(group, folder, preset)
     else:
         make_task(group, folder, preset, full)
-    open_window(group)
+    open_window(group, inspecting)

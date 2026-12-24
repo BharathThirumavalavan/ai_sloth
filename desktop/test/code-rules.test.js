@@ -66,7 +66,8 @@ function countsFor(file, text) {
 function windowFiles() {
   const top = fs.readdirSync(RENDERER);
   const components = fs.readdirSync(path.join(RENDERER, 'components')).map((f) => `components/${f}`);
-  return [...top, ...components].filter((f) => /\.(js|css|html)$/.test(f) && !VENDORED.test(path.basename(f)));
+  const inspector = ['card.js', 'page.js', 'tour/panel.js'].map((f) => `../inspector/${f}`);
+  return [...top, ...components, ...inspector].filter((f) => /\.(js|css|html)$/.test(f) && !VENDORED.test(path.basename(f)));
 }
 
 function currentCounts() {

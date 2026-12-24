@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SHIPPED = [ROOT / "skill", *(ROOT / "desktop" / part for part in ("renderer", "main.js", "preload.js", "ptyhost.js", "package.json")),
+SHIPPED = [ROOT / "skill", *(ROOT / "desktop" / part for part in ("renderer", "inspector", "main.js", "preload.js", "ptyhost.js", "package.json")),
            *(ROOT / "desktop").glob("*.py")]
 TEXT = {".py", ".js", ".json", ".md", ".html", ".css", ".sh", ".txt", ".toml", ".yml"}
 PRIVATE = re.compile(r"zuper|agent[ -]smith|bharath|\bpla-\d|\.claude/readable|/home/[a-z]+/|poteto-mode/", re.I)

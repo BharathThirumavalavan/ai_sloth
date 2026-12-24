@@ -7,6 +7,12 @@ Each session has a type (Plan, Build, Review ...) and its own chat; you start on
                                  A task already there: the window opens on it, and its stopped sessions come back.
                                  The preset says which outside tools its sessions may use.
   ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
+  ai_sloth --inspect [folder]    open the window to review it: ctrl+shift+i freezes the screen; point at a part or draw on
+                                 it, and say what should change. Submit review saves one report
+  ai_sloth --inspect list [--all]   your open notes, each with its place and its picture (--all: the done ones too)
+  ai_sloth --inspect done <n> ...   mark notes as fixed
+  ai_sloth --inspect tour [file] [part ...]   watch changes part by part and answer Right or Wrong; saves a report
+                                 (a source copy only; desktop/inspector/README.md says how to write one)
   ai_sloth ls                    every task: its sessions' state and its folder
   ai_sloth status [id]           one task: each session's type, model, state and Claude session id
   ai_sloth open [id]             open the window again (quitting the app stops the sessions; start resumes them)
