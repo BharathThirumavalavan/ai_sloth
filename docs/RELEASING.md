@@ -37,9 +37,10 @@ system and one kind of processor, so each package is built on a computer of its 
 The AppImage needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04); without it, run it with `APPIMAGE_EXTRACT_AND_RUN=1`. The
 macOS app is signed ad hoc and the Windows installer is not signed; [Setting up](SETUP.md) says how to open them.
 
-On GitHub, the workflow `packages.yml` builds both macOS packages and the Windows installer when a version tag is
-pushed or when someone starts it by hand, which GitHub offers once the file is on `main`. They are downloads on that
-run's page; nothing is published. The workflow `tests.yml` runs every test on Linux, macOS and Windows on each push.
+On GitHub, the workflow `packages.yml` builds both macOS packages, the Windows installer and the Linux AppImage when a
+version tag is pushed or when someone starts it by hand, which GitHub offers once the file is on `main`. They are
+downloads on that run's page. For a version tag it also puts the Windows and Linux files on a draft release, which
+nobody else sees until you publish it. The workflow `tests.yml` runs every test on Linux, macOS and Windows on each push.
 
 ## Making a version
 
@@ -49,6 +50,8 @@ run's page; nothing is published. The workflow `tests.yml` runs every test on Li
 3. Add its entry at the top of `CHANGELOG.md`: the date and what changed, in words a user understands.
 4. Commit both with the message `Version <version>`.
 5. Tag that commit `v<version>` and push the commit and the tag.
+6. When the Packages run ends, open the draft on GitHub's Releases page, install and open each file once, then choose
+   Publish release.
 
 ## Moving a stage on
 

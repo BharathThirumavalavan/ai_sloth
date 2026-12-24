@@ -5,21 +5,21 @@ module.exports = (step, T) => {
   const DIALOG = `document.querySelector('[data-scm-dialog="chat-new"]')`;
   const onScreen = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`;
 
-  step('W69 with no session the chat says how to start one with the + in Sessions, and the message box is off', async () => {
+  step('W69 with no session the chat tab closes and the empty window says how to start one with the + in Sessions; the words go once a session runs', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
     const j = JSON.parse(was);
     try {
       fs.writeFileSync(gj, JSON.stringify({ ...j, front: 'ai_sloth', agents: Object.fromEntries(Object.entries(j.agents || {}).filter(([, a]) => !a?.helper)) }));
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
-      await T.until('no session open, the empty state shown', `S.chatWith === null && !document.querySelector('#chat-empty').hidden`, 8000);
-      assert.deepEqual(await T.js(`const e = document.querySelector('#chat-empty'); return [e.textContent, msg.disabled, msg.placeholder, document.querySelector('#send')?.disabled, !!e.querySelector('button'), document.querySelectorAll('#grp-chats [data-chat]').length, ${onScreen('#chat-new')}, ${onScreen('#chat-empty')}]`),
-        ['forumNo session runningStart one with + in Sessions.', true, 'Start a session with + in Sessions to write here.', true, false, 0, true, true],
-        'the title and the way to start, no second start button, the box off with a hint; the + is on screen');
+      await T.until('no session open, no chat tab', `S.chatWith === null && !document.querySelector('#view-chat').getClientRects().length`, 8000);
+      assert.deepEqual(await T.js(`const e = document.querySelector('[data-no-session]'); return [e.textContent, e.getClientRects().length > 0, document.querySelectorAll('#grp-chats [data-chat]').length, ${onScreen('#chat-new')}, ${onScreen('[data-no-session]')}]`),
+        ['No session running. Start one with + in Sessions.', true, 0, true, true], 'the way to start, in place of the chat; the + is on screen');
       await T.shot('w69-no-session');
     } finally {
       fs.writeFileSync(gj, was);
       await T.js('return readTeam()');
     }
+    await T.until('a session runs again: the words are gone', `!document.querySelector('[data-no-session]')?.getClientRects().length`, 8000);
   });
 
   const pickType = async (id) => {
@@ -50,7 +50,7 @@ module.exports = (step, T) => {
       await T.until('the start dialog, no menu of types', `!!${DIALOG}?.querySelector('#chat-new-type') && !document.querySelector('[role=menu]')`, 10000);
       assert.deepEqual(await T.js(`const d = ${DIALOG}; return [d.querySelector('h2, [class*=headline]')?.textContent.trim() || d.textContent.slice(0, 40), d.querySelector('button[id^="chat-new"], input') === d.querySelector('#chat-new-type'), ['Left empty', 'You talk to it directly', 'It reads the code', 'It changes code only'].some((w) => d.textContent.includes(w)), !!d.querySelector('#chat-new-after'), ${onScreen('[data-scm-dialog="chat-new"] button, [data-scm-dialog="chat-new"] input')}]`),
         ['New session', true, false, false, true], 'headline New session, Type is the first field, no helper sentences, no Start from with no handoff yet; every field and button on screen');
-      assert.deepEqual(await T.js(readDialog), ['Type', 'Model', 'Effort', 'false', '', 'Pick a type', true], 'nothing picked: the main button is off and says what is missing');
+      assert.deepEqual(await T.js(readDialog), ['TypePick a type', 'ModelSonnet', 'EffortMedium', 'false', '', 'Pick a type', true], 'nothing picked: the main button is off and says what is missing');
       await T.shot('w70-start-dialog');
       await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
       await T.until('the Type menu', `!!document.querySelector('[role=menu] [data-value="plan"]')`, 10000);
@@ -97,6 +97,7 @@ module.exports = (step, T) => {
     const write = `import handoffs, sys
 h, _ = handoffs.headings()
 print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change the reminder to read the current technician." for x in h["file_sections"]}}))`;
+    fs.writeFileSync(statesFile, JSON.stringify({ ...JSON.parse(statesWere), chat1: 'idle', chat2: 'idle' }));
     let started = null;
     try {
       const said = fx.python(['-c', write, fx.g], { cwd: path.join(__dirname, '../../../skill/scripts') });
@@ -114,7 +115,7 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.click(`${CARD} [data-handoff-send]`);
       await T.until('the Send to menu', `!!document.querySelector('[role=menu] [data-value="chat:chat2"]')`, 10000);
       assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`),
-        ['New session…', 'Build, running'],
+        ['New session…', 'Build, idle'],
         'a new session, or the session that is already running; never back to the Plan session itself');
       assert.ok(await T.js(`return ${onScreen('[role=menu] [role=menuitem]')}`), 'every row of the menu is on screen');
       await T.shot('w71-send-menu');
@@ -200,7 +201,7 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.until('the new session picked', `/^chat\\d+$/.test(S.chatWith) && !['chat1', 'chat2'].includes(S.chatWith)`, 20000);
       started = await T.js('return S.chatWith');
       assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents[started].goal, 'the email footer is wrong', 'the new session keeps the item as its goal text');
-      assert.ok(fs.readFileSync(list, 'utf8').includes('- ~~2026-12-16 · Plan: the email footer is wrong~~ a session was started for it'), 'the parked list says a session was started for it');
+      await T.until('the parked list says a session was started for it', async () => fs.readFileSync(list, 'utf8').includes('- ~~2026-12-16 · Plan: the email footer is wrong~~ a session was started for it'), 10000);
       await T.js(`pickChat('chat1'); return 1`);
       await T.sleep(1000);
       assert.equal(await T.js(`return document.querySelectorAll('${CARD}').length`), 0, 'nothing undecided for Plan: no card');
