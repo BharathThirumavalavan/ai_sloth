@@ -3,31 +3,28 @@ HELP = """The skills ai_sloth sessions load, and no others: one folder the user 
 
 <settings folder>/skills/ (settings.skills_dir) holds plugin folders. Every session starts with --setting-sources
 project,local and one --plugin-dir per folder (group.sh launch), never the skills or plugins in ~/.claude. Of these and
-Claude Code's bundled skills it gets only those its team member names in the preset (overrides); the repository's own
-stay. The folder holds:
+Claude Code's bundled skills it gets only those its session type names (overrides); the repository's own stay. The
+folder holds:
   aisloth/    the user's own local skills, and every new one made here; a session calls them aisloth:<name>
   <plugin>/   a copy of an installed plugin (pstack, ponytail) with only the chosen skills; names stay <plugin>:<name>
 Import copies from ~/.claude and never changes anything there. The copies are frozen: import --refresh copies the
-installed version again, the old copy kept in .prev/. The first use imports the skills today's sessions use (TICKED).
+installed version again, the old copy kept in .prev/.
 
-  skills.py list                           every skill by folder, aisloth first, with how many roles name it (JSON)
-  skills.py read <plugin>:<name>           one SKILL.md (JSON)
+  skills.py list                           every skill by folder, aisloth first, then the bundled ones by source (JSON)
+  skills.py read <plugin>:<name>           one SKILL.md, bundled ones too (JSON)
   skills.py save <plugin>:<name>           the text on stdin: front matter checked, written, the old copy kept as SKILL.md.prev
   skills.py new <name>                     aisloth:<name> from the template
-  skills.py remove <plugin>:<name>         moved to .prev/; says which presets still name it
-  skills.py usage <plugin>:<name>          who uses it: the team members that name it, report rules that require it (JSON)
-  skills.py import --list                  what ~/.claude has, the usual ones ticked (JSON)
-  skills.py import [--refresh] [name ...]  copy those (none named: the ticked ones); one already here is kept unless --refresh
-  skills.py builtin                        Claude Code's bundled skills and the roles that turn each on (JSON)
+  skills.py remove <plugin>:<name>         moved to .prev/
+  skills.py import --list                  what ~/.claude has (JSON)
+  skills.py import [--refresh] <name ...>  copy those; one already here is kept unless --refresh
+  skills.py builtin                        Claude Code's bundled skills, each on when a session type names it (JSON)
   skills.py dirs                           the plugin folders, one per line (group.sh launch)
-  skills.py overrides <group folder> <role>  skillOverrides for one session: every skill its member does not name, off (JSON)
-  skills.py mine                           the chat session's plugin folder of the user's own skills (a link to ~/.claude/skills)"""
+  skills.py overrides <group folder> <session>  skillOverrides for one session: every skill its type does not name, off (JSON)"""
 import json
 import os
 import re
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,37 +36,29 @@ SKIP = shutil.ignore_patterns(".git", ".in_use", ".env", ".env.*", "*.env", "cre
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "skill.md"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 FULL = re.compile(r"([a-z0-9][a-z0-9_.-]{0,63}):([a-z0-9][a-z0-9_-]{0,63})")
-TICKED = ("coding-discipline", "ponytail:ponytail","ponytail:ponytail-review", "pstack:poteto-mode", "pstack:how", "pstack:why",
-          "pstack:blast-radius", "pstack:architect", "pstack:unslop", "pstack:thermos", "pstack:thermo-nuclear-review",
-          "pstack:thermo-nuclear-code-quality-review", "pstack:principle-fix-root-causes",
-          "pstack:principle-test-behavior-not-implementation", "pstack:principle-prove-it-works",
-          "pstack:principle-explain-the-number", "pstack:typescript-best-practices")
 
 
 def claude_home():
     return Path(os.environ.get("AI_SLOTH_CLAUDE_HOME", "~/.claude")).expanduser()
 
 
+def claude_state_file() -> Path:
+    home = claude_home()
+    return home / ".claude.json" if "AI_SLOTH_CLAUDE_HOME" in os.environ else home.parent / ".claude.json"
+
+
 def folder():
     d = SET.skills_dir()
-    if not d.exists():
-        d.parent.mkdir(parents=True, exist_ok=True)
-        tmp = Path(tempfile.mkdtemp(prefix=".skills-", dir=d.parent))
-        take(tmp, TICKED)
-        try:
-            tmp.rename(d)
-        except OSError:
-            shutil.rmtree(tmp, ignore_errors=True)
-        rewrite_presets()
     own_plugin(d / OWN)
     return d
 
 
-def own_plugin(p):
+def own_plugin(p, name=OWN):
     if not (p / ".claude-plugin/plugin.json").is_file():
         (p / ".claude-plugin").mkdir(parents=True, exist_ok=True)
         (p / "skills").mkdir(exist_ok=True)
-        (p / ".claude-plugin/plugin.json").write_text(json.dumps({"name": OWN, "description": "The user's own skills for ai_sloth sessions"}, indent=2) + "\n")
+        about = {"name": name, "description": "The user's own skills for ai_sloth sessions"}
+        (p / ".claude-plugin/plugin.json").write_text(json.dumps(about, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def plugins():
@@ -98,6 +87,23 @@ def front(text):
         elif key and line[:1] in (" ", "\t"):
             out[key] = f"{out[key]} {line.strip()}".strip()
     return None
+
+
+def runs_unasked(text: str) -> list[str]:
+    head = front(text) or {}
+    return [*(["runs hooks of its own"] if "hooks" in head else []),
+            *([f"uses without asking: {head['allowed-tools']}"] if head.get("allowed-tools") else []),
+            *(["runs commands when it opens"] if re.search(r"!`[^`]+`", text) else [])]
+
+
+def put(root: Path, name: str, files: Path) -> None:
+    if (root / "skills" / name).exists():
+        backup(root.parent, root.name, name)
+    shutil.move(str(files), root / "skills" / name)
+
+
+def description_of(skill_file: Path) -> str:
+    return (front(skill_file.read_text(encoding="utf-8", errors="replace")) or {}).get("description", "")
 
 
 def skill_dir(full):
@@ -135,8 +141,8 @@ def plugin_shell(root, to):
             shutil.copy2(f, to / "skills" / f.name)
 
 
-def take(dest, names, refresh=False):
-    src, out, shells = sources(), {"copied": [], "kept": [], "missing": []}, set()
+def take(dest, names, refresh=False, src=None):
+    src, out, shells = src or sources(),{"copied": [], "kept": [], "missing": []}, set()
     for n in dict.fromkeys(names):
         if n not in src:
             out["missing"].append(n)
@@ -159,120 +165,59 @@ def take(dest, names, refresh=False):
     return out
 
 
-def rewrite_presets():
-    own = sorted((p.name for p in (SET.skills_dir() / OWN / "skills").glob("*") if (p / "SKILL.md").is_file()), key=len, reverse=True)
-    if not own:
-        return []
-    bare = re.compile(r"(?<![\w:-])(" + "|".join(map(re.escape, own)) + r")(?![\w-])")
-
-    def fix(p):
-        new = json.loads(json.dumps(p))
-        for a in new.get("agents") or []:
-            if isinstance(a, dict) and isinstance(a.get("skills"), list):
-                a["skills"] = [f"{OWN}:{s}" if s in own else s for s in a["skills"]]
-        for r in new.get("report_rules") or []:
-            if isinstance(r, dict) and isinstance(r.get("pattern"), str):
-                r["pattern"] = bare.sub(rf"{OWN}:\1", r["pattern"])
-        return new
-
-    changed = []
-    raw = SET.load(SET.CONFIG, {})
-    if isinstance(raw, dict) and isinstance(raw.get("presets"), dict):
-        kept = {k: fix(v) if isinstance(v, dict) else v for k, v in raw["presets"].items()}
-        if kept != raw["presets"]:
-            changed += [k for k in kept if kept[k] != raw["presets"][k]]
-            SET.write({**raw, "presets": kept})
-    for f in sorted(SET.presets_dir().glob("*/preset.json")):
-        p = SET.load(f, None)
-        if isinstance(p, dict) and fix(p) != p:
-            disk.save(f, json.dumps(fix(p), indent=2) + "\n")
-            changed.append(f.parent.name)
-    return changed
-
-
-def named_by():
-    try:
-        cfg = SET.config()
-    except SET.Wrong:
-        return {}
-    out = {}
-    for name in SET.names(cfg):
-        try:
-            p = SET.preset(name, cfg)
-        except SET.Wrong:
-            continue
-        for a in p["agents"]:
-            for s in a["skills"]:
-                out.setdefault(s, []).append({"preset": name, "role": a["name"]})
-    return out
-
-
-def usage(full):
-    required = []
-    try:
-        names = SET.names(SET.config())
-    except SET.Wrong:
-        names = []
-    for name in names:
-        try:
-            rules = SET.parts_for(name)["report_rules"]
-        except SET.Wrong:
-            continue
-        required += [{"preset": name, "reports": r["reports"], "say": r["say"]} for r in rules if re.search(r["pattern"], full)]
-    return {"skill": full, "named_by": named_by().get(full, []), "required_by": required}
-
-
-def builtin(by=None):
-    by = named_by() if by is None else by
-    return [{"name": n, "on": bool(by.get(n)), "by": by.get(n, [])} for n in SET.BUNDLED_SKILLS]
+def builtin():
+    import steps
+    named = {s for st in steps.load()[0].values() for s in st.get("skills") or []}
+    return [{"name": n, "on": n in named} for n in SET.BUNDLED_SKILLS]
 
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1] / "plugin"
-BUNDLED_PLUGIN = json.loads((PLUGIN_DIR / ".claude-plugin/plugin.json").read_text())["name"]
-
-
-def mine_plugin():
-    p = SET.skills_dir().parent / "chat-plugin"
-    (p / ".claude-plugin").mkdir(parents=True, exist_ok=True)
-    meta = p / ".claude-plugin/plugin.json"
-    if not meta.is_file():
-        meta.write_text(json.dumps({"name": "mine", "description": "The user's own skills (~/.claude/skills), in the ai_sloth chat only"}, indent=2) + "\n")
-    if not (p / "skills").is_symlink():
-        (p / "skills").symlink_to(claude_home() / "skills")
-    return p
+BUNDLED_PLUGIN = json.loads((PLUGIN_DIR / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["name"]
 
 
 def overrides(g, role):
-    agents = (SET.load(Path(g) / "group.json", {}) or {}).get("agents")
-    if not isinstance(agents, dict):
-        return {n: "off" for n in SET.BUNDLED_SKILLS}
-    me = agents.get(role) if isinstance(agents.get(role), dict) else {}
-    if me.get("step"):
-        import steps
-        named = {f"{BUNDLED_PLUGIN}:{s.rsplit(':', 1)[-1]}" for s in (steps.load()[0].get(me["step"]) or {}).get("skills") or []}
-        own = [f"{BUNDLED_PLUGIN}:{f.parent.name}" for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md"))]
-        every = [*SET.BUNDLED_SKILLS, *own, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
-        return {n: "off" for n in every if n not in named}
-    if "skills" not in me and me.get("member"):
-        me = {"skills": [s for a in agents.values() if isinstance(a, dict) and not a.get("member") and a.get("role") == me.get("role") for s in a.get("skills") or []]}
-    mine = {n for s in me.get("skills") or [] for n in (s, f"{OWN}:{s}")}
-    every = [*SET.BUNDLED_SKILLS, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
-    return {n: "off" for n in every if n not in mine}
+    import additions
+    import steps
+    me = ((SET.load(Path(g) / "group.json", {}) or {}).get("agents") or {}).get(role)
+    step = me.get("step") if isinstance(me, dict) else None
+    named = {n for s in (steps.load()[0].get(step) or {}).get("skills") or [] for n in (f"{BUNDLED_PLUGIN}:{s.rsplit(':', 1)[-1]}", s)}
+    own = [f"{BUNDLED_PLUGIN}:{f.parent.name}" for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md"))]
+    every = [*SET.BUNDLED_SKILLS, *own, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
+    named |= additions.skills_on(Path(g), step)
+    return {n: "off" for n in [*every, *additions.skills_here(Path(g))] if n not in named}
+
+
+def bundled():
+    import steps
+    src = json.loads((PLUGIN_DIR / "skills/sources.json").read_text(encoding="utf-8"))
+    rows = {r["name"]: r["source"] for r in src["skills"]}
+    types = [(s.get("name") or i, s.get("icon") or "chat_bubble", s.get("skills") or []) for i, s in steps.offered().items()]
+    out = {k: [] for k in src["sources"]}
+    for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md")):
+        n, full = f.parent.name, f"{BUNDLED_PLUGIN}:{f.parent.name}"
+        out.setdefault(rows.get(n, "ai_sloth"), []).append({
+            "name": n, "full": full, "description": description_of(f), "file": str(f),
+            "types": [{"name": t, "icon": i} for t, i, named in types if n in named or full in named]})
+    return [{"source": k, "skills": v} for k, v in out.items() if v]
+
+
+def bundled_dir(full):
+    m = FULL.fullmatch(full or "")
+    d = PLUGIN_DIR / "skills" / m[2] if m and m[1] == BUNDLED_PLUGIN else None
+    return d if d and (d / "SKILL.md").is_file() else None
 
 
 def listing():
     d = folder()
-    by = named_by()
     out = []
     for p in plugins():
         rows = []
         for f in sorted((p / "skills").glob("*/SKILL.md")):
             full = f"{p.name}:{f.parent.name}"
-            rows.append({"name": f.parent.name, "full": full, "description": (front(f.read_text(errors="replace")) or {}).get("description", ""),
-                         "file": str(f), "roles": len({(u["preset"], u["role"]) for u in by.get(full, [])})})
+            rows.append({"name": f.parent.name, "full": full, "description": description_of(f), "file": str(f)})
         out.append({"plugin": p.name, "folder": str(p), "skills": rows})
     out.sort(key=lambda x: (x["plugin"] != OWN, x["plugin"]))
-    return {"folder": str(d), "plugins": out, "builtin": builtin(by)}
+    return {"folder": str(d), "plugins": out, "bundled": bundled(), "builtin": builtin()}
 
 
 def save(full, text):
@@ -300,7 +245,7 @@ def new(name):
     if d.exists():
         return {"problems": [f"There is already a skill {OWN}:{name}."]}
     d.mkdir(parents=True)
-    (d / "SKILL.md").write_text(TEMPLATE.read_text().replace("{name}", name))
+    (d / "SKILL.md").write_text(TEMPLATE.read_text(encoding="utf-8").replace("{name}", name), encoding="utf-8", newline="\n")
     return {"made": f"{OWN}:{name}", "file": str(d / "SKILL.md")}
 
 
@@ -310,7 +255,7 @@ def remove(full):
         return {"problems": [f"There is no skill {full}."]}
     plugin, skill = full.split(":", 1)
     backup(folder(), plugin, skill)
-    return {"removed": full, "still_named_by": named_by().get(full, [])}
+    return {"removed": full}
 
 
 def main(argv):
@@ -318,25 +263,23 @@ def main(argv):
     if cmd == "list" and not args:
         out = listing()
     elif cmd == "read" and len(args) == 1:
-        d = skill_dir(args[0])
-        out = {"problems": [f"There is no skill {args[0]}."]} if d is None else {"skill": args[0], "file": str(d / "SKILL.md"), "text": (d / "SKILL.md").read_text()}
+        d = skill_dir(args[0]) or bundled_dir(args[0])
+        out = {"problems": [f"There is no skill {args[0]}."]} if d is None else {"skill": args[0], "file": str(d / "SKILL.md"), "text": (d / "SKILL.md").read_text(encoding="utf-8")}
     elif cmd == "save" and len(args) == 1:
         out = save(args[0], sys.stdin.read())
     elif cmd == "new" and len(args) == 1:
         out = new(args[0])
     elif cmd == "remove" and len(args) == 1:
         out = remove(args[0])
-    elif cmd == "usage" and len(args) == 1:
-        out = usage(args[0])
     elif cmd == "import" and args == ["--list"]:
         have = {f"{p.name}:{f.parent.name}" for p in plugins() for f in (p / "skills").glob("*/SKILL.md")}
-        out = [{"name": n, "skill": n if root else f"{OWN}:{n}", "ticked": n in TICKED, "here": (n if root else f"{OWN}:{n}") in have,
-                "description": (front((path / "SKILL.md").read_text(errors="replace")) or {}).get("description", "")}
+        out = [{"name": n, "skill": n if root else f"{OWN}:{n}", "here": (n if root else f"{OWN}:{n}") in have,
+                "description": description_of(path / "SKILL.md")}
                for n, (path, root) in sources().items()]
-    elif cmd == "import":
+    elif cmd == "import" and set(args) - {"--refresh"}:
         refresh = "--refresh" in args
-        names = [a for a in args if a != "--refresh"] or list(TICKED)
-        out = {**take(folder(), names, refresh), "presets_changed": rewrite_presets()}
+        names = [a for a in args if a != "--refresh"]
+        out = take(folder(), names, refresh)
     elif cmd == "builtin" and not args:
         out = builtin()
     elif cmd == "dirs" and not args:
@@ -344,9 +287,6 @@ def main(argv):
         return 0
     elif cmd == "overrides" and len(args) == 2:
         out = overrides(*args)
-    elif cmd == "mine" and not args:
-        print(mine_plugin())
-        return 0
     else:
         print(HELP, file=sys.stderr)
         return 2

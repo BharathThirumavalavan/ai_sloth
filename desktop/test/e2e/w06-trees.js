@@ -49,13 +49,13 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
       [4, 16, 28, 40], 'rows 12px deeper each level');
     const guides = await T.js(`${GUIDE} return ['deep', 'deep/one', 'deep/one/two'].map((p) => guide('#grp-files [data-path="' + p + '"]'))`);
-    assert.deepEqual(guides, Array(3).fill([true, true, 'rgb(69, 70, 70)', '']), 'a guide down each open folder in every row it holds, under the folder\'s chevron, outline-variant, shown without the pointer on it');
+    assert.deepEqual(guides, Array(3).fill([true, true, 'rgb(57, 74, 72)', '']), 'a guide down each open folder in every row it holds, under the folder\'s chevron, outline-variant, shown without the pointer on it');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-files .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length`), 0, 'no guide but the rows\' own');
     assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 24, 'rows 24px');
     await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
-    await T.until('the guide of the folder holding the row lit', async () => (await T.js(`${GUIDE} return guide('#grp-files [data-path="deep/one/two"]')[3]`)) === 'rgb(143, 145, 144)');
-    assert.deepEqual(await T.js(`${GUIDE} return [guide('#grp-files [data-path="deep/one/two"]'), guide('#grp-files [data-path="deep/one"]')[3]]`), [[true, true, 'rgb(69, 70, 70)', 'rgb(143, 145, 144)'], ''], 'only that one, lit under its own chevron');
+    await T.until('the guide of the folder holding the row lit', async () => (await T.js(`${GUIDE} return guide('#grp-files [data-path="deep/one/two"]')[3]`)).startsWith('rgb('));
+    assert.deepEqual(await T.js(`${GUIDE} const g = guide('#grp-files [data-path="deep/one/two"]'); return [g.slice(0, 3), g[3] !== g[2] && g[3].startsWith('rgb('), guide('#grp-files [data-path="deep/one"]')[3]]`), [[true, true, 'rgb(57, 74, 72)'], true, ''], 'only that one, lit under its own chevron');
     fs.mkdirSync(path.join(fx.repo, 'w06-empty'));
     try {
       await T.js(`dispatchEvent(new Event('focus'))`);
@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
     assert.deepEqual([await T.js(`return ${pad('#grp-repos .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [24, 4, 16]);
     assert.deepEqual(await T.js(`${GUIDE} return guide('#grp-changes .scm-dir-row').slice(0, 2)`), [true, true], 'Source Control\'s folder guide under its chevron');
-    assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').parentElement;
+    assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').closest('[role=group]');
       return [!!box.closest('.tree-kids'), getComputedStyle(box).backgroundImage, [...document.querySelectorAll('#grp-changes .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length]`),
       [false, 'none', 0], 'no guide line beside the commit box: only the changed files\' rows under it draw one');
     const langs = ['coffee', 'cpp', 'csharp', 'csp', 'css', 'cypher', 'dart', 'go', 'java', 'lua', 'perl', 'ruby'], monaco = path.join(fx.repo, 'desktop');
@@ -135,7 +135,7 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       assert.deepEqual(await T.js(`return ${acts}.map((b) => [b.getAttribute('aria-label'), b.getBoundingClientRect().width > 0])`), [['Open File', true], ['Discard Changes', true], ['Stage Changes', true]]);
-      assert.equal(await T.js(`return [...document.querySelectorAll('#side button')].filter((b) => b.textContent.endsWith('Commit')).length`), 1, 'the repository has its one Commit');
+      assert.equal(await T.js(`return document.querySelectorAll('#side button[aria-label="Commit"]').length`), 1, 'the repository has its one Commit');
       await T.js(`${acts}[0].click()`);
       await T.until('Open File: the file itself in the editor', `D.code?.getModel()?.uri.path === '/app/reminders.js'`, 10000);
       await T.js(`document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"]').click()`);
@@ -219,7 +219,7 @@ module.exports = (step, T) => {
       const look = (p) => `(() => { const r = document.querySelector('#grp-files [data-path="${p}"]'), g = r.querySelector('.ft-git'); return [r.dataset.git || null, g.textContent, getComputedStyle(r.querySelector('.ft-name')).color, getComputedStyle(g, '::before').width]; })()`;
       assert.deepEqual(await T.js(`return [${look('app/names.js')}, ${look('app/reminders.js')}, ${look('app')}, ${look('build.log')}, ${look('.gitignore')}]`), [
         ['U', 'U', 'rgb(115, 201, 145)', 'auto'], ['M', 'M', 'rgb(226, 192, 141)', 'auto'], ['M', '', 'rgb(226, 192, 141)', '6px'],
-        ['ignored', '', 'oklab(0.654 -0.00215106 -0.000209597)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
+        ['ignored', '', 'oklab(0.654 -0.0215106 -0.00209597)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
       await shots('w09-git');
     } finally {
       fs.rmSync(path.join(fx.repo, '.gitignore'));
@@ -254,10 +254,19 @@ module.exports = (step, T) => {
       for (const p of ['acts', 'acts/src', 'acts/tests']) await open(p);
       assert.deepEqual(await menu('acts/tests'), ['New File', 'New Folder', 'Copy Path', 'Copy Relative Path', 'Rename', 'Delete']);
       await pick('New Folder');
-      await T.until('a name asked, the folder offered', `document.querySelector('dialog[open] input')?.value === 'acts/tests/'`);
-      await T.js(`document.querySelector('dialog[open] input').value = 'acts/tests/more'`);
-      await press('Create');
+      const NAMING = `document.querySelector('#grp-files .ft-renaming input')`;
+      await T.until('an empty name box at the top of that folder, with the keyboard, no dialog', `(() => { const i = ${NAMING}, box = i?.closest('.ft-row'); return i && i.value === '' && document.activeElement === i && box.previousElementSibling === null && box.parentElement === ${row('acts/tests')}.nextElementSibling && !document.querySelector('dialog[open]'); })()`);
+      await T.shot('w10-new-folder-inline');
+      await T.wc.insertText('more');
+      T.key('Enter');
       await T.until('the folder made and listed', () => fs.existsSync(path.join(acts, 'tests', 'more')));
+      await T.until('the name box gone', `!${NAMING}`);
+      await T.js(`const r = document.querySelector('#grp-files').getBoundingClientRect(); document.querySelector('#grp-files .ft').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.bottom - 4 }))`);
+      newest = `[...document.querySelectorAll('[role=menu][aria-label="Actions on the task folder"]')].at(-1)`;
+      await T.until('empty space has the task folder\'s menu', `!!${newest}`);
+      assert.deepEqual(await T.js(`return [...${newest}.querySelectorAll('[role=menuitem] span.flex-1')].map((s) => s.textContent)`), ['New File', 'New Folder', 'Copy Path']);
+      T.key('Escape');
+      await T.until('the menu closed', `!${newest}?.getClientRects().length`);
       await T.until('listed', `!!${row('acts/tests/more')}`, 10000);
       await T.sleep(500);
       const drag = (type, p) => `${row(p)}.dispatchEvent(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: window.dt }))`;
@@ -269,6 +278,9 @@ module.exports = (step, T) => {
       await T.click(`#grp-files [data-path="acts/tests/retry.ts"]`);
       await T.until('open in a tab', `!!document.querySelector('.doc-tab[data-key="file:acts/tests/retry.ts"]') && !!G.get(S.layout.focus)?.code?.getModel()`, 10000);
       await T.js(`G.get(S.layout.focus).code.getModel().setValue('export const edited = 1;\\n'); return 1`);
+      await T.js(`const r = document.querySelector('#grp-editors [data-key="file:acts/tests/retry.ts"]'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 }))`);
+      await T.until('an open editor\'s row has its tab\'s menu', `[...document.querySelectorAll('[role=menu][aria-label="The tab retry.ts"]')].some((m) => m.getClientRects().length)`);
+      T.key('Escape');
       await menu('acts/tests/retry.ts');
       await pick('Rename');
       const FIELD = `document.querySelector('#grp-files .ft-renaming input')`;

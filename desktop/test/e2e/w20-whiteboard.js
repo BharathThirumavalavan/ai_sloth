@@ -68,4 +68,31 @@ module.exports = (step, T) => {
     console.log(`  [w20 outline]\n${outline.split('\n').map((l) => `    ${l}`).join('\n')}`);
     await T.js(`document.querySelector('${BOX}').remove()`);
   });
+
+  step('w20 a session\'s diagram, edited on its whiteboard, goes back to that session as a message with Send to session', async () => {
+    const r = T.tool(T.SESSION, 'send_diagram', { mermaid: 'flowchart LR\n  ask[Ask] --> ship[Ship]',
+      caption: '**Plan: the ask goes to shipping**\n**What happened:**\n- The ask goes straight to shipping.\n**Nothing needed**' });
+    assert.ok(!r.error, r.text);
+    await T.js(`go('chat')`);
+    const fig = `[...document.querySelectorAll('#items .item.note')].find((n) => n.textContent.includes('The ask goes straight to shipping.'))?.querySelector('figure.mermaid')`;
+    const send = `[...${fig}.querySelectorAll('button')].find((b) => b.textContent.includes('Send to session'))`;
+    await T.until('the picture', `${fig}?.querySelector('img')?.naturalWidth > 0`, 20000);
+    await T.js(`${fig}.scrollIntoView({ block: 'center' }); [...${fig}.querySelectorAll('button')].find((b) => b.textContent.includes('Open as whiteboard')).click()`);
+    await T.until('the board with Send to session', `!!${fig}.board?.api && ${fig}.board.api.getSceneElements().length > 1 && !!${send}`, 30000);
+    await T.js(`const api = ${fig}.board.api, base = { angle: 0, strokeColor: '#e6e6e6', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1, strokeStyle: 'solid',
+        roughness: 0, opacity: 100, groupIds: [], frameId: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, updated: 1, link: null, locked: false };
+      const box = { ...base, id: 'w20review', type: 'rectangle', x: 40, y: 200, width: 160, height: 60, roundness: null, boundElements: [{ type: 'text', id: 'w20reviewText' }] };
+      const label = { ...base, id: 'w20reviewText', type: 'text', x: 50, y: 218, width: 140, height: 25, roundness: null, boundElements: null, text: 'Review first', fontSize: 20, fontFamily: 1,
+        textAlign: 'center', verticalAlign: 'middle', containerId: 'w20review', originalText: 'Review first', autoResize: true, lineHeight: 1.25 };
+      api.updateScene({ elements: [...api.getSceneElements(), box, label] });`);
+    const before = fx.rows('talk-sent.jsonl').length;
+    await T.js(`${send}.scrollIntoView({ block: 'center' })`);
+    assert.ok(await T.js(`const b = ${send}.getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth`), 'Send to session sits on screen');
+    await T.shot('w20-whiteboard-send');
+    await T.js(`${send}.click()`);
+    await T.until('Sent to the session', `document.querySelector('#status').title === 'Sent to ' + roleName('${T.SESSION}')`, 15000);
+    const row = fx.rows('talk-sent.jsonl').slice(before).at(-1);
+    assert.equal(row?.to, T.SESSION, 'the edit goes to the session whose chat holds the diagram');
+    assert.match(row.text, /^My version of your diagram:\nBoxes:\n- Ask\n- Ship\n- Review first\nArrows:\n- Ask -> Ship/, `the message: ${JSON.stringify(row.text)}`);
+  });
 };

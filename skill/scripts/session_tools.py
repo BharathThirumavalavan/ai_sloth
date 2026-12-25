@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 import json
-import subprocess
 import sys
 from pathlib import Path
 
+import activity
 import card_tools
 import cards
 import comments
 import db
 import handoffs
+import setup_import
+import setup_tools
 
 TEXT = {"type": "string"}
 EVIDENCE = ("request", "response", "screenshot", "log")
@@ -23,12 +25,11 @@ TOOLS = [
                     "Header, each file and line in Changes still there. Tell the user any mismatch in the chat before any work starts.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "handoff_write",
-     "description": "Save your step's handoff, one markdown text per heading (a heading with nothing says None), and sign off the step with the "
-                    "glance the user sees on its last approval: Agreed, Not verified yet, Next.",
-     "inputSchema": {"type": "object", "required": ["sections", "glance"], "properties": {
+     "description": "Save your session's handoff, one markdown text per heading (a heading with nothing says None). The user sees it "
+                    "as a card and picks the session it goes to.",
+     "inputSchema": {"type": "object", "required": ["sections"], "properties": {
          "sections": {"type": "object", "description": "Heading -> markdown text, for every heading: Header, Agreed, Your words, State, Decisions, "
-                                                       "Changes, Learnings, Not verified, Words we use, Linked, How to check, Next"},
-         "glance": {"type": "object", "description": "Agreed, Not verified yet, Next -> text"}}}},
+                                                       "Changes, Learnings, Not verified, Words we use, Linked, How to check, Next"}}}},
     {"name": "decision_add",
      "description": "Save a decision made in the chat, with its reason, so the next steps and the handoff carry it.",
      "inputSchema": {"type": "object", "required": ["what", "reason"], "properties": {"what": TEXT, "reason": TEXT}}},
@@ -39,13 +40,13 @@ TOOLS = [
          "case": {**TEXT, "description": "The case's progress id, as p-3"}, "kind": {"type": "string", "enum": list(EVIDENCE)},
          "path": {**TEXT, "description": "The file, inside the task's folder"}, "passed": {"type": "boolean"}}}},
     {"name": "list",
-     "description": "List records of one module in this task, optionally filtered. Learnings are this task's own plus those kept for its "
-                    "repositories or everyone; a stopped one has in_use false and is no longer followed.",
+     "description": "List records of one module in this task, optionally filtered.",
      "inputSchema": {"type": "object", "required": ["module"], "properties": {
-         "module": {"type": "string", "enum": ["learning", "decision", "word"]},
+         "module": {"type": "string", "enum": ["decision", "word"]},
          "where": {"type": "object", "description": "Field -> value; only records with those values come back"}}}},
 ]
-TOOLS += card_tools.TOOLS
+TOOLS += card_tools.TOOLS + setup_tools.TOOLS + setup_import.TOOLS
+ANSWERS = {**card_tools.ANSWERS, **setup_tools.ANSWERS, **setup_import.ANSWERS}
 NAMES = {t["name"] for t in TOOLS}
 
 
@@ -90,21 +91,18 @@ def evidence_add(g: Path, by: str, a: dict) -> tuple:
     return True, f"Evidence {eid} ({kind}, {'passed' if passed else 'failed'}) is attached to progress:{case}."
 
 
-def repository_urls(g: Path) -> list:
-    found = [subprocess.run(["git", "-C", f, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=20, check=False)
-             for f in cards.folders(g) if (Path(f) / ".git").exists()]
-    return [r.stdout.strip() for r in found if r.returncode == 0 and r.stdout.strip()]
+def words_block(g: Path) -> str:
+    lines = [f"- {w['word']}: {w['meaning']}" for w in db.list_words(g)] if (g / "ai_sloth.db").exists() else []
+    return "\n".join(["", "## Words", "", "The task's word list: use each word with the meaning given here. "
+                      "A meaning the user changes later reaches you as a line \"Word: <word> now means <meaning>.\"", "", *lines, ""]) if lines else ""
 
 
-def learnings_block(g: Path) -> str:
-    kept = [r for r in db.learnings_for(repository_urls(g), None) if r["scope"] != "task"]
-    lines = [f"- learning:{r['id']} ({r['repository'] if r['scope'] == 'repository' else 'everyone'}): {r['body']}" for r in kept]
-    return "\n".join(["", "## Learnings", "", "Kept by the user for this task's repositories or everyone. Follow them; "
-                      "`list` with module learning shows more.", "", *lines, ""]) if lines else ""
+def words_for_prompt(g: Path, session: str) -> str:
+    activity.mark_words_seen(g, session)
+    return words_block(g)
 
 
-RECORDS = {"learning": lambda g: [{**r, "in_use": r["stopped_at"] is None} for r in db.learnings_for(repository_urls(g), g.name, True)],
-           "decision": db.list_decisions, "word": db.list_words}
+RECORDS = {"decision": db.list_decisions, "word": db.list_words}
 
 
 def list_records(g: Path, by: str, a: dict) -> tuple:
@@ -116,7 +114,8 @@ def list_records(g: Path, by: str, a: dict) -> tuple:
 
 
 HANDLERS = {"comment_resolve": comment_resolve, "decision_add": decision_add, "evidence_add": evidence_add, "list": list_records}
-BY_ROLE = {"handoff_read": lambda g, role, a: handoffs.read(g, role), "handoff_write": handoffs.write, **card_tools.HANDLERS}
+BY_ROLE = {"handoff_read": lambda g, role, a: handoffs.read(g, role), "handoff_write": handoffs.write, **card_tools.HANDLERS,
+           **setup_tools.HANDLERS, **setup_import.HANDLERS}
 
 
 def call(g: Path, role: str, name: str, a: dict) -> tuple:
@@ -126,6 +125,6 @@ def call(g: Path, role: str, name: str, a: dict) -> tuple:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] != ["learnings"] or len(sys.argv) != 3:
-        sys.exit("session_tools.py learnings <task folder>")
-    print(learnings_block(Path(sys.argv[2])), end="")
+    if sys.argv[1:2] != ["words"] or len(sys.argv) != 4:
+        sys.exit("session_tools.py words <task folder> <session>: the session's word changes count from now")
+    print(words_for_prompt(Path(sys.argv[2]), sys.argv[3]), end="")

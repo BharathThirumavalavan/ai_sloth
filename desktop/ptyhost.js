@@ -3,19 +3,19 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
+const { WINDOWS, terminalEnvironment, terminalHostAddress, programToStart } = require('./systems');
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const SCROLLBACK = 5000;
+// A redraw clears the working line for a few milliseconds before it writes it again.
+const IDLE_FOR = 500;
+// Claude Code drops what is typed before it turns pasting on; one that never does is typed to after this long.
+const INPUT_LIMIT = 15000;
 const WORKING = /(esc|ctrl\+c) to interrupt/i;
 const KEYS = { enter: '\r', esc: '\x1b', tab: '\t', space: ' ', backspace: '\x7f', up: 'A', down: 'B', right: 'C', left: 'D' };
 
-function ptySocket(env = process.env) {
-  if (env.AI_SLOTH_PTY_SOCK) return env.AI_SLOTH_PTY_SOCK;
-  const app = /^[a-z][a-z0-9_]{0,31}$/.test(env.AI_SLOTH_APP_NAME || '') ? env.AI_SLOTH_APP_NAME : 'ai_sloth';
-  if (process.platform === 'win32') return `\\\\.\\pipe\\${app}-pty-${os.userInfo().username}`;
-  const dir = env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `ai_sloth-${process.getuid()}`);
-  return path.join(dir, `${app}-pty.sock`);
-}
+// node-pty on Windows ends the program without a signal, and refuses one that is named.
+const end = (t, signal) => { try { t.proc.kill(WINDOWS ? undefined : signal); } catch {} };
 
 function keyBytes(key, appCursor) {
   const k = String(key).toLowerCase();
@@ -39,15 +39,41 @@ class Host {
     for (const c of this.watchers) c.send({ changed: name, ...(status && { status }) });
   }
 
+  said({ folder, item }) {
+    for (const c of this.watchers) c.send({ said: { folder, item } });
+    return {};
+  }
+
   status(t) {
     return t.state === 'live' ? (WORKING.test(this.lines(t, 20).join('\n')) ? 'working' : 'idle') : 'done';
   }
 
   flipped(t) {
     const now = this.status(t);
+    if (now !== 'idle') { clearTimeout(t.settling); t.settling = null; }
     if (now === t.status || now === 'done') return;
-    t.status = now;
-    this.changed(t.name, now);
+    if (now === 'working') this.settle(t, now);
+    else t.settling ??= setTimeout(() => { t.settling = null; if (this.status(t) === 'idle') this.settle(t, 'idle'); }, IDLE_FOR);
+  }
+
+  settle(t, status) {
+    t.status = status;
+    this.changed(t.name, status);
+  }
+
+  // A session's first screen can already be a question, and no change of status tells the window of it.
+  firstDrawn(t) {
+    if (t.drawn || !this.lines(t, 1).length) return;
+    t.drawn = true;
+    t.sawScreen();
+    if (t.status === 'idle') this.changed(t.name);
+  }
+
+  async inputOpen(t) {
+    if (this.info(t).agent !== 'claude-code') return;
+    const late = setTimeout(t.takesInput, INPUT_LIMIT);
+    await t.input;
+    clearTimeout(late);
   }
 
   watch(conn) {
@@ -57,8 +83,9 @@ class Host {
   }
 
   info(t) {
-    return { name: t.name, address: t.name, state: t.state, status: this.status(t),
-      agent: path.basename(t.argv[0] || '') === 'claude' ? 'claude-code' : path.basename(t.argv[0] || ''),
+    const program = path.basename(t.argv[0] || '').replace(/\.(exe|cmd)$/i, '');
+    return { name: t.name, address: t.name, state: t.state, status: t.state === 'live' ? t.status : 'done',
+      agent: program === 'claude' ? 'claude-code' : program,
       argv: t.argv, cwd: t.cwd, labels: t.labels, pid: t.pid, exit_code: t.exitCode, created: t.created };
   }
 
@@ -77,22 +104,33 @@ class Host {
     const term = new this.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
     const serialize = new this.Serialize();
     term.loadAddon(serialize);
-    const childEnv = { ...(env || process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-    delete childEnv.ELECTRON_RUN_AS_NODE;
-    const p = this.pty.spawn(argv[0], argv.slice(1), { name: 'xterm-256color', cols, rows, cwd: cwd || os.homedir(), env: childEnv });
+    const childEnv = terminalEnvironment(env || process.env);
+    const p = this.pty.spawn(...programToStart(argv, { env: childEnv }), { name: 'xterm-256color', cols, rows, cwd: cwd || os.homedir(), env: childEnv });
     const t = { name, argv, cwd, labels: labels || {}, term, serialize, proc: p, pid: p.pid, state: 'live', status: 'idle', exitCode: null,
       created: new Date().toISOString(), clients: new Set() };
+    t.firstScreen = new Promise((r) => { t.sawScreen = r; });
+    t.input = new Promise((r) => { t.takesInput = r; });
     this.terms.set(name, t);
-    p.onData((d) => { term.write(d, () => this.flipped(t)); for (const c of t.clients) c.send({ o: d }); });
+    p.onData((d) => { term.write(d, () => { this.flipped(t); this.firstDrawn(t); if (term.modes.bracketedPasteMode) t.takesInput(); }); for (const c of t.clients) c.send({ o: d }); });
     p.onExit(({ exitCode }) => {
       Object.assign(t, { state: 'exited', exitCode });
       for (const c of t.clients) { c.send({ x: exitCode }); c.end(); }
       t.clients.clear();
       for (const w of t.waiters || []) w();
+      t.sawScreen();
+      t.takesInput();
       this.changed(name);
+      // On Windows node-pty keeps a thread for each ended terminal until it is told to end it.
+      if (WINDOWS) end(t);
     });
     this.changed(name);
     return { name, pid: p.pid };
+  }
+
+  async read({ name, lines, drawn }) {
+    const t = this.find(name);
+    if (drawn > 0) await Promise.race([t.firstScreen, new Promise((r) => setTimeout(r, drawn * 1000))]);
+    return { text: `${this.lines(t, lines | 0).join('\n')}\n` };
   }
 
   find(name) {
@@ -109,6 +147,8 @@ class Host {
 
   async send({ name, text }) {
     const t = this.live(name);
+    await this.inputOpen(t);
+    this.live(name);
     t.proc.write(t.term.modes.bracketedPasteMode ? `\x1b[200~${text}\x1b[201~` : String(text));
     await new Promise((r) => setTimeout(r, 60));
     if (t.state === 'live') t.proc.write('\r');
@@ -127,8 +167,8 @@ class Host {
   async kill({ name }) {
     const t = this.live(name);
     const gone = new Promise((r) => { (t.waiters ||= []).push(r); });
-    try { t.proc.kill(process.platform === 'win32' ? undefined : 'SIGHUP'); } catch {}
-    const late = setTimeout(() => { try { t.proc.kill('SIGKILL'); } catch {} }, 3000);
+    end(t, 'SIGHUP');
+    const late = setTimeout(() => end(t, 'SIGKILL'), 3000);
     await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
     clearTimeout(late);
     return {};
@@ -167,7 +207,7 @@ class Host {
   }
 
   shutdown() {
-    for (const t of this.terms.values()) if (t.state === 'live') { try { t.proc.kill('SIGHUP'); } catch {} }
+    for (const t of this.terms.values()) if (t.state === 'live') end(t, 'SIGHUP');
     setTimeout(() => process.exit(0), 300);
     return {};
   }
@@ -178,13 +218,14 @@ class Host {
       case 'run': return this.run(req);
       case 'get': return this.info(this.find(req.name));
       case 'ls': return this.ls(req);
-      case 'read': return { text: `${this.lines(this.find(req.name), req.lines | 0).join('\n')}\n` };
+      case 'read': return this.read(req);
       case 'send': return this.send(req);
       case 'keys': return this.keys(req);
       case 'kill': return this.kill(req);
       case 'rm': return this.rm(req);
       case 'attach': this.attach(conn, req); return null;
       case 'watch': this.watch(conn); return null;
+      case 'said': return this.said(req);
       case 'shutdown': return this.shutdown();
       default: throw new Error(`unknown command: ${req.cmd}`);
     }
@@ -227,12 +268,12 @@ function watchHost(where, onMessage, onError) {
   return socket;
 }
 
-function serve(where = ptySocket()) {
+function serve(where = terminalHostAddress()) {
   const host = new Host();
-  if (process.platform !== 'win32') fs.mkdirSync(path.dirname(where), { recursive: true, mode: 0o700 });
+  if (!WINDOWS) fs.mkdirSync(path.dirname(where), { recursive: true, mode: 0o700 });
   const server = net.createServer((s) => connection(s, host));
   const listen = (retry) => server.listen(where, () => {
-    if (process.platform !== 'win32') fs.chmodSync(where, 0o600);
+    if (!WINDOWS) fs.chmodSync(where, 0o600);
     process.stdout.write(`pty host ${process.pid} on ${where}\n`);
   });
   server.on('error', (e) => {
@@ -246,5 +287,5 @@ function serve(where = ptySocket()) {
   return server;
 }
 
-module.exports = { ptySocket, keyBytes, serve, watchHost };
+module.exports = { keyBytes, serve, watchHost };
 if (require.main === module) serve();

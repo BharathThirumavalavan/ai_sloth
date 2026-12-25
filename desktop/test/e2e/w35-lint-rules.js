@@ -7,14 +7,21 @@ module.exports = (step, T) => {
     { id: 'L2', words: 'Don\'t use useEffect without dependencies', scope: 'react', approved: 'w35',
       enforce: { javascript: { linter: 'eslint', plugin: 'eslint-plugin-react-hooks', rule: 'react-hooks/exhaustive-deps' } } },
     { id: 'L3', words: 'No print calls', approved: 'w35', enforce: { python: { linter: 'ruff', rule: 'T201' } } }] };
-  const ESLINT = `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify([{ filePath: path.join(fx.repo, 'app/reminders.js'),
-    messages: [{ ruleId: 'no-console', message: 'Unexpected console statement.', line: 2, endLine: 2 }] }])}\nEOF\n`;
+  const SAYS = JSON.stringify([{ filePath: path.join(fx.repo, 'app/reminders.js'),
+    messages: [{ ruleId: 'no-console', message: 'Unexpected console statement.', line: 2, endLine: 2 }] }]);
+  const installEslint = () => {
+    const pack = path.join(BIN, '..', 'eslint');
+    for (const dir of [BIN, pack]) fs.mkdirSync(dir, { recursive: true });
+    fx.standIn(path.join(BIN, 'eslint'), `#!/bin/sh\ncat <<'EOF'\n${SAYS}\nEOF\n`);
+    // Windows starts the package's own script.
+    fs.writeFileSync(path.join(pack, 'package.json'), '{"bin": "eslint.js"}');
+    fs.writeFileSync(path.join(pack, 'eslint.js'), `console.log(${JSON.stringify(SAYS)});`);
+  };
 
   step('W35 the lint rules grouped by scope, one line each; Run a lint check lists every finding of the repository and adds a report notepad', async () => {
     fs.mkdirSync(NP, { recursive: true });
     fs.writeFileSync(path.join(NP, 'Lint rules.json'), JSON.stringify(RULES));
-    fs.mkdirSync(BIN, { recursive: true });
-    fs.writeFileSync(path.join(BIN, 'eslint'), ESLINT, { mode: 0o755 });
+    installEslint();
     fs.rmSync(path.join(fx.g, 'lint-repo.json'), { force: true });
     try {
       await T.openTab('rules');
@@ -32,10 +39,12 @@ module.exports = (step, T) => {
       await T.click(BTN);
       await T.until('the check ran and its findings show', `document.querySelectorAll('.view-rules .lint-repo [data-finding]').length === 1`, 20000);
       assert.equal(await T.js(`return window.__spun`), true, 'while it ran: the button disabled with a progress circle for its icon, and "Checking…" by the Lint header');
-      await T.until('the status bar says the report is in Notepads', `document.querySelector('#status').textContent === 'Your lint report was added to Notepads Open'`);
-      const report = fs.readdirSync(NP).find((n) => /^lint-check-repo-\d{4}-\d{2}-\d{2}-\d{4}\.md$/.test(n));
-      assert.ok(report, 'the report is a new global notepad, named lint-check-repo-<date-time>');
-      const text = fs.readFileSync(path.join(NP, report), 'utf8');
+      await T.until('the status bar speaks of the report', `document.querySelector('#status').textContent.includes('lint report')`);
+      assert.equal(await T.js(`return document.querySelector('#status').textContent.replace(/^check_circle/, '')`), 'Your lint report was added to the task\'s Docs Open', 'the status bar says the report is in the task\'s Docs');
+      const DOCS = path.join(fx.g, 'docs'), reports = () => fs.readdirSync(DOCS).filter((n) => /^lint-report-\d{4}-\d{2}-\d{2}-\d{4}/.test(n));
+      assert.equal(reports().length, 1, 'the report is a task doc, named Lint report <date-time>');
+      assert.equal(fs.readdirSync(NP).some((n) => n.startsWith('lint-check-repo-')), false, 'nothing written to Guidelines');
+      const text = fs.readFileSync(path.join(DOCS, reports()[0]), 'utf8');
       assert.ok(text.indexOf('## Checked') < text.indexOf('## Missing') && text.indexOf('## Missing') < text.indexOf('## Findings') && text.includes('branch `') && text.includes('- `app/reminders.js:2` L1 '),
         'what was checked first (branch and last commit), then Missing, then the findings as file:line');
       const name = path.basename(fx.repo);
@@ -48,16 +57,21 @@ module.exports = (step, T) => {
       assert.ok(fs.existsSync(path.join(fx.g, 'lint-repo.json')), 'the answer is kept for the agents\' tool and the next look');
       await T.shot('w35-lint-rules');
       await T.click('#status button');
-      await T.until('Open shows the report', `document.querySelector('#pad-body')?.textContent.includes('Findings')`, 10000);
-      fs.rmSync(path.join(BIN, 'eslint'));
+      await T.until('Open shows the report', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('Findings')`, 10000);
+      assert.deepEqual(await T.js(`return TD.docs.filter((d) => d.title.startsWith('Lint report')).map((d) => [d.kind, d.by])`), [['report', 'app']], 'listed under Reports, written by the app');
+      fs.rmSync(BIN, { recursive: true });
       await T.js(`openRules()`);
       await T.click(BTN);
-      await T.until('the missing ESLint said first', `document.querySelector('.view-rules .lint-repo > .lint-missing [data-role="warn"]')?.textContent.includes('npm install --save-dev eslint')`, 20000);
-      assert.match(await T.js(`return document.querySelector('.view-rules .lint-missing [data-role="warn"] span.flex-1').textContent`), /Install it in .+ with:$/);
-      await T.until('a second report', `document.querySelector('#status').textContent.startsWith('Your lint report')`);
-      const second = fs.readdirSync(NP).filter((n) => n.startsWith('lint-check-repo-')).map((n) => fs.readFileSync(path.join(NP, n), 'utf8')).find((t) => t.includes('npm install'));
-      assert.ok(second && second.indexOf('## Missing') < second.indexOf('```sh\nnpm install --save-dev eslint\n```') && second.indexOf('```sh') < second.indexOf('## Findings'), 'Missing holds the install command in a code block');
-      fs.writeFileSync(path.join(BIN, 'eslint'), ESLINT, { mode: 0o755 });
+      const said = `eslint isn't installed, so ${name} wasn't checked. Install it to check this repository.`;
+      await T.until('the missing ESLint said first', `document.querySelector('.view-rules .lint-repo > .lint-missing [data-role="warn"]')?.textContent.includes(${JSON.stringify(said)})`, 20000);
+      assert.deepEqual(await T.js(`const w = document.querySelector('.view-rules .lint-missing [data-role="warn"]'), r = w.getBoundingClientRect();
+        return [w.querySelector('span.flex-1').textContent, w.querySelectorAll('button').length, r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight]`),
+      [said, 0, true], 'one plain warning line, on screen, with no install button');
+      await T.shot('w35-lint-missing');
+      for (let i = 0; i < 100 && reports().length < 2; i++) await T.sleep(100);
+      const second = reports().map((n) => fs.readFileSync(path.join(DOCS, n), 'utf8')).find((t) => t.includes(said));
+      assert.ok(second && second.indexOf('## Missing') < second.indexOf(said) && second.indexOf(said) < second.indexOf('## Findings'), 'Missing says the same line');
+      installEslint();
       await T.js(`openRules()`);
       await T.click(BTN);
       await T.until('found again', `document.querySelectorAll('.view-rules .lint-repo [data-finding]').length === 1`, 20000);

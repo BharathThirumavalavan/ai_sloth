@@ -1,0 +1,18 @@
+{
+  "title": "error",
+  "description": "One line on a test, build, terminal or lint failure (table errors), with a pointer to its full output. Never the output.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "source", "summary"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "source": { "type": "string", "enum": ["test", "build", "terminal", "lint"] },
+    "file": { "type": ["string", "null"] },
+    "line": { "type": ["integer", "null"] },
+    "summary": { "type": "string", "maxLength": 200 },
+    "pointer": { "type": ["string", "null"], "description": "evidence:e-3, terminal:<uid>#L40 or lint:<finding id>" }
+  }
+}

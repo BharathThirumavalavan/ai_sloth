@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, animate, motion, arrowTarget } = root.M3;
+  const { h, icon, animate, motion, arrowTarget, wearArea, onTop } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
   const SHAPES = {
@@ -21,6 +21,22 @@
     const svg = svgEl('svg', { viewBox: '0 0 24 24', width: size, height: size, role: 'progressbar', 'aria-label': label, class: 'shrink-0 animate-spin text-primary' });
     svg.append(svgEl('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-dasharray': '42 57' }));
     return svg;
+  }
+
+  const WAVE = `M0 6 q4 -6 8 0${' t8 0'.repeat(100)}`;
+  function wavyProgress({ label = 'Working', cls = 'w-16 text-primary' } = {}) {
+    const svg = svgEl('svg', { viewBox: '0 0 808 12', width: 808, height: 12, 'aria-hidden': 'true', class: 'm3-wave block max-w-none' });
+    svg.append(svgEl('path', { d: WAVE, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+    return h('span', { role: 'progressbar', 'aria-label': label, class: `block h-3 shrink-0 overflow-hidden ${cls}` }, svg);
+  }
+  function waveWhile(el, work) {
+    const wave = wavyProgress({ label: 'Running', cls: 'pointer-events-none absolute inset-x-1.5 -bottom-1 text-primary' });
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.ariaBusy = 'true';
+    el.append(wave);
+    const done = () => { el.ariaBusy = 'false'; wave.remove(); };
+    Promise.resolve(work).then(done, done);
+    return work;
   }
 
   const lobes = (n, depth) => (t) => 1 - depth * (1 - Math.cos(n * t)) / 2;
@@ -47,9 +63,10 @@
     Promise.resolve(work).then(done, done);
     return work;
   }
-  function loadingOver(host, work, delay = 200) {
-    const veil = h('div', { 'data-loading': '', class: 'absolute inset-0 z-10 grid place-items-center' }, loadingIndicator({ contained: true }));
-    const timer = setTimeout(() => { if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.append(veil); }, delay);
+  function loadingOver(host, work, label) {
+    const veil = h('div', { 'data-loading': '', class: `absolute inset-0 z-10 grid place-items-center ${label ? 'bg-surface' : ''}` }, label ? loadingBlock(label) : loadingIndicator({ contained: true }));
+    const show = () => { if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.append(veil); };
+    const timer = label ? show() : setTimeout(show, 50);
     const done = () => { clearTimeout(timer); veil.remove(); };
     Promise.resolve(work).then(done, done);
     return work;
@@ -84,6 +101,31 @@
     return el;
   }
 
+  function segmentedList({ label, items = [] } = {}) {
+    return h('ul', { 'aria-label': label, class: 'm-0 flex list-none flex-col gap-0.5 overflow-hidden rounded-large p-0 font-sans' }, items.map((it) =>
+      h('li', { class: 'box-border flex min-h-14 items-center gap-3 rounded-extra-small bg-surface-container-high px-4 py-2.5' },
+        it.icon && icon(it.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }),
+        h('div', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'break-words text-body-large text-on-surface', text: it.title }),
+          it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge)));
+  }
+
+  function foldCard({ variant = 'outlined', icon: name, title, count, badges = [], action, open = true, onFold, children = [] } = {}) {
+    const body = h('div', { class: 'flex flex-col gap-2 pb-1 pl-9', hidden: !open }, children);
+    const sum = h('span', { class: 'min-w-0 truncate text-label-medium text-on-surface-variant', 'data-fold-count': '', text: count ? `· ${count}` : '', hidden: open });
+    const fold = root.M3.iconButton({ icon: 'chevron_right', label: open ? 'Fold' : 'Unfold', onClick: () => setOpen(body.hidden) });
+    const turn = (on) => animate(fold.firstChild, { transform: on ? 'rotate(90deg)' : 'rotate(0deg)' }, 'standard-spatial-fast');
+    const setOpen = (on) => { body.hidden = !on; sum.hidden = on; fold.setAttribute('aria-expanded', String(on)); fold.set({ label: on ? 'Fold' : 'Unfold' }); turn(on); onFold?.(on); };
+    fold.setAttribute('aria-expanded', String(open));
+    fold.dataset.fold = '';
+    if (open) fold.firstChild.style.transform = 'rotate(90deg)';
+    const el = h('div', { 'data-variant': variant, class: `box-border flex flex-col gap-1 rounded-medium px-2 py-1.5 font-sans ${CARD[variant]}` },
+      h('div', { class: 'flex min-h-8 min-w-0 items-center gap-2' }, fold, typeof name === 'string' ? icon(name, { size: 20, cls: 'shrink-0 text-on-surface-variant' }) : name,
+        h('h3', { class: 'm-0 shrink-0 text-title-small-emphasized text-on-surface', text: title }), ...badges, sum, h('span', { class: 'flex-1' }), action),
+      body);
+    el.setOpen = setOpen;
+    return el;
+  }
+
   function floatingCard({ icon: name = 'auto_awesome', title, body, actions = [] } = {}) {
     return h('div', { role: 'dialog', 'aria-label': title, class: 'box-border flex w-75 flex-col gap-2 rounded-extra-large bg-surface-container-highest p-4 font-sans shadow-level-3' },
       h('div', { class: 'flex items-center gap-3' },
@@ -106,14 +148,14 @@
 
   function popover(panel, anchor, { onClose, side = 'below', align = 'start', box, keep } = {}) {
     panel.classList.add('fixed', 'z-50');
-    document.body.append(panel);
+    onTop(panel, anchor);
     const replace = () => place(panel, box || anchor.getBoundingClientRect(), side, align);
     replace();
     const grown = new ResizeObserver(replace);
     grown.observe(panel);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target) && !keep?.(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-    const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
+    const scrolled = (e) => { if (e.target === document || (e.target !== anchor && e.target.contains?.(anchor))) close(); };
     const leave = () => setTimeout(() => { const at = document.activeElement; if (document.hasFocus() && !panel.contains(at) && !anchor.contains(at) && !keep?.(at)) close(); }, 0);
     const again = (e) => { e.stopImmediatePropagation(); e.preventDefault(); close(); };
     const listen = (on) => {
@@ -142,18 +184,38 @@
       if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
       if (!box) anchor.removeAttribute('data-state');
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
-      panel.style.pointerEvents = 'none';
-      motion.menuClose(panel).then(() => { panel.remove(); Object.assign(panel.style, { opacity: '', transform: '', pointerEvents: '' }); });
+      panel.inert = true;
+      motion.menuClose(panel).then(() => { panel.remove(); panel.inert = false; Object.assign(panel.style, { opacity: '', transform: '' }); });
       onClose?.();
     }
     motion.menuOpen(panel);
     return close;
   }
 
-  function menu({ items = [], label, onClose, onPick } = {}) {
+  const SHOWN_WITHOUT_SEARCH = 5;
+  const wordsOf = (row) => row.querySelector('.flex-1').textContent.toLowerCase();
+  function searchOver(rows, wordsIn = wordsOf) {
+    const none = h('div', { class: 'flex h-7 items-center px-3 text-label-large text-on-surface-variant', role: 'status', hidden: true, text: 'Nothing matches.' });
+    const narrow = ({ text }) => {
+      const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+      for (const r of rows) r.hidden = !words.every((w) => wordsIn(r).includes(w));
+      none.hidden = rows.some((r) => !r.hidden);
+    };
+    const find = root.M3.searchField({ placeholder: `Search all ${rows.length}`, label: 'Search the list', onChange: narrow });
+    find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); rows.find((r) => !r.hidden && !r.disabled)?.click(); } });
+    return { find, none };
+  }
+  function searchedRows(rows) {
+    const { find, none } = searchOver(rows);
+    return [h('div', { class: 'shrink-0 p-1 pb-2', 'data-menu-search': '' }, find), h('div', { class: 'flex h-35 flex-col overflow-y-auto', 'data-menu-list': '' }, rows, none)];
+  }
+
+  // choices: a list to pick from, which gets a search past five; a list of actions never does.
+  function menu({ items = [], label, header, choices = false, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
-      class: 'box-border flex min-w-44 max-w-md flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
-    const rows = [];
+      class: 'box-border flex min-w-44 max-w-md flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' },
+    header && h('div', { class: 'flex min-w-0 items-center gap-3 px-3 pb-2 pt-2' }, header), header && h('div', { role: 'separator', class: 'mx-2 mb-1 h-px shrink-0 bg-outline-variant' }));
+    const rows = [], searched = choices && items.filter((it) => it !== 'divider').length > SHOWN_WITHOUT_SEARCH;
     let sub = null;
     const closeSub = () => { sub?.close?.(); sub = null; };
     const picked = () => { el.close?.(); onPick?.(); };
@@ -167,6 +229,7 @@
       row.setAttribute('aria-expanded', 'true');
     };
     for (const it of items) {
+      if (it === 'divider' && searched) continue;
       if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
@@ -185,20 +248,23 @@
       rows.push(row);
       el.append(row);
     }
+    if (searched) el.append(...searchedRows(rows));
     el.addEventListener('keydown', (e) => {
-      const live = rows.filter((r) => !r.disabled), i = live.indexOf(document.activeElement);
+      const live = rows.filter((r) => !r.disabled && !r.hidden), i = live.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); arrowTarget(live, i, e.key === 'ArrowDown' ? 1 : -1)?.focus(); }
       else if (e.key === 'ArrowRight' && document.activeElement?.getAttribute('aria-haspopup') === 'menu') { e.preventDefault(); document.activeElement.click(); }
       else if (e.key === 'ArrowLeft' && onPick) { e.preventDefault(); el.close?.(); }
-      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      else if (e.key.length === 1 && !e.target.matches('input') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const letter = e.key.toLowerCase();
-        [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => r.querySelector('.flex-1').textContent.toLowerCase().startsWith(letter))?.focus();
+        [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => wordsOf(r).startsWith(letter))?.focus();
       }
     });
     el.open = (anchor, opts = {}) => {
       el.keeps = (t) => !!sub && (sub.contains(t) || !!sub.keeps?.(t));
       el.close = popover(el, anchor, { ...opts, onClose: () => { closeSub(); onClose?.(); }, keep: el.keeps });
-      (rows.find((x) => !x.disabled && x.getAttribute('aria-checked') === 'true') || rows.find((x) => !x.disabled))?.focus();
+      const current = rows.find((x) => !x.disabled && x.getAttribute('aria-checked') === 'true');
+      current?.scrollIntoView({ block: 'nearest' });
+      (el.querySelector('[data-menu-search] input') || current || rows.find((x) => !x.disabled))?.focus();
     };
     return el;
   }
@@ -243,20 +309,21 @@
   }, true);
 
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
-  const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
-    name && icon(name, { size: 24, cls: 'shrink-0 text-secondary' }),
+  const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-start gap-3' },
+    name && icon(name, { size: 24, cls: 'mt-1 shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
-  function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
+  function dialog({ icon: name, headline, label = headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
       (name || headline) && dialogHeader({ icon: name, headline }),
-      body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
+      body && h('div', { class: 'whitespace-pre-line text-body-medium text-on-surface-variant', text: body }),
       actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));
     const scrim = h('div', { class: 'absolute inset-0 bg-scrim/60' });
-    const el = h('dialog', { class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
+    const el = h('dialog', { 'aria-label': label, class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
       h('div', { class: 'relative flex size-full items-center justify-center p-6' }, scrim, panel));
     el.panel = panel;
     el.openDialog = () => {
       if (!el.isConnected) document.body.append(el);
+      wearArea(el);
       el.showModal();
       panel.focus();
       animate(scrim, { opacity: [0, 1] }, 'effects-default');
@@ -298,5 +365,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, segmentedList, floatingCard, popover, menu, searchOver, SHOWN_WITHOUT_SEARCH, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

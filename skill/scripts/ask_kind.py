@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-HELP = """Which form a reply to the user's message must take, decided by a fixed rule on the user's own words, never by the
-session that answers. The first match in KINDS wins; case is ignored.
+HELP = """Which form the user's own words hint at for a reply: a hint to the session that answers, never a rule the
+note must follow. The first match in KINDS wins; case is ignored.
 
   ask_kind.py "<the user's message>" [<the kind of their previous message>]    prints one of: how fix again detail status plain"""
 import re

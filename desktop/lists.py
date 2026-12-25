@@ -3,13 +3,14 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import account
 import board
 import cards
 import db
 import import_device
 import lint_settings
-import notepad_mcp as NM
-from disk import now
+import secret_values
+import setup_rows
 
 
 def has_task_db(g: Path) -> bool:
@@ -20,43 +21,15 @@ def decisions_list(issue: str, g: Path) -> dict:
     return {"ok": True, "decisions": db.list_decisions(g) if has_task_db(g) else []}
 
 
-def learnings_list(issue: str, g: Path) -> dict:
-    return {"ok": True, "learnings": [{**r, "in_use": r["stopped_at"] is None} for r in db.list_learnings()]}
-
-
-def keep_learning(found: dict, scope: str | None) -> dict:
-    if found["stopped_at"]:
-        db.change_learning(found["id"], "stopped_at", None)
-        return {"ok": True, "status": "The learning is in use again."}
-    if scope not in ("repository", "everyone") or (scope == "repository" and not found["repository"]):
-        return {"ok": False, "status": "A learning is kept for everyone, or for its repository when it has one."}
-    db.change_learning(found["id"], "scope", scope)
-    return {"ok": True, "status": f"The learning is kept for {found['repository'] if scope == 'repository' else 'everyone'}."}
-
-
-def change_one_learning(found: dict, action: str, body: str | None, scope: str | None) -> dict:
-    if action == "edit":
-        body = body.strip() if isinstance(body, str) else ""
-        if not body or len(body) > 2000:
-            return {"ok": False, "status": "A learning is 1 to 2000 characters."}
-        db.change_learning(found["id"], "body", body)
-        return {"ok": True, "status": "Saved the learning."}
-    if action == "stop":
-        db.change_learning(found["id"], "stopped_at", now())
-        return {"ok": True, "status": "The learning is no longer given to sessions; it stays in the list for history."}
-    if action == "keep":
-        return keep_learning(found, scope)
-    return {"ok": False, "status": "A learning is kept, stopped or edited."}
-
-
-def learning_do(issue: str, g: Path, id: str, action: str, body: str | None = None, scope: str | None = None) -> dict:
-    found = next((r for r in db.list_learnings() if r["id"] == str(id)), None)
-    if found is None:
-        return {"ok": False, "status": f"There is no learning {id}."}
-    done = change_one_learning(found, action, body, scope)
-    if done["ok"]:
-        db.add_change(g, "user", f"learning:{found['id']}", "update")
-    return done
+def decision_do(issue: str, g: Path, action: str, id: str, what: str = "", reason: str = "") -> dict:
+    if action not in ("change", "delete"):
+        return {"ok": False, "status": "A decision is changed or deleted."}
+    if not has_task_db(g):
+        return {"ok": False, "status": "This task has no decisions."}
+    if action == "change" and not (str(what).strip() and str(reason).strip()):
+        return {"ok": False, "status": "Not changed: a decision needs what was decided and why."}
+    done = db.change_decision(g, id, str(what).strip(), str(reason).strip()) if action == "change" else db.remove_decision(g, id)
+    return {"ok": done, "status": ("Changed." if action == "change" else "Deleted.") if done else f"There is no decision {id}."}
 
 
 def token_expiry(value: str) -> float | None:
@@ -82,10 +55,10 @@ def secrets_status(issue: str, g: Path) -> dict:
     g = Path(g)
     saved = sorted(cards.secret_names(g))
     needed = {r["name"] for r in db.with_task(g, lambda c: db.rows(c, "SELECT name FROM secrets"))} if has_task_db(g) else set()
-    values = NM.secret_values(g, saved) if saved else {}
+    values = secret_values.load_secrets(g, saved) if saved else {}
     at = datetime.now(timezone.utc).timestamp()
     return {"ok": True, "secrets": [secret_row(n, n in needed, values.get(n, "") if n in saved else None, at) for n in sorted(needed | set(saved))]}
 
 
-COMMANDS = {"decisions_list": decisions_list, "learnings_list": learnings_list, "learning_do": learning_do, "secrets_status": secrets_status,
-            **lint_settings.COMMANDS, **import_device.COMMANDS, **board.COMMANDS}
+COMMANDS = {"decisions_list": decisions_list, "decision_do": decision_do, "secrets_status": secrets_status,
+            **lint_settings.COMMANDS, **import_device.COMMANDS, **account.COMMANDS, **setup_rows.COMMANDS, **board.COMMANDS}

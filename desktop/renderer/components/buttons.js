@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, morphCorners, pressMorph, tooltip, SHAPE } = root.M3;
+  const { h, icon, morphCorners, pressMorph, tooltip, onArrows, SHAPE } = root.M3;
 
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
@@ -14,15 +14,17 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
-  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4' } };
+  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2', withTrailing: 'pr-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3', withTrailing: 'pr-3' },
+    36: { box: 'h-9 px-4', withIcon: 'pl-3', withTrailing: 'pr-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' },
+    48: { box: 'h-12 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' } };
 
-  function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
-    const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
+  function button({ label, variant = 'filled', icon: name, trailing, size = 28, disabled, onClick, type = 'button' } = {}) {
+    const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 36 ? 36 : size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
-      class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
-    name && icon(name, { size: 18 }), text);
+      class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''} ${trailing ? sized.withTrailing : ''}` },
+    name && icon(name, { size: 18 }), text, trailing && icon(trailing, { size: 18 }));
     el.setLabel = (next) => { text.textContent = next; };
     return variant === 'floating' ? el : pressMorph(el);
   }
@@ -34,12 +36,13 @@
     outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface', disabled: 'disabled:border-on-surface/12' },
     quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', disabled: 'disabled:border-on-surface/12' },
   };
-  function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
+  function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, badge, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);
+    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : size >= 28 ? 18 : 16 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
+      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 36 ? 'h-9 w-10' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
+    badge && h('span', { class: 'pointer-events-none absolute -right-0.5 -top-0.5 flex' }, badge));
     let painted = '';
     const paint = (on) => {
       const picked = toggle && on;
@@ -71,12 +74,18 @@
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
-  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [] } = {}) {
-    const lead = pressMorph(button({ label, icon: name, disabled, onClick }), ['14px', '8px', '8px', '14px']);
-    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled,
+  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [], size = 28 } = {}) {
+    const lead = pressMorph(button({ label, icon: name, disabled, onClick, size }), ['14px', '8px', '8px', '14px']);
+    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled: disabled && items.every((it) => it.disabled), size,
       onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
     arrow.setAttribute('aria-haspopup', 'menu');
     return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
+  }
+
+  function floatingToolbar({ label, buttons = [] } = {}) {
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'floating-toolbar inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-0.5' }, buttons);
+    onArrows(el, buttons, () => {});
+    return el;
   }
 
   function actionPill({ actions = [], label } = {}) {
@@ -90,23 +99,24 @@
     return el;
   }
 
-  function fab({ icon: name, label, disabled, onClick } = {}) {
+  function fab({ icon: name, label, extended = false, disabled, onClick } = {}) {
     const glyph = icon(name, { size: 24 });
     const el = h('button', { type: 'button', disabled, 'aria-label': label, onclick: onClick, 'data-variant': 'fab',
-      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-primary text-on-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
+      class: `${BASE} ${SHAPE.floating} ${extended ? 'h-14 gap-3 pl-4 pr-5 text-label-large' : 'size-14'} border-0 bg-primary text-on-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` },
+    glyph, extended && label);
+    if (extended) return pressMorph(el);
     if (label) tooltip(el, label);
     return el;
   }
-  function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
-    if (question) {
-      return h('div', { role: 'group', 'aria-label': question.text, class: 'flex flex-col items-end gap-2' },
-        h('span', { class: 'rounded-small bg-surface-container-highest px-3 py-1.5 font-sans text-label-medium text-on-surface shadow-level-2', text: question.text }),
-        buttonGroup({ buttons: question.answers.map((a) => {
-          const b = iconButton({ icon: a.icon, label: a.title, size: 48, onClick: a.onClick });
-          Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
-          return b;
-        }) }));
-    }
+
+  function edgeTab({ icon: name, label, onClick } = {}) {
+    const glyph = icon(name, { size: 18, cls: 'opacity-0 transition-opacity group-hover/edge:opacity-100 group-focus-visible/edge:opacity-100' });
+    const el = h('button', { type: 'button', 'aria-label': label, onclick: onClick, 'data-variant': 'edge',
+      class: `${BASE} group/edge relative h-16 w-1.5 rounded-l-small rounded-r-none border-0 bg-surface-container-highest p-0 text-on-surface-variant transition-all hover:h-20 hover:w-6 hover:shadow-level-2 focus-visible:h-20 focus-visible:w-6` }, glyph);
+    if (label) tooltip(el, label);
+    return el;
+  }
+  function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [] } = {}) {
     if (!editing) { const f = fab({ icon: 'edit', label, disabled, onClick: onEdit }); f.dataset.act = `${id}-edit`; return f; }
     const save = button({ label: 'Save', icon: 'check', size: 48, onClick: onSave });
     save.dataset.act = `${id}-save`;
@@ -118,18 +128,15 @@
     return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  function fabMenu({ label, items = [] } = {}) {
-    const panel = h('div', { role: 'menu', 'aria-label': label, class: 'fab-menu flex flex-col items-center gap-2 pb-2' });
-    let close = null;
-    panel.append(...items.map((it) => {
-      const b = iconButton({ icon: it.icon, label: it.label, variant: 'tonal', size: 40, onClick: () => { close?.(); it.onClick?.(); } });
-      b.setAttribute('role', 'menuitem');
-      if (it.value) b.dataset.act = it.value;
-      b.classList.add('shadow-level-2');
-      return b;
-    }));
-    return { el: panel, open: (anchor) => { close = root.M3.popover(panel, anchor, { side: 'above', align: 'center' }); requestAnimationFrame(() => panel.querySelector('button')?.focus()); } };
+  const fullScreenLook = (on) => ({ icon: on ? 'fullscreen_exit' : 'fullscreen', label: on ? 'Leave full screen (Esc)' : 'Full screen' });
+  function fullScreenButton({ target, size = 28, variant } = {}) {
+    const grow = () => target.requestFullscreen().then(() => new Promise(requestAnimationFrame)).then(() => root.M3.motion.growFrom(el, target));
+    const el = iconButton({ ...fullScreenLook(document.fullscreenElement === target), size, variant, onClick: () => (document.fullscreenElement === target ? document.exitFullscreen() : grow()) });
+    el.dataset.fullScreen = '';
+    el.paintFullScreen = () => el.set(fullScreenLook(document.fullscreenElement === target));
+    return el;
   }
+  document.addEventListener('fullscreenchange', () => { for (const b of document.querySelectorAll('[data-full-screen]')) b.paintFullScreen(); });
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, fabMenu, editActions });
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, floatingToolbar, actionPill, fab, edgeTab, editActions, fullScreenButton });
 })(window);

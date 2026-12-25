@@ -1,7 +1,6 @@
 'use strict';
 
-const SC = { repos: null, asked: 0, message: {}, fields: {}, template: {} };
-let changedTimer = null, changedPending = false, changedAt = 0, changedRunning = false;
+const SC = { repos: null, asked: 0, message: {}, box: null, template: {} };
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
 const LETTER_LOOK = { M: 'bg-secondary-container text-on-secondary-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
   D: 'bg-fail-container text-on-fail-container', R: 'bg-info-container text-on-info-container', C: 'bg-fail-container text-on-fail-container' };
@@ -13,35 +12,15 @@ async function scmRefresh(refresh = true) {
   if (asked !== SC.asked) return;
   Panes.said(['repos', 'changes'], r.error);
   SC.repos = r.error ? { error: r.error } : r.repos;
+  SC.touched = r.touched;
   for (const repo of r.repos || []) useTemplate(repo);
   paintScm();
   if (refresh) dispatchEvent(new Event('sloth:scm-updated'));
 }
 
-function runChangedRefresh() {
-  clearTimeout(changedTimer);
-  if (!changedPending || changedRunning || document.hidden) return;
-  const wait = Math.max(0, 1000 - (Date.now() - changedAt));
-  if (wait) { changedTimer = setTimeout(runChangedRefresh, wait); return; }
-  changedPending = false;
-  changedRunning = true;
-  dispatchEvent(new Event('sloth:scm-refresh-needed'));
-}
-
-function scmRefreshed() {
-  changedAt = Date.now();
-  changedRunning = false;
-  if (changedPending) runChangedRefresh();
-}
-
-function scmChanged() {
-  changedPending = true;
-  clearTimeout(changedTimer);
-  changedTimer = setTimeout(runChangedRefresh, 300);
-}
-
-addEventListener('focus', runChangedRefresh);
-addEventListener('visibilitychange', () => !document.hidden && runChangedRefresh());
+const scmPace = Refresh.paced({ run: () => dispatchEvent(new Event('sloth:scm-refresh-needed')), shown: () => !document.hidden });
+addEventListener('focus', scmPace.cameBack);
+addEventListener('visibilitychange', scmPace.cameBack);
 
 function useTemplate(repo) {
   const old = SC.template[repo.repo] || '', now = repo.message || '', typed = SC.message[repo.repo] || '';
@@ -57,8 +36,8 @@ function scmTree(files, key, depth, fileRow, dirActs) {
     at.files.push(f);
   }
   const under = (node) => [...node.files, ...Object.values(node.dirs).flatMap(under)];
-  const rows = (node, d, prefix) => [
-    ...Object.keys(node.dirs).sort().flatMap((name) => {
+  const rows = (node, d, prefix) => Tree.blocks([
+    ...Object.keys(node.dirs).sort().map((name) => {
       let label = name, sub = node.dirs[name], path = `${prefix}${name}`;
       while (!sub.files.length && Object.keys(sub.dirs).length === 1) { const [only] = Object.keys(sub.dirs); label += `/${only}`; path += `/${only}`; sub = sub.dirs[only]; }
       const fold = `${key}:${path}`, open = !prefs.foldedDirs[fold];
@@ -66,7 +45,7 @@ function scmTree(files, key, depth, fileRow, dirActs) {
         h('span', { class: 'min-w-0 flex-1 truncate', text: label }), dirActs(under(sub))), d, open),
         open && Tree.kids(h('div', {}, rows(sub, d + 1, `${path}/`)), d + 1)];
     }),
-    ...node.files.sort((a, b) => a.path.localeCompare(b.path)).map((f) => fileRow(f, d))];
+    ...node.files.sort((a, b) => a.path.localeCompare(b.path)).map((f) => fileRow(f, d))]);
   return rows(top, depth, '');
 }
 
@@ -113,15 +92,17 @@ function pickOne({ headline, hook, items, empty = 'Nothing to pick.' }) {
   return new Promise((resolve) => {
     let answer = null;
     const list = items.length > 0 && M3.list({ label: headline, items, onSelect: (id) => { answer = id; d.closeDialog(); } });
-    const d = scmDialog({ headline, hook, content: [list ? h('div', { class: 'max-h-72 overflow-auto' }, list) : dialogText(empty)], actions: [cancelButton(() => d)], onClose: () => resolve(answer) });
-    if (list) list.querySelector('[tabindex="0"]')?.focus();
+    const rows = list ? [...list.children] : [], search = rows.length > M3.SHOWN_WITHOUT_SEARCH && M3.searchOver(rows, (r) => r.textContent.toLowerCase());
+    const d = scmDialog({ headline, hook, content: [search && h('div', { class: 'rounded-full border border-outline-variant' }, search.find), list ? h('div', { class: search ? 'h-40 overflow-auto' : 'max-h-72 overflow-auto' }, list, search && search.none) : dialogText(empty)], actions: [cancelButton(() => d)], onClose: () => resolve(answer) });
+    (search ? search.find.querySelector('input') : list && list.querySelector('[tabindex="0"]'))?.focus();
   });
 }
 
+const wordField = (label, value, attrs) => { const f = M3.textField({ variant: 'filled', label, value, mono: true }); withId(f.input, null, attrs); return f; };
 function askWords({ headline, hook, fields, yes }) {
   return new Promise((resolve) => {
     let answer = null;
-    const inputs = fields.map((f) => withId(textField(f.label, f.value || '', { placeholder: f.label, 'data-word': '' }), null, { class: 'box-border w-full min-w-0' }));
+    const boxes = fields.map((f) => wordField(f.label, f.value, { 'data-word': '' })), inputs = boxes.map((b) => b.input);
     const done = () => {
       const words = inputs.map((i) => i.value.trim()), missing = words.findIndex((w, i) => !w && !fields[i].optional);
       if (missing >= 0) return inputs[missing].focus();
@@ -129,7 +110,7 @@ function askWords({ headline, hook, fields, yes }) {
       return d.closeDialog();
     };
     inputs.at(-1).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
-    const d = scmDialog({ headline, hook, content: [h('div', { class: 'flex flex-col gap-2' }, inputs)], actions: [cancelButton(() => d), filledButton(yes, done, { 'data-yes': '' })], onClose: () => resolve(answer) });
+    const d = scmDialog({ headline, hook, content: [h('div', { class: 'flex flex-col gap-2' }, boxes)], actions: [cancelButton(() => d), filledButton(yes, done, { 'data-yes': '' })], onClose: () => resolve(answer) });
     inputs[0].focus();
     inputs[0].select();
   });
@@ -181,12 +162,18 @@ async function pickRef(repo, headline, keep, tags = true) {
 
 function setMessage(repo, text) {
   SC.message[repo.repo] = text;
-  const input = SC.fields[repo.repo]?.input;
-  if (input) input.value = text;
+  if (SC.box?.dataset.repo === repo.repo) SC.box.input.value = text;
 }
 async function commitShown(repo, args = {}) {
-  const r = await gitDo(repo.repo, 'scm_commit', { message: SC.message[repo.repo] || '', ...args }, 'Commit');
-  if (r.ok) setMessage(repo, '');
+  const all = { message: SC.message[repo.repo] || '', ...args };
+  let r = await gitDo(repo.repo, 'scm_commit', all, 'Commit');
+  if (r.need === 'force' && await askYes({ hook: 'commit-key', headline: 'Commit a key?', body: `${r.status}. Commit it anyway?`, yes: 'Commit' })) r = await gitDo(repo.repo, 'scm_commit', { ...all, force: true }, 'Commit');
+  if (r.ok) {
+    setMessage(repo, '');
+    SC.committed = repo.repo;
+    paintScm();
+    setTimeout(() => { SC.committed = null; paintScm(); }, 1000);
+  }
   return r;
 }
 const run = (cmd, title, args = {}) => (repo) => gitDo(repo.repo, cmd, args, title);
@@ -230,6 +217,12 @@ async function pullFrom(repo) {
   const branch = remote && await pickRef(repo.repo, `Pull from a branch of ${remote}`, (b) => b.remote && b.name.startsWith(`${remote}/`), false);
   if (branch) gitDo(repo.repo, 'scm_pull', { remote, branch: branch.slice(remote.length + 1) }, 'Pull');
 }
+async function openPullRequest(repo) {
+  status('Open pull request…');
+  say(await api.call('publish_run', { choices: { repos: [{ repo: repo.repo, push: true, pull_request: true, title: SC.message[repo.repo] || '' }] } }));
+  Statusbar.readPulls();
+  scmRefresh();
+}
 async function publishBranch(repo) {
   const remote = await pickRemote(repo.repo, `Publish ${repo.branch} to`);
   if (remote) gitDo(repo.repo, 'scm_push', { remote }, 'Publish');
@@ -239,7 +232,7 @@ async function checkoutTo(repo, mode) {
   const r = await api.call('scm_branches', { repo: repo.repo });
   if (r.error) return say(r);
   const detached = mode === 'detached', label = detached ? 'Commit hash, branch or tag' : 'New branch name';
-  const name = withId(textField(label, '', { placeholder: label, 'data-new-branch': '' }), null, { class: 'min-w-0 flex-1' });
+  const field = withId(wordField(label, '', { 'data-new-branch': '' }), null, { class: 'min-w-0 flex-1' }), name = field.input;
   const said = h('div', { class: 'flex items-center gap-2 text-body-small text-error empty:hidden', role: 'status', 'data-branch-said': '' });
   const done = (res) => {
     if (res.dirty) said.replaceChildren(res.status, textButton('Stash…', () => { d.closeDialog(); stashAsk(repo, {}); }, { 'data-branch-stash': '' }));
@@ -254,7 +247,7 @@ async function checkoutTo(repo, mode) {
     items: refItems(r, () => true, !detached).map((it) => ({ ...it, title: tip[it.icon]?.(it.id) || it.id })) });
   const other = !detached && textButton('Checkout detached…', () => { d.closeDialog(); checkoutTo(repo, 'detached'); }, { 'data-branch-detached': '' });
   const d = scmDialog({ headline: { create: 'Create branch', detached: 'Checkout to (Detached)…' }[mode] || 'Checkout to…', hook: 'branches', actions: [...(other ? [other] : []), cancelButton(() => d)],
-    content: [h('div', { class: 'flex gap-2' }, name, textButton(detached ? 'Checkout' : 'Create branch', make, { 'data-branch-make': '' })), said, h('div', { class: 'max-h-72 overflow-auto' }, list)] });
+    content: [h('div', { class: 'flex items-center gap-2' }, field, textButton(detached ? 'Checkout' : 'Create branch', make, { 'data-branch-make': '' })), said, h('div', { class: 'max-h-72 overflow-auto' }, list)] });
   (mode ? name : list.querySelector('[tabindex="0"]'))?.focus();
   return d;
 }
@@ -454,7 +447,7 @@ function moreItems(repo, withView) {
     SUBMENUS.map(([label, icon, groups]) => ({ label, icon, items: grouped((typeof groups === 'function' ? groups(repo) : groups).map((g) => g.map((name) => gitItem(repo, name)))) })),
   ]);
 }
-const repoMenu = (repo, anchor, withView = false) => M3.menu({ label: `Git actions on ${repo.name}`, items: moreItems(repo, withView) }).open(anchor);
+const repoMenu = (repo, anchor) => M3.menu({ label: `Git actions on ${repo.name}`, items: moreItems(repo) }).open(anchor);
 
 const fileActs = (repo, files, staged, all = '') => (staged ? [{ label: `Unstage ${all}Changes`, icon: 'remove', onClick: () => unstageFiles(repo, files) }]
   : [{ label: `Discard ${all}Changes`, icon: 'undo', onClick: () => discardAsk(repo, files) }, { label: `Stage ${all}Changes`, icon: 'add', onClick: () => stageFiles(repo, files) }]);
@@ -486,7 +479,7 @@ function onScmMenu(e) {
   const found = menuItemsAt(e.target);
   if (!found) return;
   e.preventDefault();
-  M3.menu({ label: 'Source Control actions', items: found[1] }).open(found[0], M3.atPointer(e));
+  M3.menu({ label: 'Source Control actions', items: [...found[1], ...rowItems(found[0])] }).open(found[0], M3.atPointer(e));
 }
 
 const stopped = (fn) => (e) => { e.stopPropagation(); fn(); };
@@ -506,8 +499,8 @@ const plainChip = (icon, label, onClick) => {
 
 function repoRow(repo, shown, depth = 0) {
   const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
-    M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: shown ? 'text-primary' : 'text-on-surface-variant' }),
-    h('span', { class: 'flex min-w-8 flex-auto items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 truncate', text: repo.name }), beside), ...rest), depth, null, false);
+    h('span', { class: 'flex min-w-8 flex-auto items-center gap-1 overflow-hidden' }, M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: `shrink-0 ${shown ? 'text-primary' : 'text-on-surface-variant'}` }),
+      h('span', { class: 'scm-repo-name min-w-0 truncate', text: repo.name }), beside), ...rest), depth, null, false);
   if (repo.error) return row(`${repo.repo} · ${repo.error}`, h('span', { class: 'scm-repo-error min-w-0 flex-1 truncate text-label-small text-error', text: repo.error }));
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published', rebasing = repo.state === 'rebase';
   const label = h('span', { class: 'scm-branch-name min-w-0 truncate', text: `${repo.branch}${dirty ? '*' : ''}${rebasing ? ' (Rebasing)' : ''}` });
@@ -515,41 +508,50 @@ function repoRow(repo, shown, depth = 0) {
   branch.classList.replace('shrink-0', 'shrink');
   return row(`${repo.repo} · ${repo.branch} · ${sync}`, null,
   h('span', { class: 'contents' },
-    rowChip(branch, 'scm-branch min-w-20 max-w-32 shrink-[3] overflow-hidden', `${repo.branch}: Checkout to…`),
+    rowChip(branch, 'scm-branch max-w-32 overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
-      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync shrink-0', `Sync Changes: ${sync}`)
+      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync overflow-hidden whitespace-nowrap', `Sync Changes: ${sync}`)
       : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish shrink-0' }))),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
     withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo })));
 }
 
-function messageField(repo) {
-  const field = SC.fields[repo.repo] ||= M3.textField({ variant: 'filled', grow: true, onInput: (v) => { SC.message[repo.repo] = v; } });
-  Object.assign(field.input, { id: 'scm-message', placeholder: `Message (Ctrl+Enter to commit on ${repo.branch})`, ariaLabel: 'Commit message', value: SC.message[repo.repo] || '',
-    onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(repo); } } });
-  return field;
+const nothingToCommit = (repo) => !repo.files.length && !repo.staged.length && !repo.state;
+
+function syncChip(repo) {
+  if (repo.detached) return null;
+  const chip = (label, icon, onClick) => withId(M3.assistChip({ label, icon, onClick }), 'scm-chip');
+  if (!repo.upstream) return chip('Publish branch', 'cloud_upload', () => publishBranch(repo));
+  if (repo.behind) return chip(`Sync ${counts(repo)}`, 'sync', () => sync(repo));
+  if (!repo.ahead) return null;
+  const push = chip(`Push ${counts(repo)}`, 'cloud_upload', () => M3.waveWhile(push, gitDo(repo.repo, 'scm_push', {}, 'Push')));
+  return push;
 }
 
-function actionButton(repo) {
-  const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state, wide = { class: 'w-full justify-center' };
-  if (idle && !repo.detached && !repo.upstream) return withId(M3.button({ label: 'Publish Branch', icon: 'cloud_upload', onClick: () => publishBranch(repo) }), 'scm-commit-button', wide);
-  if (idle && repo.upstream && repo.ahead + repo.behind) return withId(M3.button({ label: `Sync Changes ${counts(repo)}`, icon: 'sync', onClick: () => sync(repo) }), 'scm-commit-button', wide);
-  const label = repo.state ? 'Continue' : 'Commit';
-  if (repo.state || repo.detached) return h('div', { class: 'flex' }, withId(M3.button({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button', wide));
-  const split = M3.splitButton({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
-    { label: 'Commit', icon: 'check', onClick: () => commitShown(repo) },
-    { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
-    { label: 'Commit & Sync', icon: 'sync', onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
-  ] });
-  withId(split.firstChild, 'scm-commit-button', { class: 'flex-1 justify-center' });
-  withId(split.lastChild, 'scm-commit-more');
-  return split;
+function commitButton(repo) {
+  const idle = nothingToCommit(repo);
+  const b = withId(M3.iconButton({ icon: 'check', label: repo.state ? 'Continue' : 'Commit', variant: 'tonal', size: 32, disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button');
+  if (SC.committed === repo.repo) {
+    M3.tooltip(b, 'Committed');
+    M3.motion.turn(b.querySelector('.icon'));
+  } else if (idle) M3.tooltip(b, 'Nothing to commit');
+  return b;
+}
+
+function commitMenu(repo, anchor) {
+  const idle = nothingToCommit(repo), held = reviewsOpen();
+  const commitThen = (then) => async () => { if ((await commitShown(repo)).ok) then(); };
+  const commits = repo.state || repo.detached ? [] : [[
+    { label: 'Commit & Push', icon: 'upload', disabled: idle, onClick: commitThen(() => gitDo(repo.repo, 'scm_push', {}, 'Push')) },
+    { label: 'Commit & Sync', icon: 'sync', disabled: idle, onClick: commitThen(() => sync(repo)) },
+    { label: held ? `Resolve ${plural(held, 'review comment')}` : 'Open pull request', icon: 'merge', disabled: held > 0, onClick: () => openPullRequest(repo) }]];
+  const refresh = [{ label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', onClick: () => Panes.reload('changes') }];
+  M3.menu({ label: `Git actions on ${repo.name}`, items: [...grouped([...commits, refresh]), 'divider', ...moreItems(repo, true)] }).open(anchor, { align: 'end' });
 }
 
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
-  const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length + r.staged.length, 0) : 0;
-  railBadge('scm', all && M3.countBadge({ count: all, role: 'attention', label: plural(all, 'change') }));
+  Unread.paint();
   const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     const said = commentsOn(diffRel({ repo: repo.repo, path: f.path }));
@@ -563,7 +565,7 @@ function paintScm() {
   };
   const group = (repo, staged, depth, files = staged ? repo.staged : repo.files, key = staged ? `staged:${repo.repo}` : repo.repo) => {
     const row = (f, d) => fileRow(repo, f, d, staged);
-    return list ? files.map((f) => row(f, depth)) : scmTree(files, key, depth, row, (under) => groupActs(repo, under, staged));
+    return list ? Tree.blocks(files.map((f) => row(f, depth))) : scmTree(files, key, depth, row, (under) => groupActs(repo, under, staged));
   };
   const changes = (repo) => {
     const merge = repo.files.filter((f) => f.letter === 'C'), rest = repo.files.filter((f) => f.letter !== 'C');
@@ -577,8 +579,19 @@ function paintScm() {
   keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && nested().map(([r, depth]) => repoRow(r, r === shown, depth)));
   foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
-  const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
-  keyed(commitArea, [shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0]], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
+  const listArea = box.querySelector(':scope > .scm-list');
+  const facts = shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0, SC.committed];
+  const usable = !!shown && !shown.error;
+  SC.box.hidden = !usable;
+  if (usable && SC.box.dataset.repo !== shown.repo) {
+    SC.box.dataset.repo = shown.repo;
+    SC.box.input.value = SC.message[shown.repo] || '';
+  }
+  keyed($('#scm-chip-slot'), [facts], () => usable && syncChip(shown));
+  keyed($('#scm-action'), [facts], () => usable && commitButton(shown));
+  const where = shown ? ` · ${shown.name} · ${shown.branch || 'detached'}` : '';
+  const repoName = $('#side-scroll .group[data-group="changes"] .fold-repo');
+  if (repoName.textContent !== where) Object.assign(repoName, { textContent: where, title: where.slice(3) });
   keyed(listArea, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd, CM.key], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
@@ -593,15 +606,18 @@ function onScmClick(e) {
   const pick = e.target.closest('[data-pick]'), fold = e.target.closest('[data-fold]'), file = e.target.closest('.scm-file');
   const more = e.target.closest('[data-repo-menu]');
   if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
-  if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
+  if (pick) return M3.answerFirst(pick, () => { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); });
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
-  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null });
+  if (file) {
+    const how = howOpened(e, 'side');
+    return M3.answerFirst(file, () => dragOf(file).open(how));
+  }
   return null;
 }
 
-const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmChanged, refreshed: scmRefreshed };
+const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmPace.changed, refreshed: scmPace.finished, waiting: scmPace.waiting };
 addEventListener('DOMContentLoaded', () => {
-  $('#grp-changes').append(h('div', { class: 'scm-commit-area flex flex-col gap-1.5 px-2 pt-1 pb-2 empty:hidden' }), h('div', { class: 'scm-list' }));
+  $('#grp-changes').append(h('div', { class: 'scm-list' }));
   Tree.mount($('#grp-repos'));
   Tree.mount($('#grp-changes'));
   for (const el of [$('#grp-repos'), $('#grp-changes')]) {
@@ -609,9 +625,11 @@ addEventListener('DOMContentLoaded', () => {
     el.addEventListener('contextmenu', onScmMenu);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }
-  $('#scm-commit').addEventListener('click', () => { const r = shownRepo(); if (r) commitShown(r); });
-  $('#scm-refresh').addEventListener('click', scmRefresh);
-  $('#scm-more').addEventListener('click', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); });
+  const more = withId(M3.iconButton({ icon: 'more_vert', label: 'More Actions…', size: 32, onClick: (e) => { const r = shownRepo(); if (r) commitMenu(r, e.currentTarget); } }), 'scm-more', { 'aria-haspopup': 'menu' });
+  SC.box = withId(M3.composerBox({ label: 'Commit message', placeholder: 'Commit message', onInput: (v) => { SC.message[SC.box.dataset.repo] = v; },
+    start: [h('span', { id: 'scm-chip-slot', class: 'flex min-w-0 py-1 empty:hidden' })], end: [more, h('span', { id: 'scm-action', class: 'flex' })] }), null, { 'data-part': 'scm', 'data-reloads': 'changes', hidden: '' });
+  Object.assign(SC.box.input, { id: 'scm-message', onkeydown: (e) => { const r = shownRepo(); if (r && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(r); } } });
+  $('.group[data-group="changes"] > .fold-body').before(SC.box);
   addEventListener('focus', scmRefresh);
-  Panes.reloads(['repos', 'changes'], scmRefresh);
+  Panes.reloads(['repos', 'changes'], () => { Statusbar.readPulls(); return scmRefresh(); });
 });

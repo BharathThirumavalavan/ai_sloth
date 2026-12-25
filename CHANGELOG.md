@@ -4,14 +4,45 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
-## Unreleased
+## 1.1.0-alpha.2 (25 Dec 2026)
 
 | Area | What changed |
 |---|---|
+| Speed | Every click shows something at once, long lists and large files load in parts, and a window you are not using sleeps |
+| Session status | A session reads Working, Waiting for you, Idle, Resuming, Stopped or Ended, in the side bar and the chat |
+| Dragging | Anything in the side bar can be dragged into the tabs, and a tab dragged out opens its own window |
+| Models | The lists show the models your Claude offers, not a fixed few. A list with more than five rows has a search box |
+| Settings, Steps | Grouped, in plain words |
+| Search | One column of pills, with Replace and the file filters behind two chips |
+| Messages | One sent while a session is starting is no longer lost |
+| No session | The empty window says how to start one |
+| Linux package | GitHub's Packages run builds the AppImage too, and a version tag makes a draft release |
+| Inspect mode | `ai_sloth --inspect` opens the window for a review: ctrl+shift+i freezes the screen, you point at a part or draw on it and say what should change, as often as you like, and Submit review saves one report. `ai_sloth --inspect tour` plays changes part by part and saves your answers. A badge in the title bar names the mode |
+| Own account | Sessions use ai_sloth's own Claude Code folder and sign-in, so your own Claude's skills, hooks, tool servers and memory no longer reach them. Sign in once in Settings, Connections. Older tasks resume from your own folder as before |
+| Add your tools | A new session type, ai_sloth setup, adds tool servers and skills for one task or for every task; you answer a card before anything is added. Settings, Connections lists them with a switch, Test, Sign in and Remove |
+| Import with a chat | Tell an ai_sloth setup chat what to bring over from your own Claude, the Claude desktop app or a project folder; it finds it and shows one card before copying anything. The Import page stays |
+| Setup and question cards | A setup card lists each thing on its own row with its icon, and one click on a choice answers it. Docked cards have even corners, a single question shows its title once, and the pink of Settings and setup chats follows Google's Material colour tool |
+| Dark backgrounds | They carry Material's slight tint of the background colour again, in place of plain grey. The light theme is unchanged |
+| Two Back arrows | The arrow beside the word Settings moves only between Settings pages. The ones in the title bar move between tabs and chats, with Settings as one stop. An arrow that can be used is filled; one that cannot is grey |
+| Import | Two named sources: Claude Code on this computer, or a saved setup file, which opens the file window. A setup card names each thing: MCP server, Skill, Hook and so on |
+| First chat in a new folder | ai_sloth asks whether Claude may work in the folder before it starts the chat. Claude's own question was hidden in the terminal, and the first message closed the session |
+| Setup chats open by themselves | The first message says what the chat can do, what you do yourself and what is not possible, with links that open Secrets, Connections or Import. No Goal card for this type |
+| Setup chats | ai_sloth setup is in the + menu of Sessions and its chats are pink. Import and the Import page also bring slash commands, CLAUDE.md, rules and output styles; sessions read the instructions when they start |
+| Back and forward | Two buttons in the title bar, alt+left and alt+right, and a mouse's side buttons go through the pages and tabs you had open |
+| Export and import | Settings, Connections saves your skills, tool servers, hooks and rules to one file and reads it back on another computer. Secret values are never in the file |
+| For any user | No company's names or services in the shipped skills, prompts or examples. ai_sloth no longer copies skills from your own Claude on first use, and your own reply checks are read from `readable` in the settings folder |
 | Lighter | At rest the window uses about 5% of a core instead of 61% and starts 3 programs a minute instead of about 1600: one socket to the pty host, git status only when it can have changed, paused while minimised |
 | Source Control | No longer view only: a commit box, Pull, Push, Publish, Force push (with lease), Fetch, Checkout, Create branch and Stash, each on the user's own click, with Material dialogs. Changes show as a folder tree, a lone folder sharing its parent's row |
-| Plan | The plan lives in the stage card in the chat: waiting for a yes, its changes fold open to why and what else changes; agreed, each change says Done, Building, Testing or Next, who works on it and its latest line. The plan strip at the top of the chat is gone |
-| Settings | Its sections sit in the side bar while Settings is shown. Team turns each agent of the open task on or off, and the switches follow a session that stops or starts by itself. Human intervention, Steps, Connections and Tasks follow the Material designs |
+| Sessions | The main chat (Sloth), the coordinator, builder, tester and Q&A sessions, and the fixed step chain with its stage cards are gone. A task starts with no session; the + in Sessions starts Normal, Brainstorm, Research, Root cause, Plan, Build, Test, Review or Write-up, with a name, model, effort, May change code and a handoff to start from. Sessions are grouped Needs you, Ready to review, Working and Done in the side bar and on the Sessions board, whose cards have Terminal and Progress. Messages, comments and card answers go only to a session. Only card buttons approve; the plan card is the one way to approve a plan |
+| Progress | Each session's Progress panel shows its goal checks with their proof, its decisions, its parked items and where it is; an assumed item takes an answer that reaches the session. The task-wide Progress tab is gone |
+| Handoffs and parked items | A handoff opens from the chat and goes to a new session of any type or a running one. When a session hands off, ends or is stopped, a Parked card lets you drop each parked item, start a session on it or make it a new task |
+| Context | The Notes area is now called Context. Its Dictionary has a + to add a word; new sessions get the task's words, and a changed meaning reaches running sessions at their next prompt. Submit review reaches the session at once |
+| Whiteboard | Send to session posts your edited version of a session's diagram back to that session |
+| Area colours | A picked tab fills with its area's colour; a tab not picked shows it on its icon |
+| Pull requests | The status bar lists the task's pull requests after the branch; a click opens one |
+| Lint | A linter that isn't installed is named in Rules › Run a lint check, the lint report and Settings › Lint. ai_sloth never installs a linter |
+| Removed | Help (F1) and its pages, the Links panel, the status bar Board chip, Settings › Tasks › Side bar shows, Pull requests shown and Keep links, Learnings, the approach and deviation check, the Team settings page and the Low, Medium and High presets |
+| Settings | Its sections sit in the side bar while Settings is shown. Human intervention, Steps, Connections and Tasks follow the Material designs |
 | Appearance | Settings, Appearance changes the window's four base colours (primary, secondary, tertiary, background) with a live preview and Reset to default; every Material colour role is made from them, kept in the settings file |
 | Waiting | The bell opens a list of what waits for you (questions, approval cards, permissions); a session's permission card is a Material card; the answer box has Send answer and Reject under the field |
 | Dialogs and forms | The secret, new member and new note forms, the skills import list, the task switcher and the drop zone are Material |
@@ -80,7 +111,7 @@ does before it stops for you.
 |---|---|
 | Settings pages | "Settings" under Tasks in the side bar (or ctrl+,) opens them as a page of their own, with the way back at the top: Team, Human intervention, Steps, Tasks. One line per setting; its detail opens on a click. Every change is checked whole before it is saved, and a mistake says which part is wrong |
 | Team | A preset's sessions (name, role card, model, effort, extra instructions, with a large editor), and copy, rename or delete a preset, or save a running task's team as one |
-| Presets as JSON | A preset can be copied as JSON and imported from JSON on the Team page. [`docs/presets/zuper.json`](docs/presets/zuper.json) is an example: three agents, each with Zuper's own rules as its extra instructions |
+| Presets as JSON | A preset can be copied as JSON and imported from JSON on the Team page. |
 | Team sizes | The window calls the three built-in presets Small, Medium and Large. The new-task box says what each team is in one line and shows each agent's model and effort when asked. Their names in the file and the command stay `low`, `medium`, `high` |
 | Human intervention | Every task starts Hands on: each approval waits for your own click. The footer's switch gives a run one of three positions: Hands on, Moderate (work on a plan and commits happen by themselves; anything sent outside still asks) or Vibe frenzy (the same, and each kind sent outside happens by itself after your one "Approve always" for it). The settings page sets the most any task may do, with the same three positions or each kind of approval by itself: ask, ask every time, never allow. A push to a main branch always asks |
 | Steps, side bar | Set for a preset or for every task, or for the open task only, and the open window follows at once |
@@ -127,4 +158,4 @@ The first version in this repository. Alpha: it works on its author's machine an
 | Packaging | An AppImage build |
 
 Known limits: needs Claude Code, herdr, gpg, jq, git and python3 on the machine; the role instructions assume the
-author's own Claude set-up (Linear, Slack, Agent Smith); tested on Ubuntu only.
+author's own Claude set-up; tested on Ubuntu only.

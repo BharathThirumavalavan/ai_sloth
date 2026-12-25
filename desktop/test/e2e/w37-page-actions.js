@@ -6,6 +6,7 @@ module.exports = (step, T) => {
   const ACT = (id) => `${G} :is([data-action="${id}"], [data-act="${id}"])`;
   const menu = () => T.js(`return [...document.querySelectorAll('${G} [data-edit] [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`);
   const ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
+  const REVIEW = '[role=menu][aria-label="Review"]';
   const pick = async (pre, v) => { await T.click(ACT(`${pre}-more`)); await T.until('the ⋮ menu', `!!document.querySelector('${ROW(v)}')`); await T.click(ROW(v)); };
   const topBar = () => T.js(`return [...document.querySelectorAll('${G} .tab-bar [data-action]')].map((b) => b.dataset.action)`);
   const look = (id) => T.js(`return [document.querySelector('${ACT(id)}')?.dataset.variant, document.querySelector('${ACT(id)} .icon')?.textContent, document.querySelector('${ACT(id)}')?.dataset.tip]`);
@@ -23,7 +24,7 @@ module.exports = (step, T) => {
 
   step('W37 the top bar holds only Split Right and the open tabs, on the chat and on a note', async () => {
     await T.click('#doc-head [data-key="chat"]');
-    assert.deepEqual(await topBar(), ['split', 'tabs'], 'the chat');
+    await T.until('the chat\'s top bar: Split Right and the open tabs', async () => JSON.stringify(await topBar()) === '["split","tabs"]', 5000);
     await openNote();
     assert.deepEqual(await topBar(), ['split', 'tabs'], 'a note');
     assert.deepEqual([await floats(), await menu()], [[], ['note-edit:fab']], 'the M3 FAB, Edit, alone');
@@ -35,13 +36,13 @@ module.exports = (step, T) => {
 
   step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from Claude Code, Settings, a session', async () => {
     const pages = [['a file', `openFile('app/names.js')`, 'file:app/names.js'], ['the Rules page', 'openRules()', 'rules'], ['search results', 'openResults()', 'results'],
-      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
+      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: '${T.SESSION}' })`, `session:${T.SESSION}`]];
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);
       assert.deepEqual(await topBar(), ['split', 'tabs'], name);
     }
-    await T.js(`hideSession('builder'); go('chat')`);
+    await T.js(`hideSession('${T.SESSION}'); go('chat')`);
   });
 
   step('W37 guideline: the edit FAB at rest opens it in the editor; there a filled Save and a ⋮ menu with Discard and Delete, both plain; Delete asks in the delete dialog; Cancel, Discard, Save and Ctrl+S', async () => {
@@ -50,7 +51,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.click(ACT('note-edit'));
     const ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, dirty = `document.querySelector('.doc-tab[data-key="note-edit:${NOTE.id}"]').classList.contains('dirty')`;
-    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:${NOTE.id}' && document.querySelector('#pad-box').hidden && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
+    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:${NOTE.id}' && !document.querySelector('#pad-box').offsetParent && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
     assert.deepEqual(await menu(), ['note-save:filled', 'note-more:standard'], 'the editor tab\'s spot: a filled Save and a ⋮');
     assert.deepEqual(await filled(), ['note-save'], 'Save is the only filled button');
     await T.click(ACT('note-more'));
@@ -89,17 +90,17 @@ module.exports = (step, T) => {
     await select();
     await T.until('the toolbar shows', `!!document.querySelector('${PILL}')`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PILL} button')].map((b) => [b.dataset.act, b.textContent, b.dataset.tip])`),
-      [['copy', 'content_copy', 'Copy'], ['ask', 'reply', 'Ask in chat']], 'icons only, their names on hover');
+      [['copy', 'content_copy', 'Copy'], ['ask', 'forum', 'Ask in chat']], 'icons only, their names on hover');
     await T.shot('w37-selection');
     await T.click(`${PILL} [data-act="copy"]`);
     await T.until('copied', async () => (await clipboard.readText()) === NOTE.text.split('\n')[0]);
     await select();
     await T.until('the toolbar again', `!!document.querySelector('${PILL}')`);
     await T.click(`${PILL} [data-act="ask"]`);
-    await T.until('the comment box at the selection, with the quote', `document.querySelector('.ask-inline .reply-quote')?.textContent === ${JSON.stringify(NOTE.text.split('\n')[0])} && document.activeElement === document.querySelector('.ask-inline textarea')`);
+    await T.until('the ask box at the selection, with the quote and a Goes to picker', `document.querySelector('[data-ask-box] .reply-quote')?.textContent === ${JSON.stringify(NOTE.text.split('\n')[0])} && !!document.querySelector('[data-ask-box] [data-goes-to]') && document.activeElement === document.querySelector('[data-ask-box] textarea')`);
     await T.shot('w37-ask-inline');
     T.key('Escape');
-    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
+    await T.until('Esc closes it', `!document.querySelector('[data-ask-box]')`);
     await T.js(`getSelection().removeAllRanges()`);
     T.key('a', ['control']);
     await T.until('Ctrl+A selects the page only', `getSelection().toString().includes(document.querySelector('#pad-body .pad-text').innerText.trim()) && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
@@ -130,8 +131,9 @@ module.exports = (step, T) => {
     await type('zoom level');
     assert.deepEqual([await count(), await T.js(`return document.querySelector('${BAR}').classList.contains('none')`)], ['No results', true]);
     await T.shot('w37-find-none');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box button')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
-      [['Aa', 'Match case (Alt+C)', 'false'], ['ab', 'Match whole word (Alt+W)', 'false'], ['.*', 'Use regular expression (Alt+R)', 'false']]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box [aria-pressed]')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
+      [['match_case', 'Match case (Alt+C)', 'false'], ['match_word', 'Whole word (Alt+W)', 'false'], ['regular_expression', 'Regular expression (Alt+R)', 'false']]);
+    assert.equal(await T.js(`return document.querySelector('${BAR} [aria-label="Clear"]').hidden`), false, 'the search bar offers Clear while it holds text');
     await type('o');
     const words = Number((await count()).split(' of ')[1]);
     await T.js(`document.querySelector('${BAR} .fv-find-text').focus()`);
@@ -180,13 +182,13 @@ module.exports = (step, T) => {
     await T.js(`openFile('w37-guide.md')`);
     await T.until('the preview', `!!document.querySelector('${ACT('md-view')}') && !!document.querySelector('#view-file .fv-md')`, 10000);
     assert.deepEqual(await topBar(), ['split', 'tabs']);
-    assert.deepEqual(await look('md-view'), ['standard', 'visibility', 'Preview: click for the source']);
+    assert.deepEqual(await look('md-view'), ['standard', 'code', 'Show the source']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.shot('w37-md-preview');
     await T.js(`document.querySelector('${ACT('md-view')}')._w37 = 1`);
     await T.click(ACT('md-view'));
-    await T.until('the source', `!!document.querySelector('#file-body .monaco-editor') && document.querySelector('${ACT('md-view')} .icon').textContent === 'code'`, 10000);
-    assert.deepEqual(await look('md-view'), ['standard', 'code', 'Source: click for the preview']);
+    await T.until('the source', `!!document.querySelector('#file-body .monaco-editor') && document.querySelector('${ACT('md-view')} .icon').textContent === 'visibility'`, 10000);
+    assert.deepEqual(await look('md-view'), ['standard', 'visibility', 'Show the preview']);
     assert.equal(await T.js(`return document.querySelector('${ACT('md-view')}')._w37`), 1, 'the same button, moved to its new state');
     await T.shot('w37-md-raw');
     await T.click(ACT('md-view'));
@@ -195,7 +197,7 @@ module.exports = (step, T) => {
     fs.rmSync(MD);
   });
 
-  step('W37 diff: the view toggle floats at the bottom right; Submit review shows at the bottom centre only once a comment exists, with its count', async () => {
+  step('W37 diff: the Review menu (the view, Discard) and the comment toggle float at the bottom right; Send comments shows at the bottom centre only once a comment exists, with its count', async () => {
     const file = path.join(fx.repo, 'app/reminders.js'), was = fs.readFileSync(file, 'utf8');
     fs.writeFileSync(file, `${was}// w37\n`);
     try {
@@ -203,7 +205,7 @@ module.exports = (step, T) => {
       await T.js(`dispatchEvent(new Event('focus'))`);
       await T.until('listed', `!!document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"]')`, 15000);
       await T.click('#grp-changes .scm-file[data-path="app/reminders.js"]');
-      await T.until('the diff', `!!document.querySelector('${ACT('diff-view')}') && D.diff?.getLineChanges()?.length > 0`, 15000);
+      await T.until('the diff', `!!document.querySelector('${ACT('diff-menu')}') && D.diff?.getLineChanges()?.length > 0`, 15000);
       assert.deepEqual(await topBar(), ['split', 'tabs']);
       const hover = `const ed = D.diff.getModifiedEditor(), n = ed.getModel().getLineCount() - 1; ed.revealLine(n); await new Promise((r) => requestAnimationFrame(r));
         const p = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), t = ed.getDomNode().querySelector('.view-lines');
@@ -218,75 +220,157 @@ module.exports = (step, T) => {
       await T.until('Discard block asks first', `!!document.querySelector('[data-scm-dialog="discard-change"]')`);
       await T.js(`[...document.querySelectorAll('[data-scm-dialog="discard-change"] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
       await T.until('cancelled: the change stays', `!document.querySelector('[data-scm-dialog="discard-change"]') && D.diff.getLineChanges().length > 0`);
-      assert.equal(await T.js(`return !!document.querySelector('${ACT('review')}')`), false, 'no Submit review without a comment');
+      assert.equal(await T.js(`return !!document.querySelector('${ACT('review')}')`), false, 'no Send comments without a comment');
       const on = await T.js(`return prefs.split`);
-      assert.deepEqual(await look('diff-view'), on ? ['standard', 'vertical_split', 'Side by side: click for one column'] : ['standard', 'view_agenda', 'One column: click for side by side']);
+      assert.deepEqual(await floats(), [['diff-menu', 'diff-review']], 'one pill: the Review menu, then the comment toggle');
+      assert.deepEqual(await look('diff-menu'), ['quiet', 'keyboard_arrow_down', 'Review: the diff view, and discarding the changes']);
+      assert.deepEqual(await look('diff-review'), ['quiet', 'rate_review', 'Comments: click to comment on lines']);
       assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
       await T.shot('w37-diff-none');
-      await T.click(ACT('diff-view'));
-      await T.until('switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!on}`);
-      assert.equal((await look('diff-view'))[1], on ? 'view_agenda' : 'vertical_split');
-      await T.click(ACT('diff-view'));
+      await T.click(ACT('diff-menu'));
+      await T.until('the Review menu opens', `!!document.querySelector('${REVIEW} [data-value="discard"]')`);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('${REVIEW} [data-value]')].map((r) => [r.dataset.value, r.querySelector('.flex-1').textContent, r.querySelector('.icon').textContent, r.getAttribute('aria-checked')])`),
+        [['split', 'Side by side', 'vertical_split', String(on)], ['inline', 'One column', 'view_agenda', String(!on)], ['discard', 'Discard all changes in this file', 'undo', null]], 'the two views, the one shown checked, then Discard');
+      assert.deepEqual(await T.js(`const r = (e) => e.getBoundingClientRect(), fits = (b) => b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+        const m = r(document.querySelector('${REVIEW}')), b = r(document.querySelector('${ACT('diff-menu')}')); return [fits(m), fits(b), m.bottom <= b.top, document.querySelector('${ACT('diff-menu')}').getAttribute('aria-expanded')]`),
+        [true, true, true, 'true'], 'the menu opens above its button; both lie fully inside the window');
+      await T.shot('w37-diff-review-menu');
+      await T.click(`${REVIEW} [data-value="${on ? 'inline' : 'split'}"]`);
+      await T.until('switched, the menu closed', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!on} && !document.querySelector('${REVIEW}')`);
+      await T.diffView(on);
       const line = await T.js(`return D.diff.getLineChanges()[0].modifiedStartLineNumber`);
       await T.click(ACT('diff-review'));
+      const [gx, gy] = await T.js(`const ed = D.diff.getModifiedEditor(); ed.revealLine(${line}); await new Promise((r) => requestAnimationFrame(r));
+        const p = ed.getScrolledVisiblePosition({ lineNumber: ${line}, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), L = ed.getLayoutInfo();
+        return [Math.round(b.left + L.glyphMarginLeft + L.glyphMarginWidth / 2), Math.round(b.top + p.top + p.height / 2)]`);
+      T.wc.sendInputEvent({ type: 'mouseMove', x: gx, y: gy });
+      await T.until('the + beside the line', `!!document.querySelector('#diff-body .rv-glyph')`);
+      assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('#diff-body .rv-glyph'), '::before'); return [s.content, s.fontFamily, s.borderRadius]`),
+        ['"add_comment"', '"Material Symbols Rounded"', '9999px'], 'the + is a Material Symbols icon in a round shape');
+      await T.shot('w37-diff-plus');
+      T.wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
       await T.js(`const ed = D.diff.getModifiedEditor(); ed.setPosition({ lineNumber: ${line}, column: 1 }); ed.focus(); return ed.getAction('sloth.comment').run()`);
       await T.until('the box, with the keyboard in it', `!!document.querySelector('.rv-in') && document.activeElement === document.querySelector('.rv-in')`);
       await T.js(`const t = document.querySelector('.rv-in'); t.value = 'w37 note'; t.dispatchEvent(new Event('input'))`);
       T.key('Enter', ['control']);
-      await T.until('Submit review shows', `!!document.querySelector('${ACT('review')}')`);
+      await T.until('Send comments shows', `!!document.querySelector('${ACT('review')}')`);
       assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('review')}'), r = b.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
         return [b.lastChild.textContent, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip, Math.abs((r.left + r.right) / 2 - (g.left + g.right) / 2) <= 1]`),
-      ['Submit review · 1', 'send', 'Send every comment to the coordinator, to be fixed', 'Send every comment to the coordinator, to be fixed', true]);
+      ['Send comments · 1', 'send', 'Send every comment to a session, to be fixed', 'Send every comment to a session, to be fixed', true]);
       await T.shot('w37-diff-review');
       await T.click(ACT('review'));
-      await T.until('sent: Submit review gone', `!document.querySelector('${ACT('review')}')`, 10000);
+      await T.until('sent: Send comments gone', `!document.querySelector('${ACT('review')}')`, 10000);
       await T.click(ACT('diff-review'));
-      assert.deepEqual(await look('diff-review'), ['tonal', 'rate_review', 'Review: click to comment on lines'], 'Review is its own tinted button beside the pill');
-      assert.deepEqual(await look('diff-more'), ['standard', 'more_vert', 'More actions'], 'Discard sits behind ⋮ in the pill');
-      await T.click(ACT('diff-more'));
-      await T.until('Discard opens upward as a round icon above ⋮', `(() => { const d = document.querySelector('.fab-menu [data-act="diff-discard"]'), m = document.querySelector('${ACT('diff-more')}');
-        return d && d.querySelector('.icon')?.textContent === 'undo' && d.dataset.tip === 'Discard the changes in this file' && d.getBoundingClientRect().bottom <= m.getBoundingClientRect().top; })()`);
-      await T.shot('w37-diff-fab-menu');
-      await T.js(`document.querySelector('.fab-menu [data-act="diff-discard"]').click(); return 1`);
+      await T.click(ACT('diff-menu'));
+      await T.until('the Review menu', `!!document.querySelector('${REVIEW} [data-value="discard"]')`);
+      await T.click(`${REVIEW} [data-value="discard"]`);
       await T.until('Discard asks first, naming the file', `document.querySelector('[data-scm-dialog="discard"] h2')?.textContent === 'Discard changes in reminders.js?'`);
       await T.shot('w37-diff-discard');
       await T.js(`document.querySelector('[data-scm-dialog="discard"] [data-yes]').click()`);
-      await T.until('discarded: the change tab closes', `!document.querySelector('${ACT('diff-more')}')`, 10000);
+      await T.until('discarded: the change tab closes', `!document.querySelector('${ACT('diff-menu')}')`, 10000);
       const kept = require('node:child_process').execFileSync('git', ['-C', fx.repo, 'show', ':app/reminders.js'], { encoding: 'utf8' });
       assert.equal(fs.readFileSync(file, 'utf8'), kept, 'the file is back as git has it');
     } finally { fs.writeFileSync(file, was); }
   });
 
+  step('W37 diff margin buttons: Discard block, Stage block and the comment + are round M3 icon buttons in the Source Control colour, with tooltips, and they work', async () => {
+    const file = path.join(fx.repo, 'app/reminders.js'), was = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, `${was}// w37 margin\n`);
+    const paint = `const rgb = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const over = (top, base, a) => top.map((v, i) => Math.round(v * a + base[i] * (1 - a)));
+      const lum = (c) => c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return Math.round(((x + 0.05) / (y + 0.05)) * 10) / 10; };
+      const probe = (css) => { const s = document.createElement('span'); s.style.color = css; D.diffEl.append(s); const c = rgb(getComputedStyle(s).color); s.remove(); return c; };
+      const page = rgb(getComputedStyle(D.diff.getModifiedEditor().getDomNode()).backgroundColor);
+      const alpha = (c) => { const m = c.match(/[\\d.]+/g); return c.startsWith('rgba') ? Number(m[3]) : 1; };
+      const fill = (el, pseudo) => { let at = el, s = getComputedStyle(el, pseudo); while (!alpha(s.backgroundColor) && at.parentElement && at !== D.diffEl) { at = at.parentElement; s = getComputedStyle(at); }
+        return alpha(s.backgroundColor) ? over(rgb(s.backgroundColor), page, alpha(s.backgroundColor)) : page; };
+      const contrast = (el, pseudo, ink) => { const f = fill(el, pseudo); return [ratio(ink, f), ratio(ink, over(ink, f, 0.08))]; };`;
+    try {
+      await T.openTab('scm');
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      await T.until('listed', `!!document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"]')`, 15000);
+      await T.click('#grp-changes .scm-file[data-path="app/reminders.js"]');
+      await T.until('the diff', `!!D.diffEl?.isConnected && D.diff?.getLineChanges()?.length > 0`, 15000);
+      await T.js(`setReviewing(true); return 1`);
+      const [gx, gy] = await T.js(`const ed = D.diff.getModifiedEditor(), n = ed.getModel().getLineCount() - 1; ed.revealLine(n); await new Promise((r) => requestAnimationFrame(r));
+        const p = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), L = ed.getLayoutInfo();
+        return [Math.round(b.left + L.glyphMarginLeft + L.glyphMarginWidth / 2), Math.round(b.top + p.top + p.height / 2)]`);
+      T.wc.sendInputEvent({ type: 'mouseMove', x: gx, y: gy });
+      await T.until('the + beside the line', `!!document.querySelector('#diff-body .rv-glyph')`);
+      await T.until('its tooltip', `[...document.querySelectorAll('.monaco-hover')].some((h) => /Comment on line \\d+/.test(h.textContent))`, 5000);
+      await T.shot('w37-diff-plus-tip');
+      T.wc.sendInputEvent({ type: 'mouseMove', x: gx + 250, y: gy });
+      await T.until('the tooltip gone, the + kept', `!!document.querySelector('#diff-body .rv-glyph') && ![...document.querySelectorAll('.monaco-hover')].some((h) => h.checkVisibility())`, 5000);
+      await T.shot('w37-diff-plus-margin');
+      const [plus, edge] = await T.js(`${paint} const g = document.querySelector('#diff-body .rv-glyph'), s = getComputedStyle(g, '::before'), ed = D.diff.getModifiedEditor(), box = ed.getDomNode().getBoundingClientRect();
+        const r = g.getBoundingClientRect(), ink = rgb(s.color), line = [...ed.getDomNode().querySelectorAll('.line-numbers')].find((x) => Math.abs(x.getBoundingClientRect().top - r.top) <= 3);
+        const digits = document.createRange(); digits.selectNodeContents(line); const d = digits.getBoundingClientRect(), text = ed.getDomNode().querySelector('.view-lines').getBoundingClientRect();
+        return [[s.content, s.fontFamily, s.fontSize, s.width, s.height, Math.round(r.width), s.borderRadius, rgb(s.backgroundColor).join() === probe('var(--color-primary)').join(), ink.join() === probe('var(--color-on-primary)').join(),
+          Math.min(...contrast(g, '::before', ink)) >= 3, r.left >= box.left, r.right <= d.left, r.right <= text.left], Math.round(r.right) - 2]`);
+      assert.deepEqual(plus, ['"add_comment"', '"Material Symbols Rounded"', '18px', '24px', '24px', 26, '9999px', true, true, true, true, true, true],
+        'the + is add_comment, 18px on a 24px round button in the Source Control green, 3:1 or better at rest and on hover, inside the editor and clear of the line number and the text');
+      T.wc.sendInputEvent({ type: 'mouseMove', x: edge, y: gy });
+      T.wc.sendInputEvent({ type: 'mouseDown', x: edge, y: gy, button: 'left', clickCount: 1 });
+      T.wc.sendInputEvent({ type: 'mouseUp', x: edge, y: gy, button: 'left', clickCount: 1 });
+      await T.until('the + opens the comment box', `!!document.querySelector('.rv-in')`);
+      assert.equal(await T.js(`return D.diff.getModifiedEditor().getSelection().isEmpty()`), true, 'a press on the + edge over the line number opens the box without selecting the line');
+      await T.js(`closeComment(); setReviewing(false); return 1`);
+      const [lx, ly] = await T.js(`const ed = D.diff.getModifiedEditor(), n = ed.getModel().getLineCount() - 1; ed.revealLine(n); await new Promise((r) => requestAnimationFrame(r));
+        const p = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 }), b = ed.getDomNode().getBoundingClientRect(); return [Math.round(b.left + p.left + 80), Math.round(b.top + p.top + p.height / 2)]`);
+      T.wc.sendInputEvent({ type: 'mouseMove', x: lx, y: ly });
+      await T.until('the block buttons', `!document.querySelector('.diff-block')?.hidden`);
+      await T.shot('w37-diff-block');
+      assert.deepEqual(await T.js(`${paint} return [D.diffEl.closest('[data-area]')?.dataset.area, probe('var(--color-primary)').join() !== probe('var(--sec-chat)').join(), [...document.querySelectorAll('.diff-block [data-block]')].map((b) => {
+          const r = b.getBoundingClientRect(), i = b.querySelector('.icon'), ink = rgb(getComputedStyle(i).color), stage = b.dataset.block === 'stage';
+          return [b.dataset.block, i.textContent, b.dataset.tip, b.getAttribute('aria-label'), Math.round(r.width), Math.round(r.height), getComputedStyle(i).fontSize, getComputedStyle(b).borderRadius !== '0px',
+            stage ? rgb(getComputedStyle(b).backgroundColor).join() === probe('var(--color-primary)').join() && ink.join() === probe('var(--color-on-primary)').join() : ink.join() === probe('var(--color-on-surface-variant)').join(),
+            Math.min(...contrast(b, null, ink)) >= 3];
+        })]`),
+      ['scm', true, [['discard', 'undo', 'Discard block', 'Discard block', 32, 32, '20px', true, true, true], ['stage', 'add', 'Stage block', 'Stage block', 32, 32, '20px', true, true, true]]],
+      'Discard plain (a negative action is red only in its question) and Stage filled in the Source Control green, 20px icons in 32px round buttons, named in their tooltips, 3:1 or better at rest and on hover');
+      assert.equal(await T.js(`const b = document.querySelector('.diff-block'), s = getComputedStyle(b); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.boxShadow !== 'none'`), true, 'the two sit on one raised pill, like the other floating actions');
+      await T.click('.diff-block [data-block="discard"]');
+      await T.until('Discard asks first', `!!document.querySelector('[data-scm-dialog="discard-change"]')`);
+      await T.js(`document.querySelector('[data-scm-dialog="discard-change"] [data-yes]').click(); return 1`);
+      await T.until('discarded: the file is back', () => fs.readFileSync(file, 'utf8') === was, 10000);
+    } finally { fs.writeFileSync(file, was); }
+  });
+
   step('W37 Settings: Save floats at the bottom right only while a change is not saved; saving hides it again', async () => {
-    const SAVE = ACT('settings-save'), box = '.st-row.static [role=switch]';
+    const SAVE = ACT('settings-save'), box = '[data-session-command]', MENU = '[role=menu][aria-label="Sessions start with"]';
+    const flip = async () => {
+      const to = (await T.js(`return document.querySelector('${box}').value`)) === 'claude' ? 'ccs claude' : 'claude';
+      await T.click(box);
+      await T.until('its menu', `!!document.querySelector('${MENU} [data-value="${to}"]')`);
+      await T.click(`${MENU} [data-value="${to}"]`);
+    };
     await T.js(`Settings.open('tasks')`);
-    await T.until('the Tasks page', `activeTab()?.key === 'settings' && !!document.querySelector('[data-row="bar"]')`, 10000);
-    await T.click('[data-row="bar"]');
-    await T.until('its switches', `!!document.querySelector('${box}')`);
+    await T.until('the Tasks page', `activeTab()?.key === 'settings' && !!document.querySelector('${box}')`, 10000);
     assert.equal(await T.js(`return !!document.querySelector('${SAVE}')`), false, 'no Save with nothing changed');
-    const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
-    await T.click(box);
+    const was = await T.js(`return document.querySelector('${box}').value`);
+    await flip();
     await T.until('a change brings Save', `!!document.querySelector('${SAVE}')`);
     assert.deepEqual(await T.js(`const b = document.querySelector('${SAVE}'); return [b.querySelector('.icon').textContent, b.lastChild.textContent, b.dataset.variant]`), ['save', 'Save', 'filled']);
     await T.shot('w37-settings-save');
     await T.click(SAVE);
     await T.until('saved: Save hides', `!document.querySelector('${SAVE}') && !!document.querySelector('.st-said.ok')`);
-    await T.click(box);
+    await flip();
     await T.until('changed back: Save again', `!!document.querySelector('${SAVE}')`);
     await T.click(SAVE);
     await T.until('saved again', `!document.querySelector('${SAVE}')`);
-    assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
+    assert.equal(await T.js(`return document.querySelector('${box}').value`), was);
     await T.js(`go('chat')`);
   });
 
-  step('W37 a task with steps has no agents chip and no bell in the title bar; messages sit in the status bar; the steps list holds the sessions', async () => {
+  step('W37 no agents chip and no bell in the title bar; messages sit in the status bar; the side bar lists the chats', async () => {
     await T.js(`go('chat')`);
-    await T.until('the steps list', `!!document.querySelector('#grp-steps [role=list]')`, 15000);
+    await T.until('the chats list', `!!document.querySelector('#grp-chats [data-chat]')`, 15000);
     assert.deepEqual(await T.js(`return [!!document.querySelector('#title-tools #agents-chip')?.getClientRects().length, !!document.querySelector('#bell'), !!document.querySelector('#statusbar #sb-messages')]`), [false, false, true]);
     await T.shot('w37-no-agents-chip');
   });
 
-  step('W37 skill: the edit FAB at rest; editing, Save and a ⋮ menu with Revert changes and Remove; Remove asks in words; Esc reverts', async () => {
+  step('W37 skill: the edit FAB at rest; editing, Save and a ⋮ menu with Revert changes and Remove; Remove asks in a dialog; Esc reverts', async () => {
     await T.openTab('skills');
     await T.js(`Tabs.open({ kind: 'skill', key: 'skill:ponytail:ponytail', full: 'ponytail:ponytail' })`);
     await T.until('the skill', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${ACT('skill-edit')}').disabled`, 10000);
@@ -298,12 +382,11 @@ module.exports = (step, T) => {
     assert.deepEqual(await menu(), ['skill-save:filled', 'skill-more:standard']);
     assert.deepEqual(await filled(), ['skill-save'], 'Save is the only filled button');
     await pick('skill', 'skill-remove');
-    await T.until('asks', `!!document.querySelector('${ACT('skill-remove-yes')}')`);
-    assert.deepEqual(await T.js(`const q = document.querySelector('${G} [data-edit] [role=group]'); return [q.firstElementChild.textContent, [...q.querySelectorAll('.button-group button')].map((b) => b.dataset.act + ':' + b.querySelector('.icon').textContent), document.querySelectorAll('${G} [data-edit] button').length]`),
-      ['Remove this skill?', ['skill-remove-yes:check', 'skill-remove-no:close'], 2]);
+    await T.until('asks in a dialog', `document.querySelector('dialog[open] h2')?.textContent === 'Remove ponytail:ponytail?'`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('dialog[open] button')].map((b) => b.textContent + ':' + b.dataset.variant)`), ['Cancel:text', 'Yes, remove:error']);
     await T.shot('w37-skill-remove-ask');
-    await T.click(ACT('skill-remove-no'));
-    await T.until('Keep: back to editing', `!!document.querySelector('${ACT('skill-save')}')`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Cancel').click(); return 1`);
+    await T.until('Cancel: back to editing', `!document.querySelector('dialog[open]') && !!document.querySelector('${ACT('skill-save')}')`);
     await T.js(`document.querySelector('${G} .skill-form textarea').focus()`);
     T.key('Escape');
     await T.until('Esc reverts: Edit again', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${G} .skill-form')`);

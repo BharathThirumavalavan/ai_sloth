@@ -1,0 +1,22 @@
+{
+ "1": {
+  "evidence": 3,
+  "A": "new"
+ },
+ "2": {
+  "evidence": 9,
+  "A": "old"
+ },
+ "3": {
+  "evidence": 15,
+  "A": "new"
+ },
+ "4": {
+  "evidence": 7,
+  "A": "new"
+ },
+ "5": {
+  "evidence": 40,
+  "A": "old"
+ }
+}

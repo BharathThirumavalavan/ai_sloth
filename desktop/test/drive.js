@@ -46,4 +46,7 @@ async function firstWindow(windows) {
 const drawnRgb = `((c) => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1);
   const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data; return a === 255 ? 'rgb(' + [r, g, b].join(', ') + ')' : 'rgba(' + [r, g, b, a / 255].join(', ') + ')'; })`;
 
-module.exports = { driver, firstWindow, sleep, drawnRgb };
+// Electron answers an error while a test loads with a box and stays open.
+const endOnCrash = () => process.on('uncaughtException', (error) => { console.error(error); process.exit(1); });
+
+module.exports = { driver, endOnCrash, firstWindow, sleep, drawnRgb };

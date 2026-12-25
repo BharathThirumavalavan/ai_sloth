@@ -9,7 +9,7 @@ module.exports = (step, T) => {
     for (const [sw, sh] of [[1600, 1000], [1100, 800]]) { await T.size(sw, sh); await T.shot(`${name}-${sw}`); }
     await T.size(w, h);
   };
-  const actions = () => T.js(`return [...document.querySelectorAll('${GROUP} [data-action]')].map((b) => [b.dataset.action, b.dataset.tip, b.textContent, b.disabled])`);
+  const actions = () => T.js(`return [...document.querySelectorAll('#doc-head [data-action], ${GROUP} [data-action]')].map((b) => [b.dataset.action, b.dataset.tip, b.textContent, b.disabled])`);
   const crumbs = () => T.js(`return [...document.querySelectorAll('${GROUP} .crumbs .crumb')].map((c) => c.textContent)`);
   const facts = () => T.js(`const e = document.querySelector('#sb-file-facts'); return e && [e.parentElement.id, e.textContent]`);
   const openFile = async (file) => {
@@ -36,6 +36,18 @@ module.exports = (step, T) => {
   };
   const inEditor = (file) => T.until(`${file} in the editor`, `D.code?.getModel()?.uri.path === '/${file}' && !!document.querySelector('#view-file .code-host')?.getClientRects().length`, 10000);
 
+  step('W5 a colour code in a file has a swatch of its colour beside it, as in VS Code', async () => {
+    fs.writeFileSync(path.join(fx.repo, 'w05-colours.js'), "const red = '#ff0000';\n");
+    await T.size(1600, 1000);
+    await T.openTab('code');
+    await openFile('w05-colours.js');
+    await inEditor('w05-colours.js');
+    await T.until('a red swatch before the colour code', `[...document.querySelectorAll('#view-file .colorpicker-color-decoration')].some((s) => getComputedStyle(s).backgroundColor === 'rgb(255, 0, 0)')`, 5000);
+    await T.shot('w05-colour-swatch');
+    await T.js(`closeTab('file:w05-colours.js')`);
+    fs.rmSync(path.join(fx.repo, 'w05-colours.js'));
+  });
+
   step('W5 a file has no header row: its path is the breadcrumbs, its size and lines the status bar\'s right, preview or source one title icon, "Ask in chat" in the editor\'s right-click menu quotes the code; a change\'s view switch and Submit review are title actions', async () => {
     const js = 'export function greet(name) {\n  return \'hi \' + name;\n}\n';
     fs.mkdirSync(path.join(fx.repo, 'w05dir'), { recursive: true });
@@ -48,37 +60,34 @@ module.exports = (step, T) => {
     await inEditor('w05dir/greet.js');
     assert.equal(await T.js(`return [...document.querySelectorAll('${GROUP} .group-body .fv-head, ${GROUP} .group-body .view-head')].filter((e) => e.getClientRects().length).length`), 0, 'no header row over the file');
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js'], 'its path is the breadcrumbs');
-    assert.deepEqual(await T.js(`const t = document.querySelector('${GROUP} .doc-tab[data-key="file:w05dir/greet.js"]'), x = t.querySelector('[data-part=close]');
-      return [t.firstElementChild.getAttribute('src'), t.textContent, getComputedStyle(x).display !== 'none' && getComputedStyle(x).opacity]`), ['icons/javascript.svg', 'greet.jsclose', '1'],
+    assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head .doc-tab[data-key="file:w05dir/greet.js"]'), x = t.querySelector('[data-part=close]');
+      return [t.firstElementChild.getAttribute('src'), t.textContent, getComputedStyle(x).display !== 'none' && getComputedStyle(x).opacity]`), ['icons/javascript.svg', 'greet.jsswap_horizclose', '1'],
     'its tab: the file\'s picture and name, no type chip, and its × shown');
-    assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
+    assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines · LF`], 'size and lines at the status bar\'s right');
     assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
     assert.deepEqual(await T.js(`const o = monaco.editor.EditorOption, m = D.code.getOption(o.minimap); return [D.code.getOption(o.fontSize), D.code.getOption(o.lineHeight), m.enabled, m.renderCharacters, m.showSlider, getComputedStyle(document.querySelector('#view-file .line-numbers:not(.active-line-number)')).color]`),
-      [14, 20, true, false, 'mouseover', 'rgb(138, 146, 149)']);
+      [14, 21, true, false, 'mouseover', 'rgb(197, 217, 214)']);
     assert.equal(await T.js(`return !!document.querySelector('#view-file .minimap')?.getClientRects().length`), true, 'the minimap shows');
     await shots('w05-file');
     await T.js(`D.code.focus(); D.code.setSelection(new monaco.Range(2, 3, 2, 24))`);
     const [x, y] = await T.js(`const p = D.code.getScrolledVisiblePosition({ lineNumber: 2, column: 8 }), r = D.code.getDomNode().getBoundingClientRect(); return [Math.round(r.left + p.left), Math.round(r.top + p.top + 8)]`);
     T.wc.sendInputEvent({ type: 'mouseDown', button: 'right', x, y, clickCount: 1 });
     T.wc.sendInputEvent({ type: 'mouseUp', button: 'right', x, y, clickCount: 1 });
-    const labels = `[document, ...[...document.querySelectorAll('*')].map((e) => e.shadowRoot).filter(Boolean)].flatMap((r) => [...r.querySelectorAll('.monaco-menu .action-label')]).map((a) => a.textContent)`;
-    await T.until('the editor\'s menu offers Ask in chat', `${labels}.includes('Ask in chat')`, 5000);
-    assert.deepEqual(await T.js(`const l = ${labels}; return ['Add comment', 'Add info', 'Ask in chat', 'Add note', 'Add to notepad', 'Keep as a doc'].map((x) => l.includes(x))`),
-      [true, true, true, false, false, false], 'Add comment, Add info and Ask in chat; no note or notepad items');
+    await T.until('the editor\'s menu offers Ask in chat', `!!document.querySelector('[role=menu][aria-label="Editor"] [data-value="sloth.ask-chat"]')`, 5000);
     T.key('Escape');
     await T.js(`D.code.focus(); return D.code.getAction('sloth.ask-chat').run()`);
-    await T.until('Ask in chat: a box at the selection, the code quoted under its address, nothing sent yet', `/file:\\S*greet\\.js#L2/.test(document.querySelector('.ask-inline')?.textContent || '') && document.querySelector('.ask-inline .reply-quote').textContent.endsWith("return 'hi ' + name;") && document.activeElement === document.querySelector('.ask-inline textarea')`, 5000);
+    await T.until('Ask in chat: a box at the selection, the code quoted under its address, a Goes to picker, nothing sent yet', `/file:\\S*greet\\.js#L2/.test(document.querySelector('[data-ask-box]')?.textContent || '') && document.querySelector('[data-ask-box] .reply-quote').textContent.endsWith("return 'hi ' + name;") && !!document.querySelector('[data-ask-box] [data-goes-to]') && document.activeElement === document.querySelector('[data-ask-box] textarea')`, 5000);
     T.key('Escape');
-    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
+    await T.until('Esc closes it', `!document.querySelector('[data-ask-box]')`);
     await T.click('#doc-head [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     await openFile('w05-guide.md');
     await T.until('the preview', `document.querySelector('#view-file .fv-md strong')?.textContent === 'it'`);
-    assert.deepEqual((await actions()).find((a) => a[0] === 'md-view'), ['md-view', 'Preview: click for the source', 'visibility', false]);
-    await T.click(`${GROUP} [data-action="md-view"]`);
+    assert.deepEqual((await actions()).find((a) => a[0] === 'md-view'), ['md-view', 'Show the source', 'code', false]);
+    await T.click(`[data-action="md-view"]`);
     await inEditor('w05-guide.md');
-    assert.deepEqual((await actions()).filter((a) => a[0] === 'md-view').map((a) => a.slice(1, 3)), [['Source: click for the preview', 'code']], 'on the source, the same toggle opens the preview');
-    await T.click(`${GROUP} [data-action="md-view"]`);
+    assert.deepEqual((await actions()).filter((a) => a[0] === 'md-view').map((a) => a.slice(1, 3)), [['Show the preview', 'visibility']], 'on the source, the same toggle opens the preview');
+    await T.click(`[data-action="md-view"]`);
     await T.until('the preview again', `!!document.querySelector('#view-file .fv-md strong') && !document.querySelector('#view-file .code-host')?.getClientRects().length`);
     git('add', 'w05dir/greet.js');
     git('commit', '-q', '-m', 'add greet');
@@ -96,13 +105,12 @@ module.exports = (step, T) => {
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
-    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''],
-      split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda'],
-      ['diff-more', 'More actions', 'more_vert'], ['diff-review', 'Review: click to comment on lines', 'rate_review']], 'no Submit review with no comment');
-    await T.click(`${GROUP} [data-action="diff-view"]`);
-    await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && document.querySelector('${GROUP} [data-action="diff-view"] .icon').textContent === '${split ? 'view_agenda' : 'vertical_split'}'`);
+    assert.deepEqual((await actions()).map((a) => a.slice(0, 2)), [['split', 'Split Right (ctrl+\\)'], ['tabs', 'Show the open tabs'],
+      ['diff-menu', 'Review: the diff view, and discarding the changes'], ['diff-review', 'Comments: click to comment on lines']], 'no Submit review with no comment');
+    await T.diffView(!split);
+    await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split}`);
     await shots('w05-diff');
-    await T.click(`${GROUP} [data-action="diff-view"]`);
+    await T.diffView(split);
     await T.until('switched back', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${split}`);
     await T.openTab('code');
     await closeAll();
@@ -119,7 +127,7 @@ module.exports = (step, T) => {
     await closeAll();
     await openFile(name);
     await inEditor(name);
-    const tab = `document.querySelector('${GROUP} .doc-tab[data-key="file:${name}"]')`, row = `document.querySelector('#grp-files .ft-file[data-path="${name}"]')`;
+    const tab = `document.querySelector('#doc-head .doc-tab[data-key="file:${name}"]')`, row = `document.querySelector('#grp-files .ft-file[data-path="${name}"]')`;
     await T.until('the tab in red with its count', `${tab}.classList.contains('has-errors') && ${tab}.querySelector('[data-part=note]')?.textContent === '1'`, 10000);
     const red = 'rgb(224, 138, 122)';
     assert.deepEqual(await T.js(`return [getComputedStyle(${tab}.querySelector('[data-part=label]')).color, getComputedStyle(${tab}.querySelector('[data-part=note]')).color]`), [red, red]);

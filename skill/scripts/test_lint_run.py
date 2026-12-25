@@ -20,7 +20,6 @@ lint_adapter.LINT_HOME = T / "lint"
 CHECK = lint_adapter.CHECK
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 settings.CONFIG = T / "config.json"
-db.APP_DB = T / "data" / "app.db"
 failed = []
 passed = []
 
@@ -55,17 +54,15 @@ git(APP, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "start")
 G = T / "group"
 G.mkdir()
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(WORK)},
-                                          "agents": {"step2": {"role": "builder", "step": "implement"}}}))
+                                          "agents": {"chat1": {"role": "helper", "helper": True}, "step2": {"role": "helper", "helper": True, "step": "implement"}}}))
 APP_FINDINGS = [{"rule": "L1", "path": "a.js", "lines": [1, 1], "text": "var a", "what": "no-var: Unexpected var"}]
 rules.lint_repo = lambda repo: {"findings": list(APP_FINDINGS), "missing": []}
 WRITE_A = {"tool_name": "Write", "tool_input": {"file_path": str(APP / "a.js")}}
 A_ROW = {"repository": "app", "path": "a.js"}
 
-ok("R1 a session that is no step session records nothing", step_files.record(G, "coordinator", WRITE_A) == 0)
+ok("R1 a session with no type records nothing", step_files.record(G, "chat1", WRITE_A) == 0)
 (APP / "a.js").write_text("var a\n")
-ok("R1b a step with no task-database row (step-start writes it) records nothing", step_files.record(G, "step2", WRITE_A) == 0)
-db.start_step(G, "step2", "implement", 2, "s-2", "builder")
-ok("R2 an edit by a step session is saved in step_files with its repository",
+ok("R2 an edit by a typed session is saved in step_files with its repository",
    step_files.record(G, "step2", WRITE_A) == 1 and db.list_step_files(G, "step2") == [A_ROW])
 (APP / "b.js").write_text("x\n")
 step_files.record(G, "step2", {"tool_name": "Bash", "tool_input": {"command": "touch b.js"}})
@@ -81,6 +78,8 @@ runs = json.loads(said)["repos"][0]["runs"]
 ok("L2 the lint_run tool: with no baseline the app check and npm run lint both report new findings",
    good and [r["command"] for r in runs] == [CHECK["built_in"], CHECK["repository"]] and runs[0]["new_total"] == 1
    and runs[1]["exit_code"] == 1 and any("Unexpected var" in f["message"] for f in runs[1]["new"]))
+ok("L2b what could not be checked is kept per repository for the window",
+   json.loads((G / lint_run.MISSING).read_text()) == {"app": json.loads(said)["repos"][0]["missing"]})
 ok("L3 each run and its findings are saved in the task database under the step",
    [s["step"] for s in saved_runs()] == ["step2", "step2"] and all(s["n"] >= 1 for s in saved_runs()))
 
@@ -92,6 +91,17 @@ ok("L4 findings in the baseline are saved but not answered",
 APP_FINDINGS.append({"rule": "L2", "path": "b.js", "lines": [1, 1], "text": "x", "what": "semi: Missing semicolon"})
 out = json.loads(lint_run.run(G, "step2")[1])
 ok("L5 a finding new since the baseline is answered", [f["rule"] for f in out["repos"][0]["runs"][0]["new"]] == ["L2"])
+(APP / "c.js").write_text("old()\nkeep()\nlast()\n")
+git(APP, "add", "c.js")
+git(APP, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
+(APP / "c.js").write_text("old()\nkeep()\nchanged()\n")
+APP_FINDINGS.extend([{"rule": "L3", "path": "c.js", "lines": [1, 1], "text": "old()", "what": "x: in a line this step never touched"},
+                     {"rule": "L4", "path": "c.js", "lines": [3, 3], "text": "changed()", "what": "y: in the changed line"}])
+first = json.loads(lint_run.run(G, "step2")[1])["repos"][0]["runs"][0]
+ok("L6 after a build step, a break in a line the change did not touch is not reported; one in the changed line is",
+   [(f["rule"], f["path"]) for f in first["new"]] == [("L2", "b.js"), ("L4", "c.js")])
+ok("L7 the run also says each rule once, with its count, places and level", [(g["rule"], g["count"], g["at"], g["level"]) for g in first["by_rule"]]
+   == [("L2", 1, ["b.js:1"], "warn"), ("L4", 1, ["c.js:3"], "warn")])
 
 ok("S1 a progress call with no slice done runs no lint",
    progress_call("step2", [{"kind": "case", "state": "done"}]) == "")
@@ -104,7 +114,7 @@ ok("S3 a slice named only by its id is found in the task database",
    lint_run.slice_done(G, [{"id": "p-1", "state": "done"}])
    and not lint_run.slice_done(G, [{"id": "p-9", "state": "done"}]))
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(WORK)},
-                                          "agents": {"step3": {"role": "tester", "step": "test"}}}))
+                                          "agents": {"step3": {"role": "helper", "helper": True, "step": "test"}}}))
 ok("S4 outside Implement a done slice runs no lint", progress_call("step3", [{"kind": "slice", "state": "done"}]) == "")
 ok("T1 lint_run is offered to sessions", any(t["name"] == "lint_run" for t in notepad_mcp.TOOLS))
 

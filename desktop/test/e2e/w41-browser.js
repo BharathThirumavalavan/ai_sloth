@@ -1,14 +1,16 @@
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const { spawn } = require('node:child_process');
+  const { pathToFileURL } = require('node:url');
+  const { scriptCommand } = require('../../systems');
   const SCRIPTS = path.join(__dirname, '..', '..', '..', 'skill', 'scripts');
   const PAGE = path.join(fx.root, 'browser-page.html');
 
   const browser = (args) => new Promise((resolve, reject) => {
     const msgs = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'browser', arguments: args } }].map((m) => JSON.stringify(m)).join('\n') + '\n';
-    const child = spawn('python3', [path.join(SCRIPTS, 'notepad_mcp.py'), path.join(SCRIPTS, 'group.sh'), fx.issue, 'step4'],
-      { env: { ...process.env, SHARED_SPACE_ROOT: fx.root } });
+    const [program, ...words] = scriptCommand(fx.pythonProgram, path.join(SCRIPTS, 'notepad_mcp.py'), path.join(SCRIPTS, 'group.sh'), fx.issue, 'step4');
+    const child = spawn(program, words, { env: { ...process.env, SHARED_SPACE_ROOT: fx.root } });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.on('error', reject);
@@ -29,7 +31,7 @@ module.exports = (step, T) => {
       <label>Name <input id="name"></label>
       <button onclick="document.querySelector('#out').textContent = 'Hello ' + document.querySelector('#name').value; console.log('greeted')">Greet</button>
       <p id="out">nobody yet</p>`);
-    assert.match(await ok({ action: 'open', target: `file://${PAGE}` }), /Opened file:.*browser-page\.html: Sign in/);
+    assert.match(await ok({ action: 'open', target: pathToFileURL(PAGE).href }), /Opened file:.*browser-page\.html: Sign in/);
     await ok({ action: 'type', target: 'Name', text: 'Ada' });
     await ok({ action: 'click', target: 'Greet' });
     assert.equal(await ok({ action: 'read', target: '#out' }), 'Hello Ada');

@@ -1,3 +1,5 @@
+const { WINDOWS } = require('../../systems');
+
 module.exports = (step, T) => {
   const { assert, fs, path } = T;
   const FILES = {
@@ -59,7 +61,8 @@ module.exports = (step, T) => {
       const yamlSkipped = await T.js(`return (await sloth.checkSyntax('yaml', 'a: 1\\n')).skipped || null`);
       if (yamlSkipped) assert.equal(yamlSkipped, 'YAML is not checked: the app\'s python has no PyYAML.');
       else await markedAt('w12-bad.yaml', 4, /expected <block end>/);
-      await markedAt('w12-unclosed.sh', 2, /unexpected end of file/);
+      // Git for Windows' bash names the end of the file, not the line the "if" is on.
+      await markedAt('w12-unclosed.sh', WINDOWS ? 3 : 2, /unexpected end of file/);
       await markedAt('w12-bad.py', 4, /^unindent does not match any outer indentation level$/);
       for (const [sw, sh] of [[1600, 1000], [1100, 800]]) {
         await T.size(sw, sh);

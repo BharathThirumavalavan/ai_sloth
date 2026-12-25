@@ -22,12 +22,40 @@
     return `${i && v < 9.95 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)} ${units[i]}`;
   }
 
+  function nameField({ label, name, select = name.length, keepEmpty, home, run, end }) {
+    const field = root.M3.textField({ label, value: name, variant: 'inline' }), input = field.input;
+    input.classList.add('ft-rename');
+    const said = h('div', { class: 'ft-rename-error mx-2 rounded-extra-small bg-error-container px-2 py-1 text-body-small text-on-error-container', role: 'alert', hidden: true });
+    let done = false;
+    const stop = () => { done = true; said.remove(); end(); };
+    const commit = async () => {
+      const to = input.value.trim();
+      if (done) return;
+      if ((!to && !keepEmpty) || to === name) return stop();
+      done = true;
+      const r = await run(to);
+      if (!r?.error) return stop();
+      done = false;
+      Object.assign(said, { hidden: false, textContent: r.error });
+      input.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      if (e.key === 'Escape') { e.preventDefault(); stop(); home?.focus(); }
+    });
+    input.addEventListener('blur', () => { if (said.hidden) commit(); });
+    return { field, said, start: () => { input.focus(); input.setSelectionRange(0, select); } };
+  }
+
   const GIT_WORDS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict', ignored: 'Ignored by git' };
-  function tree(container, { load, onOpen, onLocked, onMenu, onMove, onRename }) {
+  function tree(container, { load, onOpen, onOpenMany, onMenu, onMove, onRename }) {
     const open = new Set();
     const loaded = new WeakSet();
     const listed = new Map();
     let current = null;
+    const holds = (path) => current !== null && path === current.slice(0, Math.max(0, current.lastIndexOf('/')));
+    const markHolder = () => list.querySelectorAll('.ft-dir').forEach((r) => r.toggleAttribute('data-holds', holds(r.dataset.path)));
     let changes = 0;
     let refreshing = null, queued = null, rowsBusy = null, renaming = false, missed = false;
     const list = h('div', { class: 'ft' });
@@ -39,51 +67,73 @@
     }
 
     const leaf = (entry) => entry.name.split('/').pop();
-    const row = (entry, depth, kind) => root.M3.pressMorph(Tree.row(h('button', { type: 'button', draggable: kind === 'ft-locked' ? null : 'true', 'data-path': entry.path, 'data-git': entry.git, title: entry.path,
-      class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
-    iconFor(leaf(entry), kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name)), depth, kind === 'ft-dir' ? false : null));
-    const mark = (entry) => h('span', { class: `ft-git w-4 shrink-0 text-center text-label-small${entry.dir ? ' ml-auto' : ''}`, title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
+    const HIDDEN = 'Hidden from sessions: it looks like a secret, so no agent session of this task can read it or be sent it. Only you can open it here.';
+    const hiddenMark = () => h('span', { class: 'ft-hidden inline-flex shrink-0 self-center text-on-surface-variant', role: 'img', 'aria-label': HIDDEN, title: HIDDEN }, root.M3.icon('visibility_off', { size: 14 }));
+    const row = (entry, depth, kind) => root.M3.pressMorph(Tree.row(h('button', { type: 'button', draggable: 'true', 'data-path': entry.path, 'data-git': entry.git, title: entry.private ? `${entry.path}\n${HIDDEN}` : entry.path,
+      class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface data-holds:bg-surface-container-highest current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-picked:bg-primary-container data-picked:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
+    iconFor(leaf(entry), kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name), ...(entry.private ? [hiddenMark()] : [])), depth, kind === 'ft-dir' ? false : null));
+    const mark = (entry) => h('span', { class: 'ft-git w-4 shrink-0 text-center text-label-small', title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
 
-    let errorsOf = () => 0;
+    let errorsOf = () => 0, commentsOf = () => 0;
+    const said = (el) => { const n = commentsOf(el.dataset.path, el.classList.contains('ft-dir'));
+      el.querySelector('.ft-said').replaceChildren(...(n ? [root.M3.icon('chat_bubble', { size: 14 }), String(n)] : [])); };
+    const saidBox = (dir) => h('span', { class: `ft-said flex shrink-0 items-center gap-0.5 text-label-small text-warn-icon empty:hidden${dir ? ' ml-auto' : ''}` });
     const flag = (el) => { const n = errorsOf(el.dataset.path); el.classList.toggle('ft-problem', n > 0); el.querySelector('.ft-count').textContent = n || ''; };
+
+    let anchor = null;
+    const shownFiles = () => [...list.querySelectorAll('.ft-file')].filter((r) => !r.closest('[hidden]'));
+    function pickRange(el) {
+      const all = shownFiles(), to = all.indexOf(el), from = Math.max(0, all.findIndex((r) => r.dataset.path === anchor));
+      all.forEach((r, i) => r.toggleAttribute('data-picked', i >= Math.min(from, to) && i <= Math.max(from, to)));
+    }
+    const picked = () => [...list.querySelectorAll('.ft-file[data-picked]')].map((r) => r.dataset.path);
+    const redraw = (kids, rows) => {
+      const kept = new Set(picked());
+      kids.replaceChildren(...rows);
+      list.querySelectorAll('.ft-file').forEach((r) => r.toggleAttribute('data-picked', kept.has(r.dataset.path)));
+    };
+    const pickNone = () => list.querySelectorAll('.ft-file[data-picked]').forEach((r) => r.removeAttribute('data-picked'));
 
     function file(entry, depth) {
       const el = row(entry, depth, 'ft-file');
-      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap text-label-small text-on-surface-variant' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 text-label-small empty:hidden' }), mark(entry));
+      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap text-label-small text-on-surface-variant' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 text-label-small empty:hidden' }), saidBox(false), mark(entry));
       flag(el);
+      said(el);
       if (entry.path === current) el.classList.add('current');
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        if (e.shiftKey) return pickRange(el);
+        if (e.ctrlKey || e.metaKey) { anchor = entry.path; if (el.toggleAttribute('data-picked') && picked().length === 1) onOpen(entry.path, e); return null; }
+        pickNone();
         list.querySelector('.ft-row.current')?.classList.remove('current');
         el.classList.add('current');
-        current = entry.path;
-        onOpen(entry.path);
+        current = anchor = entry.path;
+        markHolder();
+        return M3.answerFirst(el, () => onOpen(entry.path, e));
       });
-      return el;
-    }
-
-    function locked(entry, depth) {
-      const el = row(entry, depth, 'ft-locked');
-      el.title = `${entry.path}\nLocked: it looks like a secret. It is not shown here, and no Claude session of this task may read it.`;
-      el.setAttribute('aria-disabled', 'true');
-      el.append(h('span', { class: 'ft-size ft-lock ml-auto shrink-0 text-on-surface-variant', role: 'img', 'aria-label': 'Locked', title: 'Locked: it looks like a secret' }, root.M3.icon('lock', { size: 14 })));
-      el.addEventListener('click', () => onLocked && onLocked(entry.path));
       return el;
     }
 
     async function folder(entry, depth) {
       const el = row(entry, depth, 'ft-dir');
-      el.append(mark(entry));
+      el.append(saidBox(true), mark(entry));
+      el.toggleAttribute('data-holds', holds(entry.path));
+      said(el);
       const kids = Tree.kids(h('div', { class: 'ft-kids' }), depth + 1);
-      const show = async (want) => {
-        if (want === open.has(entry.path)) return;
+      let shown = null;
+      const show = (want, drawn = () => {}) => (want === open.has(entry.path) ? shown : (shown = turn(want, drawn)));
+      async function turn(want, drawn) {
         changes++;
         if (want) open.add(entry.path); else open.delete(entry.path);
         el.setAttribute('aria-expanded', String(want));
         el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, want));
-        if (want && !loaded.has(kids)) await fill(kids, entry.path, depth + 1);
+        // A redraw reads what is open, so that is set before the first wait.
+        await drawn();
+        if (!el.isConnected) return;
+        if (want && !loaded.has(kids)) await sayReading(kids, entry.path, depth + 1, fill(kids, entry.path, depth + 1));
         if (want === open.has(entry.path)) Tree.fold(kids, want);
-      };
-      el.addEventListener('click', () => show(!open.has(entry.path)));
+      }
+      el.showKids = show;
+      el.addEventListener('click', () => show(!open.has(entry.path), () => M3.answerFirst(el, () => {})));
       el.addEventListener('keydown', (e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
@@ -97,14 +147,65 @@
       return [el, kids];
     }
 
-    async function fill(kids, sub, depth) {
+    function readingLine(words, depth) {
+      const line = note(words, depth, 'gap-2');
+      line.setAttribute('role', 'status');
+      line.prepend(root.M3.loadingIndicator({ size: 16, label: words }));
+      return line;
+    }
+    function sayReading(kids, path, depth, work) {
+      const timer = setTimeout(() => {
+        if (!open.has(path) || kids.querySelector('.ft-row')) return;
+        kids.replaceChildren(readingLine('Reading the folder…', depth));
+        Tree.fold(kids, true);
+      }, 50);
+      return work.finally(() => clearTimeout(timer));
+    }
+
+    const rowsFor = (entries, depth) => Promise.all(entries.map((e) => (e.dir ? folder(e, depth) : file(e, depth))));
+    async function* chunksOf(entries, depth) {
+      for (let i = 0; i < entries.length; i += Tree.BLOCK) {
+        if (i) await root.scheduler.yield();
+        yield rowsFor(entries.slice(i, i + Tree.BLOCK), depth);
+      }
+    }
+    async function rowsOf(entries, depth) {
+      const rows = [];
+      for await (const chunk of chunksOf(entries, depth)) rows.push(...chunk);
+      return rows.length ? Tree.blocks(rows) : [note('empty', depth)];
+    }
+
+    const setMark = (el, entry) => { if (entry.git) { el.dataset.git = entry.git; el.querySelector('.ft-git').replaceWith(mark(entry)); } };
+    async function fillInChunks(kids, sub, depth, start) {
+      const rows = await rowsFor(start.entries, depth), end = readingLine(`Reading the rest of ${start.total.toLocaleString()} items…`, depth);
+      redraw(kids, [Tree.block(rows), end]);
+      Tree.fold(kids, open.has(sub));
+      const { entries } = await load(sub), shown = start.entries.length;
+      if (end.parentNode !== kids) return;
+      if (start.entries.some((e, i) => e.path !== entries[i]?.path)) { redraw(kids, await rowsOf(entries, depth)); return; }
+      rows.forEach((r, i) => setMark([r].flat()[0], entries[i]));
+      for await (const chunk of chunksOf(entries.slice(shown), depth)) {
+        if (end.parentNode !== kids) return;
+        end.before(Tree.block(chunk));
+      }
+      end.remove();
+    }
+
+    const filling = new Set();
+    function fill(kids, sub, depth) {
+      const p = fillKids(kids, sub, depth);
+      filling.add(p);
+      return p.finally(() => filling.delete(p));
+    }
+    async function fillKids(kids, sub, depth) {
       listed.set(sub, { kids, depth });
       try {
-        const entries = await load(sub);
-        const rows = await Promise.all(entries.map((e) => (e.locked ? locked(e, depth) : e.dir ? folder(e, depth) : file(e, depth))));
-        kids.replaceChildren(...(rows.length ? rows.flat() : [note('empty', depth)]));
+        const got = await load(sub, kids.isConnected && !loaded.has(kids));
         loaded.add(kids);
+        if (got.total) await fillInChunks(kids, sub, depth, got);
+        else redraw(kids, await rowsOf(got.entries, depth));
       } catch (e) {
+        loaded.delete(kids);
         kids.replaceChildren(note(String((e && e.message) || e), depth, 'ft-error'));
       }
     }
@@ -132,24 +233,24 @@
         let seen;
         do { seen = changes; await fill(fresh, '', 0); } while (seen !== changes);
         const focused = list.contains(document.activeElement) ? document.activeElement.dataset.path : undefined;
-        list.replaceChildren(...fresh.childNodes);
+        redraw(list, fresh.childNodes);
         listed.set('', { kids: list, depth: 0 });
         if (focused !== undefined) [...list.querySelectorAll('.ft-row')].find((r) => r.dataset.path === focused)?.focus();
       })().finally(() => { refreshing = null; });
       return refreshing;
     }
 
-    list.addEventListener('contextmenu', (e) => {
-      const r = e.target.closest('.ft-row');
-      if (!r || r.classList.contains('ft-locked') || !onMenu) return;
+    container.addEventListener('contextmenu', (e) => {
+      const r = e.target.closest('.ft-row:not(.ft-renaming)');
+      if (!onMenu || e.target.closest('.ft-renaming')) return;
       e.preventDefault();
-      onMenu(r.dataset.path, r.classList.contains('ft-dir'), r);
+      if (r) onMenu(r.dataset.path, r.classList.contains('ft-dir'), r, e); else onMenu('', true, list, e);
     });
 
     let dragged = null, lit = null;
     const light = (r) => { if (r === lit) return; lit?.removeAttribute('data-drop'); lit = r; r?.setAttribute('data-drop', ''); };
     const into = (e) => {
-      const r = e.target.closest('.ft-dir:not(.ft-locked)'), from = dragged?.dataset.path;
+      const r = e.target.closest('.ft-dir'), from = dragged?.dataset.path;
       return r && from && r.dataset.path !== from && !r.dataset.path.startsWith(`${from}/`) && from !== `${r.dataset.path}/${from.split('/').pop()}` ? r : null;
     };
     list.addEventListener('dragstart', (e) => {
@@ -159,7 +260,7 @@
       const pill = M3.h('div', { class: 'fixed -top-20 left-0 flex h-8 items-center gap-2 rounded-full bg-surface-container-highest px-3 font-sans text-label-large-emphasized text-on-surface shadow-level-2' },
         iconFor(name, dragged.classList.contains('ft-dir')), name);
       document.body.append(pill);
-      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.effectAllowed = 'copyMove';
       e.dataTransfer.setData('text/plain', dragged.dataset.path);
       e.dataTransfer.setDragImage(pill, 12, 16);
       setTimeout(() => pill.remove());
@@ -170,59 +271,65 @@
     list.addEventListener('drop', (e) => { const r = into(e); light(null); if (r) { e.preventDefault(); onMove(dragged.dataset.path, r.dataset.path); } });
     list.addEventListener('dragend', () => { dragged?.classList.remove('opacity-38'); dragged = null; light(null); });
 
+    const rowOf = (path) => [...list.querySelectorAll('.ft-row')].find((r) => r.dataset.path === path);
+    const settled = () => Promise.all([refreshing, rowsBusy, ...filling].map((p) => Promise.resolve(p).catch(() => {})));
+    function askName({ label, name, dir, icon, depth, place, home, run }) {
+      const dot = name.lastIndexOf('.');
+      const ask = nameField({ label, name, home, run, select: dir || dot <= 0 ? name.length : dot,
+        end: () => { renaming = false; box.remove(); back(); if (missed) { missed = false; refresh(); } } });
+      const box = Tree.row(h('div', { class: 'ft-row ft-renaming' }, icon, ask.field), depth);
+      const back = place(box);
+      box.after(ask.said);
+      ask.start();
+    }
+
     async function rename(path, run) {
       renaming = true;
-      await Promise.all([refreshing, rowsBusy].map((p) => Promise.resolve(p).catch(() => {})));
-      const el = [...list.querySelectorAll('.ft-row')].find((r) => r.dataset.path === path);
+      await settled();
+      const el = rowOf(path);
       if (!el) { renaming = false; return; }
-      const name = leaf({ name: path }), dir = el.classList.contains('ft-dir'), dot = name.lastIndexOf('.');
-      const field = root.M3.textField({ label: `Rename ${name}`, value: name, variant: 'inline' }), input = field.input;
-      input.classList.add('ft-rename');
-      const said = h('div', { class: 'ft-rename-error mx-2 rounded-extra-small bg-error-container px-2 py-1 text-body-small text-on-error-container', role: 'alert', hidden: true });
-      const box = Tree.row(h('div', { class: 'ft-row ft-renaming' }, iconFor(name, dir, el.getAttribute('aria-expanded') === 'true'), field), el.style.getPropertyValue('--depth'));
-      let done = false;
-      const end = () => { done = true; renaming = false; box.remove(); said.remove(); el.hidden = false; if (missed) { missed = false; refresh(); } };
-      const commit = async () => {
-        const to = input.value.trim();
-        if (done) return;
-        if (!to || to === name) return end();
-        done = true;
-        const r = await run(path.slice(0, path.length - name.length) + to);
-        if (!r?.error) return end();
-        done = false;
-        Object.assign(said, { hidden: false, textContent: r.error });
-        input.focus();
-      };
-      input.addEventListener('keydown', (e) => {
-        e.stopPropagation();
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') { e.preventDefault(); end(); el.focus(); }
-      });
-      input.addEventListener('blur', () => { if (said.hidden) commit(); });
-      el.before(box);
-      box.after(said);
-      el.hidden = true;
-      input.focus();
-      input.setSelectionRange(0, dir || dot <= 0 ? name.length : dot);
+      const name = leaf({ name: path }), dir = el.classList.contains('ft-dir');
+      askName({ label: `Rename ${name}`, name, dir, icon: iconFor(name, dir, el.getAttribute('aria-expanded') === 'true'), depth: el.style.getPropertyValue('--depth'), home: el,
+        place: (box) => { el.before(box); el.hidden = true; return () => { el.hidden = false; }; },
+        run: (to) => run(path.slice(0, path.length - name.length) + to) });
+    }
+
+    async function create(at, dir, run) {
+      renaming = true;
+      await settled();
+      const el = at ? rowOf(at) : null;
+      if (at && !el) { renaming = false; return; }
+      if (el) await el.showKids(true);
+      const { kids, depth } = listed.get(at) || { kids: list, depth: 0 };
+      askName({ label: dir ? 'New folder name' : 'New file name', name: '', dir, icon: iconFor('', dir), depth, home: el,
+        place: (box) => { const empty = kids.querySelector(':scope > .ft-note'); kids.prepend(box); if (empty) empty.hidden = true; return () => { if (empty) empty.hidden = false; }; },
+        run: (name) => run(at ? `${at}/${name}` : name) });
     }
     list.addEventListener('keydown', (e) => {
-      const r = e.key === 'F2' && e.target.closest('.ft-row:not(.ft-locked)');
+      const r = e.key === 'F2' && e.target.closest('.ft-row');
       if (r && onRename) { e.preventDefault(); onRename(r.dataset.path); }
+      if (e.key === 'Enter' && picked().length > 1 && onOpenMany) { e.preventDefault(); e.stopPropagation(); onOpenMany(picked()); }
+      if (e.key === 'Escape' && picked().length) { e.stopPropagation(); pickNone(); }
     });
 
     list.append(note('…', 0));
     container.replaceChildren(Tree.mount(list));
     refresh();
-    return { refresh, rename, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); } };
+    return { refresh, rename, create, picked, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); },
+      comments: (fn) => { commentsOf = fn; list.querySelectorAll('.ft-row[data-path]').forEach(said); } };
   }
 
-  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure']);
+  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'em', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote', 'sup']);
   const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
   function dom(node, each) {
     if (typeof node === 'string') return document.createTextNode(node);
     const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each));
     if (tag === 'a') return link(inner, attrs.href);
-    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'] }, inner);
+    if (tag === 'fn') return h('span', { class: 'link', role: 'link', tabindex: 0, 'data-fn': attrs.to, 'aria-label': attrs.label || `Footnote ${kids[0]}` }, inner);
+    if (tag === 'checkbox') return root.M3.taskMark({ done: attrs.checked });
+    if (tag === 'fold') return root.M3.foldSection({ title: inner[0], body: inner.slice(1) });
+    if (tag === 'status') return root.M3.statusBadge({ role: attrs.role, label: kids[0], small: true });
+    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'], 'data-fn-id': attrs['data-fn-id'] }, inner);
     if (each) each(el, attrs);
     return el;
   }
@@ -308,18 +415,14 @@
 
   function finder(body) {
     const M3 = root.M3;
-    const input = h('input', { class: 'fv-find-text h-full w-44 min-w-0 border-0 bg-transparent p-0 font-sans text-body-small text-on-surface outline-none placeholder:text-on-surface-variant',
-      type: 'text', spellcheck: 'false', placeholder: 'Find', 'aria-label': 'Find on this page' });
+    let opts = {};
+    const box = M3.searchField({ placeholder: 'Find', label: 'Find on this page', toggles: true, onChange: (o) => { opts = o; run(); } }), input = box.input;
+    box.classList.add('fv-find-box', 'w-72');
+    input.classList.add('fv-find-text');
     const count = h('span', { class: 'fv-find-count min-w-16 whitespace-nowrap px-1 font-sans text-label-small text-on-surface-variant' });
-    const option = (glyph, label, key) => { const b = M3.tooltip(M3.pressMorph(h('button', { type: 'button', 'aria-label': label, 'aria-pressed': 'false', 'data-key': key,
-      class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-extra-small border border-solid border-transparent bg-transparent p-0 font-mono text-label-small text-on-surface-variant aria-pressed:border-primary aria-pressed:bg-primary-container aria-pressed:text-on-primary-container' }, glyph)), label);
-    b.addEventListener('click', () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); run(); }); return b; };
-    const cased = option('Aa', 'Match case (Alt+C)', 'c'), word = option(h('span', { class: 'underline', text: 'ab' }), 'Match whole word (Alt+W)', 'w'), regex = option('.*', 'Use regular expression (Alt+R)', 'r');
     const small = (name, label) => M3.iconButton({ icon: name, label });
     const prev = small('arrow_upward', 'The match before (Shift+Enter)'), next = small('arrow_downward', 'The next match (Enter)'), close = small('close', 'Close (Esc)');
-    const box = h('div', { class: 'fv-find-box flex h-6 items-center gap-0.5 rounded-extra-small border border-solid border-outline-variant bg-surface-container-lowest pl-1.5 pr-0.5 focus-within:border-primary' },
-      input, cased, word, regex);
-    const bar = h('div', { role: 'search', class: 'fv-find h-8 items-center gap-0.5 rounded-extra-small bg-surface-container-high px-1 shadow-level-2' }, box, count, prev, next, close);
+    const bar = h('div', { class: 'fv-find h-10 items-center gap-0.5 rounded-full bg-surface-container-highest px-1 shadow-level-2' }, box, count, prev, next, close);
     for (const b of [prev, next]) b.dataset.step = '';
     const open = (on) => bar.classList.toggle('open', on);
     bar.addEventListener('focusout', (e) => { if (!input.value && !bar.contains(e.relatedTarget)) open(false); });
@@ -334,11 +437,7 @@
       marks.set('fv-cur', new Highlight(hits[at]));
       hits[at].startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest' });
     };
-    const on = (b) => b.getAttribute('aria-pressed') === 'true';
-    const pattern = () => {
-      const src = on(regex) ? input.value : input.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      try { return new RegExp(on(word) ? `\\b(?:${src})\\b` : src, on(cased) ? 'g' : 'gi'); } catch { return null; }
-    };
+    const pattern = () => findPattern({ ...opts, text: input.value }, 'g');
     const run = () => {
       hits = [];
       at = 0;
@@ -361,51 +460,22 @@
       show();
     };
     const step = (by) => { if (hits.length) { at = (at + by + hits.length) % hits.length; show(); } };
-    input.addEventListener('input', run);
+    const clear = () => { input.value = ''; input.dispatchEvent(new Event('input')); };
     bar.addEventListener('keydown', (e) => {
-      const toggle = e.altKey && [cased, word, regex].find((b) => b.dataset.key === e.key.toLowerCase());
-      if (toggle) { e.preventDefault(); toggle.click(); }
-      else if (e.target !== input) return;
-      else if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
-      else if (e.key === 'Escape') { e.stopPropagation(); if (input.value) { input.value = ''; run(); } else { open(false); input.blur(); } }
+      if (e.target !== input) return;
+      if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+      else if (e.key === 'Escape') { e.stopPropagation(); if (input.value) clear(); else { open(false); input.blur(); } }
     });
     prev.addEventListener('click', () => step(-1));
     next.addEventListener('click', () => step(1));
-    close.addEventListener('click', () => { input.value = ''; run(); open(false); });
+    close.addEventListener('click', () => { clear(); open(false); });
     return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
   }
 
   const named = (cls, shape, word, label) => h('button', { type: 'button', class: cls, title: label || word, 'aria-label': label }, shape && icon(ICONS[shape]), word);
 
-  function form(container, title, label, body, buttons) {
-    const said = h('span', { class: 'fv-said-line', role: 'status' });
-    const head = h('div', { class: 'fv-head' }, h('span', { class: 'fv-path', title }, title), h('span', { class: 'fv-meta' }, label), h('span', { class: 'head-tools' }));
-    container.replaceChildren(h('div', { class: 'fv fv-form' }, head, body, h('div', { class: 'fv-foot' }, said, ...buttons)));
-    return (text, bad) => { said.textContent = text; said.classList.toggle('bad', !!bad); };
-  }
-
-  function namer(container, start, { onCreate, onCancel }) {
-    const input = h('input', { class: 'fv-name', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Name of the new file', placeholder: 'app/settings.yml' });
-    input.value = start;
-    const cancel = M3.button({ label: 'Cancel', variant: 'text' }), make = M3.button({ label: 'Create' });
-    const body = h('div', { class: 'fv-body fv-new' }, h('label', { class: 'fv-label' }, 'Name', input),
-      h('div', { class: 'fv-hint' }, 'A path inside the task\'s folder. The file starts empty and opens in the editor.'));
-    const tell = form(container, 'New file', 'in the task\'s folder', body, [cancel, make]);
-    const go = async () => {
-      make.disabled = true;
-      const r = await onCreate(input.value.trim());
-      make.disabled = false;
-      if (r && r.error) { tell(r.error, true); input.focus(); }
-    };
-    make.addEventListener('click', go);
-    cancel.addEventListener('click', () => onCancel());
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === 'Escape') onCancel();
-    });
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }
+  const MEDIA = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
+  const mediaKind = (name) => Object.keys(MEDIA).find((kind) => MEDIA[kind].test(String(name))) || null;
 
   const previews = (file) => !file.binary && /\.md$/i.test(file.name) && !!root.MD && !!file.text;
 
@@ -428,7 +498,12 @@
     return find;
   }
 
-  const api = { h, link, dom, tree, view, previews, namer, form, humanSize, finder, iconFor, picture, icon: (name) => icon(ICONS[name]) };
+  function findPattern({ text, regex, wholeWord, matchCase }, flags = '') {
+    const src = regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try { return new RegExp(wholeWord ? `\\b(?:${src})\\b` : src, matchCase ? flags : `${flags}i`); } catch { return null; }
+  }
+
+  const api = { h, link, dom, tree, nameField, view, previews, mediaKind, humanSize, finder, findPattern, iconFor, picture, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);

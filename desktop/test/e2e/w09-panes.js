@@ -45,7 +45,7 @@ module.exports = (step, T) => {
     await T.until('many stuck at the top of the pane', `document.querySelector('#grp-files .tree-sticky')?.textContent.includes('many')`);
     const stuck = await box('#grp-files .tree-sticky');
     assert.equal(stuck.top, head.bottom + 4, 'the stuck folder row sits under the FILES header');
-    await T.js(`for (let i = 1; i <= 12; i++) openFile('many/row-' + String(i).padStart(2, '0') + '.txt', null, { preview: false })`);
+    await T.js(`for (let i = 1; i <= 12; i++) openFile('many/row-' + String(i).padStart(2, '0') + '.txt', null, null, { ctrl: true })`);
     await T.until('12 open editors', `document.querySelectorAll('#grp-editors .ed-row').length >= 12`);
     assert.deepEqual(await T.js(`return [...new Set([...document.querySelectorAll('#grp-editors .ed-row')].map((r) => r.getBoundingClientRect().height))]`), [28], 'an Open Editors row is 28px, as a tree row');
     const eBody = `document.querySelector('${editors} > .pane-body')`;
@@ -64,10 +64,11 @@ module.exports = (step, T) => {
     await settled();
     const [g, f, side] = [await box(editors), await box(files), await box('#side-scroll')];
     assert.deepEqual([g.height <= 24, g.top <= side.top + 1, Math.abs(f.top - g.bottom) <= 2], [true, true, true], 'its header alone, still on top, Files right under it');
-    assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
+    const foot = await T.js(`return parseFloat(getComputedStyle(document.querySelector('#side-scroll')).paddingBottom)`);
+    assert.ok(Math.abs(f.bottom - (side.bottom - foot)) <= 1 && f.height > side.height - foot - 60, 'Files takes the rest of the height, down to the toolbar\'s room');
     await shots('w09-docked');
     await T.openTab('notes');
-    const notes = ['notekinds', 'taskdocs', 'secrets'].map((n) => `.group[data-group="${n}"]`);
+    const notes = ['notes:comments', 'taskdocs', 'secrets'].map((n) => `.group[data-group="${n}"]`);
     for (const n of notes) await unfold(n);
     await T.click(`${notes[1]} .fold`);
     await T.until('Docs folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
@@ -97,33 +98,37 @@ module.exports = (step, T) => {
     assert.ok(Math.abs(e2.height - e1.height) <= 2 && Math.abs(f2.height - f1.height) <= 2, `the same sizes after the reload (${e1.height}/${f1.height} then ${e2.height}/${f2.height})`);
   });
 
-  step('W9 the Explorer\'s title holds New File, New Folder, Refresh and Collapse Folders, always shown (E01, E16); a section header\'s tools (three at most) show only while the pointer is on its pane or the keyboard is in it', async () => {
+  step('W9 the Explorer\'s toolbar holds New File, New Folder and ⋮ (Refresh, Collapse All), always shown (E01, E16); Context\'s + is always shown too; a section header\'s tools (three at most) show only while the pointer is on its pane or the keyboard is in it', async () => {
     await away();
     await T.js(`document.activeElement?.blur()`);
     const shown = (sels) => T.js(`return ${JSON.stringify(sels)}.map((s) => { const b = document.querySelector(s); return !!b.getClientRects().length && getComputedStyle(b).visibility; })`);
-    assert.deepEqual(await shown(['#files-add', '#files-folder', '#files-refresh', '#files-collapse']), ['visible', 'visible', 'visible', 'visible'], 'the Explorer\'s tools, with the pointer elsewhere');
+    const more = async (value) => { await T.click('#files-more'); await T.click(`[role=menu][aria-label="More actions"]:not([inert]) [data-value="${value}"]`); };
+    assert.deepEqual(await shown(['#files-add', '#files-folder', '#files-more']), ['visible', 'visible', 'visible'], 'the Explorer\'s tools, with the pointer elsewhere');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side .side-title')].map((t) => t.querySelectorAll(':scope > button.add').length).filter((n) => n > 3)`), [], 'no header has more than three');
     await T.openTab('notes');
     await away();
-    const secrets = '.group[data-group="secrets"]';
-    assert.deepEqual(await shown(['#secret-add']), ['hidden'], 'a section\'s tool hidden with the pointer elsewhere');
-    const head = await box(`${secrets} .side-title`);
+    assert.deepEqual(await shown(['#context-new']), ['visible'], 'Context\'s +, with the pointer elsewhere');
+    await T.openTab('scm');
+    await away();
+    const guides = '.group[data-group="changes"]';
+    assert.deepEqual(await shown(['#changes-acts']), ['hidden'], 'a section\'s tool hidden with the pointer elsewhere');
+    const head = await box(`${guides} .side-title`);
     T.wc.sendInputEvent({ type: 'mouseMove', x: head.x, y: head.y });
     await T.sleep(150);
-    assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown under the pointer');
+    assert.deepEqual(await shown(['#changes-acts']), ['visible'], 'shown under the pointer');
     await away();
-    await T.js(`document.querySelector('${secrets} .fold').focus()`);
-    assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown with the keyboard in the pane');
+    await T.js(`document.querySelector('${guides} .fold').focus()`);
+    assert.deepEqual(await shown(['#changes-acts']), ['visible'], 'shown with the keyboard in the pane');
     await T.js(`document.activeElement?.blur()`);
     await T.openTab('code');
-    await T.click('#files-collapse');
+    await more('collapse');
     await T.until('no folder open', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]:not(.tree-sticky *)')`);
-    await T.click('#files-refresh');
+    await more('refresh');
     await T.until('the rows still there', `!!document.querySelector('#grp-files .ft-dir[data-path="many"]')`);
     await T.js(`document.activeElement?.blur()`);
   });
 
-  step('W9 only Changes and Files take the height left; every other open section is as tall as its rows and the space under them stays empty; Repositories lists the repository', async () => {
+  step('W9 only Files takes the height left; every other open section is as tall as its rows and the space under them stays empty; Repositories lists the repository', async () => {
     const pane = (n) => `.group[data-group="${n}"]`;
     const rowsHigh = (n) => `(() => { const b = document.querySelector('${pane(n)} > .pane-body'); return b.clientHeight <= b.querySelector('.fold-inner').offsetHeight + 2; })()`;
     const shape = (n) => T.js(`const g = document.querySelector('${pane(n)}'), b = g.querySelector('.pane-body'); return JSON.stringify([g.offsetHeight, b.clientHeight, b.scrollHeight, b.querySelector('.fold-inner').offsetHeight, g.style.flex, g.style.minHeight, g.style.maxHeight])`);
@@ -133,20 +138,19 @@ module.exports = (step, T) => {
     await settled();
     assert.ok(await T.js(`return document.querySelectorAll('#grp-repos .scm-repo[data-pick]').length`) >= 1, 'Repositories shows the repository\'s row');
     await fits('repos', 'Repositories is its rows high');
-    let side = await box('#side-scroll');
-    assert.ok(Math.abs((await box(pane('changes'))).bottom - side.bottom) <= 1, 'Changes open fills to the bottom');
+    await fits('changes', 'Changes is its rows high, Comments right under it');
     await T.click(`${pane('changes')} .fold`);
     await T.until('Changes folded', `document.querySelector('${pane('changes')}').classList.contains('is-folded')`);
     await settled();
     await fits('repos', 'with Changes folded, Repositories stays its rows high');
-    side = await box('#side-scroll');
+    const side = await box('#side-scroll');
     assert.ok((await box(pane('changes'))).bottom < side.bottom - 100, 'the space under the folded Changes is empty');
     await T.shot('w09-scm-folded');
     await unfold(pane('changes'));
     await T.openTab('notes');
-    for (const n of ['taskdocs', 'notekinds', 'secrets']) await unfold(pane(n));
+    for (const n of ['taskdocs', 'notes:decisions', 'secrets']) await unfold(pane(n));
     await settled();
-    for (const n of ['taskdocs', 'notekinds', 'secrets']) await fits(n, `Notes: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
+    for (const n of ['taskdocs', 'notes:decisions', 'secrets']) await fits(n, `Context: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
     await T.openTab('code');
     await settled();
   });

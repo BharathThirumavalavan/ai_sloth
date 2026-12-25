@@ -1,9 +1,9 @@
 (function (root) {
   let loading = null;
   const FONT = "'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace";
-  const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 13, lineHeight: 19, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
+  const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 14, lineHeight: 21, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
     scrollBeyondLastLine: false, fixedOverflowWidgets: true, padding: { top: 8, bottom: 8 }, renderLineHighlightOnlyWhenFocus: true, occurrencesHighlight: 'off',
-    scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false }, overviewRulerBorder: false };
+    scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false }, overviewRulerBorder: false, dropIntoEditor: { enabled: false }, colorDecorators: true, contextmenu: false };
   const NO_TS = { completionItems: false, hovers: false, documentSymbols: false, definitions: false, references: false, documentHighlights: false,
     rename: false, diagnostics: false, documentRangeFormattingEdits: false, signatureHelp: false, onTypeFormattingEdits: false, codeActions: false, inlayHints: false };
 
@@ -34,8 +34,9 @@
       'editor.background': t('bg'), 'editor.foreground': ONE.fg, 'editorGutter.background': t('bg'),
       'editorLineNumber.foreground': t('faint'), 'editorLineNumber.activeForeground': t('text'),
       'editor.lineHighlightBackground': t('ask'), 'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': '#167d8d88', 'editor.inactiveSelectionBackground': '#167d8d44', 'editor.selectionHighlightBackground': '#167d8d33',
-      'editor.findMatchBackground': t('color-warn-container'), 'editor.findMatchHighlightBackground': `${t('color-warn-container')}99`, 'editorCursor.foreground': '#2fb3c7',
+      'editor.selectionBackground': `${t('color-primary')}55`, 'editor.inactiveSelectionBackground': `${t('color-primary')}33`, 'editor.selectionHighlightBackground': `${t('color-primary')}26`,
+      'editor.findMatchBackground': `${t('color-primary')}66`, 'editor.findMatchBorder': t('color-primary'), 'editor.findMatchHighlightBackground': `${t('color-primary')}38`,
+      'editorOverviewRuler.findMatchForeground': `${t('color-primary')}99`, 'minimap.findMatchHighlight': `${t('color-primary')}99`, 'editorOverviewRuler.selectionHighlightForeground': `${t('color-primary')}66`, 'editorCursor.foreground': '#2fb3c7',
       'editorIndentGuide.background1': t('line'), 'editorIndentGuide.activeBackground1': t('edge'), 'editorWhitespace.foreground': t('edge'),
       'editorWidget.background': t('side'), 'editorWidget.border': t('edge'), 'editorHoverWidget.background': t('side'), 'editorHoverWidget.border': t('edge'),
       'menu.background': t('side'), 'menu.border': t('edge'), 'menu.selectionBackground': t('band'),
@@ -74,6 +75,66 @@
     });
   }
 
+  const COLOUR_CODE = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b|\b(?:rgba?|hsla?)\([^()\n]*\)/gi, OWN_COLOURS = new Set(['css', 'scss', 'less']);
+  const paint = document.createElement('canvas').getContext('2d');
+  function colourOf(text) {
+    if (!CSS.supports('color', text)) return null;
+    paint.fillStyle = text;
+    const said = paint.fillStyle, hex = /^#(..)(..)(..)$/.exec(said), parts = hex ? hex.slice(1).map((x) => parseInt(x, 16)) : said.match(/[\d.]+/g).map(Number);
+    return { red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255, alpha: parts[3] ?? 1 };
+  }
+  function colourText({ red, green, blue, alpha }, asHex) {
+    const [r, g, b] = [red, green, blue].map((v) => Math.round(v * 255)), a = Math.round(alpha * 100) / 100;
+    if (!asHex) return `${a < 1 ? 'rgba' : 'rgb'}(${[r, g, b, ...(a < 1 ? [a] : [])].join(', ')})`;
+    return `#${[r, g, b, ...(a < 1 ? [Math.round(alpha * 255)] : [])].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+  function colourSwatches(monaco) {
+    const languages = monaco.languages.getLanguages().map((l) => l.id).filter((id) => !OWN_COLOURS.has(id));
+    monaco.languages.registerColorProvider(languages, {
+      provideDocumentColors: (model) => [...model.getValue().matchAll(COLOUR_CODE)].map((m) => {
+        const color = colourOf(m[0]), from = model.getPositionAt(m.index), to = model.getPositionAt(m.index + m[0].length);
+        return color && { color, range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column } };
+      }).filter(Boolean),
+      provideColorPresentations: (model, { color, range }) => {
+        const was = model.getValueInRange(range), locked = monaco.editor.getEditors().some((e) => e.getModel() === model && e.getOption(monaco.editor.EditorOption.readOnly));
+        const label = locked ? was : colourText(color, was.startsWith('#'));
+        return [{ label, textEdit: { range, text: label } }];
+      },
+    });
+  }
+
+  const MENU = [
+    [['sloth.comment-add', 'add_comment'], ['sloth.ask-chat', 'forum'], ['sloth.comment', 'add_comment'], ['sloth.discard', 'undo'], ['editor.action.quickOutline', 'list', 'Go to symbol…']],
+    [['editor.action.rename', 'edit', 'Rename symbol'], ['editor.action.changeAll', 'find_replace', 'Change all occurrences'], ['editor.action.formatDocument', 'format_align_left', 'Format document'], ['editor.action.formatSelection', 'format_align_left', 'Format selection']],
+    [['editor.action.clipboardCutAction', 'content_cut', 'Cut'], ['editor.action.clipboardCopyAction', 'content_copy', 'Copy'], ['editor.action.clipboardPasteAction', 'content_paste', 'Paste']],
+    [['editor.action.quickCommand', 'terminal', 'Command palette']],
+  ];
+  const NEEDS_WRITING = new Set(['editor.action.clipboardCutAction', 'editor.action.clipboardPasteAction']);
+  function editorMenu(ed) {
+    const locked = ed.getOption(root.monaco.editor.EditorOption.readOnly);
+    const offers = (id) => (id.includes('clipboard') ? !(locked && NEEDS_WRITING.has(id)) : !!ed.getAction(id)?.isSupported());
+    const keys = (id) => ed._standaloneKeybindingService?.lookupKeybinding(id)?.getLabel() || '';
+    const items = MENU.map((group) => group.filter(([id]) => offers(id)).map(([id, icon, label]) =>
+      ({ label: label || ed.getAction(id).label, icon, value: id, shortcut: keys(id), onClick: () => { ed.focus(); ed.trigger('menu', id); } })));
+    return items.filter((group) => group.length).flatMap((group, i) => (i ? ['divider', ...group] : group));
+  }
+  function wireMenu(ed) {
+    const open = (at) => {
+      ed.focus();
+      root.hidePill?.();
+      root.M3.menu({ label: 'Editor', items: editorMenu(ed) }).open(ed.getDomNode().querySelector('textarea, .native-edit-context'), root.M3.atPointer(at));
+    };
+    ed.onContextMenu((e) => { e.event.preventDefault(); if (e.target.position) open({ clientX: e.event.browserEvent.clientX, clientY: e.event.browserEvent.clientY }); });
+    const { KeyCode } = root.monaco;
+    ed.onKeyDown((e) => {
+      if (e.keyCode !== KeyCode.ContextMenu && !(e.keyCode === KeyCode.F10 && e.shiftKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const caret = ed.getScrolledVisiblePosition(ed.getPosition()), box = ed.getDomNode().getBoundingClientRect();
+      open({ clientX: box.left + (caret?.left || 0), clientY: box.top + (caret ? caret.top + caret.height : 0) });
+    });
+  }
+
   const told = new Set();
   function problems(uri) {
     const monaco = root.monaco, all = monaco ? monaco.editor.getModelMarkers({ resource: monaco.Uri.parse(uri) }) : [];
@@ -106,7 +167,9 @@
           for (const d of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) d.setModeConfiguration(NO_TS);
           theme(monaco);
           callsAsFunctions(monaco);
+          colourSwatches(monaco);
           checkSyntax(monaco);
+          monaco.editor.onDidCreateEditor(wireMenu);
           monaco.editor.onDidChangeMarkers((uris) => { const list = uris.map(String); told.forEach((fn) => fn(list)); });
           await document.fonts.load(`400 13px ${FONT}`).catch(() => {});
           monaco.editor.remeasureFonts();

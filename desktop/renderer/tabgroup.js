@@ -26,7 +26,11 @@ function wireStrip(strip) {
     const t = e.target.closest?.('[data-key]');
     if (!t) return;
     D.drag = { key: t.dataset.key, from: from(t), half: inPill(t) };
-    if (e.dataTransfer) { e.dataTransfer.setData('text/plain', t.dataset.key); e.dataTransfer.effectAllowed = 'copyMove'; }
+    const tab = Layout.group(S.layout, from(t))?.tabs.find((x) => x.key === t.dataset.key);
+    if (e.dataTransfer) {
+      e.dataTransfer.setData(TAB_DATA, JSON.stringify({ win: S.info.id, from: from(t), tab }));
+      e.dataTransfer.effectAllowed = 'copyMove';
+    }
     document.body.classList.add('tab-dragging');
   });
   strip.addEventListener('dragover', (e) => {
@@ -41,18 +45,27 @@ function wireStrip(strip) {
   strip.addEventListener('drop', (e) => {
     if (!D.drag) return;
     e.preventDefault();
-    const { key, from: was, shell, half, to } = D.drag, pill = strip.querySelector('.tab-group')?.getBoundingClientRect();
+    const { key, from: was, open, half, to, foreign } = D.drag, pill = strip.querySelector('.tab-group')?.getBoundingClientRect();
     const intoPill = pill && e.clientX >= pill.left && e.clientX <= pill.right;
     endDrag();
     const gid = to?.el.dataset.from || S.layout.focus, tabs = Layout.group(S.layout, gid).tabs;
     const at = to ? tabs.findIndex((t) => t.key === to.el.dataset.key) + (to.after ? 1 : 0) : Infinity, now = tabs.findIndex((t) => t.key === key);
-    if (shell) return shellToEditor(shell, gid, at);
+    if (foreign) return takeTab(e.dataTransfer.getData(TAB_DATA), gid, at);
+    if (open) return open({ drop: { group: gid, at } });
     if (half) return intoPill ? null : setLayout(Layout.ungroup(S.layout, was));
     if (intoPill) return null;
     return setLayout(Layout.move(S.layout, key, was, gid, was === gid && now >= 0 && now < at ? at - 1 : at, { quiet: true }));
   });
 }
 wireStrip(HEAD.strip);
+document.addEventListener('dragenter', (e) => { if (!D.drag && e.dataTransfer?.types.includes(TAB_DATA)) D.drag = { foreign: true }; });
+document.addEventListener('dragleave', (e) => { if (D.drag?.foreign && !e.relatedTarget) endDrag(); });
+document.addEventListener('dragend', (e) => {
+  const x = e.screenX - window.screenX, y = e.screenY - window.screenY, out = x < 0 || y < 0 || x > window.outerWidth || y > window.outerHeight;
+  if (!out || e.dataTransfer?.dropEffect !== 'none' || !(e.screenX || e.screenY)) return;
+  const { key, from, shell } = D.drag || {}, at = { x: e.screenX, y: e.screenY };
+  if (key) tearOut(from, key, at); else if (shell) shellOut(shell, at);
+}, true);
 
 const tabGroup = (pill) => h('div', { class: `tab-group${pill[0].on ? ' on' : ''}`, role: 'group', 'aria-label': `Side by side: ${pill.map((r) => r.name).join(', ')}` },
   pill.flatMap((r, i) => [i ? h('span', { class: 'tab-group-line', 'aria-hidden': 'true' }) : null,
@@ -65,16 +78,22 @@ function paintDocHead(all) {
   const inPill = (r) => grouped && member(r);
   const rows = all.map((r) => ({ ...r, on: !split ? r.on : inPill(r) ? !l.zoom : l.zoom === r.gid && r.on }));
   const was = HEAD.strip.querySelector('.on')?.getBoundingClientRect(), shown = JSON.stringify(rows.filter((r) => r.on).map((r) => r.t.key));
-  keyed(HEAD.strip, [l.focus, rows.map((r) => [r.gid, r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent, inPill(r)])], () => {
+  keyed(HEAD.strip, [l.focus, rows.map((r) => [r.gid, r.t.key, areaOf(r.t), r.name, r.note, r.cls, r.on, r.dirty, !!r.t.temporary, !!r.t.pinned, r.badge?.textContent, inPill(r)])], () => {
     const pill = rows.filter(inPill);
     return rows.flatMap((r) => (!inPill(r) ? [tabOnStrip(r)] : r === pill[0] ? [tabGroup(pill)] : []));
   });
   if (HEAD.shown !== shown) {
     HEAD.shown = shown;
-    const on = HEAD.strip.querySelector('.on');
-    on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    M3.motion.highlight(was, on);
+    showSelectedTab();
+    M3.motion.highlight(was, HEAD.strip.querySelector('.on'));
   }
   const acts = G.get(l.focus)?.actions;
   if (acts && HEAD.slot.firstChild !== acts) HEAD.slot.replaceChildren(acts);
 }
+function showSelectedTab() {
+  const s = HEAD.strip, on = s.querySelector('.on');
+  if (!on) return;
+  const r = on.getBoundingClientRect(), box = s.getBoundingClientRect(), before = r.left - box.left - 24, after = r.right - box.right + 24;
+  s.scrollLeft += before < 0 ? before : Math.max(0, after);
+}
+new ResizeObserver(showSelectedTab).observe(HEAD.strip);

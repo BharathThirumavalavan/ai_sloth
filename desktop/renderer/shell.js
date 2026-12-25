@@ -3,16 +3,13 @@
 const SHELL_ICONS = {
   chat: 'M2.5 3h11v8H7.5l-3 2.5V11h-2z',
   settings: 'M2 4.5h7M12 4.5h2M9 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M2 11.5h2M7 11.5h7M4 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
-  'split-right': 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM8 2.5v11',
   'split-down': 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM2 8h12',
-  more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   plus: 'M8 3v10M3 8h10',
-  edit: 'M3 13l.6-2.6L11 3l2 2-7.4 7.4L3 13z',
 };
 function shellIcon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor',
-    'stroke-width': name === 'more' ? 2 : 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
+    'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
   path.setAttribute('d', SHELL_ICONS[name]);
   svg.append(path);
   return svg;
@@ -103,11 +100,11 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
 
 
 const RAIL = [
-  { id: 'chat', icon: 'forum', label: 'Chats: the chat with the coordinator, the task\'s steps and its members (ctrl+alt+i)' },
+  { id: 'chat', icon: 'forum', label: 'Chats: the task\'s sessions (ctrl+alt+i)' },
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
-  { id: 'notes', icon: 'description', label: 'Docs: the task\'s docs and secrets' },
+  { id: 'notes', icon: 'description', label: 'Context: the task\'s notes, docs and secrets' },
   { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the guidelines every task follows' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
@@ -115,38 +112,37 @@ const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((
 function paintUser(user) {
   S.user = user;
   const open = (e) => openProfile(e.currentTarget);
-  $('#user-slot').replaceChildren(withId(M3.avatar({ initials: initialsOf(user.name), label: user.name ? `${user.name}: your profile` : 'Your profile', onClick: open }), 'user-open', { 'aria-haspopup': 'dialog' }));
+  $('#user-slot').replaceChildren(withId(M3.avatar({ initials: initialsOf(user.name), label: user.name ? `${user.name}: your profile` : 'Your profile', onClick: open }), 'user-open', { 'aria-haspopup': 'menu' }));
 }
-function openProfile(anchor) {
+async function openProfile(anchor) {
+  const u = S.user, list = await api.secrets();
+  const header = [M3.avatar({ initials: initialsOf(u.name), size: 40 }), M3.h('div', { class: 'min-w-0' },
+    M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }), M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))];
+  withId(M3.menu({ label: 'Your profile', header, items: [{ label: 'Edit profile', icon: 'person', value: 'person', onClick: editProfile },
+    { label: 'Secrets', icon: 'key', value: 'key', shortcut: list.length ? `${list.length} saved` : '', onClick: () => showSideTab('notes') }] }), 'profile', { class: 'w-72' })
+    .open(anchor, { side: 'above', align: 'start' });
+}
+function editProfile() {
   const u = { ...S.user };
-  const field = (key, label, type) => M3.h('label', { class: 'flex flex-col gap-1 text-label-medium text-on-surface-variant' }, label,
-    M3.h('input', { type, value: u[key], 'data-field': key, spellcheck: 'false', oninput: (e) => { u[key] = e.target.value; },
-      class: 'm-0 h-9 rounded-small border border-solid border-outline-variant bg-transparent px-3 font-sans text-body-medium text-on-surface outline-primary focus:outline-2' }));
+  const field = (key, label, type) => {
+    const f = M3.textField({ label, value: u[key] || '', variant: 'filled', onInput: (v) => { u[key] = v; } });
+    Object.assign(f.input, { type });
+    f.input.dataset.field = key;
+    return f;
+  };
   const said = M3.h('div', { role: 'status', class: 'text-body-small text-error empty:hidden' });
-  let close = () => {};
   const save = async () => {
     const r = await api.call('settings_do', { action: 'user', data: u });
     if (!r.ok) { said.textContent = r.status; return; }
     paintUser(r.settings.user);
-    close();
+    d.closeDialog();
   };
-  const row = (glyph, label, onClick, trailing) => M3.pressMorph(M3.h('button', { type: 'button', onclick: onClick, 'data-act': glyph,
-    class: 'state-layer m-0 flex h-10 w-full cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large text-on-surface' },
-  M3.icon(glyph, { size: 20, cls: 'text-on-surface-variant' }), M3.h('span', { class: 'flex-1', text: label }), trailing));
-  const edit = M3.h('div', { hidden: true, class: 'flex flex-col gap-3 px-1' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said,
-    M3.h('div', { class: 'flex justify-end gap-2' }, M3.button({ label: 'Cancel', variant: 'text', onClick: () => close() }), M3.button({ label: 'Save', onClick: save })));
-  const saved = M3.h('span', { class: 'rounded-small bg-surface-container-highest px-2 font-mono text-label-small text-on-surface-variant empty:hidden' });
-  api.secrets().then((list) => { saved.textContent = list.length ? `${list.length} saved` : ''; });
-  const panel = M3.card({ variant: 'elevated', children: [
-    M3.h('div', { class: 'flex items-center gap-3' }, M3.avatar({ initials: initialsOf(u.name), size: 40 }),
-      M3.h('div', { class: 'min-w-0' }, M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }),
-        M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))),
-    M3.divider(),
-    row('person', 'Edit profile', () => { edit.hidden = !edit.hidden; if (!edit.hidden) edit.querySelector('input').focus(); }), edit,
-    row('key', 'Secrets', () => { close(); showSideTab('notes'); }, saved)] });
-  withId(panel, 'profile', { class: 'w-72' });
-  close = M3.popover(panel, anchor, { side: 'above', align: 'start' });
-  panel.querySelector('button').focus();
+  const d = M3.dialog({ icon: 'person', headline: 'Your profile', onClose: () => d.remove(),
+    actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), M3.button({ label: 'Save', onClick: save })] });
+  d.panel.lastChild.before(M3.h('div', { class: 'flex flex-col gap-3' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said));
+  withId(d.panel, 'profile-edit');
+  d.openDialog();
+  d.panel.querySelector('input').focus();
 }
 
 const WIN_SHAPE = { min: '<path d="M0 5.5h10"/>', max: '<rect x=".5" y=".5" width="9" height="9"/>', close: '<path d="M.5.5l9 9m0-9l-9 9"/>' };
@@ -165,13 +161,12 @@ const pageHead = (title, sub) => M3.h('div', { class: '-mx-4' }, M3.header({ tit
 
 function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
-  $('#title-center').append(tasksButton(false));
-  S.agentsSlot = withId(M3.buttonGroup({ label: 'Agents' }), 'agents-slot');
-  S.agentsSlot.hidden = true;
-  $('#title-tools').replaceChildren(S.agentsSlot);
+  $('#trail').replaceChildren(...Trail.buttons());
+  $('#title-center').append(tasksButton());
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
-    withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }));
-  $('#win-ctl').replaceChildren(...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
+    withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }),
+    withId(M3.iconButton({ icon: 'right_panel_open', label: 'Progress (ctrl+alt+b)', onClick: () => togglePane() }), 'pane-toggle', { 'aria-pressed': 'false' }));
+  $('#win-ctl').replaceChildren(...(TORN ? [withId(M3.iconButton({ icon: 'keep', label: 'Always on top', toggle: true, onClick: () => api.win('top') }), 'win-top')] : []), ...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
     .map(([win, label]) => withId(M3.iconButton({ icon: winGlyph(win), label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
   rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');
@@ -180,15 +175,49 @@ function buildShell() {
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
 
-const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-task'); return b; };
-const tasksButton = (open) => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanban', label: 'Task board', toggle: true, selected: open, onClick: () => Board.toggle() }), 'tasks-open', { 'data-task-area': '' }), 'Task board');
+const sideTool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
+const sideBar = (label, buttons, part) => withId(M3.floatingToolbar({ label, buttons }), null, { 'data-part': part });
+function sideMenuTool(icon, label, id, items) {
+  const b = withId(sideTool(icon, label, id, () => M3.menu({ label, items: items() }).open(b, { align: 'end' })), null, { 'aria-haspopup': 'menu' });
+  return b;
+}
+const openFolders = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
+
+addEventListener('DOMContentLoaded', buildSideTools);
+function buildSideTools() {
+  const contextNew = sideMenuTool('add', 'New in Context', 'context-new', () => [
+    { label: 'New doc', icon: 'description', value: 'doc', onClick: () => newDocDialog() },
+    { label: 'New secret', icon: 'key', value: 'secret', onClick: () => openSecretForm() },
+    { label: 'New word', icon: 'spellcheck', value: 'word', onClick: () => startWordAdd(contextNew) }]);
+  $('#chat-tools').replaceWith(sideBar('Sessions', [sideTool('dashboard', 'Sessions board: what each session is working on', 'chat-board', () => openSessions()),
+    sideTool('add', 'Start a session', 'chat-new', () => newChat())]));
+  $('#notepad-tools').replaceWith(sideBar('Guidelines', [sideTool('add', 'New guideline', 'notepad-add', () => togglePadNew(true, true)), Panes.tool('notepads', null, 32)]));
+  $('#side-head').append(
+    sideBar('Explorer', [sideTool('note_add', 'New File', 'files-add'), sideTool('create_new_folder', 'New Folder', 'files-folder'),
+      withId(sideMenuTool('more_vert', 'More actions', 'files-more', () => [
+        { label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', value: 'refresh', onClick: () => Panes.reload('files') },
+        { label: 'Collapse All', icon: 'unfold_less', value: 'collapse', disabled: !openFolders().length, onClick: () => openFolders().reverse().forEach((r) => r.click()) }]),
+      null, { 'data-reloads': 'files' })], 'code'),
+    sideBar('Context', [contextNew], 'notes'),
+    sideBar('Skills', [sideMenuTool('download', 'Import skills', 'skills-import-open', () => [
+      { label: 'From Claude Code', icon: 'terminal', value: 'claude', onClick: () => Settings.open('import') },
+      { label: 'From a folder', icon: 'folder_open', value: 'folder', shortcut: 'SKILL.md', onClick: importSkillFolder }])], 'skills'));
+}
+
+const tasksButton = () => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanban', label: 'Task board', onClick: () => Board.toggle(true) }), 'tasks-open', { 'data-task-area': '' }), 'Task board');
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
   for (const b of rail.querySelectorAll('[data-id]')) Object.assign(b, { hidden: !shown.includes(b.dataset.id) }).dataset.sec = b.dataset.id;
   const sec = S.layout.activity === 'settings' ? 'settings' : S.layout.sideOpen ? tab : null;
   rail.setActive(sec === 'settings' ? null : sec);
-  if (sec) document.body.dataset.sec = sec; else delete document.body.dataset.sec;
+  if (sec) document.body.dataset.sec = $('#panel').dataset.area = sec;
+  else { delete document.body.dataset.sec; delete $('#panel').dataset.area; }
+}
+async function pressRail(id) {
+  $('#activity nav').setActive(Layout.pick(S.layout, id).sideOpen ? id : null);
+  await M3.painted();
+  showSideTab(id);
 }
 function railBadge(part, badge) {
   const slot = $(`#activity [data-badge="${part}"]`), appears = !!badge && !slot.childElementCount;
@@ -197,45 +226,23 @@ function railBadge(part, badge) {
 }
 
 
-function showInTeam(role) {
-  showSidePart('team');
-  $(`#grp-team .card[data-role="${CSS.escape(role)}"]`)?.focus({ focusVisible: true });
-}
-
-function paintAgentsChip() {
-  if (S.st && stepList()) { S.agentsSlot.hidden = true; return; }
-  const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
-  const background = (role) => (S.team?.board || []).filter((r) => r.parent === role && !['done', 'closed'].includes(r.state));
-  const agents = lines.map((l) => ({ role: l.role, name: roleName(l.role), doing: l.doing, children: background(l.role),
-    status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle',
-    tools: [{ icon: 'terminal', label: `Open the ${l.role}'s terminal`, onClick: () => go('peek', { role: l.role }) },
-      { icon: 'left_panel_open', label: `Show the ${l.role} in the side bar`, onClick: () => showInTeam(l.role) }] }));
-  const key = JSON.stringify(agents), slot = S.agentsSlot;
-  if (!agents.length) return;
-  slot.hidden = false;
-  if (slot.dataset.key === key) return;
-  slot.dataset.key = key;
-  const open = $('#agents-chip')?.getAttribute('aria-expanded') === 'true';
-  $('#agents-chip')?.close();
-  const session = (a) => go('peek', { role: a.role });
-  slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: session, onLink: openChip }), 'agents-chip'));
-  if (open) $('#agents-chip').open();
-}
-
-const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
+const BOARD = { kind: 'board', key: 'board' };
 const Board = (() => {
-  const isOpen = () => !$('#board').hidden;
-  let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false;
-  function frame() {
-    $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
-      M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
-        M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 flex-1 text-title-large text-on-surface', text: 'Tasks' }),
-          M3.h('span', { id: 'board-archived', class: 'flex' }),
-          Panes.tool('tasks'),
-          taskIcon(withId(M3.iconButton({ icon: 'timeline', label: 'Progress per task', onClick: () => { toggle(false); openIssues(); } }), 'board-progress')),
-          taskIcon(withId(M3.iconButton({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } }), 'board-new')),
-          withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
-        M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
+  const isOpen = () => !!S.layout && !!Layout.groupOf(S.layout, BOARD.key);
+  let read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, find = '', stages = null;
+  const COLUMNS = [['chat', 'Chat', 'chat'], ['plan', 'Plan', 'lightbulb'], ['build', 'Build', 'construction'], ['test', 'Test', 'science'], ['review', 'Review', 'rate_review'], ['done', 'Done', 'check_circle']];
+  const moreItems = () => [read.archived_count > 0 && { value: 'archived', label: `Show archived (${read.archived_count})`, icon: 'inventory_2', selected: archived, onClick: flipArchived },
+    { value: 'progress', label: 'Progress per task', icon: 'timeline', onClick: openIssues },
+    { value: 'refresh', label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', onClick: () => Panes.reload('tasks') }].filter(Boolean);
+  function frame(host) {
+    const search = withId(M3.searchField({ placeholder: 'Search tasks', value: find, onChange: ({ text }) => { find = text.trim().toLowerCase(); paint(); } }), 'board-search', { class: 'w-64' });
+    const more = withId(M3.iconButton({ icon: 'more_vert', label: 'More', onClick: () => M3.menu({ label: 'More', items: moreItems() }).open(more) }), 'board-more', { 'aria-haspopup': 'menu' });
+    host.replaceChildren(M3.h('div', { id: 'board', 'data-task-area': '', class: 'relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-container-low font-sans' },
+      M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 mr-2 text-title-large text-on-surface', text: 'Tasks' }),
+        search, withId(M3.filterChip({ label: 'Needs you only', selected: mine, size: 'medium', onChange: (on) => { mine = on; paint(); } }), 'board-mine'),
+        M3.h('span', { class: 'flex-1' }), more),
+      M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' }),
+      withId(M3.fab({ icon: 'add', label: 'New task', extended: true, onClick: openNewTask }), 'board-new', { class: 'absolute bottom-4 right-4' })));
   }
   async function load() {
     const r = await api.call('board');
@@ -244,49 +251,67 @@ const Board = (() => {
     read = r;
     paint();
   }
+  const matches = (t) => !find || [t.id, t.title, t.step_name].some((w) => String(w || '').toLowerCase().includes(find));
   function paint() {
-    const shown = read.tasks.filter((t) => archived || !t.archived), current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
-    const open = (t) => { toggle(false); if (current.has(t.issue)) openIssue(t.issue); else switchTask(t.issue); };
-    const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue),
-      step: ['chat', 'done'].includes(t.column) ? null : t.step_name, stepOf: t.step_count ? `Step ${t.step_index} of ${t.step_count}` : null,
-      status: t.waiting_for_you > 0 ? { role: 'warn', label: 'Waiting for you' } : t.archived ? { role: 'neutral', label: 'Archived' } : null,
-      onClick: () => open(t) }), `board-${t.issue}`);
-    const column = (key, title) => M3.boardColumn({ title, cards: shown.filter((t) => t.column === key).map(card) });
-    $('#board-columns').replaceChildren(column('chat', 'Chat'), ...read.steps.filter((s) => shown.some((t) => t.column === s.id)).map((s) => column(s.id, s.name)), column('done', 'Done'));
-    $('#board-archived').replaceChildren(...(read.archived_count ? [M3.button({ label: `${archived ? 'Hide' : 'Show'} archived (${read.archived_count})`, variant: 'text', onClick: flipArchived })] : []));
+    const shown = read.tasks.filter((t) => (archived || !t.archived) && (!mine || t.waiting_for_you > 0) && matches(t));
+    const current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
+    const open = (t) => (current.has(t.issue) ? openClicked({ kind: 'issue', key: `issue:${t.issue}`, issue: t.issue }) : follow(t.issue));
+    const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue), at: t.at, archived: t.archived,
+      step: ['chat', 'done'].includes(t.stage) ? null : t.step_name, links: pullRequestChips(t.pull_requests),
+      waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', done: t.stage === 'done', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });
+    const landed = (t, el) => {
+      if (t.stage !== 'done' || !stages?.has(t.issue) || stages.get(t.issue) === 'done') return;
+      M3.motion.pop(el);
+      const mark = el.querySelector('[data-done] .icon');
+      if (mark) M3.motion.keyIn(mark);
+    };
+    const column = ([key, title, glyph]) => {
+      const cards = shown.filter((t) => t.stage === key).sort((a, b) => (b.waiting_for_you > 0) - (a.waiting_for_you > 0) || b.at - a.at).map(card);
+      const col = M3.boardColumn({ title, icon: glyph, cards });
+      if (!cards.length) col.append(M3.h('div', { class: 'empty', text: 'No tasks here.' }));
+      return col;
+    };
+    if (!$('#board-columns')) return;
+    $('#board-columns').replaceChildren(...COLUMNS.map(column));
+    for (const t of shown) landed(t, $(`#board-${CSS.escape(t.issue)}`));
+    stages = new Map(read.tasks.map((t) => [t.issue, t.stage]));
   }
   function flipArchived() {
     archived = !archived;
     paint();
   }
+  async function follow(issue) {
+    if (!await Docs.leaveOk()) return;
+    prefs.boardNext = true;
+    savePrefs();
+    goToTask(issue);
+  }
   function toggle(show = !isOpen()) {
-    const was = isOpen();
-    if (show && !was) back = document.activeElement;
-    $('#board').hidden = !show;
-    $('#tasks-open').replaceWith(tasksButton(show));
-    if (show) {
-      if (!$('#tasks').hidden) toggleTasks(false);
-      if (!$('#board-columns')) frame();
-      paint();
-      $('#board').focus();
-      refreshTasks();
-    } else {
-      if (was && back?.isConnected) back.focus();
-    }
+    if (show) { Tabs.open(BOARD); refreshTasks(); return; }
+    const g = isOpen() && Layout.groupOf(S.layout, BOARD.key);
+    if (g) Tabs.close(BOARD.key, g.id);
+  }
+  function reopen() {
+    if (!prefs.boardNext) return;
+    delete prefs.boardNext;
+    savePrefs();
+    toggle(true);
   }
   Panes.reloads('tasks', () => refreshTasks());
-  return { toggle, isOpen, load };
+  addEventListener('DOMContentLoaded', () => Tabs.register('board', { view: 'board', glyph: 'view_kanban', name: () => 'Tasks', title: () => 'Every task by its stage',
+    icon: () => M3.icon('view_kanban', { size: 16, cls: 'text-task' }), paint: (t, { host }) => { frame(host); paint(); } }));
+  return { toggle, isOpen, load, reopen };
 })();
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
-  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));
+  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));
   $('#task-board').addEventListener('click', () => Board.toggle(true));
-  $('#command-center').addEventListener('click', () => toggleTaskQuick());
+  M3.onPress($('#command-center'), () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });
   $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), 'button'));
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
-  $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
+  M3.onPress($('#activity'), (e) => { const b = e.target.closest('nav [data-id]'); if (b) pressRail(b.dataset.id); });
   $('#side-toggle').addEventListener('click', () => toggleSide());
   const had = (r) => (r.oldValue || '').split(' ').includes('current');
   new MutationObserver((recs) => {
@@ -295,15 +320,34 @@ function wireShell() {
     if (lost?.isConnected) M3.motion.highlight(lost, won);
   }).observe($('#side'), { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
   $('#panel-toggle').addEventListener('click', () => Panel.toggle());
-  $('#panel-close').addEventListener('click', () => Panel.toggle(false));
-  $('#panel-close').before(withId(M3.iconButton({ icon: 'expand_less', label: 'Maximise the panel', onClick: () => setLayout({ ...S.layout, panelMax: !S.layout.panelMax }) }), 'panel-max'));
+  $('#panel-bar').append(withId(M3.iconButton({ icon: 'expand_less', label: 'Maximise the panel', onClick: () => setLayout({ ...S.layout, panelMax: !S.layout.panelMax }) }), 'panel-max'),
+    withId(M3.iconButton({ icon: 'close', label: 'Close the panel (ctrl+j)', onClick: () => Panel.toggle(false) }), 'panel-close'));
   $('#panel-tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-panel]'); if (t) Panel.show(t.dataset.panel); });
   $('#panel-tabs').addEventListener('dragstart', (e) => {
     const t = e.target.closest?.(`[data-panel^="${SHELL_TAB}"]`);
     if (!t) return;
-    D.drag = { shell: shellName(t.dataset.panel) };
-    e.dataTransfer?.setData('text/plain', t.dataset.panel);
+    const shell = shellName(t.dataset.panel);
+    D.drag = { shell, open: ({ drop }) => shellToEditor(shell, drop.group, drop.at, drop.zone) };
+    e.dataTransfer?.setData('application/x-sloth-row', '1');
     document.body.classList.add('tab-dragging');
+  });
+  const dragged = () => D.drag?.shell || (D.drag?.key?.startsWith('shell:') ? D.drag.key.slice('shell:'.length) : null);
+  $('#panel-tabs').addEventListener('dragover', (e) => {
+    if (!dragged()) return;
+    e.preventDefault();
+    clearDrop();
+    const tabs = [...$('#panel-tabs').querySelectorAll(`[data-panel^="${SHELL_TAB}"]`)];
+    const el = tabs.find((t) => { const r = t.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    (el || tabs.at(-1))?.classList.add(el ? 'drop-before' : 'drop-after');
+    D.drag.before = el ? shellName(el.dataset.panel) : null;
+  });
+  $('#panel-tabs').addEventListener('drop', (e) => {
+    const name = dragged();
+    if (!name) return;
+    e.preventDefault();
+    const { before } = D.drag;
+    endDrag();
+    shellToPanel(name, before);
   });
   $('#panel-tabs').addEventListener('dblclick', (e) => { const t = e.target.closest(`[data-panel^="${SHELL_TAB}"]`); if (t) renameShell(shellName(t.dataset.panel)); });
   $('#panel-sash').addEventListener('mousedown', (e) => { const foot = e.clientY + S.layout.panelHeight; drag(e, (x, y) => Panel.height(foot - y), true); });

@@ -10,7 +10,8 @@ const SHIPPED = ['Assistant', 'Cascadia', 'ComicShanns', 'Lilita', 'Nunito', 'Vi
 fs.rmSync(OUT, { recursive: true, force: true });
 esbuild.buildSync({
   entryPoints: { whiteboard: path.join(__dirname, '../renderer/whiteboard.src.js') }, outdir: OUT, bundle: true, splitting: true, format: 'esm',
-  minify: true, conditions: ['production'], define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
+  // define as undefined: Monaco's AMD loader is global, and UMD modules in the bundle would hand their exports to it instead.
+  minify: true, conditions: ['production'], define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}', define: 'undefined' },
   loader: { '.woff2': 'file', '.png': 'dataurl', '.svg': 'dataurl' }, logLevel: 'warning',
 });
 for (const f of fs.readdirSync(OUT).filter((n) => n.endsWith('.js'))) {

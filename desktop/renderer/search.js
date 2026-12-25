@@ -5,30 +5,30 @@ const SR = { q: '', rep: '', case: false, word: false, regex: false, include: ''
 
 function searchPanel() {
   const panel = $('#search-panel');
-  const input = (cls, label) => h('input', { class: `sr-in ${cls} m-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none`, type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': label });
-  const box = (label, ...kids) => h('label', { class: 'flex h-8 shrink-0 items-center gap-2 rounded-medium bg-surface-container-high px-3 text-label-medium text-on-surface-variant outline-primary focus-within:outline-2' }, label, ...kids);
+  const box = (icon, words, cls, end) => { const f = M3.searchField({ icon, placeholder: words, mono: true, large: true, end }); f.input.classList.add('sr-in', cls); return f; };
   const run = (now) => { SR.gone.clear(); clearTimeout(SR.timer); SR.timer = setTimeout(runSearch, now ? 0 : 300); };
-  const field = M3.searchField({ onChange: ({ text, matchCase, wholeWord, regex }) => {
+  const field = M3.searchField({ toggles: true, large: true, onChange: ({ text, matchCase, wholeWord, regex }) => {
     const typed = text !== SR.q;
     Object.assign(SR, { q: text, case: matchCase, word: wholeWord, regex });
     run(!typed);
   } });
   field.input.classList.add('sr-in', 'sr-q');
-  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('button')[i].dataset.opt = opt; });
-  const twist = withId(M3.iconButton({ icon: 'find_replace', label: 'Toggle Replace', variant: 'quiet', toggle: true }), null, { class: 'sr-twist', 'aria-expanded': 'false' });
-  field.append(twist);
+  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('[aria-pressed]')[i].dataset.opt = opt; });
   const all = withId(M3.iconButton({ icon: 'done_all', label: 'Replace All', disabled: true }), null, { class: 'sr-all' });
-  const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-1', hidden: '' });
+  const replaceRow = withId(box('find_replace', 'Replace', 'sr-rep', all), null, { class: 'sr-rep-row', hidden: '' });
+  const opens = (label, name, selected, part, onChange) => {
+    const chip = withId(M3.filterChip({ label, selected, size: 'medium', onChange: (on) => { chip.setAttribute('aria-expanded', String(on)); part.hidden = !on; onChange(on); } }), null, { class: name, 'aria-expanded': String(selected) });
+    return chip;
+  };
+  const twist = opens('Replace', 'sr-twist', false, replaceRow, (on) => { SR.replacing = on; paintResults(); });
   const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
-  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')));
-  const more = withId(M3.iconButton({ icon: 'more_horiz', label: 'Toggle Search Details', variant: 'quiet', toggle: true, selected: !!prefs.searchDetails,
-    onClick: () => { prefs.searchDetails = !prefs.searchDetails; savePrefs(); details.hidden = !prefs.searchDetails; more.setAttribute('aria-expanded', String(!!prefs.searchDetails)); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
-  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, replaceRow,
-    h('div', { class: 'flex justify-end' }, more), details,
+  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('folder', 'Files to include', 'sr-inc'), box('folder_off', 'Files to exclude', 'sr-exc'));
+  const more = opens('Filter files', 'sr-more', !!prefs.searchDetails, details, (on) => { prefs.searchDetails = on; savePrefs(); });
+  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, h('div', { class: 'flex gap-2 px-1' }, twist, more), replaceRow, details,
     h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
       h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));
   const results = h('div', { class: 'sr-results m-0', 'data-loads': 'results' });
-  $('#side-head').append(h('span', { class: 'part-tools', 'data-part': 'search' }, Panes.tool('results', 'add')));
+  $('#side-head').append(sideBar('Search', [Panes.tool('results', null, 32)], 'search'));
   Panes.reloads('results', runSearch);
   panel.replaceChildren(head, Tree.mount(results, { below: () => head.getBoundingClientRect().bottom }));
   panel.addEventListener('input', (e) => {
@@ -43,7 +43,6 @@ function searchPanel() {
   });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (b === twist) { SR.replacing = !SR.replacing; b.setAttribute('aria-expanded', String(SR.replacing)); replaceRow.hidden = !SR.replacing; return paintResults(); }
     if (b === all) return replaceAll();
     if (b === open) return openResults();
     const act = e.target.closest('[data-act]');

@@ -37,7 +37,7 @@ def licence_of(folder):
     for d in (folder, *folder.parents):
         for n in LICENCES:
             if (d / n).is_file():
-                return next((l.strip() for l in (d / n).read_text(errors="replace").splitlines() if l.strip()), "")
+                return next((l.strip() for l in (d / n).read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()), "")
     return ""
 
 
@@ -51,7 +51,7 @@ def from_github(link, into, fetch):
     with tarfile.open(fileobj=io.BytesIO(github(f"{owner}/{repo}/tarball/{sha}", fetch))) as t:
         for m in t.getmembers():
             rel = Path(*Path(m.name).parts[1:])
-            if not str(rel).startswith(sub.rstrip("/") + "/") or ".." in rel.parts or not (m.isfile() or m.isdir()):
+            if not rel.as_posix().startswith(sub.rstrip("/") + "/") or ".." in rel.parts or not (m.isfile() or m.isdir()):
                 continue
             dest = into / rel.relative_to(sub)
             if m.isdir():
@@ -64,7 +64,7 @@ def from_github(link, into, fetch):
 
 def from_folder(src, into):
     shutil.copytree(src, into, ignore=SKIP, symlinks=False, dirs_exist_ok=True)
-    r = subprocess.run(["git", "-C", str(src), "rev-parse", "HEAD"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", str(src), "rev-parse", "HEAD"], capture_output=True, encoding="utf-8")
     return {"repo": "", "commit": r.stdout.strip() if r.returncode == 0 else "", "path": str(src), "license": licence_of(src) or "not stated"}
 
 
@@ -78,17 +78,17 @@ def add_to_step(step_id: str, name: str) -> tuple:
     path = steps.ROOT / "steps" / f"{step_id}.json"
     if not NAME.fullmatch(str(step_id)) or not path.is_file():
         return False, f"There is no step file called {step_id}, so {name} was not added to a step."
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     if name in (json.loads(text).get("skills") or []):
         return True, f"The {step_id} step already uses {name}."
     def append(m: re.Match) -> str:
         return f"{m[1]}{m[2].rstrip()}{', ' if m[2].strip() else ''}{json.dumps(name)}]"
     added = SKILLS_LIST.sub(append, text, count=1)
-    schema = json.loads((steps.ROOT / "schema" / "step.schema.json").read_text())
+    schema = json.loads((steps.ROOT / "schema" / "step.schema.json").read_text(encoding="utf-8"))
     bad = steps.validate(schema, json.loads(added)) if added != text else ["it has no skills list"]
     if bad:
         return False, f"{name} was not added to the {step_id} step file: {'; '.join(bad)}."
-    path.write_text(added)
+    path.write_text(added, encoding="utf-8", newline="\n")
     return True, f"{name} is on the {step_id} step's skills list from its next session."
 
 
@@ -115,13 +115,13 @@ def install(source, plugin=None, fetch=urllib.request.urlopen):
             return False, "The link's folder has no SKILL.md, so it is not a skill; nothing was changed."
         shutil.move(str(into), plugin / name)
     book = plugin / "sources.json"
-    data = json.loads(book.read_text())
+    data = json.loads(book.read_text(encoding="utf-8"))
     key = row["repo"].removeprefix("https://github.com/") or f"local:{name}"
     if data["sources"].get(key, row).get("commit") != row["commit"]:
         key += "@" + row["commit"][:10]
     data["sources"].setdefault(key, {k: row[k] for k in ("repo", "commit", "path", "license")})
     data["skills"].append({"name": name, "source": key, "changed": ""})
-    book.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    book.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return True, f"Skill {name} is installed in ai_sloth from {row['repo'] or row['path']}" + (f" at commit {row['commit'][:10]}" if row["commit"] else "") \
         + f", licence {row['license']}."
 

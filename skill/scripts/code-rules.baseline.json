@@ -76,20 +76,6 @@
     "ruff:PLR0913": 1,
     "ruff:PLR0917": 1
   },
-  "desktop/term.py": {
-    "ruff:ANN001": 1,
-    "ruff:ANN201": 1,
-    "ruff:C901": 1,
-    "ruff:E402": 7,
-    "ruff:PLR0912": 1,
-    "ruff:SIM105": 1
-  },
-  "desktop/test/compare_shots.py": {
-    "ruff:ANN001": 7,
-    "ruff:ANN201": 3,
-    "ruff:E402": 4,
-    "ruff:E501": 6
-  },
   "desktop/test/fake_hc.py": {
     "ruff:E501": 3,
     "ruff:PTH123": 4
@@ -132,14 +118,6 @@
     "ruff:PLW0603": 2,
     "ruff:PLW1510": 2,
     "ruff:PTH211": 1
-  },
-  "desktop/test/test_compare_shots.py": {
-    "ruff:ANN001": 6,
-    "ruff:ANN201": 2,
-    "ruff:E402": 1,
-    "ruff:E501": 2,
-    "ruff:E741": 3,
-    "ruff:PLW0603": 2
   },
   "desktop/test/test_filetree.py": {
     "ruff:ANN001": 11,
@@ -234,7 +212,6 @@
   "skill/scripts/cards.py": {
     "calls-itself": 2,
     "long-file": 1,
-    "long-function": 1,
     "ruff:ANN001": 147,
     "ruff:ANN201": 68,
     "ruff:ANN202": 1,
@@ -286,23 +263,6 @@
     "ruff:E501": 17,
     "ruff:PLR0913": 1,
     "ruff:PLR0917": 1
-  },
-  "skill/scripts/deviation.py": {
-    "long-function": 1,
-    "ruff:ANN001": 59,
-    "ruff:ANN201": 27,
-    "ruff:B905": 1,
-    "ruff:BLE001": 3,
-    "ruff:C901": 1,
-    "ruff:E402": 12,
-    "ruff:E501": 48,
-    "ruff:E731": 1,
-    "ruff:E741": 2,
-    "ruff:PLR0912": 1,
-    "ruff:PLR0915": 1,
-    "ruff:PLW1510": 7,
-    "ruff:PTH111": 1,
-    "ruff:PTH123": 1
   },
   "skill/scripts/disk.py": {
     "ruff:ANN001": 6,
@@ -422,22 +382,8 @@
     "ruff:N812": 2,
     "ruff:PLR0911": 1
   },
-  "skill/scripts/report_form.py": {
-    "ruff:ANN001": 5,
-    "ruff:ANN201": 2,
-    "ruff:ANN202": 1,
-    "ruff:C901": 1,
-    "ruff:E402": 3,
-    "ruff:E501": 9,
-    "ruff:E741": 6,
-    "ruff:PLR0912": 1,
-    "ruff:PTH100": 1,
-    "ruff:PTH120": 1,
-    "ruff:PTH123": 1
-  },
   "skill/scripts/rules.py": {
     "calls-itself": 1,
-    "long-file": 1,
     "ruff:ANN001": 122,
     "ruff:ANN201": 64,
     "ruff:ANN202": 1,
@@ -462,7 +408,6 @@
   },
   "skill/scripts/settings.py": {
     "calls-itself": 1,
-    "long-file": 1,
     "long-function": 2,
     "ruff:ANN001": 54,
     "ruff:ANN201": 47,
@@ -499,19 +444,6 @@
     "ruff:PLC0415": 1,
     "ruff:PLR0912": 1
   },
-  "skill/scripts/stages.py": {
-    "ruff:ANN001": 55,
-    "ruff:ANN201": 25,
-    "ruff:ANN202": 3,
-    "ruff:C901": 1,
-    "ruff:E402": 7,
-    "ruff:E501": 13,
-    "ruff:N812": 1,
-    "ruff:PLC0415": 1,
-    "ruff:PLR0911": 1,
-    "ruff:PLR0913": 2,
-    "ruff:PLR0917": 2
-  },
   "skill/scripts/steps.py": {
     "calls-itself": 1,
     "ruff:ANN001": 10,
@@ -547,14 +479,6 @@
     "ruff:N812": 1,
     "ruff:N818": 1
   },
-  "skill/scripts/task_record.py": {
-    "ruff:ANN001": 17,
-    "ruff:ANN201": 9,
-    "ruff:E402": 9,
-    "ruff:E501": 12,
-    "ruff:N812": 1,
-    "ruff:PLW1510": 2
-  },
   "skill/scripts/terms.py": {
     "ruff:ANN001": 14,
     "ruff:ANN201": 9,
@@ -575,8 +499,7 @@
     "ruff:E731": 3,
     "ruff:N812": 2,
     "ruff:PLW0603": 1,
-    "ruff:PLW1510": 2,
-    "sleep-loop": 1
+    "ruff:PLW1510": 2
   },
   "skill/scripts/test_browser_tool.py": {
     "ruff:E501": 3
@@ -649,16 +572,6 @@
     "ruff:E501": 36,
     "ruff:PLW0603": 1,
     "ruff:PLW1510": 2
-  },
-  "skill/scripts/test_stages.py": {
-    "ruff:ANN001": 7,
-    "ruff:ANN201": 2,
-    "ruff:E402": 3,
-    "ruff:E501": 40,
-    "ruff:E731": 1,
-    "ruff:PLW0603": 1,
-    "ruff:PLW1510": 1,
-    "ruff:PTH123": 2
   },
   "skill/scripts/test_steps.py": {
     "ruff:ANN001": 4,

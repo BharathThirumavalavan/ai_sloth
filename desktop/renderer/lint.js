@@ -141,6 +141,7 @@ const LintSettings = (() => {
     const head = M3.header({ title: words ? `${repo.name} · ${words}` : repo.name, size: 'small',
       actions: words ? [h('span', { class: 'text-label-medium text-on-surface-variant', text: `Applies to every ${words} repository` })] : [] });
     return h('section', { class: 'flex flex-col gap-2', 'data-lint-repo': repo.name }, head,
+      repo.missing?.length ? h('div', { class: 'flex flex-col gap-2', 'data-lint-missing': '' }, repo.missing.map(warnBanner)) : null,
       h('div', { class: 'st-list' }, builtinRow(repo), repositoryRow(repo), ...(words ? yoursRows(repo) : [])));
   }
 

@@ -31,7 +31,7 @@ function paintProblemRows() {
 Tabs.register('file', { note: (t) => errorsIn(t.path) || null, cls: (t) => (errorsIn(t.path) ? 'has-errors' : null) });
 Panel.register({ id: 'problems', title: 'Problems', order: 90, mount(el) {
   PROBLEMS.box = el;
-  el.addEventListener('click', (e) => { const r = e.target.closest('.pr-row'); if (r) openFile(r.dataset.path, Number(r.dataset.line), { preview: false }); });
+  el.addEventListener('click', (e) => { const r = e.target.closest('.pr-row'); if (r) openFile(r.dataset.path, Number(r.dataset.line), null, howOpened(e, 'side')); });
   paintProblemRows();
 } });
 Editor.onProblems((uris) => { if (uris.some((u) => u.startsWith('file:'))) paintProblems(); });

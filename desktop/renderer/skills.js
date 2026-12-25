@@ -1,29 +1,29 @@
 'use strict';
-const SK = { list: null, open: new Map(), naming: null };
-const SAYS_WHEN = 'Sessions get changes when they restart.';
+const SK = { list: null, open: new Map(), naming: null, find: {}, shut: new Set() };
 const skillKey = (full) => `skill:${full}`;
+const bundledSkill = (full) => SK.list?.bundled?.flatMap((b) => b.skills.map((s) => ({ ...s, source: b.source }))).find((s) => s.full === full);
 const shownSkill = () => { const t = Tabs.active(); return t?.kind === 'skill' ? t.full : null; };
 const skillState = (t) => SK.open.get(t.full);
 const skillWriting = (t) => skillState(t)?.draft != null;
-const skillAsking = (t) => !!skillState(t)?.asking;
-const byPreset = (rows) => [...new Set(rows.map((r) => r.preset))].map((p) => `${p} (${rows.filter((r) => r.preset === p).map((r) => r.role).join(', ')})`);
 
 async function refreshSkills() {
   const r = await api.call('skills_list', {});
-  Panes.said(['skills', 'builtin'], r.error);
+  Panes.said(['skills', 'bundled', 'builtin'], r.error);
   if (r.error) return;
-  SK.list = r.problems ? { plugins: [], builtin: [], problems: r.problems } : r;
+  SK.list = r.problems ? { plugins: [], bundled: [], builtin: [], problems: r.problems } : r;
   paintSkills();
 }
 
-function skillSection(p) {
-  const own = p.plugin === SK.list.own;
-  return h('section', { class: 'group', 'data-group': `skills:${p.plugin}` },
+function skillSection(group, name, title, own) {
+  const g = h('section', { class: 'group', 'data-group': group },
     h('div', { class: 'side-title' },
       M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }),
-        h('span', { class: 'fold-name', text: p.plugin, title: own ? `Your own skills: ${p.folder}` : p.folder }), h('span', { class: 'fold-sum' }))),
-      own ? M3.tooltip(M3.pressMorph(h('button', { class: 'add', 'data-skill-new': true, 'aria-label': 'New skill' }, Files.icon('plus'))), 'New skill of your own') : null),
+        h('span', { class: 'fold-name', text: name, title }), h('span', { class: 'fold-sum' }))),
+      own ? M3.tooltip(M3.pressMorph(h('button', { class: 'add', 'data-skill-new': true, 'aria-label': 'New skill' }, M3.icon('add', { size: 18 }))), 'New skill of your own') : null),
     h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'No skills here.' })));
+  wireFold(g);
+  Panes.adopt(g);
+  return g;
 }
 
 function namingRow() {
@@ -41,11 +41,12 @@ function namingRow() {
 function paintSkills() {
   const plugins = SK.list?.plugins || [], ids = new Set(plugins.map((p) => `skills:${p.plugin}`));
   for (const g of document.querySelectorAll('#side-scroll .group[data-group^="skills:"]')) if (!ids.has(g.dataset.group)) g.remove();
-  let next = $('#side-scroll .group[data-group="builtin"]');
+  let next = $('#side-scroll .group[data-group="bundled"]');
+  if (!next) $('#side-scroll .group[data-group="builtin"]').before(next = skillSection('bundled', 'Bundled with ai_sloth', 'The skills that ship with ai_sloth, by where they came from'));
   for (const p of [...plugins].reverse()) {
     const id = `skills:${p.plugin}`, own = p.plugin === SK.list.own;
     let g = document.querySelector(`#side-scroll .group[data-group="${CSS.escape(id)}"]`);
-    if (!g) { g = skillSection(p); wireFold(g); Panes.adopt(g); }
+    if (!g) g = skillSection(id, p.plugin, own ? `Your own skills: ${p.folder}` : p.folder, own);
     if (g.nextElementSibling !== next) next.before(g);
     next = g;
     foldSum(id, p.skills.length ? plural(p.skills.length, 'skill') : '', true);
@@ -54,14 +55,13 @@ function paintSkills() {
   foldSum('builtin', on.length ? `${on.length} on` : '', true);
   keyed($('#grp-builtin'), [on, problems, !!SK.list], () => [
     problems.map((p) => h('div', { class: 'quiet rule-problems', text: p })),
-    on.map((b) => h('div', { class: 'skill-row mx-2 flex h-7 items-center gap-2 px-3 font-sans text-label-large text-on-surface-variant', 'data-builtin': b.name, title: `${b.name}: turned on by ${byPreset(b.by).join(' · ')}. Read only` },
-      M3.icon('bolt', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: b.name }), skillRoles(b.by.length))),
-    SK.list && !on.length && !problems.length ? h('div', { class: 'side-empty', text: 'None is on: a preset turns one on by naming it.' }) : null]);
+    on.map((b) => h('div', { class: 'skill-row mx-2 flex h-7 items-center gap-2 px-3 font-sans text-label-large text-on-surface-variant', 'data-builtin': b.name, title: `${b.name}: read only` },
+      M3.icon('bolt', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: b.name }))),
+    SK.list && !on.length && !problems.length ? h('div', { class: 'side-empty', text: 'None is on: a session type turns one on by naming it.' }) : null]);
   skillExtras();
   paintSkillLists();
   if (S.st) paintSideBar();
 }
-const skillRoles = (n) => h('span', { class: 'skill-roles shrink-0 text-label-small text-on-surface-variant', text: plural(n, 'role') });
 
 function paintSkillLists() {
   const shown = shownSkill();
@@ -70,31 +70,58 @@ function paintSkillLists() {
     const inner = document.querySelector(`#side-scroll .group[data-group="${CSS.escape(`skills:${p.plugin}`)}"] .fold-inner`);
     if (!inner) continue;
     keyed(inner, [p.skills, naming, shown], () => [naming ? namingRow() : null,
-      p.skills.length ? M3.list({ label: p.plugin, selected: shown, onSelect: (full) => openSkill(full),
-        items: p.skills.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', title: s.description ? `${s.full}: ${s.description}` : s.full, trailing: s.roles ? skillRoles(s.roles) : null })) })
+      p.skills.length ? M3.list({ label: p.plugin, multi: true, selected: shown, onSelect: pickSkill, onPick: pickedSum, onOpen: openSkills,
+        items: p.skills.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', title: s.description ? `${s.full}: ${s.description}` : s.full })) })
         : naming ? null : h('div', { class: 'side-empty', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
   }
   filterSkills();
+  paintBundled();
+}
+
+function skillMatch() {
+  const { text = '', matchCase, wholeWord, regex } = SK.find, q = text.trim();
+  if (!q) return null;
+  try {
+    const body = regex ? q : RegExp.escape(q), re = new RegExp(wholeWord ? `\\b(?:${body})\\b` : body, matchCase ? '' : 'i');
+    return (s) => re.test(s);
+  } catch {
+    return () => false;
+  }
+}
+
+function paintBundled() {
+  const inner = $('#side-scroll .group[data-group="bundled"] .fold-inner');
+  if (!inner) return;
+  const groups = SK.list?.bundled || [], shown = shownSkill(), match = skillMatch();
+  const items = groups.flatMap((b) => {
+    const rows = b.skills.filter((s) => !match || match(`${s.full} ${b.source} ${s.description}`)), open = !!match || !SK.shut.has(b.source);
+    return rows.length ? [{ id: `source:${b.source}`, label: b.source, folder: true, expanded: open, title: `${plural(b.skills.length, 'skill')} from ${b.source}` },
+      ...(open ? rows.map((s) => ({ id: s.full, label: s.name, icon: 'bolt', iconClass: 'text-warn-icon', depth: 1, title: s.description ? `${s.full}: ${s.description}` : s.full })) : [])] : [];
+  });
+  const count = groups.reduce((n, b) => n + b.skills.length, 0);
+  foldSum('bundled', count ? plural(count, 'skill') : '', true);
+  keyed(inner, [items, shown], () => (items.length ? M3.list({ tree: true, multi: true, label: 'Bundled skills', selected: shown, items,
+    onSelect: pickSkill, onPick: pickedSum, onOpen: openSkills,
+    onToggle: (id, open) => { SK.shut[open ? 'delete' : 'add'](id.slice(7)); paintSkillLists(); } })
+    : SK.list ? h('div', { class: 'side-empty', text: match ? 'No bundled skill matches.' : 'None bundled.' }) : null));
 }
 
 function skillExtras() {
-  const first = $('#side-scroll .group[data-group^="skills:"]'), builtin = $('#side-scroll .group[data-group="builtin"]');
-  if (!builtin.querySelector('.skill-readonly')) builtin.querySelector('.fold-name').after(h('span', { class: 'skill-readonly ml-2' }, M3.statusBadge({ role: 'neutral', label: 'Read only', icon: null, small: true })));
+  const first = $('#side-scroll .group[data-group^="skills:"]');
+  for (const g of document.querySelectorAll('#side-scroll .group[data-group="bundled"], #side-scroll .group[data-group="builtin"]'))
+    if (!g.querySelector('.skill-readonly')) g.querySelector('.fold-name').after(M3.tooltip(h('span', { class: 'skill-readonly flex shrink-0', role: 'img', 'aria-label': 'Read only' }, M3.icon('lock', { size: 16, cls: 'text-on-surface-variant' })), 'Read only'));
   if (!first) return;
   let tools = $('#skills-tools');
   if (!tools) {
-    const box = h('input', { id: 'skills-filter', type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Filter skills…', 'aria-label': 'Filter skills',
-      class: 'h-7 rounded-full border-0 bg-surface-container-high px-3 font-sans text-label-large text-on-surface outline-none focus-visible:outline-2 focus-visible:outline-primary' });
-    box.addEventListener('input', filterSkills);
-    tools = h('div', { id: 'skills-tools', class: 'flex flex-col gap-2 px-2 pb-2' }, withId(M3.button({ label: 'Import from Claude Code', icon: 'download', variant: 'tonal', onClick: openImport }), 'skills-import-open'), box);
+    const box = withId(M3.searchField({ placeholder: 'Filter skills', onChange: (find) => { SK.find = find; paintSkillLists(); } }), 'skills-filter');
+    tools = h('div', { id: 'skills-tools', class: 'flex flex-col gap-2 px-2 pb-2' }, box);
   }
   if (tools.parentElement !== first) first.prepend(tools);
 }
 const filterSkills = () => {
-  const q = ($('#skills-filter')?.value || '').trim().toLowerCase();
-  for (const r of document.querySelectorAll('#side-scroll .skill-row, #side-scroll [data-group^="skills:"] [role=option]')) r.hidden = !!q && !`${r.dataset.id || r.dataset.builtin} ${r.title}`.toLowerCase().includes(q);
+  const match = skillMatch();
+  for (const r of document.querySelectorAll('#side-scroll .skill-row, #side-scroll [data-group^="skills:"] [role=option]')) r.hidden = !!match && !match(`${r.dataset.id || r.dataset.builtin} ${r.title}`);
 };
-const openImport = () => Settings.open('import');
 
 async function makeSkill(name) {
   SK.naming.value = name;
@@ -105,52 +132,43 @@ async function makeSkill(name) {
   openSkill(r.made, true);
 }
 
-function openSkill(full, edit = false) {
-  if (SK.open.get(full)?.draft == null || !Layout.groupOf(S.layout, skillKey(full))) { endWriter(SK.open.get(full)); SK.open.set(full, { edit }); }
-  Tabs.open({ kind: 'skill', key: skillKey(full), full });
+async function importSkillFolder() {
+  const r = await api.call('skill_import_folder', {});
+  if (r.status || r.error) status(r.status || r.error, r.ok ? 'ok' : 'bad');
+  if (r.ok) refreshSkills();
 }
 
-const teamOf = (d) => [d.task?.preset, d.default].map((n) => d.presets?.find((p) => p.name === n && !p.problem)).find(Boolean) || null;
+function openSkill(full, edit = false, how = null) {
+  if (SK.open.get(full)?.draft == null || !Layout.groupOf(S.layout, skillKey(full))) { endWriter(SK.open.get(full)); SK.open.set(full, { edit }); }
+  const tab = { kind: 'skill', key: skillKey(full), full };
+  return how ? openClicked(tab, how) : Tabs.open(tab);
+}
+const pickSkill = (full, it, e) => { if (!full.startsWith('source:')) openSkill(full, false, howOpened(e, 'side')); };
+const openSkills = (ids) => openStack(ids.map((full) => `skill:${full}`));
+function skillMenu(e) {
+  const row = e.target.closest('[data-id]'), ids = row && !row.dataset.id.startsWith('source:') ? pickedIds(row) : [];
+  if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} skills`, [{ value: 'open', label: `Open ${ids.length} in one tab`, icon: 'stacks', onClick: () => openSkills(ids) }]);
+  else if (ids.length) rowMenu(e, row, 'Actions on this skill', []);
+}
 
 async function readSkill(full, s) {
-  const [r, u, d] = await Promise.all([api.call('skill_read', { skill: full }), api.call('skill_usage', { skill: full }), api.call('settings_get')]);
-  Object.assign(s, { text: r.text ?? null, file: r.file, problems: r.problems || null, usage: u.problems ? null : u, team: teamOf(d), read: true });
+  const r = await api.call('skill_read', { skill: full });
+  Object.assign(s, { text: r.text ?? null, file: r.file, problems: r.problems || null, read: true });
   if (s.edit && s.text != null) s.draft = s.text;
   Tabs.repaint(skillKey(full));
 }
 
-async function giveSkill(full, member, on) {
-  const s = SK.open.get(full), p = s.team;
-  const agents = p.agents.map(({ role_text, instructions_full, instructions_changed, ...a }) => (a.name !== member ? a : { ...a, skills: on ? [...a.skills, full] : a.skills.filter((x) => x !== full) }));
-  s.saving = true;
-  Tabs.repaint(skillKey(full));
-  const r = await api.call('settings_do', { action: 'preset_save', data: { name: p.name, agents, steps: p.steps } });
-  status(r.status || r.error, r.ok ? 'ok' : 'bad');
-  s.saving = false;
-  await readSkill(full, s);
-  refreshSkills();
-}
-
-function usesBox(full, s) {
-  const u = s.usage, p = s.team, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-small text-on-surface-variant`, text });
-  const others = byPreset((u?.named_by || []).filter((r) => r.preset !== p?.name));
-  return h('div', { class: 'skill-uses flex shrink-0 flex-col gap-2 border-b border-outline-variant px-6 py-4 font-sans', 'aria-label': 'Who uses it' },
-    h('div', { class: 'skill-named flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Who uses it' }),
-      p ? [p.agents.map((a) => withId(M3.filterChip({ label: capital(a.name), selected: a.skills.includes(full), disabled: !!s.saving, onChange: (on) => giveSkill(full, a.name, on) }), null, { 'data-member': a.name })),
-        h('span', { class: 'skill-team text-label-medium text-on-surface-variant', text: `Team of ${p.name}` })] : null,
-      !u ? line('', 'Who uses it could not be read.') : !p && !others.length ? line('', 'No preset names it.') : null),
-    others.length ? h('div', { class: 'skill-others flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Also named by' }),
-      others.map((label) => M3.assistChip({ label, icon: 'groups', onClick: () => Settings.open('team') }))) : null,
-    u ? line('skill-required', u.required_by.length ? `Required by ${u.required_by.map((r) => `${r.preset}: ${r.reports.join(', ')} must name it`).join(' · ')}` : 'No report rule requires it.') : null,
-    line('skill-when', SAYS_WHEN));
-}
-
 function skillPreview(full, text) {
-  const s = SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
+  const b = bundledSkill(full), s = b || SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
   const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n[\s\S]*?\n---\n?/, '')).map((n) => Files.dom(n)));
   colourPreview(el);
-  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description)), el);
+  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description), b ? skillFacts(b) : null), el);
 }
+
+const skillFact = (label, fact, kids) => h('div', { class: 'flex items-center gap-4' }, h('dt', { class: 'w-20 shrink-0', text: label }), h('dd', { class: 'm-0 flex flex-wrap gap-1', 'data-fact': fact }, kids));
+const skillFacts = (b) => h('dl', { class: 'skill-facts m-0 flex flex-col gap-2 pt-3 font-sans text-body-small text-on-surface-variant' },
+  skillFact('Source', 'source', M3.statusBadge({ role: 'neutral', label: b.source, icon: null, small: true })),
+  skillFact('Loaded by', 'types', b.types.length ? b.types.map((t) => M3.statusBadge({ role: 'neutral', label: t.name, icon: t.icon, small: true })) : 'No session type'));
 
 function skillWriter(full, s) {
   if (!s.writer) {
@@ -165,25 +183,21 @@ function skillWriter(full, s) {
 const skillDirty = (s) => s?.draft != null && s.draft !== s.text;
 const endWriter = (s) => { s?.writer?.dispose(); if (s) s.writer = s.host = null; };
 
-function removeQuestion(full, s) {
-  const named = byPreset(s.usage?.named_by || []);
-  return `Remove ${full}?${named.length ? ` Still named by ${named.join(' · ')}: those sessions start without it.` : ' No preset names it.'}`;
-}
-
 function paintSkillTab(t, host) {
   let s = SK.open.get(t.full);
   if (!s) SK.open.set(t.full, s = {});
   if (!s.read && !s.reading) { s.reading = true; readSkill(t.full, s); }
   paintSkillLists();
   if (s.text == null) return host.replaceChildren(h('div', { class: 'empty', text: s.problems ? s.problems.join(' ') : '' }));
-  return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' }, s.asking ? h('div', { class: 'skill-asking mx-6 mt-4 shrink-0 font-sans text-body-medium text-fail-icon', role: 'alert', text: removeQuestion(t.full, s) }) : null,
-    usesBox(t.full, s), s.draft == null ? skillPreview(t.full, s.text) : skillWriter(t.full, s)));
+  return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' },
+    s.draft == null ? skillPreview(t.full, s.text) : skillWriter(t.full, s)));
 }
 
 function editSkill(full, on) {
   const s = SK.open.get(full);
   endWriter(s);
-  Object.assign(s, { draft: on ? s.text : null, said: '', asking: false });
+  Object.assign(s, { draft: on ? s.text : null, said: '' });
+  if (on) keepEdited(skillKey(full));
   Tabs.repaint(skillKey(full));
 }
 
@@ -200,31 +214,30 @@ async function saveSkill(full) {
 }
 
 async function removeSkill(full) {
+  const yes = await M3.choose({ icon: 'delete', headline: `Remove ${full}?`,
+    choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Yes, remove', variant: 'error', value: true }] });
+  if (!yes) return;
   const r = await api.call('skill_remove', { skill: full });
-  if (r.problems) { SK.open.get(full).asking = false; Tabs.repaint(skillKey(full)); status(r.problems.join(' '), 'bad'); return; }
-  const still = byPreset(r.still_named_by);
+  if (r.problems) { status(r.problems.join(' '), 'bad'); return; }
   SK.open.delete(full);
   const g = Layout.groupOf(S.layout, skillKey(full));
   if (g) Tabs.close(skillKey(full), g.id);
-  status(`Removed ${full}; its copy is kept in the skills folder's .prev.${still.length ? ` Still named by ${still.join(' · ')}.` : ''}`, 'ok');
+  status(`Removed ${full}; its copy is kept in the skills folder's .prev.`, 'ok');
   refreshSkills();
 }
 
 Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
   icon: () => Files.iconFor('SKILL.md'), paint: (t, { host }) => paintSkillTab(t, host), dirty: (t) => skillDirty(skillState(t)),
   reveal: () => setLayout({ ...S.layout, activity: 'skills', sideOpen: true }) });
-const removeTitle = (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; };
-const askRemoveSkill = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
-Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t) => skillState(t)?.text == null,
+Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', when: (t) => !bundledSkill(t.full), disabled: (t) => skillState(t)?.text == null,
   edit: (t) => ({ id: 'skill', label: 'Edit this skill', editing: skillWriting(t), saveTitle: 'Save (ctrl+s)', onEdit: () => editSkill(t.full, true), onSave: () => saveSkill(t.full),
     menu: [{ value: 'skill-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => editSkill(t.full, false) }, 'divider',
-      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => askRemoveSkill(t, true) }],
-    question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', icon: 'check', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
-      { id: 'skill-remove-no', icon: 'close', title: 'No, keep it', onClick: () => askRemoveSkill(t, false) }] } }) });
+      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => removeSkill(t.full) }] }) });
 
 function wireSkills() {
   $('#side-scroll').addEventListener('click', (e) => { if (e.target.closest('[data-skill-new]')) { SK.naming = { value: '', problem: '' }; paintSkills(); } });
   $('#activity [data-id="skills"]').addEventListener('click', refreshSkills);
-  Panes.reloads(['skills', 'builtin'], refreshSkills);
+  $('#side-scroll').addEventListener('contextmenu', (e) => { if (e.target.closest('.group:is([data-group^="skills:"], [data-group="bundled"])')) skillMenu(e); });
+  Panes.reloads(['skills', 'bundled', 'builtin'], refreshSkills);
   refreshSkills();
 }

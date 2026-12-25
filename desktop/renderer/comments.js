@@ -1,15 +1,15 @@
 'use strict';
 
-const CM = { list: [], key: '', boxes: 0, editors: new Map(), draft: {}, adding: null, host: null, open: null, focus: null, canSubmit: null };
+const CM = { list: [], key: '', boxes: 0, editors: new Map(), draft: {}, adding: null, host: null, open: null, focus: null, canSubmit: null, folded: new Set() };
 const CM_SHOWN = ['open', 'replied', 'resolved_by_ai'];
 
 function watchComments(ed, where) {
   CM.editors.set(ed, { where, zones: [], marks: null });
   ed.onDidChangeModel(() => paintReviewComments());
-  ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x, 'review') });
+  ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x) });
   ed.addAction({ id: 'sloth.ask-chat', label: 'Ask in chat', contextMenuGroupId: 'navigation', contextMenuOrder: 4, precondition: 'editorHasSelection', run: (x) => askInChat(x) });
-  ed.addAction({ id: 'sloth.comment-info', label: 'Add info', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
-  ed.onMouseUp(() => setTimeout(() => codePill(ed), 0));
+  ed.onMouseDown((e) => { if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) foldAt(ed, e.target.position?.lineNumber); });
+  ed.onMouseUp((e) => { if (e.event.leftButton) setTimeout(() => codePill(ed), 0); });
   ed.onKeyUp((e) => { if (e.shiftKey) codePill(ed); });
   ed.onDidChangeCursorSelection((e) => { if (e.selection.isEmpty() && REPLY.pillKey?.startsWith(`code|${ed.getId()}|`)) hidePill(); });
 }
@@ -25,14 +25,27 @@ function codePill(ed) {
   const text = model.getValueInRange(sel), lines = CM.editors.get(ed)?.where();
   selectionPill([COPY(text),
     !ed.getOption(monaco.editor.EditorOption.readOnly) && { id: 'cut', icon: 'content_cut', label: 'Cut', onClick: () => { api.copy(text); ed.executeEdits('cut', [{ range: sel, text: '' }]); ed.focus(); } },
-    lines && { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => startComment(ed, 'review') },
-    lines && { id: 'info', icon: 'info', label: 'Add info', onClick: () => startComment(ed, 'info') },
-    { id: 'ask', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => askInChat(ed) }], ed.getDomNode(), selectionBox(ed), `code|${ed.getId()}|${sel}`);
+    lines && { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => startComment(ed) },
+    { id: 'ask', icon: 'forum', label: 'Ask in chat', split: true, onClick: () => askInChat(ed) }], ed.getDomNode(), selectionBox(ed), `code|${ed.getId()}|${sel}`);
+}
+function foldAt(ed, line) {
+  const here = mineOn(CM.editors.get(ed)).filter((c) => c.line === line);
+  if (!here.length) return;
+  const open = here.some((c) => !CM.folded.has(c.id));
+  for (const c of here) if (open) CM.folded.add(c.id); else CM.folded.delete(c.id);
+  paintReviewComments();
+}
+function toggleFold(id) {
+  if (!CM.folded.delete(id)) CM.folded.add(id);
+  paintReviewComments();
+  paintDocComments();
+  paintNoteComments();
 }
 
 async function refreshComments() {
   if (document.hidden) return;
   const r = await api.call('comments_list', {});
+  Panes.said('comments', r?.ok ? '' : r?.error || r?.status);
   if (!r?.ok) return;
   const key = JSON.stringify(r.comments);
   if (key === CM.key) return;
@@ -43,22 +56,58 @@ async function refreshComments() {
   paintFindings();
   paintChatComments();
   paintScmComments();
+  paintDocComments();
+  paintNoteComments();
+  paintCommentList();
+  S.filesTree?.comments(openUnder);
   paintScm();
   Tabs.paint();
 }
+const openUnder = (path, folder) => CM.list.filter((c) => CM_SHOWN.includes(c.status) && (c.file === path || (folder && c.file.startsWith(`${path}/`)))).length;
+const saidCount = (file) => { const n = openUnder(file);
+  return n ? h('span', { class: 'flex shrink-0 items-center gap-0.5 text-label-small text-warn-icon', 'data-comments': n, title: plural(n, 'open comment') }, M3.icon('chat_bubble', { size: 14 }), String(n)) : null; };
 
 const CM_KINDS = { info: ['Information', 'info'], review: ['Review', 'comment'] };
 const shownComments = () => CM.list.filter((c) => CM_SHOWN.includes(c.status)).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 const commentsOn = (file) => CM.list.filter((c) => CM_SHOWN.includes(c.status) && c.file === file).length;
+const reviewsOpen = () => CM.list.filter((c) => c.kind === 'review' && CM_SHOWN.includes(c.status) && !c.file.startsWith('doc:')).length;
 function paintScmComments() {
   const rows = shownComments(), dim = 'shrink-0 text-label-small text-on-surface-variant';
+  const dot = (c) => Unread.isNew(c) && M3.countBadge({ role: 'unread', label: 'Not viewed yet' });
   foldSum('comments', rows.length ? plural(rows.length, 'comment') : '', true, rows.length);
-  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', onSelect: (id) => { const c = CM.list.find((x) => x.id === id); if (c) openFileBeside(c.file, c.line); },
+  const name = $('.group[data-group="comments"] .fold-name');
+  name.parentElement.querySelector('.unread-dot')?.remove();
+  name.after(rows.map(dot).find(Boolean) || '');
+  const acts = (c) => c.kind !== 'info' && h('span', { class: 'row-acts -my-1 -mr-2 flex shrink-0' },
+    M3.iconButton({ icon: 'check', label: 'Resolve', size: 28, onClick: (e) => { e.stopPropagation(); resolveComments([c]); } }),
+    M3.iconButton({ icon: 'close', label: 'Close comment', size: 28, onClick: (e) => { e.stopPropagation(); closeComments([c]); } }));
+  keyed($('#grp-comments'), [rows, rows.map(Unread.isNew)], () => (rows.length ? M3.list({ label: 'Comments', multi: true, onPick: pickedSum, onSelect: (id, it, e) => openRef(`comment:${id}`, howOpened(e, 'side')),
     items: rows.map((c) => { const [kind, icon] = CM_KINDS[c.kind] || [capital(c.kind || 'comment'), 'comment'];
       return { id: c.id, icon, iconClass: c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon', label: c.body.split('\n')[0],
-        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: h('span', { class: `${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }) }; }) })
+        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: [dot(c), h('span', { class: `row-where ${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }), acts(c)] }; }) })
     : h('div', { class: 'side-empty', text: 'No comments.' })));
 }
+
+async function canSubmitReview() {
+  if (CM.canSubmit == null) CM.canSubmit = !String((await api.call('review_submit', { verdict: null }))?.error || '').startsWith('unknown request');
+  return CM.canSubmit;
+}
+async function resolveComments(list) {
+  if (list.length === 1 && await canSubmitReview()) { CM.open = { id: list[0].id, action: 'resolve_with_comment' }; openFindings(list[0].id); return; }
+  for (const c of list) await act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve');
+}
+async function closeComments(list) {
+  for (const c of list) if (!(await act(c.id, 'close'))) return;
+  status(list.length > 1 ? `${list.length} comments closed.` : 'Comment closed.', 'ok', { action: 'Undo', ms: 10000, onAction: () => list.forEach((c) => act(c.id, 'reopen')) });
+}
+function commentMenu(e) {
+  const row = e.target.closest('[data-id]'), list = row ? pickedIds(row).map((id) => CM.list.find((c) => c.id === id)).filter((c) => c && c.kind !== 'info') : [];
+  if (!list.length) return;
+  const n = list.length > 1 ? `${list.length} comments` : 'comment';
+  rowMenu(e, row, `Actions on ${n}`, [{ value: 'resolve', label: list.length > 1 ? `Resolve ${n}` : 'Resolve', icon: 'check', onClick: () => resolveComments(list) },
+    { value: 'close', label: `Close ${n}`, icon: 'close', onClick: () => closeComments(list) }]);
+}
+addEventListener('DOMContentLoaded', () => $('#grp-comments').addEventListener('contextmenu', commentMenu));
 
 const mineOn = (info) => {
   const at = info.where();
@@ -73,15 +122,15 @@ function paintReviewComments() {
     if (!ed.getModel()) continue;
     const mine = mineOn(info), lines = ed.getModel().getLineCount();
     info.marks = ed.createDecorationsCollection(mine.filter((c) => c.line <= lines).map((c) => ({ range: new monaco.Range(c.line, 1, c.line, 1),
-      options: { glyphMarginClassName: `cm-mark ${c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon'}`,
+      options: { glyphMarginClassName: `cm-mark icon ${c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon'}`,
         glyphMarginHoverMessage: { value: `${c.kind === 'info' ? 'Information' : c.blocking ? 'Blocking review comment' : 'Review comment'}: ${c.body.slice(0, 120)}` } } })));
-    for (const c of mine) if (c.line <= lines) addZone(ed, info, c.line, commentCard(c));
+    for (const c of mine) if (c.line <= lines && !CM.folded.has(c.id)) addZone(ed, info, c.line, commentCard(c));
     if (CM.adding && CM.adding.ed === ed && CM.adding.line <= lines) addZone(ed, info, CM.adding.line, CM.adding.box);
   }
 }
 
 function addZone(ed, info, after, content) {
-  const inner = h('div', { class: 'min-w-0' }, content), node = h('div', { class: 'cm-zone absolute' }, inner), room = h('div');
+  const inner = h('div', { class: 'flow-root min-w-0' }, content), node = h('div', { class: 'cm-zone absolute' }, inner), room = h('div');
   for (const kind of ['mousedown', 'mouseup', 'keydown', 'keypress', 'keyup', 'paste', 'copy', 'cut']) node.addEventListener(kind, (e) => e.stopPropagation());
   const spec = { afterLineNumber: after, heightInPx: 80, domNode: room, onDomNodeTop: (top) => { node.style.top = `${top}px`; node.hidden = false; } };
   const key = `cm-box-${++CM.boxes}`, widget = { getId: () => key, getDomNode: () => node, getPosition: () => null };
@@ -99,47 +148,110 @@ function addZone(ed, info, after, content) {
   info.zones.push({ id, ro, widget, fit: { dispose: () => subs.forEach((s) => s.dispose()) } });
 }
 
-const who = (by) => (by === 'user' ? 'You' : capital(String(by).replace(/^(agent|reviewer):/, '').replaceAll('-', ' ')));
+
+const CM_SENDS = ['resolve_with_comment', 'send'];
 
 async function act(id, action, extra = {}) {
-  const r = await api.call('comment_do', { id, action, ...extra });
+  const to = CM_SENDS.includes(action) ? await sessionToSend() : null;
+  if (CM_SENDS.includes(action) && !to) return false;
+  const r = await api.call('comment_do', { id, action, ...(to ? { to } : {}), ...extra });
   if (!r?.ok) { status(r?.error || 'That did not work.', 'bad'); return false; }
   if (r.told) status(r.told, 'ok');
+  Unread.opened(id);
   CM.key = '';
   await refreshComments();
   return true;
 }
 
-const CM_STATES = { open: ['open', 'neutral'], replied: ['replied · draft', 'info'], sent: ['sent to chat · waiting', 'warn'], resolved: ['resolved', 'success'], closed: ['closed', 'neutral'] };
-const findingState = (c) => (c.status === 'replied' ? 'replied' : c.status === 'resolved' && (c.delivered || c.delivered_to) ? 'sent'
+const CM_STATES = { open: ['open', 'neutral'], replied: ['replied · draft', 'info'], sent: ['sent to {to} · waiting', 'warn'], resolved: ['resolved', 'success'], closed: ['closed', 'neutral'] };
+const findingState = (c) => (c.status === 'replied' ? 'replied' : c.status === 'resolved' && c.delivered_to && !c.delivered ? 'sent'
   : ['resolved', 'resolved_by_ai'].includes(c.status) ? 'resolved' : ['closed', 'cancelled'].includes(c.status) ? 'closed' : 'open');
-const stateChip = (c) => { const [label, role] = CM_STATES[findingState(c)]; return M3.statusBadge({ role, label, icon: null, small: true }); };
+const stateChip = (c) => { const [label, role] = CM_STATES[findingState(c)]; return M3.statusBadge({ role, label: label.replace('{to}', roleName(c.delivered_to)), icon: null, small: true }); };
 const mdOf = (text) => h('div', { class: 'md min-w-0 text-body-medium text-on-surface' }, MD.markdown(text).map((n) => Files.dom(n)));
 const repliesOf = (c) => (c.replies || []).map((r) => h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface' },
-  h('span', { class: 'text-on-surface-variant', text: `${who(r.by)}: ` }), h('span', { text: r.body })));
+  h('span', { class: 'text-on-surface-variant', text: `${byName(r.by)}: ` }), h('span', { text: r.body })));
 const ownEditable = (c) => c.by === 'user' && 'delivered' in c;
 
-function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Comment', head = null, onSave, onCancel, onInput }) {
+const liveChats = () => (S.team?.chats || []).filter((c) => !c.ending);
+const liveChat = (name) => (name && liveChats().some((c) => c.name === name) ? name : null);
+function goesTo(pick) {
+  const chats = liveChats();
+  return withId(M3.dropdown({ label: 'Goes to', value: liveChat(pick) || '', placeholder: chats.length ? 'Pick a session' : 'No session running', disabled: !chats.length,
+    options: chats.map((c) => [c.name, c.state === 'stopped' ? `${c.label} (stopped)` : c.label, c.icon]) }), null, { 'data-goes-to': '' });
+}
+function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Comment', head = null, to, onSave, onCancel, onInput }) {
   const box = h('textarea', { class: 'rv-in', rows: 2, placeholder, 'aria-label': placeholder });
   box.value = text;
-  const ok = withId(M3.button({ label, onClick: () => { const t = box.value.trim(); if (t) onSave(t); } }), null, { class: 'rv-ok' });
-  const sync = () => { ok.disabled = !box.value.trim() || (label === 'Save' && box.value.trim() === text.trim()); };
+  const picker = to === undefined ? null : goesTo(to);
+  const ok = withId(M3.button({ label, onClick: () => { const t = box.value.trim(); if (t && (!picker || picker.value)) onSave(t, picker?.value); } }), null, { class: 'rv-ok' });
+  const sync = () => {
+    ok.disabled = !box.value.trim() || (picker && !picker.value) || (label === 'Save' && box.value.trim() === text.trim());
+    if (picker) ok.setLabel(picker.value ? label : liveChats().length ? 'Pick a session' : 'Start a session first');
+  };
   sync();
   box.addEventListener('input', () => { sync(); onInput?.(box.value); });
+  picker?.addEventListener('change', sync);
   box.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); onCancel?.(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ok.click(); }
   });
   const cancel = onCancel && withId(M3.button({ label: 'Cancel', variant: 'text', onClick: onCancel }), null, { class: 'rv-cancel' });
-  return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns' }, cancel || null, ok));
+  const where = picker && h('span', { class: 'mr-auto flex min-w-0 items-center gap-2 text-label-medium text-on-surface-variant' }, 'Goes to', picker);
+  return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns items-center' }, where || null, cancel || null, ok));
+}
+const quoteHead = (where, text) => h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' },
+  h('span', { class: 'flex min-w-0 items-center gap-1' }, M3.icon('format_quote', { size: 16 }), h('span', { class: 'truncate font-mono', text: where })),
+  h('div', { class: 'reply-quote border-0 border-l-2 border-solid border-primary px-2 font-mono text-body-small whitespace-pre-wrap line-clamp-4', text }));
+function boxAt(anchor, box, attrs, opts) {
+  let close = null;
+  const shut = () => { const c = close; close = null; c?.(); };
+  const panel = withId(commentEditor({ ...opts, onCancel: shut, onSave: (text, to) => { shut(); opts.onSave(text, to); } }), null, { ...attrs, class: 'rv-edit rv-float w-112 shadow-level-2' });
+  close = M3.popover(panel, anchor, { side: 'below', align: 'start', box, keep: (t) => !!t?.closest?.('[role="menu"]') });
+  requestAnimationFrame(() => panel.querySelector('textarea')?.focus());
+}
+async function tellSession(to, line, said) {
+  const r = await sendLine(line, to);
+  if (!r?.ok) { status(`Not sent: ${r?.error || r?.status || 'it was refused.'}`, 'bad'); return false; }
+  status(said, 'ok', { action: 'Show in chat', ms: 8000, onAction: () => pickChat(to) });
+  await refreshState(true);
+  return true;
+}
+async function keepComment(args, to, where) {
+  const r = await api.call('comment_add', { ...args, kind: 'review', side: args.side || 'new', to });
+  if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return false; }
+  CM.key = '';
+  await refreshComments();
+  await tellSession(to, `Read my comment ${r.comment.id} on ${where}.`, `Comment ${r.comment.id} sent to ${roleName(to)}.`);
+  return true;
+}
+const madeIn = (file) => String((file.startsWith('doc:') && tdDoc(file.slice(4))?.origin?.made_in) || '').replace(/^chat:/, '');
+const replyTo = (c) => liveChat(c.by !== 'user' && String(c.by).replace(/^(agent|reviewer):/, '')) || liveChat(c.delivered_to) || liveChat(madeIn(c.file));
+function replyRow(c) {
+  const to = replyTo(c);
+  const row = h('div', { class: 'cm-reply flex items-center gap-1.5 pl-8' },
+    h('span', { class: 'min-w-0 flex-1 truncate text-label-medium text-on-surface-variant' }, to ? ['Reply goes to ', h('b', { class: 'text-on-surface', text: roleName(to) })] : ''),
+    M3.button({ label: 'Reply', variant: 'text', onClick: () => {
+      const box = commentEditor({ placeholder: 'Your reply', label: 'Reply', to, onCancel: () => box.replaceWith(row), onSave: async (text, at) => {
+        if (await act(c.id, 'reply', { text, to: at })) await tellSession(at, `Read my reply on comment ${c.id}.`, `Reply sent to ${roleName(at)}.`);
+      } });
+      row.replaceWith(box);
+      box.querySelector('textarea').focus();
+    } }),
+    M3.button({ label: 'Resolve', variant: 'text', onClick: async (e) => {
+      M3.motion.burst(e.currentTarget, 'bg-success');
+      M3.motion.foldAway(e.currentTarget.closest('.cm-card'));
+      if (!(await act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve'))) { CM.key = ''; refreshComments(); }
+    } }));
+  return row;
 }
 
-function commentView({ author, at, badge, body, onEdit, onDelete, extra = [] }) {
+function commentView({ author, at, origin, badge, body, onEdit, onDelete, onFold, extra = [] }) {
   const words = mdOf(body);
   const card = h('div', { class: 'group relative ml-10 mr-4 flex max-w-2xl flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 font-sans' },
     onDelete && h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' },
       M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
     h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
-      h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto' }, badge)),
+      h('span', { class: 'min-w-0 flex-1' }, origin ? originLine(origin) : [author, at && [' · ', h('span', { class: 'whitespace-nowrap', text: MD.hm(at) })]]),
+      h('span', { class: 'flex shrink-0 items-center gap-1' }, badge, onFold && withId(M3.iconButton({ icon: 'close', label: 'Fold to its mark', size: 28, onClick: onFold }), null, { 'data-fold': '' }))),
     words, ...extra);
   if (onEdit) {
     words.classList.add('cursor-text', 'rounded-small', 'hover:bg-surface-container-high');
@@ -161,27 +273,26 @@ async function deleteOwn(c) {
 }
 
 function commentCard(c) {
-  const author = who(c.by), own = ownEditable(c);
+  const author = byName(c.by), own = ownEditable(c);
   const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
-    : commentView({ author, at: c.at, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
-      extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${capital(c.assignee)}` })] });
-  if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c));
+    : commentView({ author, at: c.at, origin: c.origin, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
+      onFold: () => toggleFold(c.id),
+      extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${roleName(c.assignee)}` }), c.by === 'user' && CM_SHOWN.includes(c.status) && replyRow(c)] });
+  if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c), originLine(c.origin) || '');
   return h('div', { class: 'cm-card my-1 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
 }
 
-function startComment(ed, kind) {
-  const info = CM.editors.get(ed), at = info?.where(), line = ed.getPosition()?.lineNumber;
+function startComment(ed) {
+  const info = CM.editors.get(ed), at = info?.where(), sel = ed.getSelection(), line = sel?.startLineNumber || ed.getPosition()?.lineNumber;
   if (!at || !line) return;
   const stop = () => { CM.adding = null; paintReviewComments(); };
-  const plain = kind === 'info';
-  const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: myInitials(), size: 24 }), `New ${plain ? 'information' : 'comment'} on line ${line}`);
-  const box = commentEditor({ head, placeholder: plain ? 'Leave information: no action needed, never blocks' : 'Leave a comment', label: plain ? 'Add information' : 'Comment', onCancel: stop, onSave: async (text) => {
-    const r = await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
-    if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return; }
+  const file = at.names.at(-1), last = sel && !sel.isEmpty() ? (sel.endColumn === 1 && sel.endLineNumber > line ? sel.endLineNumber - 1 : sel.endLineNumber) : line;
+  const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: myInitials(), size: 24 }),
+    h('span', { class: 'font-mono', text: `${file.split('/').pop()}:${line}${last > line ? `-${last}` : ''}` }));
+  const box = commentEditor({ head, to: null, onCancel: stop, onSave: async (text, to) => {
+    const was = CM.adding;
     CM.adding = null;
-    CM.key = '';
-    await refreshComments();
-    status(`${kind === 'info' ? 'Information comment' : 'Comment'} ${r.comment.id} added.`, 'ok');
+    if (!await keepComment({ file, line, end_line: last > line ? last : null, body: text, side: at.side }, to, `${file}:${line}`)) { CM.adding = was; paintReviewComments(); }
   } });
   CM.adding = { ed, line, box };
   paintReviewComments();
@@ -218,7 +329,7 @@ Tabs.action({ id: 'diff-comments', kind: 'diff', place: 'float', group: 'view', 
 const VERDICTS = [['comment', 'Comment'], ['request_changes', 'Request changes'], ['approve', 'Approve']];
 async function paintFindings() {
   if (!CM.host?.isConnected) return;
-  if (CM.canSubmit == null) CM.canSubmit = !String((await api.call('review_submit', { verdict: null }))?.error || '').startsWith('unknown request');
+  await canSubmitReview();
   const rows = CM.list.filter((c) => c.kind !== 'info').sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const n = rows.filter((c) => c.status === 'replied').length, them = n > 1 ? 'them' : 'it';
   CM.host.replaceChildren(h('div', { class: 'flex h-full flex-col font-sans' },
@@ -242,42 +353,80 @@ function findingRow(c) {
   const editor = writing && commentEditor({ text: CM.draft[c.id] ?? (reply ? c.resolve_note || '' : ''), placeholder: reply ? 'Your reply (saved as a draft)' : 'How to fix it',
     label: reply ? 'Save reply' : 'Resolve', onSave: done, onCancel: () => { CM.open = null; paintFindings(); }, onInput: (v) => { CM.draft[c.id] = v; } });
   return h('div', { class: 'flex flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 outline-primary focus:outline-2', 'data-finding': c.id, tabindex: -1 },
-    h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}`, onClick: openChip }), h('span', { class: 'ml-auto' }, stateChip(c))),
+    h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}` }), h('span', { class: 'ml-auto' }, stateChip(c))),
     mdOf(c.body),
-    h('div', { class: 'text-body-small text-on-surface-variant', text: `${who(c.by)} · ${capital(c.severity || 'minor')}` }),
+    c.origin ? originLine(c.origin, ` · ${capital(c.severity || 'minor')}`) : h('div', { class: 'text-body-small text-on-surface-variant', text: `${byName(c.by)} · ${capital(c.severity || 'minor')}` }),
     ...repliesOf(c),
     !writing && c.status === 'replied' && c.resolve_note && h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface', text: c.resolve_note }),
     editor || (CM_SHOWN.includes(c.status) && h('div', { class: 'mt-1 flex flex-wrap gap-1.5' },
       M3.button({ label: 'Reply', variant: 'text', onClick: () => write('reply') }),
       CM.canSubmit ? M3.button({ label: 'Resolve with comment', variant: 'outlined', onClick: () => write('resolve_with_comment') })
         : M3.button({ label: 'Resolve', variant: 'outlined', onClick: () => act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve') }),
-      M3.button({ label: 'Close comment', variant: 'text', onClick: async () => { if (await act(c.id, 'close')) status('Comment closed.', 'ok', { action: 'Undo', ms: 10000, onAction: () => act(c.id, 'reopen') }); } }))));
+      M3.button({ label: 'Close comment', variant: 'text', onClick: () => closeComments([c]) }))));
 }
 
 async function submitFindings(verdict) {
-  const r = await api.call('review_submit', { verdict });
+  const to = await sessionToSend();
+  if (!to) return null;
+  const r = await api.call('review_submit', { verdict, to });
   if (!r?.ok) return status(r?.error || 'The review was not sent.', 'bad');
   const sent = r.sent?.length || 0;
-  status(`Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, 'ok');
+  status(r.told || `Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, r.told ? 'bad' : 'ok');
   CM.key = '';
   return refreshComments();
 }
 
-const liveComment = (x) => ({ delivered_to: 'coordinator', ...x, ...CM.list.find((k) => k.id === x.id) });
+const liveComment = (x) => ({ ...x, ...CM.list.find((k) => k.id === x.id) });
+const commentPlace = (c) => `${c.file.startsWith('doc:') ? tdDoc(c.file.slice(4))?.title || c.file.slice(4) : c.file.startsWith('note:') ? noteLabel(c.file) : c.file.split('/').pop()}:${c.line}`;
+function showComment(c, how = {}) {
+  Unread.opened(c.id);
+  CM.folded.delete(c.id);
+  if (/^(doc|note):/.test(c.file) && !commentsShown(c.file)) showPageComments(c.file, true);
+  if (c.file.startsWith('doc:')) return openDocAt(`${c.file.slice(4)}#L${c.line}`, how);
+  if (c.file.startsWith('note:')) { const [, kind, ...id] = c.file.split(':'); return openNoteItem(kind, id.join(':'), how); }
+  return openFile(c.file, c.line, c.end_line, how);
+}
 function chatComment(x) {
-  const c = liveComment(x);
-  return h('div', { class: 'cm-chat flex max-w-2xl flex-col gap-1 rounded-large border border-solid border-outline-variant bg-transparent px-3 py-2.5 font-sans', 'data-comment': x.id },
-    h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.icon('comment', { size: 18, cls: 'text-primary' }),
-      h('span', { text: `Review comment · ${capital(c.severity || c.level || 'minor')}` }), h('span', { class: 'ml-auto' }, stateChip(c))),
-    mdOf(x.body),
-    x.answer && h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface', text: `You: ${x.answer}` }),
-    h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${x.file}:${x.line}`, onClick: openChip }),
-      M3.button({ label: 'Open the finding', variant: 'text', onClick: () => openFindings(x.id) })));
+  const c = liveComment(x), last = (c.replies || []).at(-1), at = commentPlace(c);
+  const said = last && last.by !== 'user' ? `${byName(last.by)} replied on ${at}` : `${c.by === 'user' ? 'Your comment' : `${byName(c.by)} commented`} on ${at}`;
+  const el = h('div', { class: 'cm-chat flex max-w-2xl items-center gap-2 rounded-large bg-surface-container px-3 py-1 font-sans text-body-medium text-on-surface', 'data-comment': x.id },
+    M3.icon('chat_bubble', { size: 18, cls: 'shrink-0 text-primary' }), h('span', { class: 'min-w-0 flex-1 truncate', text: said }),
+    M3.button({ label: 'Open', variant: 'text', onClick: (e) => showComment(liveComment(x), howOpened(e)) }));
+  el.x = x;
+  return el;
 }
 function paintChatComments() {
-  for (const el of document.querySelectorAll('.cm-chat[data-comment]')) {
-    const c = CM.list.find((k) => k.id === el.dataset.comment);
-    if (c) el.querySelector('.ml-auto').replaceChildren(stateChip(liveComment(c)));
-  }
+  for (const el of document.querySelectorAll('.cm-chat[data-comment]')) if (el.x) el.replaceWith(chatComment(el.x));
 }
-addChatItemType('comment', (it) => ({ el: h('div', { class: 'item comment-item flex flex-col gap-2', 'data-at': it.at || null }, (it.comments || []).map(chatComment)) }));
+const commentsShown = (file) => !!prefs.commentsShown?.[file.split(':')[0]];
+function showPageComments(file, on) {
+  prefs.commentsShown = { ...prefs.commentsShown, [file.split(':')[0]]: on };
+  savePrefs();
+  paintDocComments();
+  paintNoteComments();
+  Tabs.paint();
+}
+const pageRows = (file) => (commentsShown(file) ? CM.list.filter((c) => c.file === file && CM_SHOWN.includes(c.status)).sort((a, b) => a.line - b.line) : []);
+function markQuotes(root, rows) {
+  if (!root) return;
+  const doc = root.ownerDocument, win = doc.defaultView;
+  root.querySelectorAll('.cm-qmark').forEach((m) => m.remove());
+  root.classList.add('cm-qroot');
+  root.quotes = rows.map((c, i) => {
+    const quote = splitQuote(c.body).quote, r = quote && (quoteRange(root, { at: -1, quote }) || quoteRange(root, { at: -1, quote: quote.split('\n')[0] }));
+    if (!r) return null;
+    const m = Object.assign(doc.createElement('span'), { className: 'sg-mark cm-qmark', tabIndex: 0, title: splitQuote(c.body).rest.trim() });
+    Object.assign(m.dataset, { comment: c.id, n: String(i + 1) });
+    m.setAttribute('role', 'button');
+    m.setAttribute('aria-label', `Comment ${i + 1}: ${CM.folded.has(c.id) ? 'open' : 'fold'} it`);
+    m.addEventListener('click', () => toggleFold(c.id));
+    m.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFold(c.id); } });
+    const end = r.cloneRange();
+    end.collapse(false);
+    end.insertNode(m);
+    return r;
+  }).filter(Boolean);
+  if (win?.CSS?.highlights) win.CSS.highlights.set('cm-quote', new win.Highlight(...[...doc.querySelectorAll('.cm-qroot')].filter((el) => el.isConnected).flatMap((el) => el.quotes || [])));
+}
+
+addChatItemType('comment',(it) => ({ el: h('div', { class: 'item comment-item flex flex-col gap-2', 'data-at': it.at || null }, (it.comments || []).map((c) => chatComment({ delivered_to: it.to, ...c }))) }));

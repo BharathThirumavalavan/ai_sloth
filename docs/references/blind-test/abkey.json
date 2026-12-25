@@ -1,0 +1,42 @@
+{
+ "1": {
+  "evidence": 1,
+  "A": "old"
+ },
+ "2": {
+  "evidence": 3,
+  "A": "old"
+ },
+ "3": {
+  "evidence": 4,
+  "A": "new"
+ },
+ "4": {
+  "evidence": 7,
+  "A": "old"
+ },
+ "5": {
+  "evidence": 9,
+  "A": "new"
+ },
+ "6": {
+  "evidence": 15,
+  "A": "old"
+ },
+ "7": {
+  "evidence": 24,
+  "A": "new"
+ },
+ "8": {
+  "evidence": 35,
+  "A": "old"
+ },
+ "9": {
+  "evidence": 38,
+  "A": "old"
+ },
+ "10": {
+  "evidence": 40,
+  "A": "old"
+ }
+}

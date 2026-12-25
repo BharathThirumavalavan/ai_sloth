@@ -8,6 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+import portable
+from portable import system
+
+portable.limit_run()
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import viz
@@ -215,7 +219,7 @@ check("load: a list", viz.load(saved("list.json", "[1, 2]")), (None, ["The pictu
 check("load: not text", viz.load(saved("bin.json", b"\xff\xfe\x00")), (None, ["The file is not valid JSON."]))
 check("load: no such file", viz.load(str(D / "nope.json")), (None, ["The file could not be read: No such file or directory."]))
 
-run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "viz.py"), *args], capture_output=True, text=True)
+run = lambda *args: subprocess.run(system.script_command(HERE.parent / "viz.py", *args), capture_output=True, encoding="utf-8", timeout=60)
 done = run("check", str(D / "good.json"))
 check("command line: a good file", (done.returncode, json.loads(done.stdout)), (0, {"ok": True, "type": "flow"}))
 done = run("check", saved("nine.json", json.dumps({**GOOD, "edges": GOOD["edges"] + [{"from": "tpl", "to": "db2"}]})))

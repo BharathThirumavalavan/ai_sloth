@@ -8,16 +8,16 @@ module.exports = (step, T) => {
   const page = `Math.round(document.querySelector('.st-main').getBoundingClientRect().width)`;
 
   step('W2 settings: Ctrl+, opens a Settings tab beside Chat, the side bar lists its sections while it is shown; a change shows a dot on the tab until saved', async () => {
-    await T.closeStart();
+    await T.openSession();
     await T.js(`document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); document.querySelector('${TAB} [data-part=close]')?.click()`);
     await T.closeAllTabs();
     await T.click(CHAT);
     const activity = await T.js(`return S.layout.activity`);
     await T.openTab('scm');
-    await tabsAre('the chat shown', ['Chat*']);
+    await tabsAre('the chat shown', ['Build*']);
 
     T.key(',', ['control']);
-    await tabsAre('Ctrl+, opens Settings as a tab beside Chat', ['Chat', 'Settings*']);
+    await tabsAre('Ctrl+, opens Settings as a tab beside Sloth', ['Build', 'Settings*']);
     await T.until('the settings page in the tab', `!document.querySelector('#view-settings').hidden && !!document.querySelector('#view-settings h1')`);
     assert.deepEqual(await T.js(`const side = document.querySelector('#side').getBoundingClientRect(), v = document.querySelector('#view-settings'), body = v.closest('.egroup .group-body').getBoundingClientRect(), r = v.getBoundingClientRect();
       return [getComputedStyle(document.querySelector('#side-scroll')).display, S.layout.activity, S.layout.under, S.layout.sideOpen, side.right <= r.left, [r.left, r.top, r.right, r.bottom].map(Math.round).join() === [body.left, body.top, body.right, body.bottom].map(Math.round).join()]`),
@@ -26,18 +26,21 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#side').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
       return [m.left >= b.left && m.right <= b.right ? 0 : -1, m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
         head.textContent, getComputedStyle(head).fontSize]`),
-    [0, true, ['Team:24', 'Human intervention:24', 'Steps:24', 'Connections:24', 'Tasks:24', 'Appearance:24', 'Lint:24'], 'For every task', '12px'], 'the sections are a list in the side bar');
+    [0, true, ['Human intervention:40', 'Steps:40', 'Connections:40', 'Tasks:40', 'Appearance:40', 'Lint:40'], 'For every task', '13px'], 'the sections are a list in the side bar');
     await T.click('.st-menu [data-id="steps"]');
     await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
     await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section shown', `${title} === 'Tasks' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'tasks'`);
-    await T.click('[data-row="bar"]');
-    assert.deepEqual(await T.js(`return [!!document.querySelector('[data-group-toggle="tasks"]'), document.querySelector('[data-row="bar"] .st-v').textContent]`), [false, '6 of 6 groups'], 'the side bar groups list has no Tasks');
-
-    const box = '.st-row.static [role=switch]';
-    const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
-    await T.click(box);
-    await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
+    const box = '[data-session-command]', MENU = '[role=menu][aria-label="Sessions start with"]';
+    const was = await T.js(`return document.querySelector('${box}').value`);
+    const flip = async () => {
+      const to = (await T.js(`return document.querySelector('${box}').value`)) === 'claude' ? 'ccs claude' : 'claude';
+      await T.click(box);
+      await T.until('its menu', `!!document.querySelector('${MENU} [data-value="${to}"]')`);
+      await T.click(`${MENU} [data-value="${to}"]`);
+    };
+    await flip();
+    await tabsAre('a change not saved shows the dot', ['Build', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
       ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
     await T.until('Save risen in', `((b) => b && Math.round(b.closest('.group-body').getBoundingClientRect().bottom - b.getBoundingClientRect().bottom) === 24)(document.querySelector('${SAVE}'))`);
@@ -46,21 +49,21 @@ module.exports = (step, T) => {
     ['saveSave', 'Save your changes', 24, 24, true], 'a change brings Save: an extended button with its icon, raised, at the page\'s bottom right');
     await T.click(SAVE);
     await T.until('saved: Save hides', `document.querySelector('.st-said.ok') && !document.querySelector('${SAVE}')`);
-    await tabsAre('Save clears the dot', ['Chat', 'Settings*']);
-    await T.click(box);
-    await tabsAre('the dot again', ['Chat', 'Settings*!']);
+    await tabsAre('Save clears the dot', ['Build', 'Settings*']);
+    await flip();
+    await tabsAre('the dot again', ['Build', 'Settings*!']);
     await T.click(SAVE);
-    await tabsAre('saved again', ['Chat', 'Settings*']);
-    assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
+    await tabsAre('saved again', ['Build', 'Settings*']);
+    assert.equal(await T.js(`return document.querySelector('${box}').value`), was);
 
     const helps = {};
-    for (const id of ['team', 'part', 'steps', 'connections', 'tasks', 'appearance']) {
+    for (const id of ['part', 'steps', 'connections', 'tasks', 'appearance']) {
       await T.click(`.st-menu [data-id="${id}"]`);
       await T.until(`the ${id} section`, `document.querySelector('.st-menu [aria-selected=true]')?.dataset.id === '${id}' && ${title}?.startsWith(document.querySelector('.st-menu [aria-selected=true] .truncate').textContent)`);
       helps[id] = await T.js(`return [...document.querySelectorAll('#view-settings p.text-body-small')].map((p) => p.textContent)`);
     }
     assert.deepEqual(Object.entries(helps).filter(([, lines]) => lines.some((l) => l.split(/\s+/).length > 8)), [], `help lines over 8 words: ${JSON.stringify(helps)}`);
-    assert.deepEqual([helps.part.length, helps.part[0]], [2, 'What a task may do without asking'], 'Human intervention: its page line and the slider\'s line');
+    assert.deepEqual(helps.part, ['What a task may do without asking'], 'Human intervention: its page line only');
 
     const size = T.win.getContentSize();
     await T.click('.st-menu [data-id="part"]');
@@ -77,21 +80,21 @@ module.exports = (step, T) => {
 
     await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section', `${title} === 'Tasks'`);
-    await T.click(box);
-    await tabsAre('a change not saved', ['Chat', 'Settings*!']);
+    await flip();
+    await tabsAre('a change not saved', ['Build', 'Settings*!']);
     await T.click(`${TAB} [data-part=close]`);
     await T.until('closing it with a change not saved asks first, in the window', `!!document.querySelector('dialog[open]')?.textContent.includes('Save changes to Settings?')`);
     await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === "Don't save").click()`);
-    await tabsAre('the Settings tab closed', ['Chat*']);
+    await tabsAre('the Settings tab closed', ['Build*']);
     T.key(',', ['control']);
-    await tabsAre('opened again', ['Chat', 'Settings*']);
-    await T.until('the change is gone', `document.querySelector('${box}')?.getAttribute('aria-checked') === '${was}'`);
+    await tabsAre('opened again', ['Build', 'Settings*']);
+    await T.until('the change is gone', `document.querySelector('${box}')?.value === '${was}'`);
 
     await T.click(CHAT);
-    await tabsAre('the chat shown, Settings kept', ['Chat*', 'Settings']);
+    await tabsAre('the chat shown, Settings kept', ['Build*', 'Settings']);
     await T.until('the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0`);
     await T.js(`document.querySelector('${TAB} [data-part=close]').click()`);
-    await tabsAre('as it was', ['Chat*']);
+    await tabsAre('as it was', ['Build*']);
     await T.openTab(activity);
   });
 
@@ -99,15 +102,15 @@ module.exports = (step, T) => {
     await T.until('the avatar', `!!document.querySelector('#user-slot #user-open')`);
     assert.deepEqual(await T.js(`return [...document.querySelector('#activity').children].slice(1).map((c) => c.id)`), ['user-slot', 'settings-open'], 'the avatar, then the gear');
     await T.click('#user-open');
-    await T.until('the profile card: the name, then Edit profile and Secrets', `document.querySelector('#profile') && [...document.querySelectorAll('#profile [data-act]')].map((b) => b.dataset.act).join() === 'person,key'`);
-    await T.click('#profile [data-act="person"]');
-    await T.until('Edit profile opens the fields', `document.querySelector('#profile [data-field="name"]')?.getClientRects().length > 0`);
+    await T.until('the profile menu: the name, then Edit profile and Secrets', `document.querySelector('#profile[role=menu]') && [...document.querySelectorAll('#profile [data-value]')].map((b) => b.dataset.value).join() === 'person,key'`);
     await T.size(1600, 1000);
-    await T.until('the whole card, Save included, inside the window, above the avatar', `(() => { const r = document.querySelector('#profile').getBoundingClientRect(), s = [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= innerHeight && s.bottom <= innerHeight && r.bottom <= document.querySelector('#user-open').getBoundingClientRect().top; })()`);
-    await T.js(`for (const [k, v] of [['name', 'Ada Lovelace'], ['email', 'ada@example.com'], ['about', 'Reviews the plans']]) { const i = document.querySelector('#profile [data-field="' + k + '"]'); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); }
-      [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').click()`);
-    await T.until('saved: the card shut, the avatar shows the initials', `!document.querySelector('#profile') && document.querySelector('#user-open').textContent === 'AL' && document.querySelector('#user-open').getAttribute('aria-label') === 'Ada Lovelace: your profile'`);
+    await T.until('the whole menu inside the window, above the avatar', `(() => { const r = document.querySelector('#profile').getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.bottom <= document.querySelector('#user-open').getBoundingClientRect().top; })()`);
+    await T.click('#profile [data-value="person"]');
+    await T.until('Edit profile opens its dialog with the fields', `!document.querySelector('#profile') && document.querySelector('#profile-edit [data-field="name"]')?.getClientRects().length > 0`);
+    await T.js(`for (const [k, v] of [['name', 'Ada Lovelace'], ['email', 'ada@example.com'], ['about', 'Reviews the plans']]) { const i = document.querySelector('#profile-edit [data-field="' + k + '"]'); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); }
+      [...document.querySelectorAll('#profile-edit button')].find((b) => b.textContent === 'Save').click()`);
+    await T.until('saved: the dialog shut, the avatar shows the initials', `!document.querySelector('#profile-edit') && document.querySelector('#user-open').textContent === 'AL' && document.querySelector('#user-open').getAttribute('aria-label') === 'Ada Lovelace: your profile'`);
     assert.deepEqual(await T.js(`return window.sloth.call('settings_get', {}).then((o) => o.user)`), { name: 'Ada Lovelace', email: 'ada@example.com', about: 'Reviews the plans' }, 'kept in the settings');
   });
 };

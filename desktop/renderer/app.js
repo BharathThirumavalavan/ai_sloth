@@ -2,22 +2,20 @@
 const api = window.sloth;
 const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.MD;
 const $ = (s) => document.querySelector(s);
+const moveInto = (host, el, before = null) => (el.isConnected && host.isConnected && host.moveBefore ? host.moveBefore(el, before) : host.insertBefore(el, before));
 const msg = $('#msg');
 
 const warnIcon = () => M3.icon('warning', { size: 16 });
-const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
 const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check_circle', 'Approved'], used: ['check_circle', 'Approved and done'], change: ['edit', 'Change asked'],
   rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
 const SETTLE_MS = 700;
 const KEYS = [
-  ['Enter', 'send · Shift+Enter: new line'],
-  ['Paste, drop or the +', 'attach files'],
-  ['↑ / ↓', 'bring back something you sent'],
   ['ctrl+shift+p', 'Show all commands', 'commands', () => Palette.open('>')],
   ['ctrl+p', 'Go to file', 'quickOpen', () => Palette.open('')],
   ['ctrl+`', 'Toggle the terminal', 'terminal', () => toggleTerminal()],
   ['ctrl+j', 'Toggle the panel', 'panel', () => Panel.toggle()],
   ['ctrl+b', 'Toggle the side bar', 'sideBar', () => toggleSide()],
+  ['ctrl+alt+b', 'Toggle the Progress pane', 'progressPane', () => togglePane()],
   ['ctrl+alt+i', 'Show Chat', 'chat', () => showChat()],
   ['ctrl+shift+e', 'Show Explorer', 'explorer', () => showSidePart('code')],
   ['ctrl+shift+f', 'Search in files', 'search', () => focusSearch()],
@@ -29,6 +27,8 @@ const KEYS = [
   ['ctrl+shift+t', 'Reopen the closed tab', 'reopenTab', () => closedTabs.length > 0 && openTab(closedTabs.pop())],
   ['ctrl+tab', 'Open the tab shown before', 'recentTab', () => { showTab(Layout.recent(S.layout, false)); Docs.focus(); }],
   ['ctrl+shift+tab', 'Open the tab shown before, the other way', 'recentTabBack', () => { showTab(Layout.recent(S.layout, true)); Docs.focus(); }],
+  ['alt+left', 'Go back to the page before', 'back', () => Trail.step(-1)],
+  ['alt+right', 'Go forward again', 'forward', () => Trail.step(1)],
   ['ctrl+pagedown', 'Open the next tab', 'nextTab', () => stepTab(1)],
   ['ctrl+pageup', 'Open the previous tab', 'previousTab', () => stepTab(-1)],
   ['ctrl+\\', 'Split: the tab in a new group at the right', 'split', () => { const tab = activeTab(); return tab ? splitTab(S.layout.focus, tab.key, 'right') : false; }],
@@ -37,32 +37,26 @@ const KEYS = [
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
   ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
   ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
-  ['ctrl+l', 'Show links', 'links', () => toggleLinks()],
-  ['f1', 'Open Help at the page for the part in focus (? in an empty message box shows these keys)', 'help', () => openHelp(helpPageInFocus(), null, { fallback: true })],
-  ['click', 'open a file, a change or a session as a tab; Chat, the first sidebar tab, opens the chat again'],
-  ['1, 2, 3', 'pick that answer'],
-  ['PgUp / PgDn', 'scroll'],
-  ['ctrl + / − / 0', 'larger, smaller or normal text'],
+  ['ctrl+r', 'Refresh the tab or side bar part you are in', 'refresh', () => refreshHere()],
 ];
 
 const S = {
   info: null, st: null, team: null,
   view: 'chat', role: null, diff: null, peek: null,
   rows: [],
-  mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
-  planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
-  announced: null, linksOpen: false, stick: true, statusKind: '',
+  promptId: null, promptSince: 0,
+  announced: null, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,
-  padId: null, padEdit: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
-  attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
-  held: {},
-  noticeHidden: {},
-  doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,
+  padId: null, padEdit: null, padFiles: [], padText: null, terms: new Map(), termFocus: null, termsShown: [], tasks: [],
+  attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0,
+  held: {}, chatWith: null,
+  doc: null, fileFind: null, finds: null, filesTree: null, treeDue: new Set(), treeAllDue: false, changedKey: null,
 };
-const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
+const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
   try { return JSON.parse(localStorage.getItem('sloth-prefs')) || {}; } catch { return {}; }
 })());
-const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch {} };
+const TORN = new URLSearchParams(location.search).get('tab');
+const savePrefs = () => { if (!TORN) try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch {} };
 
 const { h, link, dom } = Files;
 function cssHex(name) {
@@ -86,11 +80,14 @@ function withMeaning(el, attrs) {
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
 const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
-function pinIcon() {
-  const s = h('span', { class: 'pin-icon', 'aria-hidden': 'true' });
-  s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6z"/><path d="M8 8.8v5.4"/></svg>';
-  return s;
+function footnote(from) {
+  const at = `[data-fn-id="${CSS.escape(from.dataset.fn)}"]`;
+  let to = null;
+  for (let el = from.parentElement; el && !to; el = el.parentElement) to = el.querySelector(at);
+  to?.scrollIntoView({ block: 'center' });
+  to?.querySelector('[data-fn]')?.focus({ preventScroll: true });
 }
+const pinIcon = () => M3.icon('keep', { size: 16, cls: 'pin-icon' });
 function showMeaning(e) {
   const word = e.target.closest?.('[data-meaning]');
   let tip = $('#term-tip');
@@ -126,34 +123,37 @@ function keyed(el, key, build, soft) {
   else el.replaceChildren(...kids);
   return true;
 }
-function sideList(el, { items, selected = null, label, onPick, empty = null }) {
-  keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, onSelect: onPick }) : empty));
+function sideList(el, { items, selected = null, label, onPick, onOpen, multi = false, empty = null }) {
+  keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, multi, onOpen, onSelect: onPick, onPick: multi ? pickedSum : null }) : empty));
+}
+function pickedSum(ids, list) {
+  const title = list.closest('.group')?.querySelector('.side-title');
+  title?.querySelector('[data-picked-sum]')?.remove();
+  if (title && ids.length > 1) title.querySelector('.fold-name').after(h('span', { class: 'ml-2 shrink-0 font-sans text-label-medium text-primary', 'data-picked-sum': '', text: `${ids.length} of ${list.querySelectorAll('[data-id]:not([aria-expanded])').length} picked` }));
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const pointer = (part) => { const [where, line] = part.split('#L');
   if (part.startsWith('file:')) return [h('span', { class: 'fileref', 'data-path': where.slice(5), 'data-line': line || '1' }, part)];
   return /^(doc|comment):/.test(part) ? [h('span', { class: 'ref', 'data-ref': part }, part)] : inline(part).map((n) => dom(n)); };
-const roleName = (role) => S.team?.team?.[role]?.label || capital(role);
+const sessionRow = (role) => (S.team?.chats || []).find((c) => c.name === role);
+const roleName = (role) => S.team?.names?.[role] || sessionRow(role)?.label || capital(String(role || '').replaceAll('-', ' '));
+const byName = (by) => ({ user: 'You', app: 'ai_sloth' })[by] || roleName(String(by || '').replace(/^(agent|reviewer|session):/, ''));
 const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
-const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
+const rolesAtPrompt = () => (S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name);
 const watchingSession = () => !!S.role;
-const isSession = (role) => !!S.team?.team?.[role];
+const openChat = () => sessionRow(S.chatWith) || null;
+const isSession = (role) => !!sessionRow(role);
 const waitingCards = () => (S.st?.cards || []).filter((c) => c.state === 'waiting' && c.newest);
 const waitingPerms = () => (S.st?.perms || []).filter((p) => p.state === 'waiting');
 
 function iconBtn(name, data, label) {
   const { class: cls = 'icon-btn', disabled, ...rest } = data;
-  const b = M3.iconButton({ icon: Files.icon(name), label, disabled });
+  const b = M3.iconButton({ icon: name, label, disabled });
   b.classList.add(...cls.split(' '));
   for (const [k, v] of Object.entries(rest)) if (k.startsWith('on')) b.addEventListener(k.slice(2), v); else if (v != null && v !== false) b.setAttribute(k, v);
   return b;
-}
-function confirmBtns(yes, yesData, noData) {
-  const b = iconBtn('tick', yesData, yes);
-  b.classList.add('danger');
-  return [b, iconBtn('close', noData, 'No, keep it as it is')];
 }
 
 function wireFold(g) {
@@ -161,7 +161,7 @@ function wireFold(g) {
   if (!fold) return;
   const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
   show();
-  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });
+  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); refreshShownTree(); });
 }
 
 function foldSum(name, text, onlyFolded, count) {
@@ -180,7 +180,6 @@ const STATUS_ICON = { success: 'check_circle', fail: 'error' };
 function status(text, kind = '', action) {
   const el = $('#status'), role = STATUS_ROLE[kind] || 'info', icon = STATUS_ICON[role];
   S.statusKind = el.className = kind;
-  S.statusOf = null;
   el.replaceChildren(h('span', { class: 'min-w-0 truncate' }, ...(Array.isArray(text) ? text : [text || ''])));
   const said = el.title = el.textContent;
   if (!said) el.replaceChildren();
@@ -188,12 +187,12 @@ function status(text, kind = '', action) {
   const run = () => { status(''); action?.onAction?.(); };
   if (said) el.dataset.role = role; else delete el.dataset.role;
   if (action) el.append(' ', M3.barItem(null, action.action, action.action, 'link', run));
-  if (said) el.append(h('button', { type: 'button', class: 'sb-x', 'aria-label': 'Close', title: 'Close', onclick: (e) => { e.stopPropagation(); status(''); } }));
   el.onclick = said ? (e) => { if (!e.target.closest('button')) { if (action) run(); else Statusbar.toggleMessages(); } } : null;
   clearTimeout(statusTimer);
   if (action) Tabs.paint();
   if (said) M3.motion.fadeIn(el);
-  if (said && role !== 'fail') statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
+  if (said && role === 'fail') Statusbar.remember({ source: 'error', icon: 'error', title: 'Error', text: said });
+  if (said && role !== 'fail' && !said.endsWith('…')) statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
 }
 
 const say = (r) => status(r.error || r.status, r.ok ? 'ok' : 'bad');
@@ -208,18 +207,27 @@ async function once(name, fn) {
 }
 
 async function refreshState(force) {
-  const asked = ++S.stateAsked;
-  const r = await api.call('state', { since: force ? null : S.st?.stamp || null });
-  if (asked < S.stateShown) return;
+  let asked, r;
+  do {
+    asked = ++S.stateAsked;
+    r = await api.call('state', { since: force ? null : S.st?.stamp || null });
+    if (asked < S.stateShown) return;
+  } while (asked <= S.saidAfter);
   S.stateShown = asked;
   if (r.error) { status(`Could not read the group: ${r.error}`, 'bad'); return; }
-  const mode = await api.mode.get();
-  const moved = JSON.stringify(mode) !== JSON.stringify(S.mode);
-  S.mode = mode;
-  if (r.same) { if (moved && S.st) { paintMode(); paintCard(); } return; }
+  if (r.same) return;
   S.st = r;
   paintState();
   announceWaiting();
+}
+
+function drawSaid(item) {
+  if (!S.st || S.st.items.some((it) => it.msg === item.msg)) return;
+  S.saidAfter = S.stateAsked;
+  const last = S.st.items.at(-1), repeats = last?.type === 'you' && last.text === item.asked;
+  const answered = S.st.items.map((it) => (it.unanswered && chatOf(it) === chatOf(item) ? { ...it, unanswered: false } : it));
+  S.st = { ...S.st, items: [...answered, { ...item, asked: repeats ? null : item.asked }] };
+  paintItems();
 }
 
 const refreshTeam = (cachedGit = false) => {
@@ -229,12 +237,16 @@ const refreshTeam = (cachedGit = false) => {
 const readTeam = async () => {
   const git = S.teamGit;
   S.teamGit = false;
-  const asked = ++S.teamAsked, r = await api.call('team', { cached_git: !git });
+  const r = await api.call('team', { cached_git: !git });
   Panes.said('team', r.error);
-  if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
+  S.teamError = r.error || null;
+  if (r.error) { paintTop(); return status(`Could not read the team: ${r.error}`, 'bad'); }
   S.team = r;
-  if (S.statusOf && asked > S.statusOf.after && !rolesAtPrompt().includes(S.statusOf.role)) status('');
+  syncChatTab();
   paintTeam();
+  paintChats();
+  repaintSessions();
+  if (!S.peek) refreshPeek();
   return announceWaiting();
 };
 
@@ -243,7 +255,7 @@ const refreshPeek = () => once('peek', async () => {
   if (!watchingSession() || !isSession(role)) return null;
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;
-  if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
+  if (r.error) { S.peek = { lines: [], prompt: null, role, failed: r.error }; paintPeek(); return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad'); }
   S.peek = r.lines.length || S.peek?.role !== role ? { ...r, role } : { ...S.peek, prompt: null };
   return paintPeek();
 });
@@ -253,35 +265,19 @@ function paintTop() {
   if (!st) return;
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   paintCommandCenter();
-  const roles = stepList() ? [] : rolesAtPrompt();
-  const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
-  const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
-  const stepWorking = Object.values(S.team?.team || {}).some((m) => m.step && m.state === 'working');
-  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
+  const asks = openChat()?.state === 'waiting' && openChat();
+  keyed($('#alerts'), [asks?.label, S.team?.ok, !S.team, !S.team && S.teamError, st.settings_problem], () => [
     st.settings_problem ? h('div', { class: 'alert-amber flex items-center gap-1', title: 'ai_sloth settings says where the settings file is and what it may hold' }, warnIcon(), `A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}`) : null,
-    notices.map(([r, notice]) => h('div', { class: 'alert-amber flex items-center gap-1', 'data-notice': r }, warnIcon(), h('span', { class: 'min-w-0 flex-1', text: `The ${r}'s own screen says: ${notice}` }),
-      M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
-    roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
-    !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
-      : !S.team.ok ? h('div', { class: 'alert-red flex items-center gap-1' }, warnIcon(), 'The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.')
-        : S.team.team.coordinator?.state === 'stopped' && !stepWorking && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
-          ? [`Restart ${roleName('coordinator')}? It keeps its history.`, ...confirmBtns(`Yes, restart ${roleName('coordinator')}`, { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
-          : [`■ ${roleName('coordinator')} is stopped. `,
-            st.brand === 'ai-plier' ? null : M3.tooltip(withId(M3.button({ label: 'Restart', variant: 'outlined', onClick: () => restartCoordinator() }), null, { class: 'alert-restart' }), `Restart ${roleName('coordinator')} (asks first)`),
-            st.brand === 'ai-plier' ? 'Start a new one with: ' : ' or in a terminal: ',
-          h('code', { class: 'alert-cmd', title: 'Copy the command', onclick: () => api.copy(restart), text: restart }, Files.icon('copy'))])),
+    asks && M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `${asks.label} waits for your answer in its terminal.`, onClick: () => openSession(asks.name) }), null, { class: 'self-start' }), 'Click to see it'),
+    !S.team && !S.teamError && teamNotice('alert-dim', 'hourglass_empty', 'Checking the team…'),
+    !S.team && S.teamError && teamNotice('alert-red', 'error', `The sessions could not be read: ${S.teamError}`, true),
+    S.team && !S.team.ok && teamNotice('alert-red', 'error', 'The sessions cannot be reached: whether they run is not known, and lines cannot be sent.', true),
   ]);
 }
 
-async function restartCoordinator(yes) {
-  S.restartAsk = yes === undefined ? { role: 'coordinator', model: null } : null;
-  if (yes) {
-    status('Restarting the coordinator…');
-    say(await api.restartSession('coordinator', null));
-    refreshTeam();
-  }
-  paintTop();
-}
+const teamNotice = (cls, glyph, words, retry = false) => h('div', { class: `${cls} flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-large bg-surface-container-high py-2 pl-4 pr-2 font-sans text-body-medium text-on-surface` },
+  M3.icon(glyph, { size: 20, cls: 'shrink-0' }), h('span', { class: 'min-w-0 flex-1', text: words }),
+  retry && M3.button({ label: 'Try again', icon: 'refresh', variant: 'text', onClick: (e) => M3.busyWhile(e.currentTarget, readTeam()) }));
 
 function announceWaiting() {
   const st = S.st;
@@ -293,11 +289,11 @@ function announceWaiting() {
   const last = fresh.at(-1);
   if (!last) return;
   if (last.perm) Statusbar.desktop({ source: 'waiting', icon: 'key', title: 'Permission needed', body: last.perm.what || last.perm.tool, buttons: ['Allow', 'Deny'], onClick: last.go, onButton: (i) => answerPerm(last.perm, i === 0 ? 'allow' : 'deny') });
-  else Statusbar.desktop({ source: 'waiting', icon: last.glyph, title: last.title, body: last.detail, onClick: last.go });
+  else Statusbar.desktop({ source: last.chat && last.chat === S.chatWith ? 'chat' : 'waiting', icon: last.glyph, title: last.title, body: last.detail, onClick: last.go });
 }
 
-const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'activity' ? `activity|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
+const itemKey = (it) => (it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
+  : it.type === 'activity' ? `activity|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -307,8 +303,8 @@ function attachmentUrl(p) {
 function thumbs(files) {
   return h('div', { class: 'thumbs' }, files.map((f) => {
     const still = f.kind === 'image' ? attachmentUrl(f.path) : f.kind === 'video' ? attachmentUrl((f.frames || [])[0]) : null;
-    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to enlarge` : `${f.name} · click to open`,
-      onclick: () => (f.kind === 'image' ? showPicture(still) : api.open(f.path)) },
+    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to open full size` : `${f.name} · click to open`,
+      onclick: () => (f.kind === 'image' ? still && Tabs.open({ kind: 'image', key: `image:${still}`, url: still, name: f.name }) : api.open(f.path)) },
     still ? h('img', { src: still, alt: f.name, loading: 'lazy' }) : h('span', { class: 'file-name', text: f.name }),
     f.kind === 'video' && h('span', { class: 'play', text: '▶ video' })));
   }));
@@ -325,6 +321,9 @@ function activityLine(it) {
     onOpen: opens && (() => (lint ? Settings.open('lint') : openAddress(opens))) });
 }
 
+const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/).flatMap((part, i, all) => (i % 3 === 0 ? inline(part, false).map((n) => dom(n))
+  : i % 3 === 1 ? [M3.linkChip({ kind: 'web', ref: all[i + 1], label: part })] : []));
+
 const chatItemTypes = {};
 window.addChatItemType = (type, build) => { chatItemTypes[type] = build; };
 
@@ -336,66 +335,54 @@ function buildItem(it) {
     const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
       ...rest.split(/(https?:\/\/[^\s<>)\]]+|(?:doc|comment):[\w-]+(?:#L\d+)?|file:[^\s#]+(?:#L\d+(?:-L\d+)?)?)/).map((part, i) => (i % 2 ? pointer(part) : part)).flat(), ticks] });
     bubble.firstChild.classList.add('bubble');
-    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble, noReply) };
+    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble,
+      it.words?.length ? h('div', { class: 'text-label-medium text-on-surface-variant', 'data-meanings': '', text: `Meanings added: ${it.words.join(', ')}` }) : null, noReply) };
   }
   if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
-  if (it.type === 'plan') return { planRow: true, el: h('div', { class: 'item plan-item' }) };
-  if (it.type === 'activity') return { el: h('div', { class: 'item activity', 'data-activity': it.id }, M3.statusLine({ author: 'Answered', time: hm(it.at), text: it.line, onLink: openChip })) };
-  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author, time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
+  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleName), time: hm(it.at), text: `${it.text} msg:${it.reply_to}` })) };
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
   }
-  if (it.type === 'said') {
-    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
-      M3.messageBubble({ from: 'agent', content: trimLong(h('div', { class: 'note-body md text-body-small' }, md(it.text))) })) };
-  }
-  const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
-  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
+  const badge = withId(M3.statusBadge({ role: 'neutral', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
+  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: `title text-on-surface ${it.heading ? 'text-title-large' : 'plain'}` }, badge, ...titleParts(it.title)), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
-  const qa = it.from === 'qa', toStep = qa && `${it.title} ${JSON.stringify(it.body)}`.includes('This is about the step\'s own work') && M3.button({ label: 'Send to step', icon: 'forward', variant: 'text',
-    onClick: async () => { const r = await api.call('qa_forward', { n: Number(String(it.msg).slice(1)) }); status(r.ok ? 'Sent to the step.' : r.status || 'Not sent.', r.ok ? 'ok' : 'bad'); } });
-  return { head, el: h('div', { class: `item note${qa ? ' note-qa border-0 border-l-2 border-solid border-primary pl-2' : ''}`, 'data-at': it.at || null, 'data-from': it.from || null },
-    qa && h('div', { class: 'said-label px-1 text-label-small text-primary', text: 'Q&A agent' }), it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
-    trimLong(noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
+  const slot = h('div', { class: 'answer' });
+  return { head, slot, el: h('div', { class: 'item note', 'data-at': it.at || null, 'data-from': it.from || null },
+    it.asked && askedBar(it), head,
+    noteBody(h('div', { class: 'note-body md text-body-medium' },md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
-      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))))),
-    toStep || null, h('div', { class: 'answer' })) };
+      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
+    slot) };
 }
 
 function noteBody(body) {
-  for (const box of body.querySelectorAll(':scope > .table-scroll')) {
-    const t = box.querySelector('table');
-    box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent),
+  for (const box of body.querySelectorAll('.table-scroll')) {
+    const t = box.querySelector('table'), numbers = [...(t.querySelector('tr')?.children || [])].flatMap((cell, i) => (cell.classList.contains('num') ? [i] : []));
+    box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent), alignEnd: numbers,
       rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => h('span', {}, ...td.childNodes))) }), null, { class: 'table-scroll w-fit rounded-medium bg-surface-container-low' }));
+  }
+  const label = [...body.children].find((el) => el.tagName === 'H4' && /^sources:?$/i.test(el.textContent.trim()) && /^[OU]L$/.test(el.nextElementSibling?.tagName));
+  if (label) {
+    const list = label.nextElementSibling;
+    list.replaceWith(M3.sourceRow({ items: [...list.children].map((item) => [...item.childNodes]) }));
+    label.remove();
   }
   return body;
 }
 
-function trimLong(body) {
-  body.classList.add('trimmed');
-  const all = M3.button({ label: 'Show all', variant: 'text', size: 28, onClick: () => all.setLabel(body.classList.toggle('trimmed') ? 'Show all' : 'Show less') });
-  const more = h('div', { class: 'trim-foot', hidden: true }, h('span', { text: 'Trimmed: this message is longer than shown.' }), all);
-  new ResizeObserver(() => {
-    if (!body.classList.contains('trimmed')) return;
-    more.hidden = body.scrollHeight <= body.clientHeight + 4;
-    body.classList.toggle('cut', !more.hidden);
-  }).observe(body);
-  return h('div', { class: 'trim-wrap' }, body, more);
-}
-
-function paintHead({ head, it, el }) {
+function paintHead({ head, it, slot }) {
   const waiting = S.st.waiting.includes(it.q);
-  paintAnswer(el.querySelector(':scope > .answer'), it.q, waiting && !stepList() && S.st.asks[it.q]);
+  paintAnswer(slot, it, waiting && S.st.asks[it.q]);
   head.classList.toggle('waiting', waiting);
   head.classList.toggle('asked-q', !!it.q && !waiting);
   const badge = head.querySelector('[data-role]');
-  badge.textContent = waiting ? `Question ${it.q}` : '';
-  badge.hidden = !waiting;
+  badge.textContent = it.q ? `Question ${it.q}` : '';
+  badge.hidden = !it.q;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
+    ? [M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.title === it.title);
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Kept as a doc' : 'Keep this note as a doc'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
@@ -413,17 +400,17 @@ function paintBuildPin() {
 }
 
 function paintTicks() {
-  const items = S.st?.items || [], coordinator = S.team?.team?.coordinator;
+  const items = (S.st?.items || []).filter((it) => S.chatWith && chatOf(it) === S.chatWith), me = openChat();
   const lastYou = items.map((x) => x.type).lastIndexOf('you');
   items.forEach((it, i) => {
     if (it.type !== 'you') return;
     const el = [...document.querySelectorAll('#items .ticks')].find((t) => t.dataset.at === it.at);
     if (!el) return;
-    const seen = items.slice(i + 1).some((x) => x.type !== 'you') || (i === lastYou && coordinator?.state === 'working');
+    const seen = items.slice(i + 1).some((x) => x.type !== 'you') || (i === lastYou && me?.state === 'working');
     if (el.dataset.seen === String(seen)) return;
     el.dataset.seen = String(seen);
     el.className = `ticks ${seen ? 'seen' : 'sent'}`;
-    el.title = seen ? `${hm(it.at)} · the coordinator is working on it` : `${hm(it.at)} · delivered to the coordinator`;
+    el.title = seen ? `${hm(it.at)} · ${me?.label || 'the session'} is working on it` : `${hm(it.at)} · delivered to ${me?.label || 'the session'}`;
     el.setAttribute('aria-label', el.title);
   });
 }
@@ -438,12 +425,13 @@ function paintUnanswered() {
 
 function paintLate() {
   if (!S.st) return;
-  const stopped = S.team?.team?.coordinator?.state === 'stopped';
-  const late = S.rows.map((r, i) => (r.noReply && S.st.items[i]?.unanswered && Date.now() >= Date.parse(S.st.items[i].late_at) ? i : -1)).filter((i) => i >= 0);
+  paintNow();
+  const stopped = openChat()?.state === 'stopped';
+  const late = S.rows.map((r, i) => (r.noReply && S.st.items[i]?.unanswered && chatOf(S.st.items[i]) === S.chatWith && Date.now() >= Date.parse(S.st.items[i].late_at) ? i : -1)).filter((i) => i >= 0);
   const secs = late.length ? Math.floor((Date.now() - Date.parse(S.st.items[late[0]].at)) / 1000) : 0, mins = Math.floor(secs / 60);
   S.rows.forEach((r, i) => {
     if (!r.noReply || !S.st.items[i]) return;
-    const text = i !== late.at(-1) ? '' : `no reply yet · ${stopped ? 'the coordinator is not running' : secs < 60 ? `${secs} s` : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
+    const text = i !== late.at(-1) ? '' : `no reply yet · ${stopped ? 'the session is not running' : secs < 60 ? `${secs} s` : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
     if (r.noReply.textContent !== text) { r.noReply.textContent = text; r.noReply.hidden = !text; }
   });
 }
@@ -457,25 +445,15 @@ function openReports(firstPaint) {
     if (!firstPaint && !entry) continue;
     prefs.reportOpened = { ...prefs.reportOpened, [key]: true };
     savePrefs();
-    if (!firstPaint) openBesideChat({ kind: 'note', key: `note:${entry.id}`, id: entry.id });
+    if (!firstPaint) waitInDocs(`note:${entry.id}`);
   }
-}
-function openBesideChat(tab) {
-  const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g !== chat);
-  if (!chat) return Tabs.open(tab);
-  if (other) Tabs.open(tab, { group: other.id });
-  else {
-    Tabs.open(tab, { group: chat.id });
-    Tabs.split(chat.id, tab.key, 'right', { moveIt: true });
-  }
-  Tabs.show('chat', chat.id);
 }
 function openShownFiles() {
   const rows = S.st.files_shown || [], seen = prefs.filesShown?.[S.st.issue];
   if (seen === rows.length) return;
   prefs.filesShown = { ...prefs.filesShown, [S.st.issue]: rows.length };
   savePrefs();
-  if (seen !== undefined) for (const e of rows.slice(seen)) openFileBeside(e.path, e.line);
+  if (seen !== undefined) for (const e of rows.slice(seen)) openFile(e.path, e.line, null, {});
 }
 
 function lightUp(el, block = 'center') {
@@ -505,41 +483,46 @@ function paintItems() {
   const from = firstChange(S.rows.map((r) => r.key), keys);
   if (from < S.rows.length || from < keys.length) {
     $('#chat').classList.toggle('jump', firstPaint);
-    for (const r of S.rows.splice(from)) r.el.remove();
+    const known = new Set(S.rows.splice(from).map((r) => { r.el.remove(); return r.it.msg; }).filter(Boolean));
     const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
     $('#items').append(...fresh.map((r) => r.el));
     for (const r of fresh) {
       if (r.it.msg) r.el.dataset.msg = r.it.msg;
+      if (known.has(r.it.msg)) r.el.style.animation = 'none';
       const box = r.it.picture && r.el.querySelector('.note-picture');
       if (box) Viz.draw(box, r.it.picture);
       if (r.head) Figure.drawAll(r.el);
     }
     S.rows.push(...fresh);
-    if (!firstPaint) newMessages(fresh.map((r) => r.it));
+    newMessages(fresh.filter((r) => !known.has(r.it.msg) && (!firstPaint || Rest.missed(r.key))).map((r) => r.it));
     if (firstPaint || S.stick) toBottom();
+    if (firstPaint) Rest.painted();
     else paintNewHint(true);
   }
-  S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.planRow ? paintPlanRow(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
+  S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
     : r.what && (r.what.textContent = reportSaid(items[i]))));
+  for (const r of S.rows) r.el.classList.toggle('chat-other', !S.chatWith || chatOf(r.it) !== S.chatWith);
+  $('#chat-empty').hidden = !!S.chatWith;
   paintUnanswered();
   openReports(firstPaint);
   openShownFiles();
-  paintStep();
+  paintPane();
 }
 
 const chatSeen = () => document.hasFocus() && chatShown();
 function newMessages(items) {
-  const said = items.filter((it) => it.type === 'note' || it.type === 'said');
+  const said = items.filter((it) => it.type === 'note' && chatOf(it));
   if (!said.length || chatSeen()) return;
   S.unread = (S.unread || 0) + said.length;
   paintChatBadge();
-  const it = said.at(-1), what = it.title || String(it.text).split('\n')[0], who = it.from || 'coordinator';
-  Statusbar.desktop({ source: 'chat', icon: 'forum', title: `${S.st?.stages?.[S.st.stage] || who} replied`, body: what, buttons: ['Open chat'], onClick: showChat, onButton: showChat });
+  const it = said.at(-1), what = it.title || String(it.text).split('\n')[0], who = roleName(it.from);
+  const open = () => pickChat(chatOf(it));
+  Statusbar.desktop({ source: 'chat', icon: 'forum', title: `${who} replied`, body: what, buttons: ['Open chat'], onClick: open, onButton: open });
 }
 const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
 const paintChatBadge = () => {
-  railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'attention', label: `${S.unread} new in the chat` })
-    : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
+  if (S.unread) Unread.railDot('chat', `${S.unread} new in the chat`, S.unread);
+  else railBadge('chat', S.working && M3.countBadge({ role: 'running', label: 'a session is running' }));
   if (S.layout) paintTabs();
 };
 
@@ -558,37 +541,77 @@ function paintNewHint(came) {
   b.querySelector('.label').textContent = S.newBelow ? 'New messages' : 'Latest';
 }
 
-function paintAnswer(slot, q, a) {
-  keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans', 'data-q': String(q) },
-    h('div', { class: 'answer-label text-label-medium text-on-surface-variant', text: 'Your answer' }),
-    a.answer.choices.length ? h('div', { class: 'flex flex-col gap-0.5' }, a.answer.choices.map((c) => h('label', { class: 'ask-choice state-layer flex min-h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-body-medium text-on-surface' },
-      h('input', { type: a.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}`, value: c, class: 'm-0 size-4 accent-primary',
-        onmousedown: (e) => { e.target.dataset.was = String(e.target.checked); },
-        onclick: (e) => { if (e.target.type === 'radio' && e.target.dataset.was === 'true') e.target.checked = false; } }), h('span', { text: c })))) : null,
-    h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-h-10 w-full resize-none rounded-extra-large border-0 bg-surface-container-highest px-4 py-2.5 font-sans text-body-large text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
-      rows: 1, 'aria-label': `Your answer to question ${q}`, placeholder: a.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
-      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) answerQuestion(q); } } }),
-    h('div', { class: 'flex gap-2' },
-      withId(M3.button({ label: 'Send answer', icon: 'check', size: 32, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
-      withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
-    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));
+const questionField = (label, text) => text && h('p', { class: 'm-0 text-body-medium text-on-surface-variant' }, h('span', { class: 'text-label-large text-on-surface', text: `${label}: ` }), text);
+function askWhy(row) {
+  const why = h('div', { class: 'ask-why flex flex-col gap-1', hidden: true },
+    questionField('Why I ask', row.why), questionField('What each answer changes', row.changes), questionField('With no answer', row.if_no_answer));
+  return row.why ? [M3.replyLink({ glyph: 'help', label: 'Why?', tip: 'Why this is asked', onClick: () => { why.hidden = !why.hidden; } }), why] : [null, null];
 }
 
+function askChoices(row, ready) {
+  const { choices, type } = row.answer;
+  const mark = (el, value) => { el.classList.add('ask-choice'); el.dataset.value = value; return el; };
+  if (type !== 'many') {
+    const list = M3.radioList({ label: row.question, options: choices, onChange: ready });
+    list.querySelectorAll('[role=radio]').forEach((b, i) => mark(b, choices[i]));
+    return list;
+  }
+  return h('div', { class: 'flex flex-col gap-0.5' }, choices.map((c) => h('label', { class: 'flex min-h-7 cursor-pointer items-center gap-1 text-body-medium text-on-surface' },
+    mark(M3.checkbox({ label: c, onChange: ready }), c), h('span', { text: c }))));
+}
+
+const QUESTION_BOX = 'mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans';
+
+function paintAnswer(slot, it, a) {
+  const q = it.q;
+  if (!a) { keyed(slot, 'none', () => []); return; }
+  const many = a.questions.length > 1;
+  keyed(slot, [q, a.questions, a.on_card, it.title], () => {
+    const send = withId(M3.button({ label: 'Write an answer', icon: 'check', size: 32, disabled: true, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' });
+    const ready = () => {
+      const rows = answerRows(form), on = rows.some((x) => x.picked.length || x.text.trim());
+      form.querySelectorAll('.ask-row').forEach((el, i) => { const t = el.querySelector('.ask-text'); if (el.querySelector('.ask-choice')) t.hidden = !rows[i].picked.length && !t.value; });
+      send.disabled = !on;
+      send.setLabel(on ? 'Send answers' : 'Write an answer');
+    };
+    const form = h('div', { class: `answer-form ${QUESTION_BOX}`, 'data-q': String(q), oninput: ready, onchange: ready },
+      a.questions.map((row, i) => {
+        const [whyLink, why] = a.on_card ? askWhy(row) : [null, null], choosing = row.answer.choices.length > 0;
+        return h('div', { class: 'ask-row flex flex-col gap-1.5', 'data-row': String(i + 1) },
+          h('div', {},
+            h('p', { class: `ask-question m-0 inline text-title-small text-on-surface ${a.on_card ? '' : 'off-card'}`, text: many ? `${i + 1}. ${row.question}` : row.question }),
+            whyLink && withId(whyLink, null, { class: 'ml-3 inline-flex align-baseline' })),
+          why,
+          choosing && askChoices(row, ready),
+          h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-h-10 w-full max-w-md resize-none rounded-extra-large border-0 bg-surface-container-highest px-4 py-2.5 font-sans text-body-large text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
+            rows: 1, hidden: choosing, 'aria-label': many ? `Your answer to question ${q}, part ${i + 1}` : `Your answer to question ${q}`, placeholder: choosing ? 'Add a note to your answer (optional)' : 'Type your answer here',
+            onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat && !send.disabled) answerQuestion(q); } } }));
+      }),
+      h('div', { class: 'flex gap-2' }, send,
+        withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
+      h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }));
+    return [form];
+  });
+}
+
+const answerRows = (form) => [...form.querySelectorAll('.ask-row')].map((row) => ({
+  picked: [...row.querySelectorAll('.ask-choice[aria-checked="true"]')].map((b) => b.dataset.value), text: row.querySelector('.ask-text').value }));
+
 async function answerQuestion(q, reject = false) {
-  const form = document.querySelector(`#items .answer-form[data-q="${q}"]`);
+  const form = document.querySelector(`.answer-form[data-q="${q}"]`);
   if (!form) return;
-  const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
-  const r = await api.call('answer_question', reject ? { q, reject } : { q, picked, text: form.querySelector('.ask-text').value });
+  const pressed = form.querySelector(reject ? '.ask-reject' : '.ask-send');
+  if (pressed.ariaBusy === 'true') return;
+  const r = await M3.waveWhile(pressed, api.call('answer_question', reject ? { q, reject } : { q, answers: answerRows(form) }));
   form.querySelector('.ask-error').textContent = r.ok ? '' : r.error || r.status;
   if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
 
 function paintState() {
   paintTop();
-  paintMode();
+  Statusbar.paintBar();
   paintSideBar();
-  paintStages();
-  paintPlan();
+  paintChats();
   paintItems();
   paintTicks();
   paintCard();
@@ -596,33 +619,41 @@ function paintState() {
   paintComposer();
 }
 
-const SIDE_TABS = { steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notekinds: 'notes',
-  notepads: 'rules', skills: 'skills', builtin: 'skills' };
+const SIDE_TABS = { chats: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notes: 'notes',
+  notepads: 'rules', skills: 'skills', bundled: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
-const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, notekinds: 0, taskdocs: 1 };
-const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };
-const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];
+const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, bundled: 3, builtin: 4, notes: 0, taskdocs: 1 };
+const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Context', rules: 'Rules', skills: 'Skills' };
+const SIDE_ORDER = ['changes', 'comments', 'secrets', 'pad', 'files', 'tasks'];
 function sideTab() {
-  const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
+  const shown = Layout.ACTIVITIES.filter((t) => t !== 'settings');
   const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
   return [shown.includes(part) ? part : shown[0], shown];
 }
-const showSideTab = (tab) => {
-  if (tab === 'chat' && !chatShown()) showChat();
-  else setLayout(Layout.pick(S.layout, tab));
-};
+const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
-const showChat = () => setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB));
+const sessionsRun = () => !!S.opening || (S.team?.chats || []).length > 0;
+const withChat = (l) => (sessionsRun() ? Layout.open(l, CHAT_TAB) : l);
+const showChat = () => setLayout(withChat({ ...S.layout, activity: 'chat', sideOpen: true }));
+const showChatBeside = () => sessionsRun() && setLayout(Layout.placeBeside(S.layout, CHAT_TAB));
+function syncChatTab() {
+  const ran = S.sessionsRan, running = sessionsRun(), g = Layout.groupOf(S.layout, CHAT_TAB.key);
+  S.sessionsRan = running;
+  paintNoSession();
+  if (TORN) return;
+  if (!running && g) setLayout(Layout.close(S.layout, g.id, CHAT_TAB.key));
+  else if (running && !g && (ran === false || (ran === undefined && !S.layout.groups.some((x) => x.tabs.length)))) setLayout(withChat(S.layout));
+}
 
 function paintSideBar() {
-  const order = S.st.side_bar || [], [tab, shown] = sideTab();
+  const [tab, shown] = sideTab();
   paintRail(tab, shown);
+  $('#side').dataset.tab = tab;
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
   if (paintSideBar.tab && paintSideBar.tab !== tab) M3.motion.fadeIn($('#side-scroll'));
   paintSideBar.tab = tab;
-  const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
-  const steps = !!stepList();
-  const place = (name) => (steps && name === 'team' ? -1 : name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
+  const at = (n) => (SIDE_ORDER.includes(n) ? SIDE_ORDER.indexOf(n) * 10 + 5 : -1);
+  const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
   document.querySelectorAll('#side .group[data-group]').forEach((g) => {
     const name = g.dataset.group.split(':')[0], at = place(name);
     g.classList.toggle('off', at < 0);
@@ -636,14 +667,15 @@ function paintSideBar() {
   $('#side').classList.toggle('solo', !!solo);
   const [first] = Panes.paint(groups.sort((a, b) => a.style.order - b.style.order), tab);
   document.querySelectorAll('#side .group[data-group]').forEach((g) => g.classList.toggle('first', g === first));
-  $('#side').classList.toggle('empty', !order.length);
 }
 
 function setLayout(next) {
   next = Layout.tidy(next);
   S.layout = next;
+  if (TORN && !next.groups.some((g) => g.tabs.length)) return api.win('close');
   prefs.layout = { ...prefs.layout, [S.info.issue]: next };
   savePrefs();
+  M3.hideTooltip();
   applyLayout();
 }
 let shownAs = '';
@@ -662,8 +694,12 @@ function applyLayout() {
   S.role = shown?.role ?? null;
   syncTerms();
   markCurrent();
+  paintWaitingDocs();
   if (S.st) paintSideBar();
+  refreshShownTree();
   readChat();
+  Unread.paint();
+  Trail.visit();
   const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
@@ -673,7 +709,6 @@ function applyLayout() {
 function viewChanged(was, peekMoved) {
   if (!['ok', 'info'].includes(S.statusKind) && STATUS_ROLE[S.statusKind] !== 'fail') status('');
   if (was !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();
-  if (!chatShown() && S.stepShown != null) { S.stepShown = null; paintStep(); }
   markCurrent();
   if (peekMoved) peekChanged();
   paintPrompt();
@@ -698,59 +733,193 @@ function sideWidth(w) {
 }
 
 function paintCards() {
-  const team = S.team.team, states = Object.values(team).map((m) => m.state);
-  const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
-  S.working = working;
+  S.working = (S.team.chats || []).some((c) => c.state === 'working');
   paintChatBadge();
-  foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);
-  const bin = (name, what, card) => (S.teamAsk === name
-    ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
-    : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
-  keyed($('#grp-team'), [team, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
-    h('div', { class: 'member-line' },
-      m.helpers.length ? M3.pressMorph(h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` })) : h('span', { class: 'twist none' }),
-      ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(M3.pressMorph(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
-        h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role }))))),
-    h('div', { class: 'member-kids' },
-      m.helpers.map((x, i) => h('div', { class: 'row helper' },
-        h('span', { class: `dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }),
-        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` })))))), true);
 }
 
-function paintLinks() {
-  const sections = Object.fromEntries(S.team.links), of = (name) => sections[name] || [];
-  const one = Object.keys(S.team.team).length === 1;
-  const named = (text, url) => (url ? link(text, url) : h('span', { class: 'none', text }));
-  keyed($('#links-panel'), S.team.links, () => [iconBtn('close', { class: 'icon-btn close', onclick: () => toggleLinks(false) }, 'Close the links (Esc)'),
-  ...S.team.links.filter(([, items]) => items.length).flatMap(([name, items]) => [
-    h('div', { class: 'section-label', text: name[0] + name.slice(1).toLowerCase() }),
-    items.map(([l, u, up]) => h('div', { class: 'link-row' },
-      up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? 'up' : 'down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
-  ])]);
-  const any = S.team.links.some(([, items]) => items.length);
-  $('#statusbar').classList.toggle('no-links', !any);
-  if (!any) toggleLinks(false);
+const chatOf = (it) => { const n = it.type === 'you' || it.type === 'comment' ? it.to : it.from; return /^chat\d+$/.test(n || '') ? n : null; };
+const SESSION_GROUPS = [['needs_you', 'Needs you'], ['review', 'Ready to review'], ['working', 'Working'], ['done', 'Done']];
+const inGroups = (list) => SESSION_GROUPS.map(([id, label]) => [id, label, list.filter((s) => s.group === id)]).filter(([, , rows]) => rows.length);
+const CARD_WORDS = { implement: 'plan card', commit: 'commit card', push: 'push card', 'pull-request': 'pull request card', 'pull-request-edit': 'pull request card',
+  waiver: 'waiver card', 'secret-use': 'secret card', 'lint-rule': 'rule card', 'risky-command': 'risky command card' };
+function waitsFor(c) {
+  const mine = (by) => String(by || '').replace(/^agent:/, '') === c.name;
+  const card = waitingCards().find((x) => mine(x.by));
+  if (card) return CARD_WORDS[card.kind] || 'card';
+  if (DOCK.asks.some((x) => mine(x.by)) || Object.values(S.st?.asks || {}).some((q) => q.from === c.name)) return 'question';
+  return c.state === 'waiting' ? 'prompt' : c.state === 'unknown' ? 'not known' : 'your turn';
 }
-
-function paintNow() {
-  const team = S.team?.team || {};
-  const names = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role, m]) => m.label || `the ${role}`);
-  const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
-    said = listed ? `${capital(listed)} ${names.length > 1 ? 'are' : 'is'} working` : '';
-  if ($('#working-text').textContent !== said) $('#working-text').textContent = said;
+const rowWhy = (c) => { const [done, total] = c.checks || [0, 0];
+  if (stateOf(c) === 'resuming') return ['info', 'resuming'];
+  if (c.state === 'stopped' && c.group !== 'done') return ['warn', 'stopped'];
+  if (c.group === 'needs_you') return ['warn', waitsFor(c)];
+  if (c.group === 'review') return ['info', c.handed ? 'handoff' : 'checks done'];
+  return total > 0 ? [null, `${done} of ${total}`, `${done} of ${plural(total, 'goal check')} done`] : null; };
+const SEEN_WAITING = { names: null };
+function popWaiting(c, mark) {
+  if (mark && c.state === 'waiting' && SEEN_WAITING.names && !SEEN_WAITING.names.has(c.name)) M3.motion.pop(mark);
+  return mark;
+}
+function chatRow(c) {
+  const on = S.chatWith === c.name, [role, words, tip] = rowWhy(c) || [];
+  const ink = on ? (c.type === 'setup' ? 'text-on-primary-container' : 'text-on-secondary-container') : c.group === 'done' ? 'text-on-surface-variant' : 'text-on-surface';
+  const setup = c.type === 'setup';
+  return h('div', { role: 'listitem', draggable: 'true', 'data-chat': c.name, 'data-area': setup ? 'setup' : null, tabindex: '0', 'aria-current': on ? 'true' : null,
+    class: `group/row state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-medium pl-3 pr-1 text-left font-sans${on ? (setup ? ' bg-primary-container' : ' bg-secondary-container') : ''}` },
+  M3.icon(c.icon, { size: 18, cls: setup ? 'text-primary' : on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
+  h('span', { class: `min-w-0 flex-1 truncate text-label-large ${ink}`, text: c.ending ? `${c.label} (writing its handoff)` : c.label }),
+  popWaiting(c, M3.stateMark({ state: c.state })),
+  role ? withId(M3.statusBadge({ role, label: words, icon: null, small: true }), null, { 'data-why': c.group })
+    : words && h('span', { class: 'shrink-0 pr-2 text-label-small text-on-surface-variant', title: tip, 'data-checks': '', text: words }),
+  h('span', { class: 'hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': c.name })));
+}
+const openingRow = (label) => h('div', { role: 'status', 'data-opening': '', class: 'flex h-8 shrink-0 items-center gap-2 px-3 font-sans' },
+  M3.loadingIndicator({ size: 20, label: `Opening ${label}` }), h('span', { class: 'min-w-0 flex-1 truncate text-label-large text-on-surface-variant', text: `Opening ${label}…` }));
+function paintChats() {
+  const groups = inGroups(S.team?.chats || []), first = groups[0]?.[2][0]?.name || null;
+  if (S.team && !groups.some(([, , rows]) => rows.some((c) => c.name === S.chatWith)) && S.chatWith !== first) { S.chatWith = first; if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); } }
+  paintGoalCard();
+  Island.follow();
+  if (S.chatNaming) return;
+  const why = groups.map(([, , rows]) => rows.map(rowWhy));
+  keyed($('#grp-chats'), [S.chatWith, groups, why, S.opening], () => (S.opening || groups.length > 0) && h('div', { class: 'flex flex-col gap-0.5 px-2 pb-3' },
+    S.opening && openingRow(S.opening), groups.map(([id, label, rows]) => [h('div', { class: 'px-3 pb-0.5 pt-2 text-label-medium text-on-surface-variant', 'data-session-group': id, text: label }),
+      h('div', { role: 'list', 'aria-label': label, class: 'flex flex-col gap-0.5' }, rows.map(chatRow))])));
+  SEEN_WAITING.names = new Set((S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name));
+  if (S.layout) paintTabs();
+}
+function renameChat(name) {
+  const row = $(`#grp-chats [data-chat="${name}"]`), c = (S.team?.chats || []).find((x) => x.name === name), shown = row?.querySelector('.truncate');
+  if (!c || !shown || S.chatNaming) return;
+  S.chatNaming = name;
+  const ask = Files.nameField({ label: `Rename ${c.label}`, name: c.label, keepEmpty: true, home: row,
+    run: async (label) => { const r = await api.call('helper_rename', { name, label }); if (!r.ok) return { error: r.status }; await readTeam(); return r; },
+    end: () => { S.chatNaming = null; ask.field.replaceWith(shown); paintChats(); } });
+  shown.replaceWith(ask.field);
+  row.after(ask.said);
+  ask.start();
+}
+function pickChat(name, show = showChat) {
+  S.openingShown = false;
+  $('#page-chat > [data-loading]')?.remove();
+  S.chatWith = name;
+  paintChats();
+  if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); }
+  show();
+}
+async function pressChat(name) {
+  S.chatWith = name;
+  paintChats();
+  await M3.painted();
+  if (S.chatWith === name) pickChat(name);
+}
+const typeDefaults = (type) => ({ model: modelPick(type.model) || 'sonnet',
+  effort: STEP_EFFORTS.some(([id]) => id === type.effort) ? type.effort : 'medium', code: !!type.may_change_code });
+async function startChat(label, args) {
+  S.opening = label;
+  S.openingShown = true;
+  paintChats();
+  showChat();
+  const started = AccountRow.startChat(args).then(async (r) => { if (r.ok) await readTeam(); return r; });
+  const r = await M3.loadingOver($('#page-chat'), started, `Opening ${label}, a new Claude session…`).finally(() => { S.opening = null; });
+  syncChatTab();
+  paintChats();
+  if (r.ok && S.openingShown) pickChat(r.name);
+  return r;
+}
+async function newChat(after, parked = null) {
+  let type = null, go = null;
+  const form = h('div', { class: 'flex flex-col gap-3' }, M3.loadingBlock('Reading the session types…'));
+  const confirmed = askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false, content: [(b) => { go = b; return form; }] });
+  const [types, listed] = await Promise.all([sessionTypes(), api.call('taskdocs_list', {})]);
+  if (!types.length) { form.replaceChildren(dialogText('The session types could not be read.')); return null; }
+  const pick = { type: '', ...typeDefaults({}), after: after || '' };
+  const handoffs = (listed?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
+    .sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at)));
+  const same = handoffs.find((d) => after && (after === d.path || after.endsWith(`/${d.path}`)));
+  if (same) pick.after = same.path;
+  const starts = [['', 'Nothing: start clean'], ...(after && !same ? [[after, after.split('/').pop()]] : []), ...handoffs.map((d) => [d.path, `${d.title} · ${hm(d.updated_at || d.at)}`])];
+  const field = (key, label, options, then, placeholder) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], placeholder, onChange: (v) => { pick[key] = v; then?.(); } });
+  const name = dialogField('chat-new-name', { label: 'Name', maxlength: '40' });
+  const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
+  const model = field('model', 'Model', modelOptions()), effort = field('effort', 'Effort', STEP_EFFORTS);
+  const codeSwitch = withId(M3.switchControl({ selected: pick.code, label: 'May change code', onChange: (on) => { pick.code = on; } }), 'chat-new-code');
+  const kind = field('type', 'Type', types.map((t) => [t.id, t.name, t.icon]), () => {
+    type = types.find((t) => t.id === pick.type);
+    Object.assign(pick, typeDefaults(type));
+    model.value = pick.model;
+    effort.value = pick.effort;
+    if (codeSwitch.getAttribute('aria-checked') !== String(pick.code)) codeSwitch.click();
+    const asked = pick.type;
+    name.input.placeholder = '';
+    api.call('session_name', { type: asked }).then((r) => { if (pick.type === asked && r?.ok) name.input.placeholder = r.name; });
+    go.disabled = false;
+    go.setLabel('Start session');
+  }, 'Pick a type');
+  const code = h('div', { class: 'flex items-center gap-3' }, codeSwitch, h('span', { class: 'text-body-large text-on-surface', text: 'May change code' }));
+  form.replaceChildren(...[kind, goal, name, model, effort, code, starts.length > 1 && field('after', 'Start from', starts)].filter(Boolean));
+  if (!await confirmed) return null;
+  const label = name.input.value.trim() || name.input.placeholder;
+  const goalText = goal ? goal.input.value.trim() : '';
+  const r = await startChat(label || type.name, { model: pick.model, effort: pick.effort, type: type.id, code: pick.code ? 'on' : 'off', ...(pick.after ? { after: pick.after } : {}), ...(label ? { label } : {}),
+    ...(goalText ? { goal: goalText } : {}) });
+  if (!r.ok) return AccountRow.notStarted(r);
+  if (r.status) status(r.status, 'bad');
+  const decided = parked && await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
+  if (decided && !decided.ok) say(decided);
+  if (decided) reloadDock();
+  return null;
+}
+async function sendHandoff(anchor, it) {
+  const others = (S.team?.chats || []).filter((c) => c.name !== it.from && !c.ending);
+  const give = async (c) => { const r = await api.call('handoff_give', { name: c.name, file: it.file }); say(r); if (r.ok) pickChat(c.name); };
+  return M3.menu({ label: 'Send the handoff to', choices: true, items: [
+    { label: 'New session…', value: 'new', onClick: () => newChat(it.file) },
+    ...(others.length ? ['divider'] : []),
+    ...others.map((c) => ({ label: `${c.label}, ${sessionLook(c)[1].toLowerCase()}`, disabled: c.state === 'stopped', value: `chat:${c.name}`, onClick: () => give(c) }))] }).open(anchor);
+}
+addChatItemType('handoff', (it) => {
+  const label = it.label || it.from;
+  const open = async () => {
+    if (!tdDoc(it.doc)) { const d = await api.call('taskdocs_list', {}); if (d?.ok) TD.docs = d.docs; }
+    return tdDoc(it.doc) ? openDoc(it.doc, true) : status('The handoff is not among the docs any more.', 'bad');
+  };
+  return { el: h('div', { class: 'item handoff rounded-large bg-surface-container-low px-3 py-2', 'data-at': it.at || null, 'data-handoff': it.doc || '' },
+    M3.icon('move_up', { size: 20, cls: 'shrink-0 text-primary' }),
+    h('div', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'text-title-small text-on-surface', text: `Handoff from ${label}` }),
+      h('span', { class: 'text-body-small text-on-surface-variant', text: 'Read or edit it, then send it to a new session or a running one.' })),
+    withId(M3.button({ label: 'Open', variant: 'text', icon: 'edit_document', onClick: open }), null, { 'data-handoff-open': '' }),
+    withId(M3.button({ label: 'Send to…', variant: 'tonal', icon: 'send', onClick: (e) => sendHandoff(e.currentTarget, it) }), null, { 'data-handoff-send': '', 'aria-haspopup': 'menu' })) };
+});
+async function endChat(name) {
+  const c = (S.team?.chats || []).find((x) => x.name === name);
+  if (!c) return;
+  let write = true;
+  const box = M3.checkbox({ checked: true, label: 'Write the handoff before ending', onChange: (v) => { write = v; } });
+  if (!await askYes({ icon: 'logout', headline: `End "${c.label}"?`, hook: 'chat-end', yes: 'End session',
+    body: `The session ends for good and is not brought back. Its handoff is written to ${c.handoff}, which you can give to another session.`,
+    content: [() => h('label', { class: 'flex cursor-pointer items-center gap-2 text-body-medium text-on-surface' }, box, 'Write the handoff before ending')] })) return;
+  say(await api.call('helper_end', { name, handoff: write }));
+  readTeam();
+}
+async function sessionToSend() {
+  const chats = S.team?.chats || [];
+  if (!chats.length) { status('Start a session with + in Sessions first.', 'bad'); return null; }
+  if (S.chatWith && Layout.groupOf(S.layout, 'chat')) return S.chatWith;
+  return pickOne({ headline: 'Send it to which session?', hook: 'session-pick', items: chats.map((c) => ({ id: c.name, label: c.label, icon: 'chat_bubble' })) });
 }
 
 function paintTeam() {
   paintNow();
-  Statusbar.paint();
-  Settings.sessionsChanged();
+  Statusbar.paintBar();
   paintUnanswered();
+  const names = JSON.stringify(S.team?.names ?? null);
+  if (names !== S.namesKey) { S.namesKey = names; paintTaskDocs(); }
   const changed = JSON.stringify(S.team?.changes ?? null);
-  if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refreshCached(); }
+  if (changed !== S.changedKey) { S.changedKey = changed; S.treeAllDue = true; refreshShownTree(); Scm.refreshCached(); }
   if (S.st) paintSideBar();
   paintCards();
-  if (S.st) { paintPlan(); paintTicks(); }
-  paintLinks();
+  if (S.st) { paintTicks(); paintCard(); }
   paintTop();
   markCurrent();
   syncPeekTabs();
@@ -767,15 +936,9 @@ function markCurrent() {
 const dropStalePick = () => { if (!document.querySelector('.sg-box') && typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete('sg-pick'); };
 addEventListener('pointerdown', () => setTimeout(dropStalePick));
 
-function secretMark(shared) {
-  const s = h('span', { class: 'mark', 'data-kind': shared ? 'shared' : 'own', 'aria-hidden': 'true' });
-  s.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">${shared
-    ? '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2.4 2-2.4 10 0 12M8 2c2.4 2 2.4 10 0 12"/>'
-    : '<circle cx="4.8" cy="8" r="3.3"/><path d="M8.1 8h6.6M11.4 8v3M14.4 8v2.2"/>'}</svg>`;
-  return s;
-}
+const secretKey = (s) => `${s.shared ? 'all' : 'one'}:${s.name}`;
 
-const SECRET_LOOK = { saved: ['success', 'present'], missing: ['warn', 'missing'], expired: ['fail', 'expired'] };
+const SECRET_LOOK = { missing: ['warn', 'missing'], expired: ['fail', 'expired'] };
 async function paintSecrets() {
   const [list, st] = await Promise.all([api.secrets(), api.call('secrets_status', {}).catch(() => null)]);
   const state = Object.fromEntries((st?.ok ? st.secrets : []).map((s) => [s.name, s.status]));
@@ -783,72 +946,64 @@ async function paintSecrets() {
   const rows = [...list, ...missing], look = (n) => SECRET_LOOK[state[n]];
   foldSum('secrets', list.length ? `${list.length} saved` : '', true, list.length);
   S.secretList = list;
-  const fresh = keyed($('#grp-secrets'), [rows, state, S.secretFor ?? null], () => [rows.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}` },
-    secretMark(s.shared), M3.pressMorph(h('button', { type: 'button', class: 'grow cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-code text-on-surface', text: s.name,
-      'aria-label': `${s.missing ? 'Add' : 'Replace'} ${s.name}`, onclick: () => openSecretForm(s.name) })),
+  keyed($('#grp-secrets'), [rows, state], () => rows.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}${s.missing ? ' missing' : ''}`, title: `Sessions use it as $${s.name}`, 'data-key': s.missing ? null : secretKey(s) },
+    M3.icon(s.missing ? 'key_off' : 'key', { size: 16, cls: 'mark' }), M3.pressMorph(h('button', { type: 'button', class: `grow cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-code ${s.missing ? 'text-on-surface-variant' : 'text-on-surface'}`, text: s.name,
+      'aria-label': `${s.missing ? 'Add' : 'Replace'} ${s.name}`, onclick: () => openSecretForm(s) })),
     look(s.name) && M3.statusBadge({ role: look(s.name)[0], label: look(s.name)[1], icon: null, small: true }),
-    !s.missing && iconBtn('eye', { 'data-view': `${s.shared ? 'all' : 'one'}:${s.name}` }, `Show ${s.name}`))),
-  S.secretFor != null && secretSmallForm(rows.find((s) => s.name === S.secretFor))]);
-  if (fresh && S.secretFor != null) $('#secret-small-name, #secret-small-value').focus();
+    s.shared && M3.tooltip(withId(M3.icon('public', { size: 16, cls: 'mark every-task' }), null, { role: 'img', 'aria-label': 'For every task' }), 'For every task'))));
 }
 
-function openSecretForm(name) {
-  S.secretFor = S.secretFor === name ? null : name;
-  paintSecrets();
+function sealSecret(row, from) {
+  if (!row) return;
+  const dots = h('span', { class: 'shrink-0 font-mono text-code text-on-surface-variant', 'aria-hidden': 'true', text: '••••••••' });
+  row.querySelector('button.grow').after(dots);
+  M3.motion.into(from, row);
+  M3.motion.keyIn(row.querySelector('.mark'));
+  M3.motion.foldAway(dots);
 }
 
-function secretSmallForm(row) {
-  const adding = !row, close = () => openSecretForm(S.secretFor);
-  const name = adding && M3.textField({ label: 'Name', mono: true, onInput: () => ready() });
-  const value = M3.textField({ label: 'Value', mono: true, onInput: () => ready() });
-  if (name) { name.input.id = 'secret-small-name'; name.classList.add('flex-1'); }
-  value.input.id = 'secret-small-value';
-  value.input.type = 'password';
-  value.input.autocomplete = 'off';
-  const save = M3.button({ label: adding || row.missing ? 'Add' : 'Replace', type: 'submit', size: 32, disabled: true });
-  const ready = () => { save.disabled = !(value.input.value && (!name || name.input.value.trim())); };
-  return h('form', { class: 'mx-2 mt-1 flex flex-col gap-2 rounded-large bg-surface-container p-2.5', autocomplete: 'off',
-    onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } },
-    onsubmit: async (e) => {
-      e.preventDefault();
-      const n = adding ? name.input.value.trim() : row.name;
-      const r = await api.saveSecret(n, value.input.value, !!row?.shared);
-      if (r.error) return status(r.error, 'bad');
-      S.secretFor = null;
-      status(`Saved ${n}.`, 'ok');
-      paintSecrets();
-    } },
-  h('div', { class: 'flex items-center gap-1.5' }, name || h('span', { class: 'flex min-w-0 flex-1 items-center gap-2 rounded-medium border border-dashed border-outline-variant px-3 py-1.5 font-mono text-code text-on-surface-variant' },
-    M3.icon('lock', { size: 16 }), h('span', { class: 'truncate', text: row.name })), M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: close })),
-  value, h('div', { class: 'flex justify-end' }, save));
-}
-
-function openSecret(key) {
-  const s = S.secretList.find((x) => `${x.shared ? 'all' : 'one'}:${x.name}` === key);
-  if (!s) return;
-  $('#sv-name').textContent = s.name;
-  $('#secret-view').hidden = false;
-  const peek = s.hint ? `${s.hint}••••` : s.stuck ? 'could not be moved to the keyring (gpg could not unlock it)' : 'no preview';
-  $('#sv-facts').replaceChildren(h('dt', { text: 'Value' }), h('dd', { 'data-peek': '', text: peek }),
-    h('dt', { text: 'For' }), h('dd', { text: s.shared ? 'every task' : 'this task' }), h('dt', { text: 'Saved' }), h('dd', { text: hm(s.saved) }));
-  const btn = (sv, text, onclick, danger) => withId(M3.button({ label: text, variant: danger ? 'error' : 'outlined', onClick: onclick }), null, { 'data-sv': sv });
-  const paint = (asking) => {
-    $('#sv-buttons').replaceChildren(...(asking
-      ? [h('span', { class: 'ask', text: s.shared ? `Delete ${s.name} for every task?` : `Delete ${s.name}?` }), btn('keep', 'Cancel', () => paint(false)), btn('remove', 'Yes, delete', () => deleteSecret(s), true)]
-      : [btn('ask', 'Delete', () => paint(true), true)]));
-    (asking ? $('#sv-buttons [data-sv="keep"]') : $('#sv-close')).focus();
+function openSecretForm(row) {
+  const said = dialogError('secret-error'), changed = () => { said.textContent = ''; uses.textContent = `Sessions use it as $${row?.name || name.input.value.trim() || 'NAME'}`; ready(); };
+  const name = !row && dialogField('secret-name', { label: 'Name', mono: true, onInput: changed });
+  const uses = h('p', { class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', id: 'secret-uses' });
+  const value = dialogField('secret-value', { label: 'Value', mono: true, onInput: changed });
+  Object.assign(value.input, { type: 'password', autocomplete: 'off' });
+  let every = false;
+  const scope = (!row || row.missing) && withId(M3.connectedGroup({ label: 'For', selected: 'one', options: [{ id: 'one', label: 'This task' }, { id: 'all', label: 'Every task' }], onChange: (id) => { every = id === 'all'; } }), 'secret-shared');
+  const save = withId(M3.button({ label: row && !row.missing ? 'Replace' : 'Add', disabled: true, onClick: () => submit() }), 'secret-save');
+  const drop = row && !row.missing && withId(M3.button({ label: 'Delete', variant: 'error', onClick: () => { d.closeDialog(); askDeleteSecret(row); } }), 'secret-delete', { class: 'mr-auto' });
+  const ready = () => { save.disabled = !(value.input.value && (row || name.input.value.trim())); };
+  const submit = async () => {
+    const n = row ? row.name : name.input.value.trim();
+    save.disabled = true;
+    const r = await api.saveSecret(n, value.input.value, row && !row.missing ? !!row.shared : every);
+    if (r.error) { said.textContent = r.error; ready(); return; }
+    const from = d.panel.getBoundingClientRect();
+    d.closeDialog();
+    status(`Saved ${n}.`, 'ok');
+    await paintSecrets();
+    sealSecret($(`#grp-secrets [data-key="${CSS.escape(secretKey({ name: n, shared: row && !row.missing ? !!row.shared : every }))}"]`), from);
   };
-  paint(false);
+  const d = M3.dialog({ icon: 'key', headline: row ? `${row.missing ? 'Add' : 'Replace'} ${row.name}` : 'Add a secret', onClose: () => d.remove(),
+    actions: [drop, M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), save].filter(Boolean) });
+  changed();
+  d.panel.lastChild.before(h('div', { class: 'flex flex-col gap-3' }, name, name && uses, value, !name && uses,
+    scope && h('div', { class: 'flex flex-col gap-1.5 text-label-medium text-on-surface-variant' }, 'For', scope), said));
+  d.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); save.click(); } });
+  withId(d.panel, 'secret-box');
+  d.openDialog();
+  (name || value).input.focus();
 }
 
-function toggleSecretView(show) {
-  $('#secret-view').hidden = !show;
-  if (!show) $('#sv-facts').replaceChildren();
+async function askDeleteSecret(s) {
+  const yes = await M3.choose({ icon: 'delete', headline: `Delete ${s.name}?`,
+    body: `Used by ${s.shared ? 'every task' : 'this task'}.${s.stuck ? ' It could not be moved to the keyring.' : ''}`,
+    choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Delete', variant: 'error', value: true }] });
+  if (yes) await deleteSecret(s);
 }
 
 async function deleteSecret(s) {
   await api.removeSecret(s.name, s.shared);
-  toggleSecretView(false);
   status(`Deleted the secret ${s.name}${s.shared ? ' for every task' : ''}.`, 'ok');
   return paintSecrets();
 }
@@ -858,106 +1013,8 @@ const dialogField = (id, options) => {
   f.input.id = id;
   return f;
 };
-const dialogHead = (glyph, title, line) => h('div', { class: 'flex flex-col gap-2' }, M3.dialogHeader({ icon: glyph, headline: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }));
 const dialogDropdown = (id, options) => withId(M3.dropdown({ variant: 'filled', ...options }), id);
 const dialogError = (id) => h('div', { id, role: 'alert', class: 'text-body-small text-error empty:hidden' });
-const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2 flex justify-end gap-2' },
-  withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));
-
-function secretForm() {
-  const error = dialogError('secret-error'), quiet = () => { error.textContent = ''; };
-  const name = dialogField('secret-name', { label: 'Name', placeholder: 'ACCESS_TOKEN', mono: true, onInput: quiet });
-  const value = dialogField('secret-value', { label: 'Value', placeholder: 'paste it here', mono: true, onInput: quiet });
-  value.input.type = 'password';
-  const eye = withId(M3.iconButton({ icon: 'visibility_off', label: 'Show or hide the value', toggle: true, onClick: () => {
-    const shown = eye.getAttribute('aria-pressed') === 'true';
-    value.input.type = shown ? 'text' : 'password';
-    eye.querySelector('.icon').textContent = shown ? 'visibility' : 'visibility_off';
-  } }), 'secret-show');
-  value.append(eye);
-  return h('form', { id: 'secret-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Save a secret', autocomplete: 'off', onsubmit: saveSecret },
-    dialogHead('lock', 'Save a secret for this task', 'Saved encrypted here; never shown again'),
-    name, h('div', { class: 'flex flex-col gap-1' }, value, h('span', { class: 'px-4 text-body-small text-on-surface-variant', text: 'Pasted value stays hidden' })),
-    h('label', { class: 'flex cursor-pointer items-center gap-2 text-body-medium text-on-surface' }, withId(M3.checkbox({ label: 'For every task, not only this one' }), 'secret-shared'), 'For every task, not only this one'),
-    error, dialogButtons('secret', () => toggleSecret(false), 'Save'));
-}
-
-function toggleSecret(show) {
-  $('#secret').hidden = !show;
-  $('#secret').replaceChildren(...(show ? [secretForm()] : []));
-  return (show ? $('#secret-name') : msg).focus();
-}
-
-async function saveSecret(e) {
-  e.preventDefault();
-  const name = $('#secret-name').value.trim(), shared = $('#secret-shared').getAttribute('aria-checked') === 'true';
-  const r = await api.saveSecret(name, $('#secret-value').value, shared);
-  if (r.error) { $('#secret-error').textContent = r.error; return; }
-  toggleSecret(false);
-  status(`Saved ${name}.`, 'ok');
-  paintSecrets();
-}
-
-const BASES = { readonly: 'Read and report', tester: 'Test', builder: 'Change code (after your approval)' };
-const BASE_SAYS = {
-  readonly: 'Reads only; changes no code',
-  tester: 'Runs the tests; changes no code',
-  builder: 'Works like the builder, beside it',
-};
-function memberForm() {
-  const error = dialogError('member-error'), count = h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: '0/11' });
-  const name = dialogField('member-name', { label: 'Name', placeholder: 'docs', maxlength: '11', onInput: (v) => {
-    const clean = v.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (v !== clean) name.input.value = clean;
-    count.textContent = `${clean.length}/11`;
-    error.textContent = '';
-  } });
-  name.append(count);
-  const says = h('p', { id: 'member-base-says', class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: BASE_SAYS.readonly });
-  const base = dialogDropdown('member-base', { label: 'Allowed to', options: Object.entries(BASES), value: 'readonly', onChange: (v) => { says.textContent = BASE_SAYS[v]; } });
-  const model = dialogDropdown('member-model', { label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], value: 'sonnet' });
-  const role = dialogField('member-role', { label: 'Its job, in your words', rows: 5, maxlength: '4000', placeholder: 'What this member is for', onInput: () => { error.textContent = ''; } });
-  return h('form', { id: 'member-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'New team member', autocomplete: 'off', novalidate: true, onsubmit: addMember },
-    dialogHead('person_add', 'New team member', 'This task only; reports to the coordinator'),
-    name, h('div', { class: 'flex gap-2' }, withId(base, null, { class: 'flex-1' }), model), says, role,
-    error, dialogButtons('member', () => toggleMember(false), 'Add member'));
-}
-
-function toggleMember(show) {
-  $('#member').hidden = !show;
-  $('#member').replaceChildren(...(show ? [memberForm()] : []));
-  return (show ? $('#member-name') : msg).focus();
-}
-
-async function addMember(e) {
-  e.preventDefault();
-  const name = $('#member-name').value.trim(), text = $('#member-role').value;
-  const taken = Object.keys(S.team?.team || {});
-  const wrong = !/^[a-z][a-z0-9]{0,10}$/.test(name) ? 'A name is 1 to 11 small letters and digits, starting with a letter.'
-    : taken.includes(name) ? `${name} is taken in this task; pick another name.`
-      : !text.trim() ? 'Say what this member is for.' : '';
-  $('#member-error').textContent = wrong;
-  if (wrong) return;
-  $('#member-save').disabled = true;
-  const r = await api.addMember(name, $('#member-base').value, $('#member-model').value, text);
-  $('#member-save').disabled = false;
-  if (!r.ok) { $('#member-error').textContent = r.status; return; }
-  toggleMember(false);
-  status(`Added ${name} to the team. The coordinator was told.`, 'ok');
-  refreshTeam();
-}
-
-async function removeFromTeam(name) {
-  const r = await api.removeFromTeam(name);
-  if (!r.ok) { paintCards(); return status(`Not deleted: ${r.status}`, 'bad'); }
-  status(`Deleted ${name} from the team.`, 'ok');
-  return refreshTeam();
-}
-
-async function onSecretsClick(e) {
-  const d = e.target.closest('button')?.dataset || {};
-  if (d.view) openSecret(d.view);
-}
 
 const VIEWS = {
   chat: { scroll: '#chat', find: () => S.finds.chat },
@@ -972,16 +1029,25 @@ function go(view, { role = null } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
   else if (view === 'peek') openSession(role);
-  else setLayout(Layout.open(S.layout, CHAT_TAB));
+  else setLayout(withChat(S.layout));
   return true;
 }
 const back = () => go('chat');
 
-async function filesLevel(sub) {
-  const r = await api.call('files_list', { sub, compact: prefs.compactFolders });
+function refreshTree() {
+  if (!S.filesTree || !(S.treeAllDue || S.treeDue.size)) return;
+  const paths = S.treeAllDue ? undefined : [...S.treeDue];
+  S.treeAllDue = false;
+  S.treeDue.clear();
+  S.filesTree.refresh(paths);
+}
+const refreshShownTree = () => $('#grp-files').checkVisibility() && refreshTree();
+
+async function filesLevel(sub, first = false) {
+  const r = await api.call('files_list', { sub, compact: prefs.compactFolders, first });
   if (!sub) Panes.said('files', r.error);
   if (r.error) throw new Error(r.error);
-  return r.entries;
+  return r;
 }
 
 function held(kind) {
@@ -1045,28 +1111,7 @@ function closeEditor() {
 
 const toggleSide = (show) => setLayout({ ...S.layout, sideOpen: show ?? !S.layout.sideOpen });
 
-function toggleLinks(show) {
-  S.linksOpen = show ?? !S.linksOpen;
-  $('#links-panel').hidden = !S.linksOpen;
-}
-
-function toggleHelp(show) {
-  const box = $('#help');
-  box.hidden = !(show ?? box.hidden);
-  keyed($('#help-box'), 'help', () => [h('h2', { text: 'ai_sloth · keys' }), iconBtn('close', { class: 'icon-btn dlg-x' }, 'Close (Esc)'), KEYS.map(([k, d]) => [h('div', { class: 'k', text: k }), h('div', { class: 'd', text: d })])]);
-  (box.hidden ? msg : $('#help-box')).focus();
-}
-
-function showPicture(url) {
-  if (!url) return;
-  $('#viewer img').src = url;
-  $('#viewer img').hidden = false;
-  $('#viewer-box').replaceChildren();
-  $('#viewer').hidden = false;
-}
-
 function showChart(box) {
-  $('#viewer img').hidden = true;
   $('#viewer-box').replaceChildren(...[...box.children].map((el) => el.cloneNode(true)));
   $('#viewer').hidden = false;
 }
@@ -1074,16 +1119,17 @@ function showChart(box) {
 function waitingItems() {
   const lightRow = (find, head = (r) => r.head) => () => { back(); const row = find(); if (row) lightUp(head(row), 'start'); };
   return [
-    ...waitingPerms().map((p) => ({ key: `perm:${p.id}`, perm: p, glyph: 'key', role: 'warn', title: `${p.role} asks permission`, detail: p.what,
+    ...waitingPerms().map((p) => ({ key: `perm:${p.id}`, perm: p, glyph: 'key', role: 'warn', title: `${roleName(p.role)} asks permission`, detail: p.what,
       go: lightRow(() => S.rows.find((r) => r.permRow && r.it.id === p.id), (r) => r.permRow.head) })),
     ...(S.st?.waiting || []).map((q) => ({ key: `Q${q}`, glyph: 'help', role: 'warn', title: `Question ${q}`, detail: S.st.asks[q]?.question || '',
+      chat: chatOf(S.st.items.findLast((it) => it.q === q) || {}),
       go: () => {
         lightRow(() => [...S.rows].reverse().find((r) => r.head && r.it.q === q))();
-        if (!document.querySelector(`#items .answer-form[data-q="${q}"]`)) answerInBox(q);
+        if (!document.querySelector(`.answer-form[data-q="${q}"]`)) answerInBox(q);
       } })),
     ...waitingCards().map((c) => ({ key: `card:${c.id}.${c.version}`, glyph: 'task_alt', role: 'info', title: `Approval card ${c.id}`, detail: c.title || '',
       go: lightRow(() => S.rows.find((r) => r.cardRow && r.it.card === c.id && r.it.version === c.version), (r) => r.cardRow.head) })),
-    ...rolesAtPrompt().map((r) => ({ key: `prompt:${r}`, glyph: 'hourglass_top', role: 'warn', title: `The ${r} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),
+    ...rolesAtPrompt().map((r) => ({ key: `prompt:${r}`, glyph: 'hourglass_top', role: 'warn', title: `${roleName(r)} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),
   ];
 }
 
@@ -1098,7 +1144,7 @@ function page(way) {
   box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
-const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
+const overlay = () => (!$('#viewer').hidden ? $('#viewer') : null);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -1130,6 +1176,12 @@ function focusGroup(n) {
   if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
 }
 const showSidePart = (activity) => setLayout({ ...S.layout, activity, sideOpen: true });
+function refreshHere() {
+  if (activeTab()?.kind === 'board') return Panes.reload('tasks');
+  const b = [...document.querySelectorAll('#side :is([data-refresh], [data-reloads])')].find((x) => x.getClientRects().length);
+  if (b?.dataset.reloads) return Panes.reload(b.dataset.reloads);
+  return b ? b.click() : false;
+}
 
 function onKey(e) {
   if (document.querySelector('dialog[open]')) return null;
@@ -1137,19 +1189,11 @@ function onKey(e) {
   if (over && e.key === 'Tab') return keepTabInside(e, over);
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value, bound = commandOf(e);
-  if (bound && (!over || bound[2] === 'help') && bound[3]() !== false) return e.preventDefault();
+  if (bound && !over && bound[3]() !== false) return e.preventDefault();
   if (e.key === 'Escape') {
     if (!$('#task-quick').hidden) toggleTaskQuick(false);
-    else if (!$('#tasks').hidden) toggleTasks(false);
-    else if (!$('#secret').hidden) toggleSecret(false);
-    else if (!$('#member').hidden) toggleMember(false);
-    else if (!$('#secret-view').hidden) toggleSecretView(false);
-    else if (!$('#pad-box').hidden && S.view === 'pad') togglePadNew(false);
-    else if (!$('#mode').hidden) toggleMode(false);
-    else if (!$('#help').hidden) toggleHelp(false);
+    else if (S.view === 'pad-new') Tabs.close(PAD_NEW);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
-    else if (Board.isOpen()) Board.toggle(false);
-    else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else return null;
   } else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
@@ -1165,16 +1209,15 @@ function onInputKey(e, empty) {
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
-  if (empty && !modified && e.key === '?') { e.preventDefault(); toggleHelp(true); return; }
   const atHistory = S.histPos < S.history.length ? msg.value === S.history[S.histPos] : empty;
   if (atHistory && e.key === 'ArrowUp' && S.histPos > 0) {
     e.preventDefault();
     msg.value = S.history[--S.histPos];
-    grow();
+    sendReady();
   } else if (atHistory && e.key === 'ArrowDown' && S.histPos < S.history.length) {
     e.preventDefault();
     msg.value = S.history[++S.histPos] || '';
-    grow();
+    sendReady();
   }
 }
 
@@ -1192,75 +1235,61 @@ function wire() {
   });
   const pin = new ResizeObserver(() => chatShown() && (S.stick || atBottom($('#chat'))) && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
-  $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  $('#grp-team').addEventListener('click', (e) => {
-    const d = e.target.closest('[data-ask], [data-keep], [data-remove]')?.dataset;
-    if (d) {
-      S.teamAsk = d.ask ?? null;
-      paintCards();
-      return d.remove && removeFromTeam(d.remove);
-    }
-    const twist = e.target.closest('.twist');
-    if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
-    const c = e.target.closest('.card');
-    if (!c) return null;
-    return c.classList.contains('current') ? hideSession(c.dataset.role) : showPeek(c.dataset.role);
+  $('#working-wave').append(M3.wavyProgress({ label: 'Working' }));
+  $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'); if (end) endChat(end.dataset.end); });
+  M3.onPress($('#grp-chats'), (e) => { const row = e.target.closest('[data-chat]'); if (row && !e.target.closest('input, [data-end]')) pressChat(row.dataset.chat); });
+  $('#grp-chats').addEventListener('dblclick', (e) => { const row = e.target.closest('[data-chat]'); if (row && e.target.closest('.truncate')) renameChat(row.dataset.chat); });
+  $('#grp-chats').addEventListener('keydown', (e) => {
+    const row = e.target.closest?.('[data-chat]');
+    if (!row || e.target !== row) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickChat(row.dataset.chat); }
+    if (e.key === 'F2') { e.preventDefault(); renameChat(row.dataset.chat); }
   });
-  $('#grp-secrets').addEventListener('click', onSecretsClick);
-  $('#secret-add').addEventListener('click', () => openSecretForm(''));
-  $('#team-add').addEventListener('click', () => toggleMember(true));
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
-  $('#secret').addEventListener('mousedown', (e) => e.target === $('#secret') && toggleSecret(false));
-  $('#sv-close').addEventListener('click', () => toggleSecretView(false));
-  $('#secret-view').addEventListener('mousedown', (e) => e.target === $('#secret-view') && toggleSecretView(false));
   S.finds = { pad: Files.finder($('#pad-body')), chat: Files.finder($('#items')) };
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
   S.filesTree = Files.tree($('#grp-files'), {
-    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
+    load: filesLevel, onOpen: (path, e) => openFile(path, null, null, howOpened(e, 'side')), onOpenMany: openFiles, onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
-  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
+  S.filesTree.comments(openUnder);
+  api.files.onChanged((paths) => { paths.forEach((p) => S.treeDue.add(p)); refreshShownTree(); diskChanged(paths); Scm.changed(); });
   addEventListener('sloth:scm-updated', () => { refreshTeam(true); refreshDiffs(); });
-  addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));
+  addEventListener('sloth:scm-refresh-needed', () => { refreshTree(); Scm.refresh().finally(Scm.refreshed); });
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));
-  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old, .alert-cmd, button.crumb, .chip .remove):not(:disabled)');
-  $('#files-refresh').dataset.refresh = 'files';
+  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, button.crumb, .chip .remove):not(:disabled)');
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);
-  const openDirs = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
-  $('#files-collapse').addEventListener('click', () => openDirs().reverse().forEach((r) => r.click()));
-  const collapseOff = () => { const off = !openDirs().length; $('#files-collapse').disabled = off; $('#files-collapse').dataset.tip = off ? 'No folder is open: nothing to collapse' : 'Collapse all folders'; };
-  new MutationObserver(collapseOff).observe($('#grp-files'), { childList: true, subtree: true, attributeFilter: ['aria-expanded'] });
-  collapseOff();
   const follow = (e) => {
-    const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
-    if (linked) { e.preventDefault(); openLink(linked.dataset.href, linked.closest('#chat') ? howOpened(e) : null); }
+    const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]'), note = e.target.closest?.('[data-fn]');
+    if (linked) { e.preventDefault(); openLink(linked.dataset.href, howOpened(e)); }
     else if (term) { const [word, meaning] = S.st.terms[Number(term.dataset.term)]; status([h('b', { text: `${word}: ` }), meaning]); }
+    else if (note) { e.preventDefault(); footnote(note); }
   };
   document.addEventListener('click', follow);
-  document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
+  document.addEventListener('keydown', (e) => e.key === 'Enter' && (e.target.dataset?.href || e.target.dataset?.fn) && follow(e));
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
-    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) api.copy(sel);
+    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input, .monaco-editor')) api.copy(sel);
   });
 
 }
 
 async function start() {
+  api.onAsk({ leave: () => Docs.leaveOk(), rest: () => Rest.ready(), give: (gid, key) => release(gid, key) });
   S.info = await api.info();
   buildShell();
-  S.layout = Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
+  document.body.classList.toggle('torn', !!TORN);
+  S.layout = TORN ? Layout.layoutOf({ groups: [{ id: 'g1', tabs: [JSON.parse(TORN)] }] })
+    : Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
   wire();
   applyLayout();
-  try {
-    if (localStorage.getItem('sloth-open-screen') === S.info.issue) showPeek('coordinator');
-    localStorage.removeItem('sloth-open-screen');
-  } catch {}
+  Board.reopen();
+  Rest.start(S.info.restAfter);
   refreshTasks();
   let peekChangeTimer;
   const cameBack = () => {
@@ -1272,13 +1301,17 @@ async function start() {
     readChat();
     if (S.st) S.rows.forEach((r) => r.head && paintHead(r));
   };
-  S.router = Refresh.router({ run: (name) => ROUTE_RUNS[name](), shown: () => !document.hidden });
-  api.onChanged((paths) => S.router.changed(paths));
+  S.router = Refresh.router({ run: (name) => { ROUTE_RUNS[name](); if (name === 'taskdocs') repaintSessions(); }, shown: () => !document.hidden });
+  api.onChanged((paths) => { S.router.changed(paths); Island.changed(paths); });
+  api.onSaid(drawSaid);
   api.onTasksChanged(() => S.router.mark('tasks'));
-  api.onTerminalsChanged((t) => S.router.mark(t.status ? 'working' : 'terminals'));
+  api.onTerminalsChanged((t) => S.router.mark(Refresh.forTerminal(t, S.info.issue)));
   await refreshState();
   refreshTeam();
+  Statusbar.readPulls();
   syncShells();
+  if (!Rest.woke) bringSessionsBack();
+  readModels();
   paintSecrets();
   api.term.onData(() => {
     clearTimeout(peekChangeTimer);
@@ -1288,6 +1321,7 @@ async function start() {
   addEventListener('focus', cameBack);
 }
 const refreshAsking = () => { refreshTasks(); refreshState(); refreshTeam(true); };
+const refreshWorking = () => { refreshTeam(true); S.router.mark('tasks'); };
 const ROUTE_RUNS = {
   asking: refreshAsking,
   cards: () => { refreshState(); dispatchEvent(new Event('sloth:cards-changed')); },
@@ -1295,10 +1329,11 @@ const ROUTE_RUNS = {
   tasks: () => refreshTasks(),
   team: () => refreshTeam(),
   terminals: () => { syncShells(); refreshTeam(); },
-  working: () => { refreshTeam(true); refreshTasks(); },
+  working: refreshWorking,
+  stopped: refreshWorking,
   comments: () => once('comments', refreshComments),
   taskdocs: () => once('taskdocs', refreshTaskDocs),
-  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); },
+  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); repaintSessions(); paintSecrets(); },
 };
 
 window.__debug = () => ({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role,

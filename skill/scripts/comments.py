@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 HELP = """Review comments on the task's code (ai_sloth tasks): reviewers, lint and agents put findings on diff lines,
 and the user resolves, closes or assigns each one. One store, <group>/comments.jsonl: one JSON line per change, the
-latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here.
+latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here. Every write also
+keeps the comment's entity (ids.py: its id is its handle, with who made it and where) and its state in the task database.
 
 A record: {id, at, by, file, line, end_line, side, commit, text, kind, rule, severity, blocking, body, status, assignee,
 replies}. file is relative to the working folder, or doc:<slug> for a page; commit null means the working tree; text is the commented lines
@@ -28,6 +29,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards
 import disk
+import ids
+import system
 from disk import now
 
 KINDS = ("review", "lint", "info")
@@ -48,20 +51,26 @@ def records(g):
 
 
 def write(g, r):
-    fd = os.open(store(g), os.O_CREAT | os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "a") as fh:
+    fd = disk.open_unlinked(store(g), os.O_CREAT | os.O_WRONLY | os.O_APPEND)
+    with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as fh:
         cut = fh.tell() and not store(g).read_bytes().endswith(b"\n")
         fh.write(("\n" if cut else "") + json.dumps(r, ensure_ascii=False) + "\n")
+    indexed(g, lambda c: ids.comment(c, r))
     return r
+
+
+def indexed(g: Path, fn):
+    import db
+
+    def go(c):
+        with c:
+            return fn(c)
+    return db.with_task(g, go)
 
 
 def listing(g, file=None, status=None, blocking=None):
     return [r for r in records(g) if r["status"] != "deleted" and (file is None or r["file"] == file) and (status is None or r["status"] == status)
             and (blocking is None or r["blocking"] == blocking)]
-
-
-def open_blocking(g):
-    return [r for r in records(g) if r["blocking"] and r["status"] in ("open", "resolved_by_ai")]
 
 
 def lines_of(g, file, commit):
@@ -70,7 +79,7 @@ def lines_of(g, file, commit):
         slug = file[4:]
         if commit is not None or slug not in {e.get("slug") for e in task_docs.index(g)}:
             return None, f"There is no page {file} (a report, plan or document, as doc:<slug>, with no commit)."
-        return (Path(g) / "docs" / f"{slug}.md").read_text(errors="replace").splitlines(), None
+        return task_docs.file_of(g, slug).read_text(encoding="utf-8", errors="replace").splitlines(), None
     w = cards.work(g)
     if not w:
         return None, "This task names no working folder."
@@ -79,15 +88,15 @@ def lines_of(g, file, commit):
         return None, f"\"{file}\" is a path inside the task's folder, as app/src/a.ts."
     if commit is None:
         try:
-            return p.read_text(errors="replace").splitlines(), None
+            return p.read_text(encoding="utf-8", errors="replace").splitlines(), None
         except OSError:
             return None, f"There is no file {file} in the task's folder."
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", str(commit)):
         return None, "commit is a commit hash (7 to 40 hex digits), or left out for the files as they are now."
-    top = subprocess.run(["git", "-C", str(p.parent), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    top = subprocess.run(["git", "-C", str(p.parent), "rev-parse", "--show-toplevel"], capture_output=True, encoding="utf-8")
     repo = Path(top.stdout.strip() or w).resolve()
-    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{commit}^{{commit}}"], capture_output=True, text=True)
-    shown = subprocess.run(["git", "-C", str(repo), "show", f"{sha.stdout.strip()}:{p.relative_to(repo)}"], capture_output=True, text=True) \
+    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{commit}^{{commit}}"], capture_output=True, encoding="utf-8")
+    shown = subprocess.run(["git", "-C", str(repo), "show", f"{sha.stdout.strip()}:{p.relative_to(repo).as_posix()}"], capture_output=True, encoding="utf-8") \
         if not (top.returncode or sha.returncode) else None
     if shown is None or shown.returncode:
         return None, f"{file} is not in commit {commit}."
@@ -96,6 +105,7 @@ def lines_of(g, file, commit):
 
 def add(g, by, file, line, body, end_line=None, side="new", commit=None, kind="review", rule=None, severity="minor", blocking=None):
     end_line = line if end_line is None else end_line
+    file = file.replace("\\", "/") if system.WINDOWS else file
     bad = ([f"kind is one of {', '.join(KINDS)}."] if kind not in KINDS else []) + \
           ([f"severity is one of {', '.join(SEVERITIES)}."] if severity not in SEVERITIES else []) + \
           (["side is new or old."] if side not in ("new", "old") else []) + \
@@ -115,6 +125,10 @@ def add(g, by, file, line, body, end_line=None, side="new", commit=None, kind="r
                          "blocking": kind != "info" and (severity in ("blocker", "major") if blocking is None else bool(blocking)),
                          "body": str(body).strip(), "status": "open", "assignee": None, "replies": [],
                          **({"review_round": review_round(g)} if kind != "info" else {})}), None
+
+
+def reviewed(g: Path, rid: str, by: str, handles: list) -> None:
+    indexed(g, lambda c: ids.review(c, rid, by, handles, review_round(g)))
 
 
 def review_round(g: Path) -> int:
@@ -233,38 +247,51 @@ def waiting_for_chat(r: dict, role: str) -> bool:
     return waiting and (r["status"] != "deleted" or r.get("chat_change") == "withdrawn")
 
 
-def queue_for_chat(g: Path, r: dict) -> dict:
-    row, why = change(g, r["id"], lambda x: ({**x, "delivered_to": "coordinator", "delivered_at": None}, None))
+def queue_for_chat(g: Path, r: dict, to: str = "coordinator") -> dict:
+    row, why = change(g, r["id"], lambda x: ({**x, "delivered_to": to, "delivered_at": None}, None))
     if why:
         raise LookupError(why)
     return row
 
 
-def submit_user_review(g: Path, verdict: str | None) -> tuple:
+def submit_user_review(g: Path, verdict: str | None, to: str = "coordinator") -> tuple:
     import db
     if verdict not in VERDICTS:
         return None, "Pick Comment, Request changes or Approve."
     with locked(g):
         replied = [r for r in records(g) if r["status"] == "replied"]
         for r in replied:
-            write(g, {**r, "at": now(), "status": "resolved", "review": verdict, "delivered_to": "coordinator", "delivered_at": None})
+            write(g, {**r, "at": now(), "status": "resolved", "review": verdict, "delivered_to": to, "delivered_at": None})
+    if replied:
+        indexed(g, lambda c: ids.verdict(c, [r["id"] for r in replied], verdict))
     db.add_decision(g, what=f"Review: {VERDICTS[verdict]}", reason=f"{len(replied)} answered findings sent to the chat", by="user")
     return [r["id"] for r in replied], None
 
 
-def take_delivered(g: Path, role: str) -> str:
+def take_waiting(g: Path, role: str) -> list:
     if not store(g).exists():
-        return ""
+        return []
     with locked(g):
         waiting = [r for r in records(g) if waiting_for_chat(r, role)]
         for r in waiting:
             write(g, {**r, "delivered_at": now()})
-    if not waiting:
-        return ""
-    entry = {"at": now(), "from": "ai_sloth", "kind": "comments", "comments": [comment_card(r) for r in waiting]}
-    with disk.locked(Path(g) / ".inbox.lock"), open(Path(g) / "inbox.jsonl", "a") as fh:
+    return waiting
+
+
+def take_delivered(g: Path, role: str) -> str:
+    waiting = take_waiting(g, role)
+    return handed_over(g, role, waiting) if waiting else ""
+
+
+def chat_text(waiting: list) -> str:
+    return json.dumps({"kind": "comments", "comments": [comment_card(r) for r in waiting]}, ensure_ascii=False)
+
+
+def handed_over(g: Path, role: str, waiting: list) -> str:
+    entry = {"at": now(), "from": "ai_sloth", "to": role, "kind": "comments", "comments": [comment_card(r) for r in waiting]}
+    with disk.locked(Path(g) / ".inbox.lock"), open(Path(g) / "inbox.jsonl", "a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    return json.dumps({"kind": "comments", "comments": entry["comments"]}, ensure_ascii=False)
+    return chat_text(waiting)
 
 
 def from_lint(g, findings, repo):
@@ -272,33 +299,34 @@ def from_lint(g, findings, repo):
     w = cards.work(g)
     still = {(r["file"], r["line"], r["rule"]): r for r in records(g) if r["kind"] == "lint" and r["status"] in ("open", "resolved_by_ai")}
     for f in findings:
-        rel = str((Path(repo) / f["path"]).resolve().relative_to(w)) if w and cards.inside(Path(repo) / f["path"], w) else f["path"]
+        rel = (Path(repo) / f["path"]).resolve().relative_to(w).as_posix() if w and cards.inside(Path(repo) / f["path"], w) else f["path"]
         if (rel, f["lines"][0], f["rule"]) in still:
             out.append(still[(rel, f["lines"][0], f["rule"])])
             continue
-        r, why = add(g, "lint", rel, f["lines"][0], f'{f["rule"]} "{f["words"]}": {f["what"]}', end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="minor")
+        said = f'{"Warning, " if f.get("level") != "block" else ""}{f["rule"]} "{f["words"]}": {f["what"]}'
+        r, why = add(g, "lint", rel, f["lines"][0], said, end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="minor")
         out.append(r or {"problem": why, "finding": f})
     return out
 
 
 def changed(repo):
-    names = subprocess.run(["git", "-C", repo, "diff", "--name-only", "HEAD"], capture_output=True, text=True).stdout.split() + \
-        subprocess.run(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True).stdout.split()
+    names = subprocess.run(["git", "-C", repo, "diff", "--name-only", "HEAD"], capture_output=True, encoding="utf-8").stdout.split() + \
+        subprocess.run(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], capture_output=True, encoding="utf-8").stdout.split()
     return sorted(set(names))
 
 
 def lint_changed(g, only=None):
-    import rules
+    import rule_gate
     out, missing = [], []
     for repo in cards.folders(g):
         if not (Path(repo) / ".git").exists():
             continue
         for name in changed(repo):
             f = Path(repo, name)
-            if not f.is_file() or (only is not None and str(f.resolve().relative_to(cards.work(g))) not in only):
+            if not f.is_file() or (only is not None and f.resolve().relative_to(cards.work(g)).as_posix() not in only):
                 continue
-            old = subprocess.run(["git", "-C", repo, "show", f"HEAD:{name}"], capture_output=True, text=True)
-            found, miss = rules.lint_findings(repo, name, old.stdout if old.returncode == 0 else "", f.read_text(errors="replace"))
+            old = subprocess.run(["git", "-C", repo, "show", f"HEAD:{name}"], capture_output=True, encoding="utf-8")
+            found, miss = rule_gate.change_findings(g, repo, name, old.stdout if old.returncode == 0 else "", f.read_text(encoding="utf-8", errors="replace"))
             out += from_lint(g, found, repo)
             missing += [m for m in miss if m not in missing]
     return {"comments": out, "missing": missing}

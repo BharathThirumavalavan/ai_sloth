@@ -29,7 +29,13 @@
 
   const still = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+  // Reading a style makes the browser work out the whole page's styles, and a spring never changes.
+  const springs = new Map();
   function spring(name) {
+    if (!springs.has(name)) springs.set(name, readSpring(name));
+    return { ...springs.get(name) };
+  }
+  function readSpring(name) {
     const [stiffness, ratio] = getComputedStyle(document.documentElement).getPropertyValue(`--spring-${name}`).trim().split(/\s+/).map(Number);
     if (!stiffness) throw new Error(`no M3 spring --spring-${name}: is tailwind.css loaded?`);
     return { type: 'spring', stiffness, damping: 2 * ratio * Math.sqrt(stiffness), mass: 1 };
@@ -98,6 +104,18 @@
     el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
     return el;
   }
+  function onPress(el, act) {
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) act(e); });
+    el.addEventListener('click', (e) => { if (e.pointerType !== 'mouse') act(e); });
+  }
+  // A hidden window draws no frames, so the timer ends the wait there.
+  const painted = () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 50); });
+  async function answerFirst(el, work) {
+    el.dataset.state = 'pressed';
+    await painted();
+    delete el.dataset.state;
+    return work();
+  }
   const pressShapes = (selector) => document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.(selector); if (el) pressMorph(el); }, true);
 
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0px)'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' });
@@ -144,7 +162,52 @@
     run.then(stop, stop);
     setTimeout(stop, 1000);
   }
-  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight };
+  function into(from, el) {
+    const to = el?.getBoundingClientRect();
+    if (!from || !to?.width || !to.height || !moving()) return Promise.resolve();
+    el.style.transformOrigin = 'top left';
+    const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+    return animate(el, { transform: [start, 'translate(0px, 0px) scale(1, 1)'], opacity: [0.3, 1] }, 'standard-spatial-default', { opacity: 'effects-default' })
+      .then(() => { Object.assign(el.style, { transform: '', transformOrigin: '', opacity: '' }); });
+  }
+  function growFrom(from, el) {
+    const a = from?.getBoundingClientRect(), b = el?.getBoundingClientRect();
+    if (!a?.width || !b?.width || !moving()) return Promise.resolve();
+    const start = `inset(${a.top - b.top}px ${b.right - a.right}px ${b.bottom - a.bottom}px ${a.left - b.left}px round 28px)`;
+    return animate(el, { clipPath: [start, 'inset(0px 0px 0px 0px round 0px)'] }, 'standard-spatial-default').then(() => requestAnimationFrame(() => { el.style.clipPath = ''; }));
+  }
+  const keyIn = (el) => (moving() ? animate(el, { transform: ['scale(0.2) rotate(-40deg)', 'scale(1) rotate(0deg)'] }, 'spatial-fast') : Promise.resolve());
+  function foldAway(el) {
+    if (!moving()) { el.remove(); return Promise.resolve(); }
+    el.style.transformOrigin = 'left center';
+    return animate(el, { transform: ['scaleX(1)', 'scaleX(0)'], opacity: [1, 0] }, 'standard-spatial-default', { opacity: 'effects-slow' }).then(() => el.remove());
+  }
+  function burst(el, tone = 'bg-current') {
+    if (!moving() || !el?.isConnected) return;
+    const w = el.offsetWidth / 2 + 8, ht = el.offsetHeight / 2 + 8;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 2 * Math.PI, dot = h('span', { 'aria-hidden': 'true', class: `pointer-events-none absolute left-1/2 top-1/2 size-1 rounded-full ${tone}` });
+      el.append(dot);
+      animate(dot, { transform: ['translate(-50%, -50%) scale(1)', `translate(${Math.cos(a) * w - 2}px, ${Math.sin(a) * ht - 2}px) scale(0.4)`], opacity: [1, 0] }, 'standard-spatial-default', { opacity: 'effects-slow' })
+        .then(() => dot.remove(), () => dot.remove());
+    }
+  }
+  function turn(el, by = 60) {
+    if (!el || !moving()) return Promise.resolve();
+    const from = Number(el.dataset.turned || 0);
+    el.dataset.turned = String(from + by);
+    return animate(el, { rotate: [`${from}deg`, `${from + by}deg`] }, 'spatial-fast');
+  }
+  function reveal(from, change) {
+    if (!from?.isConnected || !moving() || !document.startViewTransition) { change(); return Promise.resolve(); }
+    const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const run = document.startViewTransition(change);
+    return run.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+      { duration: 500, easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-spatial-default').trim() || 'ease-out', pseudoElement: '::view-transition-new(root)' }).finished, () => {});
+  }
+  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight, into, growFrom, keyIn, foldAway, burst, turn, reveal };
 
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;
@@ -163,15 +226,30 @@
     });
   }
 
+  let hideTooltip = () => {}, touched = null;
+  for (const type of ['pointerdown', 'focusin', 'keydown']) root.addEventListener(type, (e) => { touched = e.target; }, true);
+  const opener = () => (touched?.isConnected ? touched : document.activeElement);
+  function wearArea(el, from = opener()) {
+    const at = from?.closest?.('[data-area], [data-task-area]'), area = at ? at.dataset.area || 'task' : document.body.dataset.sec;
+    if (area) el.dataset.area = area; else delete el.dataset.area;
+  }
+  function onTop(el, anchor) {
+    const full = document.fullscreenElement;
+    (anchor?.closest?.('dialog[open]') || (full?.contains(anchor) ? full : document.body)).append(el);
+    wearArea(el, anchor);
+    el.popover = 'manual';
+    el.classList.add('m3-float');
+    if (!el.matches(':popover-open')) el.showPopover();
+  }
   function tooltipEl(text) {
-    return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
+    return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 break-words rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }
   function tooltip(target, text, { side = 'below' } = {}) {
     const wired = 'tip' in target.dataset;
     target.dataset.tip = text ?? '';
     target.removeAttribute('title');
     if (wired) return target;
-    let tip = null, timer = 0;
+    let tip = null, timer = 0, gone = null;
     const show = (ms) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -179,7 +257,7 @@
         tip = tooltipEl(target.dataset.tip);
         tip.classList.add('fixed', 'z-50', 'transition-opacity', 'duration-150', 'ease-effects-fast');
         tip.style.opacity = '0';
-        document.body.append(tip);
+        onTop(tip, target);
         const r = target.getBoundingClientRect(), t = tip.getBoundingClientRect();
         if (side === 'right') {
           tip.style.left = `${r.right + 4}px`;
@@ -193,14 +271,17 @@
         }
         requestAnimationFrame(() => { if (tip) tip.style.opacity = '1'; });
         animate(tip, { transform: ['scale(0.8)', 'scale(1)'] });
+        gone = new MutationObserver(() => { if (!target.isConnected) hide(); });
+        gone.observe(document.body, { childList: true, subtree: true });
+        hideTooltip = hide;
       }, ms);
     };
-    const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; };
+    const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; gone?.disconnect(); gone = null; };
     target.addEventListener('pointerenter', () => show(500));
     target.addEventListener('focus', () => { if (target.matches(':focus-visible')) show(0); });
     for (const e of ['pointerleave', 'blur', 'pointerdown']) target.addEventListener(e, hide);
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, onPress, painted, answerFirst, pressShapes, enter, arrowTarget, onArrows, wearArea, onTop, tooltip, tooltipEl, hideTooltip: () => hideTooltip() });
 })(window);

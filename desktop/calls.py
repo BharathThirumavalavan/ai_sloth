@@ -8,19 +8,19 @@ from pathlib import Path
 import cards
 import db
 import disk
+import ids
+import parked
 import settings as SET
-import note_words as NW
 import notepad_mcp as NM
+import system
 import task_docs
-
-GROUP = Path(db.__file__).resolve().parent / "group.sh"
-WORD = re.compile(r"[a-z][a-z0-9-]{0,40}")
+from run_group import run_group
 
 
 def group_sh(issue: str, g: str | Path, args: list, timeout: int = 120) -> tuple:
     try:
-        r = subprocess.run([str(GROUP), args[0], issue, *args[1:]], capture_output=True, text=True, timeout=timeout,
-                           env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent), "AI_SLOTH_NO_WINDOW": "1"})
+        r = run_group(args[0], issue, *args[1:], timeout=timeout,
+                      env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent), "AI_SLOTH_NO_WINDOW": "1"})
     except subprocess.TimeoutExpired:
         return 124, "", f"{args[0]} did not finish in {timeout} seconds."
     return r.returncode, r.stdout, r.stderr
@@ -31,56 +31,9 @@ def last_line(*texts):
     return re.sub(r"^error: ", "", lines[-1]) if lines else ""
 
 
-def step_call(issue: str, g: str | Path, args: list, done: str) -> dict:
-    bad = [a for a in args if not isinstance(a, str) or not WORD.fullmatch(a)]
-    if bad:
-        return {"ok": False, "status": f"Not done: {bad[0]!r} is not a flow, size or step name."}
-    code, out, err = group_sh(issue, g, args)
-    if code == 0:
-        return {"ok": True, "status": last_line(out) or done}
-    return {"ok": False, "status": f"Not done: {last_line(err, out) or 'no reason given'}"}
-
-
-def step_flow(issue, g, flow, size):
-    return step_call(issue, g, ["flow", flow, size], "The flow is set and its first step started.")
-
-
-def step_start(issue, g, step):
-    return step_call(issue, g, ["step-start", step], f"Step {step} started.")
-
-
-def step_back(issue, g, to, why=""):
-    if to not in ("implement", "plan"):
-        return {"ok": False, "status": "Not done: back goes to implement or plan."}
-    if not isinstance(why, str) or not why.strip() or len(why) > 2000:
-        return {"ok": False, "status": "Not done: say why it goes back, in 2000 characters at most."}
-    code, out, err = group_sh(issue, g, ["back", to, why.strip()])
-    if code == 0:
-        return {"ok": True, "status": last_line(out)}
-    return {"ok": False, "status": f"Not done: {last_line(err, out) or 'no reason given'}"}
-
-
-def step_glance(issue, g):
-    code, out, err = group_sh(issue, g, ["glance"], 30)
-    return {"ok": True, "text": out} if code == 0 else {"ok": False, "status": last_line(err, out)}
-
-
-def build_check(issue, g, run=False):
-    if run:
-        code, out, err = group_sh(issue, g, ["build-check"], 1800)
-        if code > 1:
-            return {"ok": False, "status": f"The build check could not run: {last_line(err, out) or 'no reason given'}"}
-    try:
-        return {"ok": True, "check": json.loads((Path(g) / "build-check.json").read_text())}
-    except FileNotFoundError:
-        return {"ok": True, "check": None}
-    except ValueError:
-        return {"ok": False, "status": "build-check.json is not valid JSON; run the build check again."}
-
-
 def ask_card(f):
     try:
-        return json.loads(f.read_text())
+        return json.loads(f.read_text(encoding="utf-8"))
     except ValueError:
         return {"id": f.stem, "problem": f"{f.name} is not valid JSON."}
 
@@ -105,13 +58,50 @@ def activity_card(g, row):
     return notes[int(m[2]) - 1] if 0 < int(m[2]) <= len(notes) else None
 
 
+ENTITY = re.compile(r"(chat|terminal|review|comment|message|error|user|app|session|step_run):([\w.-]{1,80})")
+DIFF = re.compile(r"diff:([\w.-]+)/([^#@\s]+)(?:#([0-9a-f]{7,40}(?:\.\.[0-9a-f]{7,40})?))?(?:@(?:L(\d+)|h(\d+)))?")
+
+
+def diff_at(g, address):
+    m = DIFF.fullmatch(str(address))
+    repo = next((r for r in cards.folders(g) if m and Path(r).name == m[1]), None)
+    if not repo or ".." in m[2].split("/"):
+        return {"ok": False, "status": "Not opened: a diff address is diff:<repository>/<path> of this task, then optionally #<commit> or "
+                                       "#<from>..<to>, then optionally @L<line> or @h<hunk number>."}
+    return {"ok": True, "module": "diff", "diff": {"repo": system.shell_path(repo), "path": m[2], "range": m[3],
+                                                   "line": int(m[4]) if m[4] else None, "hunk": int(m[5]) if m[5] else None}}
+
+
+def entity_at(g, kind, key):
+    def read(c):
+        found = ids.read(c, kind, key)
+        if found:
+            e = ids.find(c, kind, key)["id"]
+            found["events"] = db.rows(c, "SELECT type, at, data FROM events WHERE entity = ? ORDER BY id", (e,))
+            found["findings"] = [r["handle"] for r in c.execute("SELECT handle FROM comments JOIN entities USING (id) WHERE review = ?", (e,))]
+        return found
+    found = db.with_task(g, read) if has_words(g) else None
+    if not found:
+        return {"ok": False, "status": f"There is no {kind} {key} in this task."}
+    if kind in ("comment", "review"):
+        import comments
+        records = {r["id"]: r for r in comments.records(g)}
+        found["record"], found["findings"] = records.get(found["handle"]), [records[h] for h in found["findings"] if h in records]
+    return {"ok": True, "module": kind, kind: found}
+
+
 def address_read(issue, g, address):
     if str(address).startswith("doc:"):
         doc, why = task_docs.at_address(Path(g), address)
         return {"ok": True, "module": "doc", "doc": doc} if doc else {"ok": False, "status": f"Not opened: {why}"}
+    if str(address).startswith("diff:"):
+        return diff_at(g, address)
+    if m := ENTITY.fullmatch(str(address)):
+        return entity_at(g, *m.groups())
     m = ADDRESS.fullmatch(str(address))
     if not m:
-        return {"ok": False, "status": "Not opened: this address is not decision:<id>, activity:<id> or doc:<slug>."}
+        return {"ok": False, "status": "Not opened: this address is not doc:, diff:, decision:, activity:, comment:, review:, chat:, terminal:, "
+                                       "message:, error:, user: or app: followed by its id."}
     module, rid = m.groups()
     found = [r for r in (db.list_decisions(g) if module == "decision" else db.list_activity(g)) if r["id"] == rid] if has_words(g) else []
     if not found:
@@ -119,7 +109,17 @@ def address_read(issue, g, address):
     return {"ok": True, "module": module, module: found[0], **({"card": activity_card(g, found[0])} if module == "activity" else {})}
 
 
-def hand_over(g, card, line):
+def hand_over_on_windows(g: str | Path, card: str) -> bool:
+    try:
+        system.connect(NM.answer_address(Path(g), card)).close()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def hand_over(g, card):
+    if system.WINDOWS:
+        return hand_over_on_windows(g, card)
     pipe = Path(g) / NM.ASKS / f"{card}.wait"
     try:
         fd = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
@@ -130,15 +130,14 @@ def hand_over(g, card, line):
             raise
         pipe.unlink(missing_ok=True)
         return False
-    with os.fdopen(fd, "w") as fh:
-        fh.write(line)
+    os.close(fd)
     return True
 
 
 def next_prompt(g, role, card, line):
     f = Path(g) / "comment-inbox" / f"{role}.jsonl"
     f.parent.mkdir(exist_ok=True)
-    with disk.locked(f.parent / ".lock"), f.open("a") as fh:
+    with disk.locked(f.parent / ".lock"), f.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps({"at": disk.now(), "card": card, "text": line}, ensure_ascii=False) + "\n")
 
 
@@ -148,9 +147,9 @@ def ask_answer(issue, g, card, option, typed=""):
     ok, said = NM.answer_card(Path(g), card, option, typed)
     if not ok:
         return {"ok": False, "status": f"Not answered: {said}"}
-    by = str(json.loads((Path(g) / NM.ASKS / f"{card}.json").read_text()).get("by", ""))
+    by = str(json.loads((Path(g) / NM.ASKS / f"{card}.json").read_text(encoding="utf-8")).get("by", ""))
     to, line = by.split(":", 1)[1] if by.startswith("agent:") else None, f"The user answered card {card}: {said}"
-    if hand_over(g, card, line):
+    if hand_over(g, card):
         told = f"The {to} was waiting for this answer and has it now."
     elif to:
         next_prompt(g, to, card, line)
@@ -185,26 +184,46 @@ def word_change(g, w, meaning):
     return {"ok": True, "status": f"{w} now means: {meaning}"}
 
 
+ONE_WORD = re.compile(r"[^\n\r]{1,60}")
+
+
+def word_add(g, w, meaning):
+    meaning = meaning.strip() if isinstance(meaning, str) else ""
+    if not ONE_WORD.fullmatch(w) or not meaning or len(meaning) > 500:
+        return {"ok": False, "status": "A word is 1 to 60 characters on one line; its meaning 1 to 500 characters."}
+    if any(x["word"] == w for x in db.list_words(g)):
+        return {"ok": False, "status": f"{w} is on the word list already; open it to change its meaning."}
+    db.add_word(g, word=w, meaning=meaning, by="user", state="kept")
+    db.add_change(g, "user", f"word:{w}", "create")
+    return {"ok": True, "status": f"{w} is on the word list: {meaning}"}
+
+
+def word_remove(g, w):
+    if not has_words(g) or not db.remove_word(g, w):
+        return {"ok": False, "status": f"{w} is not on the task's word list."}
+    db.add_change(g, "user", f"word:{w}", "delete")
+    return {"ok": True, "status": f"{w} is off the word list."}
+
+
 def word_do(issue, g, word, action, meaning=None):
     w = str(word).strip().lower()
+    if action == "add":
+        return word_add(g, w, meaning)
     if action == "change":
         return word_change(g, w, meaning)
-    if action not in ("keep", "drop"):
-        return {"ok": False, "status": "A waiting word is kept or dropped; any word's meaning can be changed."}
-    if not has_words(g) or w not in {r["word"] for r in db.list_words(g, "new")}:
-        return {"ok": False, "status": f"{w} is not waiting for your yes."}
-    if action == "keep":
-        db.set_word_status(g, w, "kept")
-    else:
-        db.drop_word(g, w)
-    db.add_change(g, "user", f"word:{w}", "update" if action == "keep" else "delete")
-    return {"ok": True, "status": f"{w} is on the task's word list." if action == "keep" else f"{w} is off the task's word list."}
+    if action == "delete":
+        return word_remove(g, w)
+    return {"ok": False, "status": "A word can be added, its meaning changed, or deleted."}
 
 
-def words_in(issue, g, text):
-    waiting = db.list_words(g, "new") if has_words(g) else []
-    return {"ok": True, "words": [{"word": r["word"], "meaning": r["meaning"]} for r in waiting if NW.used(r["word"], str(text)) >= 0]}
+def parked_list(issue, g):
+    return {"ok": True, "items": parked.undecided(g), "decided": parked.decided(g)}
 
 
-COMMANDS = {"step_flow": step_flow, "step_start": step_start, "step_back": step_back, "step_glance": step_glance, "build_check": build_check,
-            "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do, "words_in": words_in}
+def parked_decide(issue, g, n, text, how):
+    ok, said = parked.decide(g, n, text, how)
+    return {"ok": ok, "status": said}
+
+
+COMMANDS = {"ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
+            "parked_list": parked_list, "parked_decide": parked_decide}

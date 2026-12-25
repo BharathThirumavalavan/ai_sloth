@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
 # The engine's terminal command: every session's terminal, kept by the app's pty host. hc help lists the commands.
-. "$(dirname "$(readlink -f "$0")")/paths.sh"
-exec "$AI_SLOTH_PY" -I "$(dirname "$(readlink -f "$0")")/ptyctl.py" "$@"
+scripts="$(dirname "$(readlink -f "$0")")"
+. "$scripts/paths.sh"
+# Git Bash turns a word like /compact into a Windows path before Python sees it.
+if command -v cygpath >/dev/null; then scripts="$(cygpath -m "$scripts")"; export MSYS2_ARG_CONV_EXCL='*'; fi
+exec "$AI_SLOTH_PY" -I -X utf8 "$scripts/ptyctl.py" "$@"

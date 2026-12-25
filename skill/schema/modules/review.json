@@ -1,0 +1,15 @@
+{
+  "title": "review",
+  "description": "A reviewer's findings (table reviews); each finding is a comment whose review is this one. The summary stays in reviews.jsonl.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "round"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "round": { "type": "integer", "minimum": 1 },
+    "verdict": { "type": ["string", "null"], "enum": ["comment", "request_changes", "approve", null], "description": "The user's answer to its findings" }
+  }
+}

@@ -10,19 +10,25 @@ sessions never see them (the guard in skill/scripts/cards.py refuses them every 
 import codecs
 import fnmatch
 import hashlib
+import itertools
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skill/scripts"))
+import disk
+import group_read
+import system
+
 LIMIT = 50 * 1024 * 1024
 PREVIEW = 1024 * 1024
 MAX_LINES = 2000
+FIRST_ROWS = 50
 LEFT_OUT = {".git"}
 NOT_WALKED = {"node_modules"}
 BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"))
@@ -30,7 +36,6 @@ UTF16_BOMS = {name: bom for bom, name in BOMS[1:]}
 SECRET_FOLDERS = {".ssh", ".aws", ".gnupg"}
 SECRET_NAMES = ("*.pem", "*.key", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.gpg", "*.p12", "*.pfx", "*.jks", "*.keystore",
                 ".npmrc", ".netrc", ".pgpass", "*.tfvars", "kubeconfig")
-LOCKED_WHY = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
 ENV_NAMES = (".env*", "*.env", "env", "env.*")
 PRIVATE_FOLDERS = {"credentials"}
 PRIVATE_NAMES = ("*secret*", "*credential*")
@@ -39,22 +44,12 @@ DATA_EXT = {"", ".json", ".yml", ".yaml", ".toml", ".ini", ".txt", ".conf", ".cf
 SHOWN_ANYWAY = re.compile(r"\.(?:example|sample|template)(?:\.(?:ya?ml|json|toml|ini|conf|cfg|txt))?$")
 
 
-class Locked(ValueError):
-    pass
-
-
 class OutsideError(ValueError):
     pass
 
 
 def _why_hidden(name):
-    low = name.lower()
-    if low in LEFT_OUT:
-        return f"{name} folders are left out"
-    named = any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES) and not SHOWN_ANYWAY.search(low)
-    if low in SECRET_FOLDERS or named:
-        return LOCKED_WHY
-    return ""
+    return f"{name} folders are left out" if name.lower() in LEFT_OUT else ""
 
 
 class Changed(ValueError):
@@ -70,10 +65,17 @@ def is_private(*paths):
     for p in paths:
         parts = [x.lower() for x in PurePosixPath(p).parts]
         low = parts[-1] if parts else ""
-        named = any(fnmatch.fnmatchcase(low, n) for n in PRIVATE_NAMES) and PurePosixPath(low).suffix in DATA_EXT and not SHOWN_ANYWAY.search(low)
-        if is_env(low) or PRIVATE_FOLDERS & set(parts[:-1]) or named:
+        sample = SHOWN_ANYWAY.search(low)
+        named = any(fnmatch.fnmatchcase(low, n) for n in PRIVATE_NAMES) and PurePosixPath(low).suffix in DATA_EXT and not sample
+        key = any(fnmatch.fnmatchcase(low, n) for n in SECRET_NAMES) and not sample
+        if is_env(low) or (PRIVATE_FOLDERS | SECRET_FOLDERS) & set(parts) or named or key:
             return True
     return False
+
+
+def set_mode(fd: int, mode: int) -> None:
+    if not system.WINDOWS:
+        os.fchmod(fd, mode)
 
 
 def digest(data):
@@ -118,17 +120,18 @@ CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
 STRONGEST = "CDMRAU"
 
 
+def prefix_in_repository(real: Path) -> str | None:
+    top = next((p for p in (real, *real.parents) if (p / ".git").exists()), None)
+    if top is None:
+        return None
+    return "" if top == real else f"{real.relative_to(top).as_posix()}/"
+
+
 def git_marks(real):
-    def git(*args):
-        try:
-            r = subprocess.run(["git", "--no-optional-locks", "-C", str(real), *args], capture_output=True, timeout=60)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return r.stdout.decode("utf-8", "surrogateescape") if r.returncode == 0 else None
-    prefix = git("rev-parse", "--show-prefix")
-    raw = git("status", "--porcelain=v1", "-z", "--ignored", "-unormal", "--", ".") if prefix is not None else None
-    marks, every, it = {}, None, iter((raw or "").split("\0"))
-    prefix = (prefix or "").strip()
+    prefix = prefix_in_repository(real)
+    status = ("status", "--porcelain=v1", "-z", "--ignored=matching", "-unormal", "--", ".")
+    raw = "" if prefix is None else group_read.git(real, *status) or ""
+    marks, every, it = {}, None, iter(raw.split("\0"))
     for rec in it:
         xy, path = rec[:2], rec[3:]
         if "R" in xy or "C" in xy:
@@ -159,79 +162,123 @@ def locate(folder, rel):
     real = (root / rel).resolve()
     if real != root and root not in real.parents:
         raise OutsideError(f"{rel} is outside this folder, so it is not shown.")
-    asked = () if os.path.isabs(rel) else PurePosixPath(rel).parts
+    asked = () if os.path.isabs(rel) else PurePosixPath(system.shell_path(rel)).parts
     for part in (*asked, *real.relative_to(root).parts):
         why = _why_hidden(part)
         if why:
-            raise (ValueError if part.lower() in LEFT_OUT else Locked)(f"{rel} is not shown: {why}.")
+            raise ValueError(f"{rel} is not shown: {why}.")
     return real
 
 
 
+def locate_listed(folder: str | Path, rel: str, entry: os.DirEntry, parent: Path) -> Path:
+    if system.is_folder_link(entry):
+        return locate(folder, rel)
+    if why := _why_hidden(entry.name):
+        raise ValueError(f"{rel} is not shown: {why}.")
+    return parent / entry.name
+
+
 def _closed(entry: dict) -> bool:
-    return bool(entry.get("locked") or entry.get("outside")) or entry["name"].lower() in NOT_WALKED
+    return bool(entry.get("private") or entry.get("outside")) or entry["name"].lower() in NOT_WALKED
 
 
 def _walked(name: str) -> bool:
     return not _why_hidden(name) and name.lower() not in NOT_WALKED
 
 
+def _shown_order(is_dir: bool, name: str) -> tuple[bool, str, str]:
+    return not is_dir, name.casefold(), name
+
+
+def _in_order(found) -> list[os.DirEntry]:
+    return sorted(found, key=lambda e: _shown_order(e.is_dir(), e.name))
+
+
+def _compacted(folder, e):
+    while e["dir"] and not _closed(e):
+        try:
+            inner = list(itertools.islice(_level(folder, e["path"])[1], 2))
+        except ValueError:
+            break
+        if len(inner) != 1 or not inner[0]["dir"] or _closed(inner[0]):
+            break
+        e["name"], e["path"] = f"{e['name']}/{inner[0]['name']}", inner[0]["path"]
+    return e
+
+
 def entries(folder, sub="", compact=False):
-    real, out = _level(folder, sub)
+    real, listed = _level(folder, system.shell_path(sub))
+    out = list(listed)
     marks, every = git_marks(real)
     for e in out:
-        dimmed = None if _walked(e["name"]) else "ignored"
-        mark = None if e.get("locked") else marks.get(e["name"], every) or dimmed
+        mark = marks.get(e["name"], every) or (None if _walked(e["name"]) else "ignored")
         if mark:
             e["git"] = mark
-        while compact and e["dir"] and not _closed(e):
-            try:
-                inner = _level(folder, e["path"])[1]
-            except ValueError:
-                break
-            if len(inner) != 1 or not inner[0]["dir"] or _closed(inner[0]):
-                break
-            e["name"], e["path"] = f"{e['name']}/{inner[0]['name']}", inner[0]["path"]
-    return sorted(out, key=lambda e: (not e["dir"], e["name"].casefold(), e["name"]))
+        if compact:
+            _compacted(folder, e)
+    return sorted(out, key=lambda e: _shown_order(e["dir"], e["name"]))
 
 
-def _level(folder, sub):
+def first_entries(folder, sub="", compact=False):
+    real, listed = _level(folder, system.shell_path(sub), _in_order)
+    out = list(itertools.islice(listed, FIRST_ROWS))
+    total = len(os.listdir(real))
+    if total <= 2 * FIRST_ROWS:
+        return {"entries": entries(folder, sub, compact)}
+    return {"entries": [_compacted(folder, e) for e in out] if compact else out, "total": total}
+
+
+def _level(folder, sub, order=iter):
     real = locate(folder, sub)
     if not real.is_dir():
         raise ValueError(f"{sub} is not a folder.")
-    out = []
+    return real, _listed(folder, sub, real, order)
+
+
+def _child(parent: str, name: str) -> str:
+    return name if parent in ("", ".") else f"{parent}/{name}"
+
+
+def _listed(folder, sub, real, order):
+    root = Path(folder).resolve()
+    shown, inside = PurePosixPath(sub).as_posix(), real.relative_to(root).as_posix()
     try:
         with os.scandir(real) as found:
-            for entry in found:
-                path = (PurePosixPath(sub) / entry.name).as_posix()
+            for entry in order(found):
+                path = _child(shown, entry.name)
                 try:
-                    target = locate(folder, path)
-                    is_dir = target.is_dir()
-                    if not is_dir and not target.is_file():
+                    link = system.is_folder_link(entry)
+                    target = locate_listed(folder, path, entry, real)
+                    is_dir = target.is_dir() if link else entry.is_dir()
+                    if not is_dir and not (target.is_file() if link else entry.is_file()):
                         continue
                     size = None if is_dir else target.stat().st_size
-                except Locked:
-                    out.append({"name": entry.name, "path": path, "dir": entry.is_dir(follow_symlinks=False), "size": None, "locked": True})
-                    continue
                 except OutsideError:
-                    out.append({"name": entry.name, "path": path, "dir": entry.is_dir(), "size": None, "outside": True})
+                    yield {"name": entry.name, "path": path, "dir": entry.is_dir(), "size": None, "outside": True}
                     continue
                 except (ValueError, OSError):
                     continue
-                out.append({"name": entry.name, "path": path, "dir": is_dir, "size": size})
+                names = {path, target.relative_to(root).as_posix() if link else _child(inside, entry.name)}
+                yield {"name": entry.name, "path": path, "dir": is_dir, "size": size, **({"private": True} if is_private(*names) else {})}
     except OSError as e:
         raise ValueError(f"{sub or 'This folder'} could not be listed: {e.strerror}.") from e
-    return real, out
+
+
+def _folders_to_walk(top: str, dirs: list[str]) -> list[str]:
+    # os.walk leaves out linked folders itself, but not the junctions Windows links folders with.
+    return sorted(d for d in dirs if _walked(d) and not system.is_folder_link(Path(top, d)))
 
 
 def paths(folder, limit=20000):
     root, out = Path(folder).resolve(), []
     for top, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if _walked(d))
+        dirs[:] = _folders_to_walk(top, dirs)
         for name in sorted(names):
             rel = (Path(top) / name).relative_to(root).as_posix()
             try:
-                if locate(folder, rel).is_file():
+                file = Path(top, name)
+                if (locate(folder, rel) if file.is_symlink() or _why_hidden(name) else file).is_file():
                     out.append(rel)
             except ValueError:
                 continue
@@ -250,7 +297,7 @@ def read(folder, path, raw=False):
             data = f.read(LIMIT if size <= LIMIT else PREVIEW)
     except OSError as e:
         raise ValueError(f"{path} could not be read: {e.strerror}.") from e
-    shown, truncated = PurePosixPath(path), size > LIMIT
+    shown, truncated = PurePosixPath(system.shell_path(path)), size > LIMIT
     encoding = encoding_of(data, final=not truncated)
     out = {"path": shown.as_posix(), "name": shown.name, "size": size, "binary": not encoding, "encoding": encoding,
            "truncated": False, "text": "", "lines": 0, **({"env": True} if is_env(shown.name) else {}),
@@ -294,28 +341,29 @@ def write(folder, path, text, hash, backups, force=False):
         raise ValueError(f"{path} is {encoding} text, which cannot hold {held!r}, so it was not saved.") from None
     keep = Path(backups) / real.relative_to(Path(folder).resolve())
     keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = disk.open_unlinked(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     with os.fdopen(fd, "wb") as f:
-        os.fchmod(f.fileno(), 0o600)
+        set_mode(f.fileno(), 0o600)
         f.write(old)
     fd, tmp = tempfile.mkstemp(dir=real.parent, prefix=f".{real.name}.", suffix=".saving")
     try:
         with os.fdopen(fd, "wb") as f:
-            os.fchmod(f.fileno(), real.stat().st_mode & 0o7777)
+            set_mode(f.fileno(), real.stat().st_mode & 0o7777)
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, real)
+        system.replace_file(tmp, real)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
-    return {"ok": True, "path": PurePosixPath(path).as_posix(), "size": len(data), "hash": digest(data)}
+    return {"ok": True, "path": PurePosixPath(system.shell_path(path)).as_posix(), "size": len(data), "hash": digest(data)}
 
 
 def _new_place(folder, path, what="file"):
-    name = str(path).strip()
+    name = system.shell_path(path).strip()
     rel = PurePosixPath(name)
-    if not name or rel.is_absolute() or any(p in (".", "..") for p in name.split("/")) or "\\" in name or "\0" in name or name.endswith("/"):
+    # On Windows a colon names a drive or a hidden stream of a file, never part of a name.
+    if not name or rel.is_absolute() or (system.WINDOWS and ":" in name) or any(p in (".", "..") for p in name.split("/")) or "\\" in name or "\0" in name or name.endswith("/"):
         raise ValueError(f"Name the {what} with a path inside this folder, like app/settings.yml.")
     parent = locate(folder, rel.parent.as_posix())
     if not parent.is_dir():
@@ -334,7 +382,7 @@ def create(folder, path, folder_too=False):
         if folder_too:
             os.mkdir(parent / rel.name, 0o755)
             return {"ok": True, "path": rel.as_posix()}
-        os.close(os.open(parent / rel.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600 if is_private(rel.as_posix()) else 0o644))
+        os.close(os.open(parent / rel.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | system.NO_FOLLOW, 0o600 if is_private(rel.as_posix()) else 0o644))
     except FileExistsError:
         raise ValueError(f"{rel} is already there.") from None
     except OSError as e:
@@ -343,10 +391,10 @@ def create(folder, path, folder_too=False):
 
 
 def _existing(folder, path):
-    rel = PurePosixPath(str(path).strip())
+    rel = PurePosixPath(system.shell_path(path).strip())
     locate(folder, rel.as_posix())
     at = Path(folder).resolve() / rel
-    if not rel.parts or rel.is_absolute() or ".." in rel.parts or at == Path(folder).resolve() or not os.path.lexists(at):
+    if not rel.parts or rel.is_absolute() or Path(rel).drive or ".." in rel.parts or at == Path(folder).resolve() or not os.path.lexists(at):
         raise ValueError(f"{rel} is not a file or folder in this folder.")
     return at, rel
 
@@ -373,7 +421,7 @@ def delete(folder, path, backups):
         shutil.move(str(at), str(keep))
     except OSError as e:
         raise ValueError(f"{rel} could not be deleted: {e.strerror}.") from e
-    return {"ok": True, "path": rel.as_posix(), "kept": str(keep)}
+    return {"ok": True, "path": rel.as_posix(), "kept": system.shell_path(keep)}
 
 
 def searchable(folder, rel):
@@ -424,7 +472,7 @@ def search(folder, query, regex=False, case=False, word=False, include="", exclu
     if not str(query):
         return {"results": [], "count": 0, "files": 0, "truncated": False}
     for top, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if _walked(d))
+        dirs[:] = _folders_to_walk(top, dirs)
         for name in sorted(names):
             rel = (Path(top) / name).relative_to(root).as_posix()
             if (inc and not _matches(rel, inc)) or _matches(rel, exc):
@@ -476,7 +524,7 @@ def replace(folder, path, query, replacement, backups, regex=False, case=False, 
         raise ValueError(f"The replacement is not valid: {e}.") from None
     if count:
         write(folder, path, "\n".join(rows), raw["hash"], backups)
-    return {"ok": True, "path": PurePosixPath(path).as_posix(), "count": count}
+    return {"ok": True, "path": PurePosixPath(system.shell_path(path)).as_posix(), "count": count}
 
 
 def main(argv):

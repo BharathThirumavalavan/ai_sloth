@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).with_name("code-rules.baseline.json")
-SOURCES = ("skill/scripts/*.py", "desktop/*.py", "desktop/test/*.py", "desktop/tools/*.py")
+SOURCES = ("skill/scripts/*.py", "desktop/*.py", "desktop/inspector/*.py", "desktop/test/*.py", "desktop/tools/*.py")
 MAX_FUNCTION_LINES = 60
 MAX_FILE_LINES = 1000
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -19,7 +19,10 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 def comment_count(text: str) -> int:
     tokens = tokenize.generate_tokens(io.StringIO(text).readline)
-    return sum(1 for t in tokens if t.type == tokenize.COMMENT and not (t.start[0] == 1 and t.string.startswith("#!")))
+    comments = [t for t in tokens if t.type == tokenize.COMMENT and not (t.start[0] == 1 and t.string.startswith("#!"))]
+    rows = {t.start[0] for t in comments}
+    one_line_why = [t for t in comments if t.line.lstrip().startswith("#") and not {t.start[0] - 1, t.start[0] + 1} & rows]
+    return len(comments) - len(one_line_why)
 
 
 def docstring_count(tree: ast.AST) -> int:
@@ -74,24 +77,22 @@ def counts_for(text: str) -> dict:
 
 
 def ruff_counts() -> dict:
-    if not shutil.which("ruff"):
-        sys.exit("ruff is not installed: install it with `pipx install ruff`, then run this again")
     run = subprocess.run(["ruff", "check", "--output-format", "json", "--exit-zero", "."],
                          cwd=ROOT, capture_output=True, text=True, check=True)
-    tally = Counter((str(Path(f["filename"]).relative_to(ROOT)), f"ruff:{f['code']}") for f in json.loads(run.stdout))
+    tally = Counter((Path(f["filename"]).relative_to(ROOT).as_posix(),f"ruff:{f['code']}") for f in json.loads(run.stdout))
     out: dict = {}
     for (file, rule), n in tally.items():
         out.setdefault(file, {})[rule] = n
     return out
 
 
-def current_counts() -> dict:
-    out = ruff_counts()
+def current_counts(ruff: bool) -> dict:
+    out = ruff_counts() if ruff else {}
     for pattern in SOURCES:
         for path in sorted(ROOT.glob(pattern)):
             found = counts_for(path.read_text(encoding="utf-8"))
             if found:
-                out.setdefault(str(path.relative_to(ROOT)), {}).update(found)
+                out.setdefault(path.relative_to(ROOT).as_posix(), {}).update(found)
     return out
 
 
@@ -111,6 +112,8 @@ def check_samples() -> list:
     samples = [
         ("x = 1\n", {}),
         ("x = 1  # why\n# note\n", {"comments": 2}),
+        ("x = 1\n# why: the server needs 30 s to restart\ny = 2\n", {}),
+        ("# one\n# two\nx = 1\n", {"comments": 2}),
         ('"""Module."""\ndef f() -> None:\n    """Doc."""\n', {"docstrings": 2}),
         ("def walk(n):\n    for k in n:\n        walk(k)\n", {"calls-itself": 1}),
         ("class A:\n    def run(self):\n        self.run()\n", {"calls-itself": 1}),
@@ -126,11 +129,21 @@ def check_samples() -> list:
 
 
 def main() -> int:
-    if "--baseline" in sys.argv:
-        BASELINE.write_text(json.dumps(current_counts(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        return 0
+    ruff = bool(shutil.which("ruff"))
+    if not ruff:
+        print("Ruff isn't installed, so ai_sloth wasn't checked with Ruff's rules. Install it to check this repository.")
     before = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else {}
-    grown, shrunk = changes(current_counts(), before)
+    if "--baseline" in sys.argv:
+        now = current_counts(ruff)
+        for file, rules in ({} if ruff else before).items():
+            kept = {r: n for r, n in rules.items() if r.startswith("ruff:")}
+            if kept and (ROOT / file).exists():
+                now.setdefault(file, {}).update(kept)
+        BASELINE.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        return 0
+    if not ruff:
+        before = {f: {r: n for r, n in rules.items() if not r.startswith("ruff:")} for f, rules in before.items()}
+    grown, shrunk = changes(current_counts(ruff), before)
     breaks = check_samples() + grown
     if shrunk:
         breaks += ["Fewer breaks than the baseline: run `python3 skill/scripts/test_code_rules.py --baseline`", *shrunk]

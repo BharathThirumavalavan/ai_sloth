@@ -1,0 +1,16 @@
+{
+  "title": "terminal",
+  "description": "A shell the user or a session opened. Table terminals; opened and closed are events. Its text is never kept.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "name"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "name": { "type": "string", "description": "The window's name for it: terminal-<uuid> or run-<name>" },
+    "cwd": { "type": ["string", "null"] },
+    "closed_at": { "type": ["string", "null"] }
+  }
+}

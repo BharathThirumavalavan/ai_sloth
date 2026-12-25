@@ -1,0 +1,16 @@
+{
+  "title": "chat",
+  "description": "The main chat (handle coordinator) or a helper chat (chat1). Table chats; opened, renamed and closed are events.",
+  "type": "object",
+  "required": ["uid", "handle", "by", "at", "title"],
+  "properties": {
+    "uid": { "$ref": "entity.json#/$defs/uid" },
+    "handle": { "$ref": "entity.json#/$defs/handle" },
+    "by": { "$ref": "entity.json#/$defs/ref" },
+    "made_in": { "$ref": "entity.json#/$defs/ref" },
+    "at": { "$ref": "entity.json#/$defs/at" },
+    "title": { "type": "string" },
+    "session": { "$ref": "entity.json#/$defs/ref", "description": "session:<uid>, the session answering in it" },
+    "closed_at": { "type": ["string", "null"] }
+  }
+}

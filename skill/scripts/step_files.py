@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import re
 from pathlib import Path
 
 import cards
@@ -10,13 +9,14 @@ EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
 def step_of(g: Path, role: str) -> dict | None:
-    return db.step_row(Path(g), role) if re.fullmatch(r"step\d+", role) else None
+    step = ((cards.load(Path(g) / "group.json", {}).get("agents") or {}).get(role) or {}).get("step")
+    return {"id": role, "step_id": step} if step else None
 
 
 def repository_of(g: Path, path: Path) -> tuple | None:
     for repo in sorted(cards.folders(g), key=len, reverse=True):
         if path.is_relative_to(repo):
-            return Path(repo).name, str(path.relative_to(repo))
+            return Path(repo).name, path.relative_to(repo).as_posix()
     return None
 
 

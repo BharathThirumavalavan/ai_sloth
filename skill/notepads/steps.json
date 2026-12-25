@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "guidelines": {
+    "Review guidelines": ["review", "implement"]
+  }
+}

@@ -27,7 +27,7 @@
     },
     {
       "id": "L3",
-      "words": "No TODO, FIXME, XXX or HACK left in code. A `shortcut: <limit>, <when to upgrade>` line is allowed.",
+      "words": "No TODO, FIXME, XXX or HACK left in code. A known shortcut, and when to upgrade it, goes into the decision log (decision_add).",
       "scope": "global",
       "approved": "shipped",
       "enforce": {
@@ -65,6 +65,74 @@
       "scope": "global",
       "approved": "shipped",
       "enforce": {"javascript": {"linter": "eslint", "rule": "max-lines", "options": [{"max": 1000}]}}
+    },
+    {
+      "id": "L8",
+      "words": "Compare with === and !==, never == or !=.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"javascript": {"linter": "eslint", "rule": "eqeqeq", "options": ["always"]}}
+    },
+    {
+      "id": "L9",
+      "words": "An error is never swallowed: no empty catch, no except that only passes, no catch-all except.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {
+        "javascript": {"linter": "eslint", "rule": "no-empty", "options": [{"allowEmptyCatch": false}]},
+        "python": {"linter": "ruff", "rule": ["S110", "BLE001"]}
+      }
+    },
+    {
+      "id": "L10",
+      "words": "A function has at most 10 paths through it.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {
+        "javascript": {"linter": "eslint", "rule": "complexity", "options": [{"max": 10}]},
+        "python": {"linter": "ruff", "rule": "C901"}
+      }
+    },
+    {
+      "id": "L11",
+      "words": "Blocks nest 4 deep at most; return early instead.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"javascript": {"linter": "eslint", "rule": "max-depth", "options": [{"max": 4}]}}
+    },
+    {
+      "id": "L12",
+      "words": "A function takes 5 parameters at most.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {
+        "javascript": {"linter": "eslint", "rule": "max-params", "options": [{"max": 5}]},
+        "python": {"linter": "ruff", "rule": "PLR0913"}
+      }
+    },
+    {
+      "id": "L13",
+      "words": "No unused variables or imports.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {
+        "javascript": {"linter": "eslint", "rule": "no-unused-vars"},
+        "python": {"linter": "ruff", "rule": ["F401", "F841"]}
+      }
+    },
+    {
+      "id": "L14",
+      "words": "const by default, let when the value changes, never var.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"javascript": {"linter": "eslint", "rule": ["no-var", "prefer-const"]}}
+    },
+    {
+      "id": "L15",
+      "words": "No comment at the end of a line of code.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"javascript": {"linter": "eslint", "rule": "no-inline-comments"}}
     }
   ]
 }
