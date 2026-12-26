@@ -83,6 +83,7 @@ For every session prompt, step file and card.
 
 | Rule | In practice |
 |---|---|
+| The user sets how freely Claude works | One slider per project: Hands on (the default), Balanced, Break and fix. The user's click moves it; commit, push, pull request and risky commands keep their cards in all three. The guard refuses the direct ways around it; it is not a sandbox, so a script a session writes and runs is not held |
 | Inform, never block | Rules warn by default and let the work through. A rule blocks only when the user sets it to Blocks, and a waiver is one click away. Friction is fine; a flood of cards that makes the user give up is not |
 | Help and equip, never enforce | A finding reads as help: what, why, the smallest fix |
 | One row per rule, never a merged total | Findings are grouped by rule, one row each, on the changed lines only |

@@ -377,6 +377,7 @@ const Settings = (() => {
     const c = SS.draft.connections;
     return [pageHead('Connections', 'The account and tools of ai_sloth.'),
       AccountRow.row(),
+      YaanaRow.row(),
       AdditionRows.section(),
       h('div', { class: 'st-list st-conn' },
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),

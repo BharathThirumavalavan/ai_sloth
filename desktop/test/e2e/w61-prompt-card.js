@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     await T.until('sent', `!document.querySelector('#chat-prompt')`, 10000);
     const sends = T.fx.calls().slice(before).filter((c) => c[0] === 'send');
     assert.equal(sends.length, 1);
-    assert.match(sends[0][2], /\] ## Goal\nRetry the login once when the token has expired\.\n\n## Done when\nAn expired token retries once\.\n\[attached by the user, [^\]]*-notes\.txt\]$/,
+    assert.match(sends[0][2], /\] ## Goal\nRetry the login once when the token has expired\.\n\n## Done when\nAn expired token retries once\.\n\[attached by the user, [^\]]*-notes\.txt\]\nWorking mode: Hands on$/,
       'empty sections left out, the Background file attached');
     assert.deepEqual(await T.js(`return [msg.value, document.querySelector('#chat-prompt-toggle').getAttribute('aria-pressed')]`), ['typed in the box', 'false'], 'the chat box keeps its own text');
 

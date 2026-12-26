@@ -55,7 +55,11 @@ import lists as LS
 import parked as PK
 import progress_items as PI
 import system
+import yaana_link as BL
+import work_mode as WM
 from note_words import known_terms
+from session_permissions import may_change_code
+from task_record import TaskRecord
 
 TERMS = known_terms()
 TERM_LIST = sorted(TERMS, key=len, reverse=True)
@@ -490,16 +494,17 @@ def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, le
            **({"words": [w["word"] for w in found]} if found else {})}
     with SENDING:
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
-        code, why = to_session(issue, g, name, typed_message(n, row, found))
+        code, why = to_session(issue, g, name, typed_message(g, n, row, found))
         if code:
             return not_sent(code, why)
         R.record(g, "talk-sent.jsonl", {"at": R.now(), **row})
     return {"ok": True, "status": "Sent."}
 
 
-def typed_message(n: int, row: dict, words: list) -> str:
+def typed_message(g: Path, n: int, row: dict, words: list) -> str:
     meanings = "".join(f"\nWord: {w['word']} means {w['meaning']}" for w in words)
     return (f"[from the user, message {n}] {row['text']}" + (f"\n[words from ai_sloth]{meanings}" if meanings else "") + attached(row.get("files"))
+            + (f"\n{WM.message_line(g)}" if is_sloth(R.load(g / "group.json", {})) else "")
             + (f"\nReply length: {row['length']}" if row.get("length") else ""))
 
 
@@ -518,7 +523,7 @@ def send_again(issue: str, g: Path, n: int) -> dict:
         if row["to"] not in helpers_of(R.load(g / "group.json", {})):
             return {"ok": False, "status": NO_CHAT}
         found = [w for w in saved_words(g, row["text"]) if w["word"] in row.get("words", [])]
-        code, why = to_session(issue, g, row["to"], typed_message(n, row, found), again=n)
+        code, why = to_session(issue, g, row["to"], typed_message(g, n, row, found), again=n)
         if code:
             return not_sent(code, why)
         R.record(g, R.DELIVERIES, {"at": R.now(), "n": n, "to": row["to"], "what": "typed again"})
@@ -829,6 +834,59 @@ def settings_do(issue, g, action, data=None):
         except R.SET.Wrong as e:
             return {"ok": False, "status": f"Not saved: {e}", "settings": CL.overview(g)}
     return {"ok": True, "status": said, "settings": CL.overview(g)}
+
+
+def mode_get(issue: str, g: Path, role: str | None = None) -> dict:
+    if role is None:
+        return WM.overview(g)
+    task = TaskRecord(issue)
+    task.file = g / "group.json"
+    try:
+        changes_code = may_change_code(task, role)
+    except ValueError:
+        changes_code = None
+    return {**WM.overview(g), "session_changes_code": changes_code}
+
+
+def mode_set(issue: str, g: Path, mode: str) -> dict:
+    with SENDING:
+        try:
+            said = WM.set_mode(g, mode)
+        except R.SET.Wrong as e:
+            return {"ok": False, "status": f"Not changed: {e}", "mode": WM.overview(g)}
+        return {"ok": True, "status": said, "mode": WM.overview(g)}
+
+
+def yaana_state() -> dict:
+    return {**BL.status(), "installed": (BL.home() / "app.json").is_file()}
+
+
+def yaana_get(issue: str, g: Path) -> dict:
+    return {"yaana": yaana_state()}
+
+
+def yaana_set(issue: str, g: Path, on: bool) -> dict:
+    try:
+        said = BL.switch(on)
+    except (R.SET.Wrong, OSError) as e:
+        return {"ok": False, "status": f"Not changed: {e}", "yaana": yaana_state()}
+    return {"ok": True, "status": said, "yaana": yaana_state()}
+
+
+YAANA_START_SECONDS = 3
+
+
+def yaana_open(issue: str, g: Path) -> dict:
+    try:
+        page = subprocess.Popen([*BL.command(), "open"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, **system.detached())
+        ended = page.wait(YAANA_START_SECONDS)
+    except subprocess.TimeoutExpired:
+        ended = 0
+    except (R.SET.Wrong, OSError) as e:
+        return {"ok": False, "status": f"Not opened: {e}", "yaana": yaana_state()}
+    said = f"Not opened: Yaana stopped with an error (exit {ended})." if ended else "Yaana opens in your browser."
+    return {"ok": not ended, "status": said, "yaana": yaana_state()}
 
 
 def rules_show(issue, g):
@@ -1470,7 +1528,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "taskdoc_rename": taskdoc_rename, "taskdoc_remove": taskdoc_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "rules_show": rules_show, "rule_level": rule_level, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "mode_get": mode_get, "mode_set": mode_set, "yaana_get": yaana_get, "yaana_set": yaana_set, "yaana_open": yaana_open, "rules_show": rules_show, "rule_level": rule_level, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
             "models": models, "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
             "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "agents_board": agents_board, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
@@ -1495,7 +1553,7 @@ def call(issue, g, cmd, args):
 PANEL_COMMANDS = {
     "models", "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
     "secrets_status", "files_list", "files_paths", "files_exist", "words_list", "decisions_list", "parked_list",
-    "search", "taskdocs_list", "scm"}
+    "search", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
 
 
 def hand_out(requests: Iterable[str], run: Callable[[dict], None]) -> None:

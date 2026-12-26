@@ -19,6 +19,7 @@ portable.leave_out_git_settings()
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
 os.environ["CLAUDE_GROUP_CONFIG"] = str(D / "config" / "config.json")
 os.environ["AI_SLOTH_BACKUPS"] = str(D / "backups")
+os.environ["YAANA_HOME"] = str(D / "yaana")
 sys.path.insert(0, str(HERE.parent))
 import bridge
 import comments as RC
@@ -34,6 +35,7 @@ NUMBERED = "● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. 
 LIST_ABOVE = ("● Here is what I will do:\n  1. Delete the old table\n  2. Rename the column\n  3. Rebuild the index\n  4. Drop the backups\n\n"
               "● Bash(rm -rf build)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don't ask again for rm commands in\n       /home/someone/project\n    3. No\n")
 INPUT_BOX = f"● Done.\n{RULE}\n❯ a line the user is typing\n{RULE}\n  ? for shortcuts\n"
+HANDS_ON = "\nWorking mode: Hands on"
 passed = failed = 0
 
 
@@ -288,7 +290,7 @@ check("an answer must be one of the question's own choices, only one when it ask
       (False, False, "Write an answer first.", False, []))
 check("the answer goes to the session that asked, as one line naming the question, and the question is then answered",
       (bridge.answer_question("sloth-q", Q, 1, pick("Emails only", text="texts later"))["ok"], calls(), bridge.state("sloth-q", Q)["waiting"]),
-      (True, [["send", "sloth-q-chat1", "[from the user, message 1] Q1: Emails only — texts later"]], []))
+      (True, [["send", "sloth-q-chat1", "[from the user, message 1] Q1: Emails only — texts later" + HANDS_ON]], []))
 check("a question already answered takes no second answer", bridge.answer_question("sloth-q", Q, 1, pick("Emails only"))["status"], "Not sent: question 1 is answered already, or is no longer there.")
 with (Q / "inbox.jsonl").open("a") as f:
     f.write(json.dumps({"at": "2026-11-18T10:05:00Z", "from": "chat2", "kind": "question", "text": "**Old**\n**What I need from you:**\n- Keep the old server?"}) + "\n")
@@ -296,7 +298,7 @@ with (Q / "inbox.jsonl").open("a") as f:
 check("a rejected question: the team is told in one line naming it, and it no longer waits, read afresh too",
       (bridge.state("sloth-q", Q)["waiting"], bridge.answer_question("sloth-q", Q, 2, reject=True)["ok"], calls(), bridge.state("sloth-q", Q)["waiting"],
        bridge.answer_question("sloth-q", Q, 2, reject=True)["ok"]),
-      ([2], True, [["send", "sloth-q-chat2", "[from the user, message 2] Q2: rejected — the user will not answer this question. Stop waiting for it and carry on without it."]], [], False))
+      ([2], True, [["send", "sloth-q-chat2", "[from the user, message 2] Q2: rejected — the user will not answer this question. Stop waiting for it and carry on without it." + HANDS_ON]], [], False))
 check("each answered question is saved as activity, pointing at its message",
       [(r["kind"], r["session"], r["what"], r["answer"], r["points_to"]) for r in bridge.DB.list_activity(Q)],
       [("question", "chat1", "Which one?", "Emails only — texts later", "msg:n1"), ("question", "chat2", "Keep the old server?", "Rejected", "msg:n2")])
@@ -353,7 +355,7 @@ check("three questions sent together are one waiting question with three rows, p
 check("their answers reach the session as one message, numbered to match, a skipped one said as such",
       (bridge.answer_question("sloth-q", Q, 5, [{"picked": ["Texts"], "text": ""}, {"picked": [], "text": "fix/reminders"}, {"picked": [], "text": ""}])["ok"],
        calls(), bridge.state("sloth-q", Q)["waiting"]),
-      (True, [["send", "sloth-q-chat1", "[from the user, message 4] Q5:\n1. Texts\n2. fix/reminders\n3. no answer"]], [4]))
+      (True, [["send", "sloth-q-chat1", "[from the user, message 4] Q5:\n1. Texts\n2. fix/reminders\n3. no answer" + HANDS_ON]], [4]))
 check("each of their answers is shown under its own question, a skipped one as not answered", bridge.state("sloth-q", Q)["items"][-1]["answers"],
       [{"question": "Which reminders?", "answer": "Texts"}, {"question": "Which branch?", "answer": "fix/reminders"}, {"question": "Who reviews?", "answer": None}])
 check("a reply that names no question, or does not match its numbers, stays plain text",
@@ -1486,19 +1488,19 @@ said = bridge.call("sloth-qa", QA, "send", {"line": " Why does it flake? ", "rol
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("a message in a helper chat goes straight to its terminal, numbered as the user's next message, kept for that chat",
       (said, TOLD[-1], sent[-1]["text"], sent[-1]["to"]),
-      ({"ok": True, "status": "Sent."}, ["send", "sloth-qa-chat1", f"[from the user, message {len(sent)}] Why does it flake?"], "Why does it flake?", "chat1"))
+      ({"ok": True, "status": "Sent."}, ["send", "sloth-qa-chat1", f"[from the user, message {len(sent)}] Why does it flake?{HANDS_ON}"], "Why does it flake?", "chat1"))
 said = bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "short"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("the reply length goes to the session as the message's last line and is not kept in the user's line; another length is refused",
       (said["ok"], TOLD[-1][2], sent[-1]["text"], bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "huge"})["ok"]),
-      (True, f"[from the user, message {len(sent)}] Why?\nReply length: short", "Why?", False))
+      (True, f"[from the user, message {len(sent)}] Why?{HANDS_ON}\nReply length: short", "Why?", False))
 lost = len(sent)
 received_of = lambda n: next(((i["received"], "flag_at" in i) for i in bridge.state("sloth-qa", QA)["items"] if i.get("msg") == f"u{n}"), None)
 before = received_of(lost)
 again = bridge.call("sloth-qa", QA, "send_again", {"n": lost})
 check("a message the session has not confirmed is marked so; Send again types the same message with the same number and adds no second line",
       (before, again, TOLD[-1][2], len(bridge.R.jsonl(QA / "talk-sent.jsonl"))),
-      ((False, True), {"ok": True, "status": "Sent again."}, f"[from the user, message {lost}] Why?\nReply length: short", lost))
+      ((False, True), {"ok": True, "status": "Sent again."}, f"[from the user, message {lost}] Why?{HANDS_ON}\nReply length: short", lost))
 full_text = TOLD[-1][2]
 real_screen, bridge.first_screen = bridge.first_screen, lambda issue, name: f"● Done.\n{RULE}\n❯ {full_text}\n{RULE}\n"
 bridge.call("sloth-qa", QA, "send_again", {"n": lost})
@@ -1525,7 +1527,7 @@ bridge.first_screen = real_screen
 said = bridge.call("sloth-qa", QA, "send", {"line": "And now?", "role": "chat1"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("Auto sends no length: the next message without one carries no Reply length line",
-      (said["ok"], TOLD[-1][2]), (True, f"[from the user, message {len(sent)}] And now?"))
+      (said["ok"], TOLD[-1][2]), (True, f"[from the user, message {len(sent)}] And now?{HANDS_ON}"))
 
 
 def replied_finding(cid: str) -> str:
@@ -1670,7 +1672,7 @@ check("Send writes the goal file itself in the owner's words, drops the proposal
       (sent["ok"], (SB / "docs" / "goals" / "chat3.md").read_text(), (SB / "notes" / "goal-proposed-chat3.md").exists(), TOLD, cards_of()["chat3"]),
       (True, "**By the end:** the five cases\n**How we'll know:**\n- [ ] five cases\n- [ ] the user agrees\n**Not touching:** the code\n", False,
        [["send", "sloth-sb-chat3", "[from the user, message 1] My goal for this session (saved as docs/goals/chat3.md):\nBy the end: the five cases\n"
-         "How we'll know:\n- five cases\n- the user agrees\nNot touching: the code"]], None))
+         "How we'll know:\n- five cases\n- the user agrees\nNot touching: the code" + HANDS_ON]], None))
 check("a goal with nothing by the end is not sent, and nothing is written",
       (bridge.call("sloth-sb", SB, "goal_send", {"name": "chat2", "by_end": "  "})["ok"], (SB / "docs" / "goals" / "chat2.md").exists()), (False, False))
 bridge.call("sloth-sb", SB, "goal_send", {"name": "chat1", "by_end": "the reminder names the right technician", "checks": "the test passes\nthe email shows the name"})
@@ -1680,7 +1682,7 @@ check("editing a goal keeps a check's tick and proof while its words stay the sa
 TOLD.clear()
 check("Skip tells the session to write the goal from the owner's first message, and the Goal card goes",
       (bridge.call("sloth-sb", SB, "goal_skip", {"name": "chat4"})["ok"], [c[2] for c in TOLD], cards_of()["chat4"]),
-      (True, ["[from the user, message 3] I skipped the Goal card: write this session's goal from my first message and save it (see Your goal first)."], None))
+      (True, ["[from the user, message 3] I skipped the Goal card: write this session's goal from my first message and save it (see Your goal first)." + HANDS_ON], None))
 check("the parked list keeps decided items with their outcome beside the undecided ones",
       (len(bridge.call("sloth-sb", SB, "parked_list", {})["items"]), bridge.call("sloth-sb", SB, "parked_list", {})["decided"]),
       (2, [{"n": 4, "at": "2026-12-16", "by": "Plan", "text": "lint is slow", "outcome": "dropped"}]))
@@ -1722,13 +1724,13 @@ bridge.call("sloth-sb", SB, "send", {"line": "Run the local before you push", "r
 sent = bridge.R.jsonl(SB / "talk-sent.jsonl")
 check("a message using a saved word gets its meaning under it for the session; the user's line is kept as typed, with the word",
       (TOLD[-1][2], sent[-1]["text"], sent[-1]["words"], bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]["words"]),
-      (f"[from the user, message {len(sent)}] Run the local before you push\n[words from ai_sloth]\nWord: the local means the check ai_sloth runs on this machine",
+      (f"[from the user, message {len(sent)}] Run the local before you push\n[words from ai_sloth]\nWord: the local means the check ai_sloth runs on this machine{HANDS_ON}",
        "Run the local before you push", ["the local"], ["the local"]))
 bridge.call("sloth-sb", SB, "send", {"line": "Is local fine?", "role": "chat1"})
 sent = bridge.R.jsonl(SB / "talk-sent.jsonl")
 check("a message with no saved word is sent exactly as typed: \"local\" alone does not match the word \"the local\"",
       (TOLD[-1][2], "words" in sent[-1], "words" in bridge.chat_items([], sent, [], None, lambda b, t: b)[-1]),
-      (f"[from the user, message {len(sent)}] Is local fine?", False, False))
+      (f"[from the user, message {len(sent)}] Is local fine?{HANDS_ON}", False, False))
 bridge.call("sloth-sb", SB, "send", {"line": "worda wordb wordc wordd worde wordf wordg", "role": "chat1"})
 check("at most 6 meanings go with one message", TOLD[-1][2].count("\nWord: "), 6)
 bridge.CL.group_sh = real_group_sh
@@ -1764,7 +1766,7 @@ DRAWN = '{"ok":true,"text":"ready"}'
 said, heard, kept = sent_to_terminals(DRAWN, LONG)
 check("a message reaches the terminal program word for word, longer than a command line may be, and no Python is started for it",
       (said, [(h["cmd"], h["name"], h["text"].split("] ", 1)[1]) for h in heard], [k["text"] for k in kept]),
-      ([{"ok": True, "status": "Sent."}], [("send", "sloth-sb-chat1", LONG)], [LONG]))
+      ([{"ok": True, "status": "Sent."}], [("send", "sloth-sb-chat1", LONG + HANDS_ON)], [LONG]))
 check("a session that is not running is named, and its message is not kept as sent", sent_to_terminals('{"ok":false,"error":"it ended"}', "Hello")[::2],
       ([{"ok": False, "status": "Not sent to the chat: Plan is not running"}], []))
 TRUST_NOW = f"{RULE}\n Trust this folder?\n\n C:\\work\\shop\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel"
@@ -1843,6 +1845,69 @@ ggit(BK, "config", "--unset", "core.autocrlf")
 (BK / "junk.bin").write_bytes(b"x")
 check("Add to .gitignore keeps the file's line ends",
       (bridge.call("g", BG, "scm_ignore", {"repo": str(BK), "paths": ["junk.bin"]})["ok"], (BK / ".gitignore").read_bytes()), (True, b"*.log\r\njunk.bin\r\n"))
+
+
+
+def mode_task(name: str, origin: str) -> Path:
+    work, group = D / f"{name}-work", D / f"sloth-{name}"
+    (work / ".git").mkdir(parents=True)
+    (work / ".git/config").write_text(f'[remote "origin"]\n\turl = {origin}\n')
+    group.mkdir()
+    (group / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(work)}, "agents": {"chat1": {"helper": True}}}))
+    return group
+
+
+def told_after(group: Path, **more: str) -> str:
+    with mock.patch.object(bridge.ST, "tell_terminal", return_value=True) as told:
+        bridge.call(group.name, group, "send", {"line": "Go on", "role": "chat1", **more})
+    return told.call_args.args[2]
+
+
+SHOP, CLONE = mode_task("shop", "https://git.example/me/shop.git"), mode_task("clone", "git@git.example:me/shop.git")
+BLOG = mode_task("blog", "https://git.example/me/blog.git")
+
+
+def modes_now() -> list[str]:
+    return [bridge.call(g.name, g, "mode_get", {})["mode"] for g in (SHOP, CLONE, BLOG)]
+
+
+got = bridge.call("sloth-shop", SHOP, "mode_get", {})
+check("a new project works as Hands on; the window gets the three modes and the project's name",
+      (modes_now(), [m["label"] for m in got["modes"]], got["projects"], got["problem"]), (["careful"] * 3, ["Hands on", "Balanced", "Break and fix"], ["shop"], None))
+check("a message ends with the mode, then the reply length; the kept line is only what the user typed",
+      (told_after(SHOP, length="short"), bridge.R.jsonl(SHOP / "talk-sent.jsonl")[-1]["text"]),
+      (f"[from the user, message 1] Go on{HANDS_ON}\nReply length: short", "Go on"))
+said = bridge.call("sloth-shop", SHOP, "mode_set", {"mode": "free"})
+check("a picked mode holds for the project's own folder, not for another clone or project, and the next message carries it",
+      (said["ok"], said["mode"]["mode"], modes_now(), told_after(SHOP), told_after(BLOG)),
+      (True, "free", ["free", "careful", "careful"], "[from the user, message 2] Go on\nWorking mode: Break and fix", f"[from the user, message 1] Go on{HANDS_ON}"))
+for step, may in (("normal", False), ("implement", True)):
+    (SHOP / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(D / "shop-work")}, "agents": {"chat1": {"helper": True, "step": step}}}))
+    check(f"the window can say whether the open session may change code: {step}", bridge.call("sloth-shop", SHOP, "mode_get", {"role": "chat1"})["session_changes_code"], may)
+said = bridge.call("sloth-shop", SHOP, "mode_set", {"mode": "wild"})
+check("a mode that does not exist is refused in words and changes nothing", (said["ok"], said["status"].startswith("Not changed: "), said["mode"]["mode"]), (False, True, "free"))
+(SHOP / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "shop-work")}, "agents": {"chat1": {"helper": True}}}))
+check("a task that is not ai_sloth's gets no mode line", told_after(SHOP), "[from the user, message 3] Go on")
+
+YAANA_APP, YAANA_PROGRAM = D / "yaana/app.json", D / "yaana/fake.py"
+
+
+def yaana(cmd: str, **more: bool) -> tuple:
+    r = bridge.call("sloth-shop", SHOP, cmd, more)
+    return r.get("ok"), *(r["yaana"][k] for k in ("installed", "found", "on"))
+
+
+check("no Yaana on this computer: off, not installed, and it cannot be turned on or opened",
+      (yaana("yaana_get"), yaana("yaana_set", on=True), yaana("yaana_open")), ((None, False, False, False), (False, False, False, False), (False, False, False, False)))
+YAANA_APP.parent.mkdir()
+YAANA_PROGRAM.write_text("import json, sys\nfrom pathlib import Path\nPath(__file__).with_name(sys.argv[1]).touch()\nprint(json.dumps({'text': ''}))\n")
+YAANA_APP.write_text(json.dumps({"command": [sys.executable, str(YAANA_PROGRAM)], "version": 1}))
+check("Yaana set up: off until the user turns it on; Open starts Yaana's own page; off again",
+      (yaana("yaana_get"), yaana("yaana_set", on=True), yaana("yaana_open"), (D / "yaana/open").exists(), yaana("yaana_set", on=False)),
+      ((None, True, True, False), (True, True, True, True), (True, True, True, True), True, (True, True, True, False)))
+YAANA_PROGRAM.write_text("raise SystemExit(3)")
+said = bridge.call("sloth-shop", SHOP, "yaana_open", {})
+check("Yaana that stops with an error is said in words", (said["ok"], "exit 3" in said["status"]), (False, True))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

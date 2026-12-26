@@ -16,6 +16,8 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 | Undelivered messages | A message its session has not confirmed after 10 seconds says "Not received by the session", with Send again |
 | Answered cards | Answered questions and approval cards stay in the chat with what you answered |
 | Session tools | A session can read its goal, the decisions and the parked items, tick a goal check and park an item with its own tools |
+| Working mode | A button in the chat box sets how freely sessions work in a project: Hands on (shows a plan and waits for your yes), Balanced or Break and fix. Hands on is the default |
+| Memory | Settings, Connections can turn on Yaana, a separate program that learns how you work. New sessions then start with what it has learned. Off by default |
 
 ## 1.1.0-alpha.2 (25 Dec 2026)
 

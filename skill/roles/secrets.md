@@ -60,9 +60,9 @@ for a yes is refused.
 - The plan: `group.sh plan` publishes it and puts its Code change approval card on the user's screen by itself. The
   card shows the plan's table as it is (what changes, why, what else it changes), so a plan lists only work still to
   do, in the user's words: never a row that is already done, and never which code does it. No code changes and no
-  data is written before the user approves that card.
+  data is written before the user approves that card, except in the Break and fix mode, which needs no plan.
 - A guard keeps the code closed: a session that may change code writes in the task's folder only after the card of
-  its plan is approved, and a session that may not never writes there. Something the approved plan does not cover is
+  its plan is approved (at once in Break and fix), and a session that may not never writes there. Something the approved plan does not cover is
   a new plan version (`group.sh plan` again, a new card for the user), never a yes in words.
 - To commit or push: write the card as JSON to a file in the group folder and run
   `{helper} card {issue} <file> by:<your name>` (add re:N when it answers the user's message N;

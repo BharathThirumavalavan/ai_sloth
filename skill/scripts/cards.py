@@ -43,7 +43,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import settings as SET
+import yaana_link
 import disk
+import work_mode
 import guard_paths as GP
 from plan import read_plan
 from disk import now
@@ -871,6 +873,8 @@ ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a se
               "ai_sloth ls, status, logs, secrets.")
 SETUP_WHY = ("The tools, skills, hooks and rules ai_sloth's sessions get are the user's to change, so a session never writes them itself. "
              "They are added on a card in an ai_sloth setup session, or in the window under Settings, Connections.")
+CHOICES_WHY = ("The settings file and the task's own record hold the user's choices, this task's permissions among them; "
+               "a session never writes them. Tell the user in a note: they change settings in the window.")
 READS = set("ls test [ [[ stat cat head tail grep egrep fgrep rg jq wc diff cmp cut file du realpath readlink basename dirname sha256sum md5sum nl "
             "column echo printf".split())
 MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}
@@ -900,9 +904,11 @@ def kept(path, g):
         return ANSWERS_WHY
     if inside(g / "approach"):
         return "The approach folder holds the rule waivers the user approved; only the engine writes it."
-    if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.notepads_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
-        return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
-                "Tell the user in a note: they change settings in the window.")
+    files = (SET.CONFIG, work_mode.modes_file(), g / "group.json", g / f"{SET.task_id(g.name)}.json")
+    choices = (SET.presets_dir(), SET.notepads_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)
+    hidden = "$" in text and name == work_mode.modes_file().name
+    if hidden or p in [f.resolve() for f in files] or any(inside(d) for d in choices):
+        return CHOICES_WHY
     if any(inside(place) for place in setup_places(g)):
         return SETUP_WHY
     return ENGINE_WHY if any(inside(d) for d in engine()) else None
@@ -911,7 +917,8 @@ def kept(path, g):
 ENGINE_PROGRAMS = {"group.py": "group.sh", "cli.py": "ai_sloth", "ai_sloth.cmd": "ai_sloth", "ptyctl.py": "hc"}
 ENGINE_FILES = {"bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "task_docs.py", "secret_values.py", "server_launch.py", "group.py", "run_group.py", "ptyctl.py",
                 "task_commands.py", "helper_sessions.py", "launch_session.py", "session_terminal.py", "send_note.py", "publish_plan.py", "put_card.py",
-                "save_report.py", "session_goal.py", "park_item.py", "model_checks.py", "cli_start.py", "cli_tasks.py", "cli_secrets.py"}
+                "save_report.py", "session_goal.py", "park_item.py", "model_checks.py", "cli_start.py", "cli_tasks.py", "cli_secrets.py",
+                "work_mode.py", "yaana_link.py", "work-modes.json"}
 
 
 def engine_program(name, rest, raw):
@@ -962,8 +969,8 @@ def kept_refusal(cmd, name, rest, cwd, g):
         return ENGINE_WHY
     if name in READS or (name == "find" and not any(a in FIND_ACTS for a in rest)) or (name == "sed" and not any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest)):
         return None
-    if cwd and kept(cwd, g) == ENGINE_WHY:
-        return ENGINE_WHY
+    if cwd and kept(cwd, g) in (ENGINE_WHY, CHOICES_WHY):
+        return kept(cwd, g)
     for word in cmd["w"]:
         for part in {word, word.split("=", 1)[-1], *GP.inner_paths(word)}:
             found, text = stands_for(part, cwd), GP.as_text(part)
@@ -975,6 +982,32 @@ def kept_refusal(cmd, name, rest, cwd, g):
                 if name in MOVES and p.resolve() in (g.resolve(), g.resolve().parent):
                     return "This would move, delete or lock the task's own folder, which holds the user's answers; a session never does that."
     return None
+
+
+YAANA_WHY = ("Yaana's files and its program are the user's: what it knows reaches a session only through its own tools "
+             "(remember_about_user, save_project_fact, search_project_facts).")
+
+
+def in_yaana(path: Path | str) -> bool:
+    return inside(path, yaana_link.home())
+
+
+def runs_yaana(name: str, rest: list[str], places: list[Path], cwd: str | None) -> bool:
+    program = yaana_link.program_file()
+    if not program or name in READS | WRITERS | {"git", "sed"}:
+        return False
+    if "-m" in rest and program.stem in rest and cwd and Path(cwd).resolve() == program.parent:
+        return True
+    return any(p == program or ("-c" in rest and p == program.parent) for p in places)
+
+
+def yaana_refusal(cmd: dict, name: str, rest: list[str], cwd: str | None) -> str | None:
+    if cwd and in_yaana(cwd):
+        return YAANA_WHY
+    words = cmd["out"] + cmd["in"] + ([] if name in ("echo", "printf") else cmd["w"])
+    parts = {part for word in words for part in (word, word.split("=", 1)[-1], *GP.inner_paths(word))}
+    places = [p.resolve() for part in parts for p in stands_for(part, cwd) or []]
+    return YAANA_WHY if any(map(in_yaana, places)) or runs_yaana(name, rest, places, cwd) else None
 
 
 WRITERS = {"cp", "mv", "rm", "rmdir", "touch", "tee", "truncate", "patch", "dd", "install", "ln", "mkdir", "chmod", "chown", "unlink", "shred"}
@@ -1016,6 +1049,10 @@ def outside_why(g):
     return risky(f"it changes something outside this task's folder {work(g)}, its group folder {g} and the temp folder")
 
 
+def needs_no_plan(g: Path) -> bool:
+    return work_mode.mode_of(g) == "free" and SET.for_task(g)["permissions"]["implement"] != "deny"
+
+
 def code_refusal(g, p, kind, cleared=False):
     w, p = work(g), Path(p).resolve()
     if w and not owned(g, p) and not cleared:
@@ -1024,7 +1061,7 @@ def code_refusal(g, p, kind, cleared=False):
         return None
     if kind != "build":
         return VIEW_ONLY
-    return None if plan_approved(g) else PLAN_CLOSED
+    return None if needs_no_plan(g) or plan_approved(g) else PLAN_CLOSED
 
 
 CLAUDE_SETUP = {"mcp", "plugin", "plugins", "config", "auth", "setup-token"}
@@ -1052,7 +1089,7 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False, cleared=False):
             to = stands_for(rest[0], cwd) if rest else [Path.home()]
             cwd = str(to[0]) if to and len(to) == 1 else None
             continue
-        why = secret_refusal(cmd, name, rest, cwd, g, loaded) \
+        why = secret_refusal(cmd, name, rest, cwd, g, loaded) or yaana_refusal(cmd, name, rest, cwd) \
             or env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g) \
             or (write_refusal(cmd, name, rest, cwd, lambda p: code_refusal(g, p, kind, cleared)) if kind else None)
         if not why and kind and not cleared and name in ("npm", "pnpm", "yarn") and {"-g", "--global"} & set(rest):
@@ -1106,6 +1143,8 @@ def refuse(g, issue, group_sh, tool, ti, cwd, kind=None):
         named = [str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path")]
         if env_file(" ".join(named + [str(Path(cwd, p).resolve()) for p in named if p])):
             return ENV_WHY
+        if any(p and in_yaana(Path(cwd, p)) for p in named):
+            return YAANA_WHY
     if tool == "Grep" and Path(cwd, str(ti.get("path") or ".")).is_dir():
         pattern = str(ti.get("glob") or "")
         why = search_refusal([Path(cwd, str(ti.get("path") or "."))], {

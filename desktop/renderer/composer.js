@@ -232,6 +232,7 @@ async function submit(card) {
   const to = S.sendingTo = S.chatWith;
   paintNow();
   toBottom();
+  await WorkMode.settled();
   const r = await api.call('send', { line: text, files, role: to, plan_version: null, length: replyLength() === 'auto' ? null : replyLength() });
   if (r.ok && quoted?.card && typed) await answerAsks([[quoted.card, 0, typed]]);
   if (r.ok) await refreshState(true);
@@ -279,7 +280,8 @@ function wireComposer() {
   msg.addEventListener('paste', onPaste);
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => pickFiles() }), 'attach'),
     withId(M3.iconButton({ icon: 'list_alt', label: 'Prompt card', variant: 'quiet', toggle: true, onClick: () => (PC.open ? closePromptCard() : openPromptCard()) }), 'chat-prompt-toggle'),
-    withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune', { class: 'mr-auto' }),
+    withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune'),
+    withId(WorkMode.button(), null, { class: 'ml-1 mr-auto' }),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: () => submit() }), 'send'));
   const picker = withId(M3.filePicker({ onPick: (files) => addFiles(files, picker.to) }), 'file');
   $('#box').append(picker);

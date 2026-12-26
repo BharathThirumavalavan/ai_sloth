@@ -801,6 +801,7 @@ test('an app installed under another name keeps its own settings and tasks; ai_s
   const own = systems.ownFolders('ai_sloth_split', '/data', { SHARED_SPACE_ROOT: '/mine' });
   assert.deepEqual(own, { AI_SLOTH_APP_NAME: 'ai_sloth_split', CLAUDE_GROUP_CONFIG: path.join('/data', 'ai_sloth_split', 'settings', 'config.json') });
   assert.equal(systems.ownFolders('ai_sloth_split', '/data', {}).SHARED_SPACE_ROOT, path.join('/data', 'ai_sloth_split', 'tasks'));
+  assert.deepEqual(['ai_sloth', 'ai_sloth_alpha'].map(systems.appTitle), ['ai_sloth', 'ai_sloth alpha'], 'the name its window shows');
   assert.deepEqual([systems.ownFolders('ai_sloth', '/data', {}), systems.ownFolders('My App', '/data', {})], [{}, {}]);
 });
 const windowsWith = (files, env = {}) => ({ platform: 'win32', env: { Path: 'C:\\Windows;C:\\Git\\cmd;C:\\npm', PATHEXT: '.COM;.EXE;.BAT;.CMD', ...env }, isFile: (f) => files.includes(f) });

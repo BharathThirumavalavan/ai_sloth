@@ -4,12 +4,14 @@ import subprocess
 from pathlib import Path
 
 import additions
+import yaana_link
 import rules
 import session_tools
 import steps
 import system
 import where_we_are
 import window
+import work_mode
 from session_permissions import may_change_code
 from task_record import TaskRecord, die, skill_folder, stop_with
 
@@ -96,6 +98,7 @@ def build_prompt(task: TaskRecord, name: str, parts: dict) -> Path:
         text += session_rules() + additions.instructions(task.folder) if ours else ""
     with stop_with(f"the type of {name} cannot be read (said above); {name} was not started"):
         text += session_part(task, name)
+    text += yaana_link.prompt_part(task.session_folder(name)) if ours else ""
     path = task.folder / "prompts" / f"{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
@@ -124,5 +127,6 @@ def first_message(task: TaskRecord, name: str) -> str:
     session, paths = task.session(name), paths_in_prompt(task, name)
     return (f"You are {name}, the {session.get('label')} session of task {task.issue}. Your type and how you work are "
             f"in your system prompt; follow them.\nGroup folder: {paths['group']}\nWorking folder: {paths['folder']}\n"
-            f"Helper: {paths['helper']}\nYour handoff file: {system.shell_path(session['handoff'])}\n\n"
+            f"Helper: {paths['helper']}\nYour handoff file: {system.shell_path(session['handoff'])}\n"
+            f"{work_mode.message_line(task.folder)}\n\n"
             f"{what_to_do_first(session)}")

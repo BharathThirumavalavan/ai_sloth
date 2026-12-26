@@ -154,6 +154,8 @@ source of truth for fields and limits.
 | Bridge | `desktop/bridge.py` | Answers the window's requests as JSON lines |
 | Readers | `skill/scripts/group_read.py` | Reads chat records, questions, plans and session state |
 | Approval rules | `skill/scripts/cards.py`, `skill/roles/approvals.md` | Card shapes, recorded answers, the guard on each tool call |
+| Working mode | `skill/scripts/work_mode.py` | How freely Claude works. The guard reads the task's mode on each edit and refuses direct edits and shell commands that would change it; it is not a sandbox, and a script a session writes and runs can still reach any settings file |
+| Yaana | `skill/scripts/yaana_link.py` | The only engine file that knows the separate Yaana application; off until the user turns it on, and a session starts without it when it fails |
 | Source control | `desktop/scm.py`, `desktop/renderer/scm.js` | Git status, diffs and the user's Git actions |
 | Terminals | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py`, `skill/scripts/hc` | Keeps every session's terminal and the panel's plain terminals |
 | Task database | `skill/scripts/db.py`, `skill/schema/task-db.sql`, `skill/schema/entities.sql` | Steps, decisions, words, entities |

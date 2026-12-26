@@ -59,4 +59,5 @@ There is no periodic timer. Renderer event listeners refresh task state, files, 
 - `skill/scripts/system.py`, `desktop/systems.js`: what differs between Linux, macOS and Windows.
 - `skill/scripts/activity.py`, `skill/scripts/comments.py`, `skill/scripts/db.py`: activity, review, and persistence.
 - `skill/scripts/session_tools.py`, `skill/scripts/notepad_mcp.py`: the prompt's Words block and session tools.
+- `skill/scripts/work_mode.py`, `skill/scripts/yaana_link.py`: the working mode per project, and the plug for the separate Yaana application.
 - `skill/schema/`: task and app database schemas.

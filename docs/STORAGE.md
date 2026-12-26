@@ -10,6 +10,8 @@ These are the same on Linux, macOS and Windows; `~` is the user's home folder on
 | Location | Contents |
 |---|---|
 | `~/.config/ai_sloth/config.json` | User-wide settings: default preset, saved presets, card permissions, the session command. `skill/scripts/settings.py` checks it and fills in defaults. `CLAUDE_GROUP_CONFIG` can point to another file. Until `~/.config/ai_sloth` has anything in it, the older `~/.config/claude-group` is read. |
+| `~/.config/ai_sloth/work-modes.json` | How freely Claude works: `careful` (shown as Hands on), `balanced` or `free` (`skill/scripts/work_mode.py`). `projects` remembers the last choice per repository folder, shared by its worktrees (another clone has its own, because an address in `.git/config` can be changed by a script); `tasks` holds what the guard reads. A task takes its projects' most careful mode once, before its first session starts; after that only a click changes it. |
+| `~/.yaana/` | Not ai_sloth's: the separate Yaana application's data. ai_sloth reads only `app.json`, to find the program, and starts it only when `"yaana": true` is in `config.json` (`skill/scripts/yaana_link.py`). |
 | `~/.config/ai_sloth/presets/<name>/` | A folder preset: `preset.json`, and optionally `roles/` and `sections/`. |
 | `~/.config/ai_sloth/notepads/` | The Guidelines. The first run copies in the shipped ones from `skill/notepads/`. |
 | `~/.config/ai_sloth/claude/` | ai_sloth's own Claude Code folder: its sign-in, the sign-ins of web tool servers, and the transcripts of its sessions. The user's own `~/.claude` is never changed (`skill/scripts/claude_folder.py`). |

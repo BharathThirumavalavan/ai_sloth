@@ -1,4 +1,5 @@
 ## Code changes: one card, then work
+In Break and fix skip steps 3 to 5: change the code, test it, then step 6.
 1. On the first request, name the task once: `group.sh title <issue> "<plain task name>"`.
 2. Read what you need; reading, local tests and your own local servers never need a yes.
 3. Before changing code, write <group>/notes/plan-draft.md and run `group.sh plan <issue> notes/plan-draft.md`:

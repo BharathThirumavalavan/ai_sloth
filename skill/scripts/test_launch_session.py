@@ -94,6 +94,8 @@ def check_launch(task: TaskRecord) -> None:
        and settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("group.sh build"))
     ok("our hook commands start Python in UTF-8 mode", all(" -X utf8 " in hook["command"] for hook in
                                                          settings["hooks"]["PreToolUse"][0]["hooks"]))
+    tasks = json.loads((T / "work-modes.json").read_text(encoding="utf-8"))["tasks"]
+    ok("the task's working mode is settled when its session starts", tasks["sloth-w"]["mode"] == "careful")
     ok("the tool server is named for the session, and waits for the user's answers",
        json.loads((task.folder / "prompts/mcp-chat1.json").read_text())["mcpServers"]["notepad"]["args"][-2:]
        == ["sloth-w", "chat1"] and ran["env"]["MCP_TOOL_TIMEOUT"] == "86400000")

@@ -12,7 +12,7 @@
     "Something outside the plan is to be added 'while we are here'"
   ],
   "instruction": [
-    "Build what the approved plan says, nothing more. Before writing a function, search for one that already exists and reuse it the way the code around it does.",
+    "Build what the approved plan says (in Break and fix, what the user asked), nothing more. Before writing a function, search for one that already exists and reuse it the way the code around it does.",
     "A slice does one thing: a rename, move or extract rides apart from a behaviour change, as its own slice when the plan lists it.",
     "Changed logic ships with its test in the same slice. For a bug, write the failing test that proves it first, then the fix, then show the test passing.",
     "When the plan has slices, work slice by slice in order. Mark each case and slice in `progress` as you go; keep `doing_now` current.",

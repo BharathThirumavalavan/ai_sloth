@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 import additions
+import yaana_link
 import claude_folder
 import settings
 import skills
@@ -58,12 +59,17 @@ def our_hooks(task: TaskRecord, name: str) -> dict:
             "PermissionRequest": [{"hooks": our_hook("cards.py", "permission", group, name, timeout=60)}]}
 
 
+def yaana_tools(task: TaskRecord, name: str) -> list[str]:
+    return [f"mcp__{server}" for server in yaana_link.servers(task.session_folder(name))] if task.is_ai_sloth() else []
+
+
 def allowed(task: TaskRecord, name: str, parts: dict) -> list[str]:
     group = task.folder
     editable = [f"{task.session_folder('coordinator')}/**", f"{group}/docs/handoffs/{name}.md", f"{group}/reports/**",
                 f"{group}/notes/**"]
     return [*TOOLS, *(f"mcp__{tool}" for tool in parts["connections"]["tools"]),
             *(["mcp__notepad"] if task.is_ai_sloth() else []),
+            *yaana_tools(task, name),
             *(f"Edit({system.rule_path(path)})" for path in editable), *parts["allow"]]
 
 

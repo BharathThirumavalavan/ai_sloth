@@ -36,6 +36,7 @@ function appCommand(python, desktop, chosen = process.env.AI_SLOTH_CLI || proces
 }
 
 const appName = (env = process.env) => (/^[a-z][a-z0-9_]{0,31}$/.test(env.AI_SLOTH_APP_NAME || '') ? env.AI_SLOTH_APP_NAME : 'ai_sloth');
+const appTitle = (name) => name.replace(/^ai_sloth_/, 'ai_sloth ');
 
 function ownFolders(name, base, env = process.env) {
   if (name === 'ai_sloth' || appName({ AI_SLOTH_APP_NAME: name }) !== name) return {};
@@ -115,5 +116,5 @@ function gpgHome(folder, from = HERE) {
 
 const systemVars = (env = process.env, platform = process.platform) => (platform === 'win32' ? { SYSTEMROOT: env.SYSTEMROOT ?? env.SystemRoot } : {});
 
-module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, ownFolders, terminalHostAddress, browserAddress,
+module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, appTitle, ownFolders, terminalHostAddress, browserAddress,
   defaultShell, terminalEnvironment, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars };

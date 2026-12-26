@@ -5,12 +5,14 @@ import sys
 from pathlib import Path
 
 import additions
+import yaana_link
 import claude_folder
 import server_launch
 import settings
 import skills
 import steps
 import system
+import work_mode
 from claude_program import claude_words, proxy_settings, uses_proxy
 from session_permissions import may_change_code, session_settings
 from session_prompt import build_prompt, first_message
@@ -115,6 +117,7 @@ def tool_server_words(task: TaskRecord, name: str, parts: dict) -> list[str]:
         args = [str(scripts / "notepad_mcp.py"), str(scripts / "group.sh"), task.issue, name]
         env = {"SHARED_SPACE_ROOT": str(task.folder.parent), **({"PYTHONUTF8": "1"} if system.WINDOWS else {})}
         servers = {key: server_launch.through_launcher(server, task.folder) for key, server in servers.items()}
+        servers |= yaana_link.servers(task.session_folder(name))
         servers["notepad"] = {"command": os.environ["AI_SLOTH_PY"], "args": args, "env": env}
     if not servers:
         return []
@@ -143,6 +146,8 @@ def launch(task: TaskRecord, name: str, message: str) -> None:
         die(f"{name} has no session id in group.json; it was not started")
     proxy = proxy_settings()
     ready_own_folder(task, name)
+    # The task's mode is settled before its session can change where the repository comes from.
+    work_mode.overview(task.folder)
     words = [*claude_words(), "--name", f"{name}-{task.issue}",
              "--append-system-prompt-file", str(build_prompt(task, name, parts)), *ai_sloth_words(task, name),
              *start_words(task, name, session_id), *tool_server_words(task, name, parts),

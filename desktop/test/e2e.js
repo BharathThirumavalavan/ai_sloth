@@ -9,7 +9,7 @@ const { execFileSync } = require('node:child_process');
 const { app, clipboard } = require('electron');
 const { makeFixture, fakePtyHost } = require('./fixture');
 const { driver, endOnCrash, firstWindow, sleep, drawnRgb } = require('./drive');
-const { WINDOWS } = require('../systems');
+const { WINDOWS, appName, appTitle } = require('../systems');
 
 if (WINDOWS) {
   // Electron's rmSync cannot delete Git's read-only files on Windows.
@@ -27,6 +27,7 @@ Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_
   AI_SLOTH_PTY_SOCK: fakePtyHost(fx),
   AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data'),
   CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json'),
+  YAANA_HOME: path.join(fx.root, 'yaana'),
   AI_SLOTH_CLAUDE_HOME: path.join(fx.root, 'claude-home'),
   PYTHON_KEYRING_BACKEND: 'fake_keyring.Keyring', FAKE_KEYRING_FILE: path.join(fx.root, 'keyring.json'),
   PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
@@ -46,7 +47,9 @@ const SETTLE = 800;
 const OWNER_ONLY = WINDOWS ? 0o666 : 0o600;
 const RULE = '─'.repeat(60);
 let wc, js, until, text, click, type, key, shot;
-const lastCall = () => fx.calls().at(-1);
+// Every message carries the working mode; w108-mode.js checks that line.
+const withoutMode = (words) => words?.map((w) => (typeof w === 'string' ? w.replace(/\nWorking mode: [^\n]+/, '') : w));
+const lastCall = () => withoutMode(fx.calls().at(-1));
 const screen = (role, lines) => fs.writeFileSync(path.join(fx.hcDir, `${fx.issue}-${role}.screen`), lines);
 const states = (change) => fs.writeFileSync(path.join(fx.hcDir, 'states.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.hcDir, 'states.json'))), ...change }));
 const call = (cmd, args) => js(`return window.sloth.call(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
@@ -189,14 +192,14 @@ const step = (name, fn) => steps.push([name, fn]);
 step('the header says the app, the task, where it runs and what waits', async () => {
   await openSession();
   await until('the session\'s notes and lines shown', `document.querySelectorAll('#items .item:not(.chat-other)').length === 6`);
-  const appName = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';
-  assert.equal(await js(`return document.title`), `${appName} · Reminder emails name the wrong technician`);
+  const title = appTitle(appName());
+  assert.equal(await js(`return document.title`), `${title} · Reminder emails name the wrong technician`);
   await until('the command center names the task', `document.querySelector('#issue-key').textContent === 'e2e'`);
   assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`), 'work·e2e·Reminder emails name the wrong technician');
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s name are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
-  assert.equal(await text('#brand'), appName, 'the icon, then the app\'s name');
+  assert.equal(await text('#brand'), title, 'the icon, then the app\'s name');
   await until('something waits', `waitingItems().length > 0`).catch(() => {});
   assert.deepEqual(await js(`return waitingItems().map((w) => w.key)`), ['Q2'], 'the session\'s question waits');
   assert.deepEqual(await js(`return [document.querySelector('#step-chip'), document.querySelector('#statusbar [data-item="folder"], #folder')?.textContent]`), [null, 'work'], 'no step chip in the status bar: the folder leads it');
