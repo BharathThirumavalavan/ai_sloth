@@ -41,6 +41,7 @@ KINDS = {"info": ("ℹ️  Result", ""), "question": ("❓ Decision needed", "wa
          "approve": ("✋ Waiting for your yes", "waiting for you")}
 PROMPT = re.compile(r"^\W*❯\s*\d+\.\s+\S|\bDo you (want|trust)\b|\btrust\b.*\?|\b(Esc|Enter) to (cancel|confirm|exit)\b", re.I)
 RULE = re.compile(r"^\s*─{10,}")
+PANEL = re.compile(r"^\s*▔{10,}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 NOISE = re.compile(r"^\s*([─━│┌┐└┘├┤╭╮╰╯]|❯|⏵|\? for shortcuts)|ctx │|shift\+tab")
 STATUS_WORDS = {"pass": "✅", "passed": "✅", "fail": "❌", "failed": "❌", "waiting": "⏳", "done": "✔️",
@@ -92,6 +93,9 @@ def session_dir(j):
     return (j.get("cwd") or {}).get("coordinator")
 
 
+DELIVERIES = "deliveries.jsonl"
+
+
 def files_stamp(g):
     out = [int(datetime.now().timestamp() // 20)]
     for f in (SET.CONFIG, g / f"{SET.task_id(g.name)}.json"):
@@ -102,7 +106,7 @@ def files_stamp(g):
             out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "decisions.md", "inbox.jsonl", "talk-sent.jsonl", "group.json", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl",
-              "progress.jsonl", "window-events.jsonl", "ai_sloth.db", "ai_sloth.db-wal"):
+              "progress.jsonl", "window-events.jsonl", DELIVERIES, "ai_sloth.db", "ai_sloth.db-wal"):
         try:
             st = (g / n).stat()
             out.append([st.st_mtime_ns, st.st_size])
@@ -161,6 +165,22 @@ def at_prompt(raw):
     if box is not None and not any(l.lstrip().startswith("❯") for l in tail):
         return False
     return any(PROMPT.search(l) and not l.lstrip().startswith("●") for l in tail)
+
+
+def input_box(lines: list[str]) -> int:
+    return max((i for i, line in enumerate(lines) if i and line.lstrip().startswith("❯") and RULE.match(lines[i - 1])), default=-1)
+
+
+def panel_open(raw: str) -> bool:
+    lines = [line for line in raw.splitlines() if line.strip()]
+    return max((i for i, line in enumerate(lines) if PANEL.match(line)), default=-1) > input_box(lines)
+
+
+def left_in_box(raw: str, n: int) -> bool:
+    lines = [line for line in raw.splitlines() if line.strip()]
+    box = input_box(lines)
+    typed = "\n".join(lines[box:]) if box >= 0 else ""
+    return f"[from the user, message {n}]" in typed or "[Pasted text #" in typed
 
 
 def hc_run(args):
@@ -298,8 +318,25 @@ def utc(seconds):
 REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))
 
 
+RECEIPT_LIMIT = 10
+
+
+def receipt(n: int, sent_row: dict, deliveries: list[dict], answered: set) -> dict:
+    if not sent_row.get("tracked"):
+        return {}
+    mine = [d for d in deliveries if d.get("n") == n]
+    if n in answered or any(d.get("what") == "received" for d in mine):
+        return {"received": True}
+    typed_at = max([str(sent_row["at"]), *(str(d["at"]) for d in mine)])
+    return {"received": False, "flag_at": utc(epoch(typed_at) + RECEIPT_LIMIT)}
+
+
+def answered_numbers(notes: list, updates: list) -> set:
+    return {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
+
+
 def replied(notes, sent, updates=()):
-    answered = {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
+    answered = answered_numbers(notes, updates)
     last = max((str(n["at"]) for n in notes if n.get("by") != "script"), default="")
     return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
 

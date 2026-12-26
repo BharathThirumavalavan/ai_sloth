@@ -81,11 +81,12 @@ function paintCommandCenter() {
   const cwd = st.cwd || '', key = st.name;
   $('#folder').textContent = cwd.split('/').filter(Boolean).pop() || '';
   $('#issue-key').textContent = key;
+  $('#issue-key').hidden = !!st.task;
   $('#task').textContent = st.task || '';
   const dots = document.querySelectorAll('#command-center .cc-dot');
   dots[0].hidden = !$('#folder').textContent;
-  dots[1].hidden = !st.task;
-  $('#command-center').title = [`Task ${st.name}${st.task ? `: ${st.task}` : ''}`, `Works in ${cwd || 'an unknown folder'}`, 'Click to switch task'].join('\n');
+  dots[1].hidden = true;
+  $('#command-center').title = [`Task: ${st.task || st.name}`, `Works in ${cwd || 'an unknown folder'}`, 'Click to switch task'].join('\n');
 }
 function toggleTaskQuick(show = $('#task-quick').hidden) {
   $('#task-quick').hidden = !show;
@@ -256,7 +257,7 @@ const Board = (() => {
     const shown = read.tasks.filter((t) => (archived || !t.archived) && (!mine || t.waiting_for_you > 0) && matches(t));
     const current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
     const open = (t) => (current.has(t.issue) ? openClicked({ kind: 'issue', key: `issue:${t.issue}`, issue: t.issue }) : follow(t.issue));
-    const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue), at: t.at, archived: t.archived,
+    const card = (t) => withId(M3.taskCard({ title: t.title, path: t.title === t.id && taskOf(t.issue)?.cwd, current: current.has(t.issue), at: t.at, archived: t.archived,
       step: ['chat', 'done'].includes(t.stage) ? null : t.step_name, links: pullRequestChips(t.pull_requests),
       waiting: t.waiting_for_you > 0, running: taskOf(t.issue)?.state === 'running', done: t.stage === 'done', onClick: () => open(t) }), `board-${t.issue}`, { 'data-board-task': t.issue });
     const landed = (t, el) => {

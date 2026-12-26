@@ -37,6 +37,7 @@ import terms as TM
 import group_read as R
 import activity as A
 import task_docs as TD
+import session_goal
 import comments as RC
 import ids
 import task_pad as TP
@@ -90,7 +91,7 @@ def helpers_of(j, ended=False):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto", "by")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "confirm", "invalid", "at", "auto", "by")
 
 
 def cards_of(g):
@@ -108,6 +109,7 @@ def pad_entries(g):
     return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in TP.entries(g)]
 
 
+REJECTED, LEFT_OUT = "rejected — the user will not answer this question", "no answer"
 GONE = "That document is gone already."
 
 
@@ -135,12 +137,33 @@ def activity_item(row):
             "opens": None if row["kind"] == "permission" else f"activity:{row['id']}", "points_to": row["points_to"]}
 
 
-def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=()):
-    items, last_line, done = [], None, {r["points_to"] for r in activity}
+def named_question(text, asks):
+    m = re.match(r"Q(\d+):\s*", text)
+    return (int(m[1]), text[m.end():]) if m and 0 < int(m[1]) <= len(asks) else (0, text)
+
+
+def answers_in(text, asks):
+    q, said = named_question(text, asks)
+    if not q:
+        return None
+    rows = [row["question"] for row in R.questions(asks[q - 1])]
+    if said.startswith(REJECTED):
+        return [{"question": row, "answer": None} for row in rows]
+    # shortcut: an answer that itself holds a line starting with the next number is split there, store answers apart if it matters
+    parts = re.fullmatch("\n".join(rf"{i}\. (.*?)" for i in range(1, len(rows) + 1)), said, re.S) if len(rows) > 1 else None
+    if len(rows) > 1 and not parts:
+        return None
+    return [{"question": row, "answer": None if a == LEFT_OUT else a} for row, a in zip(rows, parts.groups() if parts else [said])]
+
+
+def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=(), deliveries=()):
+    items, last_line = [], None
+    named = {named_question(str(s.get("text", "")), asks)[0] for s in sent}
+    answered = R.answered_numbers(notes, updates)
     waits = {id(sent[u["n"] - 1]): u for u in R.unanswered(notes, sent, now, updates=updates)} if now else {}
-    for what, x, msg in sorted([("note", n, f"n{k}") for k, n in enumerate(notes, 1) if f"msg:n{k}" not in done] + [("you", s, f"u{i}") for i, s in enumerate(sent, 1)]
+    for what, x, msg in sorted([("note", n, f"n{k}") for k, n in enumerate(notes, 1)] + [("you", s, f"u{i}") for i, s in enumerate(sent, 1)]
                                + [("status", u, f"p{k}") for k, u in enumerate(updates, 1) if u.get("from_message")]
-                               + [("activity", r, None) for r in activity]
+                               + [("activity", r, None) for r in activity if not str(r["points_to"]).startswith("msg:")]
                                + [("permission", p, None) for p in perms if p["state"] not in ("allowed", "denied")], key=lambda t: t[1]["at"]):
         if what in ("permission", "activity"):
             items.append({"type": "permission", "at": x["at"], "id": x["id"], "from": x.get("role")} if what == "permission" else activity_item(x))
@@ -150,8 +173,8 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
             continue
         if what == "you":
             last_line = str(x.get("text", ""))
-            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or [], "to": x.get("to"),
-                          **({"words": x["words"]} if x.get("words") else {})})
+            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or [], "to": x.get("to"), "answers": answers_in(last_line, asks),
+                          **({"words": x["words"]} if x.get("words") else {}), **R.receipt(int(msg[1:]), x, deliveries, answered)})
             if u := waits.get(id(x)):
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
@@ -159,13 +182,13 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
             items.append({"type": "comment", "at": x["at"], "msg": msg, "from": x.get("from"), "to": x.get("to"), "comments": found})
             continue
         if x.get("kind") == "card":
-            items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
+            items.append({"type": "card", "at": x["at"], "msg": msg, "from": x.get("from"), "card": x.get("card"), "version": x.get("version")})
             continue
         if x.get("kind") == "handoff":
             items.append({"type": "handoff", "at": x["at"], "msg": msg, "from": x.get("from"), "file": slashed(x.get("file")), "doc": x.get("doc"), "label": x.get("label")})
             continue
         q, item = next((i + 1 for i, a in enumerate(asks) if a is x), 0), chat_line.note_item(x, msg, task, decorate)
-        items.append({**item, "q": q, "heading": bool(q) or item["heading"], "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
+        items.append({**item, "q": q, **({"questions": [r["question"] for r in R.questions(x)]} if q and q not in named else {}), "heading": bool(q) or item["heading"], "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
     return items
@@ -203,7 +226,7 @@ def state(issue, g, since=None):
     decorate = task_words if sloth else team_words
     perms = C.permission_cards(g) if sloth else []
     lines = DB.list_activity(g) if sloth and (g / "ai_sloth.db").exists() else []
-    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines)
+    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines, R.jsonl(g / R.DELIVERIES))
     pinned = waiting_questions(notes, sent, asks)
     brand, name = next(((b, issue[len(p):]) for p, b in (("sloth-", "ai_sloth"), ("ai-plier-", "ai-plier")) if issue.startswith(p)),
                        ("claude-group", issue))
@@ -446,11 +469,15 @@ def first_screen(issue: str, name: str) -> str:
     return R.hc("read", *wait, "--lines", "300", f"{issue}-{name}") or ""
 
 
-def to_session(issue: str, g: Path, name: str, line: str) -> tuple[int, str]:
-    if prompt_in(first_screen(issue, name)):
+def to_session(issue: str, g: Path, name: str, line: str, again: int = 0) -> tuple[int, str]:
+    screen = first_screen(issue, name)
+    if prompt_in(screen):
         return 1, f"{chat_label(g, name)} is waiting for an answer in its terminal. Answer it there first, then send this again"
+    if R.panel_open(screen):
+        return 1, f"{chat_label(g, name)} has a panel open in its terminal. Close it there first (Esc), then send this again"
     try:
-        sent = ST.tell_terminal("send", f"{issue}-{name}", line, seconds=SEND_LIMIT)
+        only_enter = again and R.left_in_box(screen, again)
+        sent = ST.tell_terminal(*(("keys", f"{issue}-{name}", "enter") if only_enter else ("send", f"{issue}-{name}", line)), seconds=SEND_LIMIT)
     except TimeoutError:
         return NO_ANSWER, (f"No answer from the session in {SEND_LIMIT} seconds. Your message may have arrived: "
                            "look at the session before you send it again.")
@@ -459,17 +486,43 @@ def to_session(issue: str, g: Path, name: str, line: str) -> tuple[int, str]:
 
 def ask_helper(issue: str, g: Path, name: str, line: str, files: list | None, length: str | None = None) -> dict:
     found = saved_words(g, line)
-    meanings = "".join(f"\nWord: {w['word']} means {w['meaning']}" for w in found)
+    row = {"text": line, "to": name, "tracked": True, **({"files": files} if files else {}), **({"length": length} if length else {}),
+           **({"words": [w["word"] for w in found]} if found else {})}
     with SENDING:
         n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
-        told = (f"[from the user, message {n}] {line}" + (f"\n[words from ai_sloth]{meanings}" if found else "") + attached(files)
-                + (f"\nReply length: {length}" if length else ""))
-        code, why = to_session(issue, g, name, told)
+        code, why = to_session(issue, g, name, typed_message(n, row, found))
         if code:
-            return {"ok": False, "status": why if code == NO_ANSWER else f"Not sent to the chat: {why}"}
-        R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": name, **({"files": files} if files else {}),
-                                        **({"words": [w["word"] for w in found]} if found else {})})
+            return not_sent(code, why)
+        R.record(g, "talk-sent.jsonl", {"at": R.now(), **row})
     return {"ok": True, "status": "Sent."}
+
+
+def typed_message(n: int, row: dict, words: list) -> str:
+    meanings = "".join(f"\nWord: {w['word']} means {w['meaning']}" for w in words)
+    return (f"[from the user, message {n}] {row['text']}" + (f"\n[words from ai_sloth]{meanings}" if meanings else "") + attached(row.get("files"))
+            + (f"\nReply length: {row['length']}" if row.get("length") else ""))
+
+
+def not_sent(code: int, why: str) -> dict:
+    return {"ok": False, "status": why if code == NO_ANSWER else f"Not sent to the chat: {why}"}
+
+
+def send_again(issue: str, g: Path, n: int) -> dict:
+    with SENDING:
+        sent, answered = R.jsonl(g / "talk-sent.jsonl"), R.answered_numbers(R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "progress.jsonl"))
+        row = sent[n - 1] if isinstance(n, int) and 0 < n <= len(sent) else {}
+        if not row.get("tracked"):
+            return {"ok": False, "status": "Not sent again: there is no such message to send again."}
+        if R.receipt(n, row, R.jsonl(g / R.DELIVERIES), answered)["received"]:
+            return {"ok": False, "status": "Not sent again: the session has this message already."}
+        if row["to"] not in helpers_of(R.load(g / "group.json", {})):
+            return {"ok": False, "status": NO_CHAT}
+        found = [w for w in saved_words(g, row["text"]) if w["word"] in row.get("words", [])]
+        code, why = to_session(issue, g, row["to"], typed_message(n, row, found), again=n)
+        if code:
+            return not_sent(code, why)
+        R.record(g, R.DELIVERIES, {"at": R.now(), "n": n, "to": row["to"], "what": "typed again"})
+    return {"ok": True, "status": "Sent again."}
 
 
 def task_file(g: Path, path) -> Path | None:
@@ -536,34 +589,12 @@ def helper_end(issue, g, name, handoff=False):
     return {"ok": not code, "status": CL.last_line(err, out) if code else "The chat writes its handoff, then ends." if handoff else "The chat ended."}
 
 
-GOAL_END = re.compile(r"^\*\*By the end:\*\*\s*(.+)$", re.M)
-GOAL_CHECK = re.compile(r"^- \[([ x])\] (.+)$")
-GOAL_PROOF = re.compile(r"^\s+Proof: (.+)$")
-GOAL_APART = re.compile(r"^\*\*Not touching:\*\*\s*(.+)$", re.M)
-
-
-def goal_checks(text: str) -> list:
-    checks = []
-    for line in text.splitlines():
-        if m := GOAL_CHECK.match(line):
-            checks.append({"text": m[2].strip(), "done": m[1] == "x", "proof": None})
-        elif (m := GOAL_PROOF.match(line)) and checks:
-            checks[-1]["proof"] = m[1].strip()
-    return checks
-
-
-def goal_parse(f: Path) -> dict | None:
-    text = f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
-    end, apart = GOAL_END.search(text), GOAL_APART.search(text)
-    return {"by_end": end[1].strip(), "checks": goal_checks(text), "not_touching": apart[1].strip() if apart else None} if end else None
-
-
 def goal_file(g: Path, name: str, kind: str = "") -> Path:
-    return g / "docs" / "goals" / f"{name}.md" if not kind else g / "notes" / f"goal-{kind}-{name}.md"
+    return session_goal.goal_path(g, name) if not kind else g / "notes" / f"goal-{kind}-{name}.md"
 
 
 def goal_of(g: Path, name: str) -> dict | None:
-    return goal_parse(goal_file(g, name))
+    return session_goal.parse(goal_file(g, name))
 
 
 def goal_card(g: Path, name: str, agent: dict) -> dict | None:
@@ -571,7 +602,7 @@ def goal_card(g: Path, name: str, agent: dict) -> dict | None:
         return None
     if goal_file(g, name).exists() or goal_file(g, name, "skipped").exists():
         return None
-    if proposed := goal_parse(goal_file(g, name, "proposed")):
+    if proposed := session_goal.parse(goal_file(g, name, "proposed")):
         return {**proposed, "checks": [c["text"] for c in proposed["checks"]], "not_touching": proposed["not_touching"] or ""}
     return None if agent.get("after") or agent.get("goal") else {"by_end": "", "checks": [], "not_touching": ""}
 
@@ -592,8 +623,9 @@ def goal_send(issue: str, g: Path, name: str, by_end: str = "", checks: str = ""
     checks = [" ".join(c.split()) for c in str(checks or "").splitlines() if c.strip()]
     if not by_end:
         return {"ok": False, "status": "Not sent: write what must work by the end."}
-    was = goal_of(g, name)
-    TD.goal(g, name, goal_text(by_end, checks, not_touching, was))
+    with session_goal.locked(g):
+        was = goal_of(g, name)
+        TD.goal(g, name, goal_text(by_end, checks, not_touching, was))
     goal_file(g, name, "proposed").unlink(missing_ok=True)
     said = "\n".join([f"By the end: {by_end}"] + (["How we'll know:", *(f"- {c}" for c in checks)] if checks else [])
                      + ([f"Not touching: {not_touching}"] if not_touching else []))
@@ -706,7 +738,7 @@ def answer_question(issue, g, q, answers=None, reject=False):
         return {"ok": False, "status": f"Not sent: question {q} is answered already, or is no longer there."}
     note = asks[q - 1]
     if reject:
-        return question_activity(g, notes, note, "Rejected", send(issue, g, f"Q{q}: rejected — the user will not answer this question. Stop waiting for it and carry on without it.",
+        return question_activity(g, notes, note, "Rejected", send(issue, g, f"Q{q}: {REJECTED}. Stop waiting for it and carry on without it.",
                                                                   role=note.get("from")))
     rows, answers = R.questions(note), answers if isinstance(answers, list) else []
     if len(answers) != len(rows):
@@ -716,7 +748,7 @@ def answer_question(issue, g, q, answers=None, reject=False):
         return {"ok": False, "status": "Not sent: pick from the choices the question shows."}
     if not any(said):
         return {"ok": False, "status": "Write an answer first."}
-    line = f" {said[0]}" if len(said) == 1 else "\n" + "\n".join(f"{i}. {s or 'no answer'}" for i, s in enumerate(said, 1))
+    line = f" {said[0]}" if len(said) == 1 else "\n" + "\n".join(f"{i}. {s or LEFT_OUT}" for i, s in enumerate(said, 1))
     return question_activity(g, notes, note, "; ".join(s for s in said if s), send(issue, g, f"Q{q}:{line}", role=note.get("from")))
 
 
@@ -1431,7 +1463,7 @@ def pull_requests(issue, g):
 
 COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "publish_run": publish_run, "pull_requests": pull_requests,
-            "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
+            "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "send_again": send_again, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,
             "guideline_steps_set": guideline_steps_set,

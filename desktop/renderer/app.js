@@ -139,7 +139,7 @@ const pointer = (part) => { const [where, line] = part.split('#L');
 const sessionRow = (role) => (S.team?.chats || []).find((c) => c.name === role);
 const roleName = (role) => S.team?.names?.[role] || sessionRow(role)?.label || capital(String(role || '').replaceAll('-', ' '));
 const byName = (by) => ({ user: 'You', app: 'ai_sloth' })[by] || roleName(String(by || '').replace(/^(agent|reviewer|session):/, ''));
-const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
+const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#goal-card').lastElementChild || $('#items').lastElementChild;
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
 const rolesAtPrompt = () => (S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name);
 const watchingSession = () => !!S.role;
@@ -263,7 +263,7 @@ const refreshPeek = () => once('peek', async () => {
 function paintTop() {
   const st = S.st;
   if (!st) return;
-  document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
+  document.title = `${S.info?.app || 'ai_sloth'} · ${st.task || st.name}`;
   paintCommandCenter();
   const asks = openChat()?.state === 'waiting' && openChat();
   keyed($('#alerts'), [asks?.label, S.team?.ok, !S.team, !S.team && S.teamError, st.settings_problem], () => [
@@ -327,16 +327,40 @@ const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/
 const chatItemTypes = {};
 window.addChatItemType = (type, build) => { chatItemTypes[type] = build; };
 
+function undeliveredLine(it) {
+  const again = M3.button({ label: 'Send again', variant: 'text', size: 32, onClick: () => M3.busyWhile(again, sendAgain(it)) });
+  return h('div', { class: 'flex items-center justify-end gap-1 text-label-medium text-error', role: 'status', hidden: true, 'data-undelivered': '' },
+    M3.icon('error', { size: 16 }), 'Not received by the session', again,
+    M3.button({ label: 'Open terminal', variant: 'text', size: 32, onClick: () => openSession(it.to) }));
+}
+
+async function sendAgain(it) {
+  const r = await api.call('send_again', { n: Number(it.msg.slice(1)) });
+  say(r);
+  if (r.ok) await refreshState(true);
+}
+
+const pointers = (text) => text.split(/(https?:\/\/[^\s<>)\]]+|(?:doc|comment):[\w-]+(?:#L\d+)?|file:[^\s#]+(?:#L\d+(?:-L\d+)?)?)/).flatMap((part, i) => (i % 2 ? pointer(part) : part));
+
+function answeredList(answers) {
+  return h('div', { class: 'flex flex-col gap-3', 'data-answers': '' }, answers.map(({ question, answer }, i) => h('div', { class: 'flex flex-col gap-0.5' },
+    h('span', { class: 'text-body-small text-on-surface-variant', text: answers.length > 1 ? `${i + 1}. ${question}` : question }),
+    h('span', { class: 'text-body-medium' }, answer ? pointers(answer) : 'Not answered'))));
+}
+
+const bubbleWords = (it, rest) => (it.answers ? [answeredList(it.answers)] : pointers(rest));
+
 function buildItem(it) {
   if (chatItemTypes[it.type]) return chatItemTypes[it.type](it);
   if (it.type === 'you') {
     const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
+    const undelivered = undeliveredLine(it);
     const { quote, rest } = splitQuote(it.text);
     const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
-      ...rest.split(/(https?:\/\/[^\s<>)\]]+|(?:doc|comment):[\w-]+(?:#L\d+)?|file:[^\s#]+(?:#L\d+(?:-L\d+)?)?)/).map((part, i) => (i % 2 ? pointer(part) : part)).flat(), ticks] });
+      ...bubbleWords(it, rest), ticks] });
     bubble.firstChild.classList.add('bubble');
-    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble,
-      it.words?.length ? h('div', { class: 'text-label-medium text-on-surface-variant', 'data-meanings': '', text: `Meanings added: ${it.words.join(', ')}` }) : null, noReply) };
+    return { noReply, undelivered, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble,
+      it.words?.length ? h('div', { class: 'text-label-medium text-on-surface-variant', 'data-meanings': '', text: `Meanings added: ${it.words.join(', ')}` }) : null, undelivered, noReply) };
   }
   if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
   if (it.type === 'card') return buildCardRow();
@@ -399,6 +423,8 @@ function paintBuildPin() {
     h('div', { class: 'plan-detail md' }, md(it.body))) : []));
 }
 
+const tickWords = (it, seen, who) => (it.received ? `${who} received it` : it.received === false ? `not confirmed by ${who} yet` : seen ? `${who} is working on it` : `delivered to ${who}`);
+
 function paintTicks() {
   const items = (S.st?.items || []).filter((it) => S.chatWith && chatOf(it) === S.chatWith), me = openChat();
   const lastYou = items.map((x) => x.type).lastIndexOf('you');
@@ -406,11 +432,11 @@ function paintTicks() {
     if (it.type !== 'you') return;
     const el = [...document.querySelectorAll('#items .ticks')].find((t) => t.dataset.at === it.at);
     if (!el) return;
-    const seen = items.slice(i + 1).some((x) => x.type !== 'you') || (i === lastYou && me?.state === 'working');
+    const seen = it.received ?? (items.slice(i + 1).some((x) => x.type !== 'you') || (i === lastYou && me?.state === 'working'));
     if (el.dataset.seen === String(seen)) return;
     el.dataset.seen = String(seen);
     el.className = `ticks ${seen ? 'seen' : 'sent'}`;
-    el.title = seen ? `${hm(it.at)} · ${me?.label || 'the session'} is working on it` : `${hm(it.at)} · delivered to ${me?.label || 'the session'}`;
+    el.title = `${hm(it.at)} · ${tickWords(it, seen, me?.label || 'the session')}`;
     el.setAttribute('aria-label', el.title);
   });
 }
@@ -418,16 +444,24 @@ function paintTicks() {
 function paintUnanswered() {
   if (!S.st) return;
   (S.lateTimers || []).forEach(clearTimeout);
-  S.lateTimers = S.st.items.filter((it) => it.unanswered && Date.parse(it.late_at) > Date.now())
-    .map((it) => setTimeout(paintLate, Date.parse(it.late_at) - Date.now() + 50));
+  S.lateTimers = S.st.items.flatMap((it) => [it.unanswered && it.late_at, it.flag_at]).filter((at) => at && Date.parse(at) > Date.now())
+    .map((at) => setTimeout(paintLate, Date.parse(at) - Date.now() + 50));
   paintLate();
+}
+
+function paintUndelivered() {
+  S.rows.forEach((r, i) => {
+    const it = S.st.items[i];
+    if (r.undelivered) r.undelivered.hidden = it?.received !== false || Date.now() < Date.parse(it.flag_at);
+  });
 }
 
 function paintLate() {
   if (!S.st) return;
   paintNow();
+  paintUndelivered();
   const stopped = openChat()?.state === 'stopped';
-  const late = S.rows.map((r, i) => (r.noReply && S.st.items[i]?.unanswered && chatOf(S.st.items[i]) === S.chatWith && Date.now() >= Date.parse(S.st.items[i].late_at) ? i : -1)).filter((i) => i >= 0);
+  const late = S.rows.map((r, i) => (r.noReply && S.st.items[i]?.unanswered && S.st.items[i].received !== false && chatOf(S.st.items[i]) === S.chatWith && Date.now() >= Date.parse(S.st.items[i].late_at) ? i : -1)).filter((i) => i >= 0);
   const secs = late.length ? Math.floor((Date.now() - Date.parse(S.st.items[late[0]].at)) / 1000) : 0, mins = Math.floor(secs / 60);
   S.rows.forEach((r, i) => {
     if (!r.noReply || !S.st.items[i]) return;
@@ -499,6 +533,7 @@ function paintItems() {
     if (firstPaint) Rest.painted();
     else paintNewHint(true);
   }
+  S.rows.forEach((r, i) => { r.it = items[i]; });
   S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
     : r.what && (r.what.textContent = reportSaid(items[i]))));
   for (const r of S.rows) r.el.classList.toggle('chat-other', !S.chatWith || chatOf(r.it) !== S.chatWith);
@@ -509,7 +544,7 @@ function paintItems() {
   paintPane();
 }
 
-const chatSeen = () => document.hasFocus() && chatShown();
+const chatSeen = () => document.hasFocus() && $('#page-chat').checkVisibility();
 function newMessages(items) {
   const said = items.filter((it) => it.type === 'note' && chatOf(it));
   if (!said.length || chatSeen()) return;
@@ -522,7 +557,7 @@ function newMessages(items) {
 const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
 const paintChatBadge = () => {
   if (S.unread) Unread.railDot('chat', `${S.unread} new in the chat`, S.unread);
-  else railBadge('chat', S.working && M3.countBadge({ role: 'running', label: 'a session is running' }));
+  else railBadge('chat', null);
   if (S.layout) paintTabs();
 };
 
@@ -564,7 +599,11 @@ const QUESTION_BOX = 'mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surfac
 
 function paintAnswer(slot, it, a) {
   const q = it.q;
-  if (!a) { keyed(slot, 'none', () => []); return; }
+  if (!a) {
+    const asked = it.questions || [];
+    keyed(slot, ['none', asked], () => (asked.length ? [h('ol', { class: 'm-0 mt-2 pl-5 text-body-medium text-on-surface-variant', 'data-asked': '' }, asked.map((question) => h('li', { text: question })))] : []));
+    return;
+  }
   const many = a.questions.length > 1;
   keyed(slot, [q, a.questions, a.on_card, it.title], () => {
     const send = withId(M3.button({ label: 'Write an answer', icon: 'check', size: 32, disabled: true, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' });
@@ -733,7 +772,6 @@ function sideWidth(w) {
 }
 
 function paintCards() {
-  S.working = (S.team.chats || []).some((c) => c.state === 'working');
   paintChatBadge();
 }
 
@@ -1194,6 +1232,7 @@ function onKey(e) {
     if (!$('#task-quick').hidden) toggleTaskQuick(false);
     else if (S.view === 'pad-new') Tabs.close(PAD_NEW);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
+    else if (paneShown()) setPane(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else return null;
   } else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
@@ -1284,6 +1323,7 @@ async function start() {
   S.info = await api.info();
   buildShell();
   document.body.classList.toggle('torn', !!TORN);
+  if (TORN) S.chatWith = JSON.parse(TORN).who || null;
   S.layout = TORN ? Layout.layoutOf({ groups: [{ id: 'g1', tabs: [JSON.parse(TORN)] }] })
     : Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
   wire();
@@ -1304,7 +1344,7 @@ async function start() {
   S.router = Refresh.router({ run: (name) => { ROUTE_RUNS[name](); if (name === 'taskdocs') repaintSessions(); }, shown: () => !document.hidden });
   api.onChanged((paths) => { S.router.changed(paths); Island.changed(paths); });
   api.onSaid(drawSaid);
-  api.onTasksChanged(() => S.router.mark('tasks'));
+  api.onTasksChanged(() => refreshTasks());
   api.onTerminalsChanged((t) => S.router.mark(Refresh.forTerminal(t, S.info.issue)));
   await refreshState();
   refreshTeam();

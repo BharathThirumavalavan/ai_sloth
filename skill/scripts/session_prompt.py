@@ -8,6 +8,7 @@ import rules
 import session_tools
 import steps
 import system
+import where_we_are
 import window
 from session_permissions import may_change_code
 from task_record import TaskRecord, die, skill_folder, stop_with
@@ -85,6 +86,8 @@ def build_prompt(task: TaskRecord, name: str, parts: dict) -> Path:
         text += steps.prompt(steps.find(step_id))
     with stop_with(f"the word list for {name} could not be read (said above); {name} was not started"):
         text += session_tools.words_for_prompt(task.folder, name)
+    with stop_with(f"the goal, decisions and parked items for {name} could not be read (said above); {name} was not started"):
+        text += where_we_are.for_prompt(task.folder, name) if ours else ""
     approvals = parts["roles"].get("approvals")
     text += "\n" + (Path(approvals).read_text(encoding="utf-8") if approvals else role_text("approvals.md"))
     text += "\n" + role_text("writing.md") + (window_part(task, name) if ours else "")

@@ -106,7 +106,7 @@
 
   function replyLink({ label = 'Your message', tip = label, glyph = 'reply', onClick } = {}) {
     return tooltip(h('button', { type: 'button', onclick: () => onClick?.(),
-      class: 'm-0 inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 self-start rounded-extra-small border-0 bg-transparent p-0 font-sans text-label-small text-primary underline-offset-3 outline-offset-1 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary' },
+      class: 'm-0 inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 self-start rounded-extra-small border-0 bg-transparent p-0 font-sans text-label-small text-primary outline-offset-1 hover:text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary' },
     icon(glyph, { size: 14 }), h('span', { class: 'truncate', text: label })), tip);
   }
 
@@ -158,7 +158,7 @@
   }
 
   function countBadge({ count, role = 'fail', label } = {}) {
-    const look = { error: 'bg-error text-on-error', secondary: 'bg-secondary-container text-on-secondary-container', attention: 'bg-attention text-on-attention', unread: 'unread-dot', running: 'running-dot' }[role] || STATUS_ROLES[role].box;
+    const look = { error: 'bg-error text-on-error', secondary: 'bg-secondary-container text-on-secondary-container', attention: 'bg-attention text-on-attention', unread: 'unread-dot' }[role] || STATUS_ROLES[role].box;
     if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${look}` });
     return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small ${look}`,
       text: count > 999 ? '999+' : String(count) });

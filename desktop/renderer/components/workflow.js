@@ -9,14 +9,14 @@
       h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) })), path);
   }
 
-  function taskCard({ id, title, path, step, at, waiting = false, running = false, done = false, archived = false, current = false, links = [], onClick } = {}) {
+  function taskCard({ title, path, step, at, waiting = false, running = false, done = false, archived = false, current = false, links = [], onClick } = {}) {
     const el = card({ variant: 'filled-high', selected: current, onClick, children: [
-      h('div', { class: 'flex items-center gap-1.5' }, h('span', { class: 'min-w-0 flex-1 truncate font-mono text-label-medium text-primary', text: id }),
+      h('div', { class: 'flex items-center gap-1.5' }, h('span', { class: 'line-clamp-2 min-w-0 flex-1 text-pretty text-body-medium text-on-surface', text: title }),
         waiting && h('span', { role: 'img', 'aria-label': 'Waiting for you', title: 'Waiting for you', 'data-waiting': '', class: 'flex text-warn-icon' }, icon('front_hand', { size: 18 })),
         running && !waiting && h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 })),
         done && !waiting && !running && h('span', { role: 'img', 'aria-label': 'Done', title: 'Done', 'data-done': '', class: 'flex text-success-icon' }, icon('check', { size: 18 })),
         at && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: ago(at) })),
-      title ? h('span', { class: 'line-clamp-2 text-pretty text-body-medium text-on-surface', text: title }) : path && pathLine(path),
+      path && pathLine(path),
       step && h('span', { 'data-step': '', class: 'mt-1 truncate text-label-medium text-on-surface-variant', text: step }),
       archived && h('span', { class: 'mt-1 self-start' }, statusBadge({ role: 'neutral', label: 'Archived', icon: null, small: true })),
       links.length > 0 && h('div', { class: 'mt-1 flex flex-wrap gap-1' }, links),

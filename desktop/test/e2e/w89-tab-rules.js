@@ -27,7 +27,7 @@ module.exports = (step, T) => {
     await T.openSession();
     const text = ['Files to look at for w89', ...names.map((n) => `- ${n}:1`)].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('five file links in the chat', `!!${NOTE} && ${NOTE}.querySelectorAll('[data-kind="path"]').length === 5`, 20000);
     await panesAre('the chat alone', ['chat > chat']);
     await clickLink(names[0]);

@@ -232,7 +232,7 @@ module.exports = (step, T) => {
     T.fs.rmSync(screen);
   });
 
-  step('W55 the chat\'s tune button changes the session\'s model or effort: it restarts with its history; the start page has an Effort picker per step', async () => {
+  step('W55 the chat\'s tune button changes the session\'s model or effort: it restarts with its history', async () => {
     const { fx, fs, path } = T, log = path.join(fx.root, 'tune.log');
     const gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), j = JSON.parse(was);
     process.env.AI_SLOTH_CLI = fx.fakeCommand('fake-tune.py', log, 'f"{args}|{env(\'CLAUDE_GROUP_MODEL_CHAT1\')}|{env(\'CLAUDE_GROUP_EFFORT_CHAT1\')}"');
@@ -250,32 +250,12 @@ module.exports = (step, T) => {
       await T.js(`${items}.find((b) => b.textContent.startsWith('Max')).click()`);
       for (let i = 0; i < 50 && !fs.existsSync(log); i++) await T.sleep(100);
       assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} chat1||max\n`, 'restarted with its history, on the new effort, the model kept');
-      await T.js(`Tabs.open({ kind: 'start', key: 'start' })`);
-      await T.until('the start page', `!!document.querySelector('#start-body [data-kind]')`);
-      await T.js(`document.querySelector('#start-body [data-kind="feature"]').click()`);
-      await T.js(`document.querySelector('#start-body [data-size="journey"]').click()`);
-      await T.until('the steps', `!!document.querySelector('#start-advanced')`, 8000);
-      await T.click('#start-advanced');
-      await T.until('an Effort picker beside each Model picker', `document.querySelectorAll('#start-body [aria-label^="Effort for"]').length > 0 && document.querySelectorAll('#start-body [aria-label^="Effort for"]').length === document.querySelectorAll('#start-body [aria-label^="Model for"]').length`);
-      const columns = await T.js(`const col = (w) => [...document.querySelectorAll('#start-body [aria-label^="' + w + ' for"]')].map((d) => [Math.round(d.getBoundingClientRect().left), Math.round(d.getBoundingClientRect().width)]);
-        const one = (list) => new Set(list.map(String)).size === 1, head = document.querySelector('[data-start-steps]').firstChild;
-        return [one(col('Model')), one(col('Effort')), document.querySelector('#start-body [aria-label^="Model for"]').classList.contains('rounded-full'),
-          !document.querySelector('#start-body thead'), getComputedStyle(head).backgroundColor, [...head.children].map((c) => c.textContent).join()]`);
-      assert.deepEqual(columns, [true, true, true, true, 'rgba(0, 0, 0, 0)', 'Step,Model,Effort,'], 'quiet pill pickers, one width and one left edge per column, under a plain label row');
-      const remove = `[...document.querySelectorAll('#start-body [data-step-toggle="remove"]')].at(-1)`;
-      assert.equal(await T.js(`return getComputedStyle(${remove}).opacity`), '0', 'Remove waits for the pointer');
-      await T.js(`${remove}.focus()`);
-      await T.until('Remove shows on keyboard focus', `getComputedStyle(${remove}).opacity === '1'`);
-      await T.shot('w55-start-effort');
-      await T.js(`Tabs.close('start', Layout.groupOf(S.layout, 'start').id)`);
     } finally {
       delete process.env.AI_SLOTH_CLI;
       fs.rmSync(log, { force: true });
       fs.writeFileSync(gj, was);
       await T.js('return readTeam()');
     }
-    assert.equal(await T.js(`Tabs.open({ kind: 'start', key: 'start' }); return document.querySelector('#start-body').textContent.includes('null')`), false, 'no stray "null" on the start page');
-    await T.js(`Tabs.close('start', Layout.groupOf(S.layout, 'start').id)`);
   });
 
   step('W55 a file dragged from Files onto the tab row opens as a tab where it is dropped; onto the editor, it opens there', async () => {
@@ -383,8 +363,8 @@ module.exports = (step, T) => {
     await T.shot('w55-temporary-split');
     await T.js(`showTab('file:${top}', Layout.order(S.layout)[0])`);
     await click(b);
-    await panesAre('back in the first pane, a click replaces its own temporary tab; the other pane stays', [`${top} ${b}~`, `${c}~`]);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#doc-head [data-key="file:${c}"] [data-part=label]')).fontStyle`), 'italic', 'the temporary tab\'s name is in italics');
+    await panesAre('back in the first pane with a kept tab on screen, a click adds a temporary tab; the other pane stays', [`${top} ${a}~ ${b}~`, `${c}~`]);
+    assert.equal(await T.js(`return document.querySelector('#doc-head [data-key="file:${c}"]').textContent.includes('swap_horiz')`), true, 'the temporary tab shows the swap_horiz icon');
     for (const n of names) while (await T.js(`const g = Layout.groupOf(S.layout, 'file:${n}'); if (g) closeTab('file:${n}', g.id); return !!g`)) await T.sleep(30);
     for (const n of names) fs.rmSync(path.join(fx.repo, n));
   });
@@ -404,21 +384,21 @@ module.exports = (step, T) => {
         [...document.querySelectorAll('#grp-chats [data-chat]')].map((r) => [r.dataset.chat, r.querySelector('.truncate').textContent]),
         ${onScreen('#chat-new')}, S.chatWith, chatRow({ name: 'chat9', label: 'x', state: 'working', group: 'working', checks: [2, 5] }).querySelector('[data-checks]').textContent]`),
       ['chats', [['chat1', 'Why the build flakes']], true, 'chat1', '2 of 5'], 'Sessions first; only the session, no Sloth row; the only session opens on its own; + and the row are on screen; a working session shows its goal checks');
-      assert.deepEqual(await T.js(`return [activeTab()?.key, [...document.querySelectorAll('#items > *')].every((e) => !e.getClientRects().length), document.querySelector('#chat-empty').hidden, msg.disabled]`),
-        ['chat', true, true, false], 'its chat shows only its own messages, none yet; the empty state is only for no session at all');
+      assert.deepEqual(await T.js(`return [activeTab()?.key, [...document.querySelectorAll('#items > .note')].filter((e) => e.getClientRects().length).every((e) => e.dataset.from === 'chat1'), document.querySelector('#chat-empty').hidden, msg.disabled]`),
+        ['chat', true, true, false], 'its chat shows only its own messages; the empty state is only for no session at all');
       await T.shot('w55-chats');
       await T.click('#grp-chats [data-end="chat1"]');
       await T.until('the end dialog', `!!document.querySelector('[data-scm-dialog="chat-end"]')?.textContent.includes('Write the handoff before ending')`);
-      assert.deepEqual(await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); return [d.textContent.includes(${JSON.stringify(hand)}), d.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'true']`),
+      assert.deepEqual(await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); return [d.textContent.includes(${JSON.stringify(hand.replaceAll('\\', '/'))}), d.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'true']`),
         [true, true], 'the dialog names the handoff file; "Write the handoff before ending" is ticked');
       await T.shot('w55-chat-end');
       await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); d.querySelector('[role=checkbox]').click(); [...d.querySelectorAll('button')].find((b) => b.textContent.includes('End session')).click()`);
       await T.until('unticked, it ends at once: gone from Sessions, no session open, the empty state', `!document.querySelector('#grp-chats [data-chat="chat1"]') && S.chatWith === null && !document.querySelector('#chat-empty').hidden`, 15000);
-      assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents.chat1, undefined, 'removed from the task for good');
+      assert.ok(JSON.parse(fs.readFileSync(gj, 'utf8')).agents.chat1.ended, 'marked ended in the task, its handoff kept');
       await T.click('#chat-new');
       await T.until('+ opens the start dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
       await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
-      await T.until('its Type menu offers the types, Normal first', `document.querySelector('[role=menu] [role=menuitem]')?.dataset.value === 'normal'`, 10000);
+      await T.until('its Type menu offers the types, Normal first', `document.querySelector('[role=menu] [role^=menuitem]')?.dataset.value === 'normal'`, 10000);
       await T.click('[role=menu] [data-value="normal"]');
       const NEW = `document.querySelector('[data-scm-dialog="chat-new"]')`;
       await T.until('Normal asks the model and the effort', `!!${NEW}?.querySelector('#chat-new-model') && !!${NEW}.querySelector('#chat-new-effort')`);
@@ -433,7 +413,7 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W55 a new Normal session is called Normal; Rename in its right-click menu, F2 or a double click names it in place: Enter keeps it on the row and the tab, Esc goes back, empty brings Normal back', async () => {
+  step('W55 a new Normal session gets one of the Normal names; Rename in its right-click menu, F2 or a double click names it in place: Enter keeps it on the row and the tab, Esc goes back, empty brings a Normal name back', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
     const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
     fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(was), front: 'ai_sloth' }));
@@ -448,22 +428,24 @@ module.exports = (step, T) => {
       await T.click('#chat-new');
       await T.until('the new session dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-type')`, 10000);
       assert.deepEqual(await T.js(`const d = document.querySelector('[data-scm-dialog="chat-new"]'), f = ['#chat-new-type', '#chat-new-model', '#chat-new-effort'].map((s) => d.querySelector(s));
-        return [new Set([...f, d.querySelector('#chat-new-name').closest('label')].map((e) => e.getBoundingClientRect().height)).size, f.map((e) => e.textContent.replace('expand_more', '').trim())]`),
+        return [new Set([...f, d.querySelector('#chat-new-name').closest('label')].map((e) => e.offsetHeight)).size, f.map((e) => e.textContent.replace('expand_more', '').trim())]`),
       [1, ['TypePick a type', 'ModelSonnet', 'EffortMedium']], 'Type, Name, Model and Effort share one height; each dropdown shows its value or a placeholder');
       await T.shot('newsession-after');
       await T.click('[data-scm-dialog="chat-new"] #chat-new-type');
       await T.until('its Type menu', `!!document.querySelector('[role=menu] [data-value="normal"]')`, 10000);
       await T.click('[role=menu] [data-value="normal"]');
       await T.until('Normal picked, Start session on', `document.querySelector('[data-scm-dialog="chat-new"] [data-yes]')?.disabled === false`);
+      const before = await T.js('return S.chatWith');
       await T.js(`document.querySelector('[data-scm-dialog="chat-new"] [data-yes]').click()`);
-      await T.until('the new chat picked', `/^chat\\d+$/.test(S.chatWith) && !!document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"]')`, 20000);
+      await T.until('the new chat picked', `S.chatWith !== '${before}' && /^chat\\d+$/.test(S.chatWith) && !!document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"]')`, 20000);
       name = await T.js('return S.chatWith');
-      assert.deepEqual(await T.js(`return ${shown(name)}`), ['Normal', 'Normal'], 'a new session is named for its type on its row and its tab, not its id');
+      const { names } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../skill/steps/normal.json'), 'utf8')), given = await T.js(`return ${shown(name)}`);
+      assert.ok(names.includes(given[0]) && given[1] === given[0], `a new session gets one of its type's names on its row and its tab, not its id: ${given}`);
       await menuAt(name);
       await T.until('its right-click menu', `!!document.querySelector('[role=menu]')`);
-      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Open to the side', 'Rename', 'Hand off', 'End session'], 'the menu has Rename, Hand off and End session');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Resume', 'Open to the side', 'Rename', 'Hand off', 'End session'], 'the menu of a stopped session has Resume, Rename, Hand off and End session');
       await T.js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.querySelector('.flex-1').textContent === 'Rename').click()`);
-      await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === 'Normal'`);
+      await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === '${given[0]}'`);
       await T.js(`${field}.value = 'Build watch'`);
       await T.shot('w55-chat-rename');
       await typeIn('Build watch', 'Enter');
@@ -477,7 +459,7 @@ module.exports = (step, T) => {
       await T.js(`${row(name)}.querySelector('.truncate').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
       await T.until('a double click on the name edits it too', `document.activeElement === ${field}`);
       await typeIn('', 'Enter');
-      await T.until('an empty name brings back the type\'s name', `!${field} && JSON.stringify(${shown(name)}) === '["Normal","Normal"]'`, 10000);
+      await T.until('an empty name brings back one of the type\'s names', `!${field} && ((s) => ${JSON.stringify(names)}.includes(s[0]) && s[1] === s[0])(${shown(name)})`, 10000);
     } finally {
       fs.writeFileSync(gj, was);
       fs.writeFileSync(statesFile, statesWere);

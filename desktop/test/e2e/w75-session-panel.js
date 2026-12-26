@@ -57,22 +57,26 @@ print(json.dumps({'decision': d, 'items': [a, b, c]}))`));
     await T.click('#chat-board');
     await T.until('the board', `!!document.querySelector('[data-session-progress="chat1"]')`, 10000);
     await T.click('[data-session-progress="chat1"]');
-    await T.until('the Plan session\'s Progress pane', `S.chatWith === 'chat1' && !document.querySelector('#progress-pane').hidden && !!document.querySelector('${PANEL} [data-progress-session]') && document.querySelector('${PANEL} [data-panel-card="parked"]')?.textContent.includes('the retry sends twice')`, 10000);
+    await T.until('the Plan session\'s Progress pane', `S.chatWith === 'chat1' && !document.querySelector('#progress-pane').hidden && !!document.querySelector('${PANEL} [data-progress-session]') && !!document.querySelector('${PANEL} [data-panel-card="goal"]')`, 10000);
+    const pick = async (id) => { await T.click(`${PANEL} [data-pane-tile="${id}"]`); await T.until(`${id} shown`, `!!document.querySelector('${PANEL} [data-panel-card="${id}"]')`, 5000); };
     assert.deepEqual(await T.js(`return [document.querySelector('#progress-pane h2').textContent, [...document.querySelectorAll('${PANEL} [data-panel-card]')].map((c) => c.dataset.panelCard), Layout.KINDS.progress]`),
-      ['Progress: Plan', ['goal', 'decisions', 'parked', 'work'], undefined], 'the pane is named for the session and shows the four cards in order; no Progress tab kind is left');
+      ['Progress: Plan', ['work', 'goal'], undefined], 'the pane is named for the session; work with an unanswered assumption comes first, then the picked tile\'s card; no Progress tab kind is left');
     const text = (id) => T.js(`return document.querySelector('${PANEL} [data-panel-card="${id}"]').textContent`);
     const goal = await text('goal');
     for (const w of ['the reminder names the right technician', 'the reminder test passes', 'Proof: npm test reminders, 12 passed', 'the email shows Dana', 'Not touching', 'the email layout']) assert.ok(goal.includes(w), `Goal checks says ${w}`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PANEL} [data-goal-check]')].map((c) => c.dataset.goalCheck)`), ['ticked', 'open']);
+    await pick('decisions');
     const said = await text('decisions');
     assert.ok(said.includes('Read the technician when the reminder is sent') && said.includes('The saved copy goes stale after a reassignment'), 'the decision with its why');
+    await pick('parked');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PANEL} [data-parked]')].map((p) => [p.dataset.parked, p.textContent])`),
       [['open', 'the retry sends twiceto decide'], ['decided', 'lint is slowDropped']], 'Plan\'s parked items only: the undecided first, the decided with its outcome');
     const work = await T.js(`return document.querySelector('${PANEL} [data-progress-session]').textContent`);
-    assert.ok(work.includes('Reminder reads the current technician') && work.includes('Times are in the technician time zone') && !work.includes('A Build item'), 'its own items only, below the three cards');
+    assert.ok(work.includes('Reminder reads the current technician') && work.includes('Times are in the technician time zone') && !work.includes('A Build item'), 'its own items only');
     assert.ok(await T.js(`return ${onScreen('#progress-pane [data-progress-refresh]')} && ${onScreen('#pane-close')} && [...document.querySelectorAll('${PANEL} [data-panel-card]')].every((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth; })`),
       'Refresh and the close X are on screen; no card is cut off on the right');
     await T.shot('w75-pane');
+    await pick('goal');
     assert.equal(rows.items.length, 3);
   }));
 

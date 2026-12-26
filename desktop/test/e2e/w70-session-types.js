@@ -8,6 +8,7 @@ module.exports = (step, T) => {
   step('W69 with no session the chat tab closes and the empty window says how to start one with the + in Sessions; the words go once a session runs', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
     const j = JSON.parse(was);
+    await T.closeAllTabs();
     try {
       fs.writeFileSync(gj, JSON.stringify({ ...j, front: 'ai_sloth', agents: Object.fromEntries(Object.entries(j.agents || {}).filter(([, a]) => !a?.helper)) }));
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
@@ -188,8 +189,8 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.until('the dropped item leaves the card', `[...document.querySelectorAll('${CARD}')].map((r) => r.dataset.parked).join() === '7'`, 10000);
       assert.ok(fs.readFileSync(list, 'utf8').includes('- ~~2026-12-16 · Plan: the retry sends twice~~ dropped'), 'the parked list marks it dropped');
       await T.js(`${button(7, 'New task')}.click(); return 1`);
-      await T.until('the new task page with the item as its title', `Tabs.active()?.key === 'newtask' && document.querySelector('#task-title')?.value === 'the email footer is wrong'`, 10000);
-      assert.ok(await T.js(`return ${onScreen('#task-start')} && ${onScreen('#task-title')}`), 'the title and Start task are on screen');
+      await T.until('the new task page with the item as its title', `Tabs.active()?.key === 'newtask' && document.querySelector('#task-name')?.value === 'the email footer is wrong'`, 10000);
+      assert.ok(await T.js(`return ${onScreen('#task-start')} && ${onScreen('#task-name')}`), 'the title and Start task are on screen');
       await T.shot('w71b-new-task-title');
       await T.click('#new-task-cancel');
       await T.js(`showChat(); pickChat('chat1'); return 1`);

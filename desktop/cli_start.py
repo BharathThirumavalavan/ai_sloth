@@ -11,6 +11,7 @@ from cli_tasks import (
     LONGEST_INSIDE_ID,
     ME,
     SPACES,
+    all_tasks,
     current_folder,
     die,
     folder_of,
@@ -102,19 +103,21 @@ def id_and_folder(words: list[str]) -> tuple[str, str]:
     return ("", only) if is_folder(only) else (only, "")
 
 
-def read_start(args: list[str]) -> tuple[list[str], str]:
-    words, preset, left = [], "", list(args)
+def read_start(args: list[str]) -> tuple[list[str], str, str | None]:
+    words, preset, name, left = [], "", None, list(args)
     while left:
         arg = left.pop(0)
         if arg == "--preset":
             preset = left.pop(0) if left else die("--preset needs a name (ai_sloth preset lists them)")
         elif arg.startswith("--preset="):
             preset = arg.removeprefix("--preset=")
+        elif arg == "--name":
+            name = left.pop(0) if left else die("--name needs the new task's name")
         elif arg.startswith("-"):
             refuse_with_usage(f"unknown option: {arg}")
         else:
             words.append(arg)
-    return words, preset
+    return words, preset, name
 
 
 def group_for_id(full: str, folder: str) -> Path:
@@ -131,7 +134,11 @@ def group_for_id(full: str, folder: str) -> Path:
 def group_for_folder(folder: str) -> Path:
     if found := newest_task_for(folder):
         return found
-    base = slug(Path(folder).name) or "task"
+    return free_group(slug(Path(folder).name))
+
+
+def free_group(wanted: str) -> Path:
+    base = wanted or "task"
     name, number = base[:LONGEST_INSIDE_ID].removesuffix("-"), 2
     while (SPACES / f"sloth-{name}").exists():
         name = f"{base[:LONGEST_INSIDE_ID - 1 - len(str(number))].removesuffix('-')}-{number}"
@@ -160,6 +167,21 @@ def make_task(group: Path, folder: str, preset: str, full: str) -> None:
           "start its sessions from + in the window")
 
 
+def free_title(wanted: str) -> str:
+    taken = {record(group).get("task_title") for group in all_tasks()}
+    return next(title for title in (wanted, *(f"{wanted} {n}" for n in range(2, len(taken) + 3))) if title not in taken)
+
+
+def make_named_task(name: str, folder: str, preset: str) -> Path:
+    title = " ".join(name.split())
+    group = free_group(slug(title) or slug(Path(folder).name))
+    shown = free_title(title or Path(folder).name)
+    make_task(group, folder, preset, "")
+    by_user = {"title_by": "user"} if title else {}
+    TaskRecord(group.name).change(lambda task: task.update(task_title=shown, **by_user))
+    return group
+
+
 def reopen_task(group: Path, folder: str, preset: str) -> None:
     kept = record(group).get("preset") or "default"
     if preset and preset != kept:
@@ -172,10 +194,15 @@ def reopen_task(group: Path, folder: str, preset: str) -> None:
 
 
 def start(args: list[str], inspecting: bool = False) -> None:
-    words, preset = read_start(args)
+    words, preset, name = read_start(args)
     chosen, folder = id_and_folder(words)
     folder = os.path.normpath(Path(current_folder()) / folder)
     need_window()
+    if name is not None:
+        if chosen:
+            die(f"no such folder: {chosen} (with --name the id is made for you: {ME} start [folder] --name <text>)")
+        open_window(make_named_task(name, folder, preset), inspecting)
+        return
     full = slug(chosen)
     group = group_for_id(full, folder) if chosen else group_for_folder(folder)
     if (group / "group.json").is_file():

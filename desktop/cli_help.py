@@ -1,10 +1,11 @@
 USAGE = r"""ai_sloth: a task in the folder you name, and the desktop window where you start its sessions and talk to them.
 Each session has a type (Plan, Build, Review ...) and its own chat; you start one from + in the window's Sessions.
 
-  ai_sloth start [id] [folder] [--preset <name>]
+  ai_sloth start [id | --name <text>] [folder] [--preset <name>]
                                  make the task for the folder and open the window. No folder: the one you are in.
                                  No id: the folder's name. Examples: ai_sloth start .   ai_sloth start abc-123
                                  A task already there: the window opens on it, and its stopped sessions come back.
+                                 --name: always a new task with that name, any text; its id is made from it.
                                  The preset says which outside tools its sessions may use.
   ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
   ai_sloth --inspect [folder]    open the window to review it: ctrl+shift+i freezes the screen; point at a part or draw on

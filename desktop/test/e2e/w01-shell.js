@@ -65,7 +65,7 @@ module.exports = (step, T) => {
     for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); }
     await T.size(...was);
   };
-  const TEAL = 'rgb(22, 125, 141)';
+  const EXPLORER_BLUE = 'rgb(88, 172, 255)';
   const write = (files) => { for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(fx.repo, name), text); };
   const remove = (names) => { for (const name of names) fs.rmSync(path.join(fx.repo, name), { force: true }); };
 
@@ -78,13 +78,13 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return ['#top', '#foot', '#back-chat', '#split-toggle', '#split-sash', '#hints', '#side [data-group="tasks"]'].filter((s) => document.querySelector(s))`), [], 'none of the removed parts is on the page');
     assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'trail', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
     const cc = await box('#command-center'), mid = await box('#title-center'), bar = await box('#titlebar');
-    assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`)],
-      [true, 36, 'work·e2e·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
+    assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon):not([hidden])')].map((s) => s.textContent).join('')`)],
+      [true, 36, 'work·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false'], ['pane-toggle', 'Progress (ctrl+alt+b)', 'false']]);
     await T.click('#command-center');
     await T.until('the task list under the command center, the keys on the task this window is on', `!document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#grp-tasks .task-row.current')`);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.querySelector('.task-id').textContent), [...document.querySelectorAll('#task-quick > button')].map((r) => r.lastChild.textContent)]`),
-      [['e2e'], ['New task', 'Task board']]);
+      [['Reminder emails name the wrong technician'], ['New task', 'Task board']]);
     const quick = await box('#task-quick');
     assert.ok(quick.top >= cc.bottom - 4 && Math.abs((quick.left + quick.right) / 2 - (cc.left + cc.right) / 2) <= 1, 'the list hangs under the command center');
     await T.shot('w01-command-center');
@@ -186,7 +186,7 @@ module.exports = (step, T) => {
     remove(['GUIDE.md']);
   });
 
-  step('W3 two or more files side by side: Split Right and Split Down put a tab in a new screen beside it, one grouped tab in the one header; a file opened then shows on its own until the group is clicked; a dragged tab lands on a screen or its edge under a teal mark, three screens at most', async () => {
+  step('W3 two or more files side by side: Split Right and Split Down put a tab in a new screen beside it, one grouped tab in the one header; a file opens in the screen you are in; a tab outside the group shows on its own until the group is clicked; a dragged tab lands on a screen or its edge under a mark in the open area\'s colour, three screens at most', async () => {
     const shownViews = `[...document.querySelectorAll('.egroup')].filter((g) => g.getClientRects().length).length`;
     await fresh();
     await open('app/names.js');
@@ -194,7 +194,11 @@ module.exports = (step, T) => {
     await groupsAre('Split Right copies the file into a second group', ['Build names.js*', 'names.js*']);
     await open('app/reminders.js');
     await groupsAre('a file opens in the group that has the keys', ['Build names.js*', 'names.js reminders.js*']);
-    assert.equal(await T.js(`return ${shownViews}`), 1, 'and shows on its own, full width');
+    assert.equal(await T.js(`return ${shownViews}`), 2, 'and the other screen stays beside it');
+    await T.js(`closeTab('file:app/reminders.js', Layout.order(S.layout)[1]); openFile('app/reminders.js', null, null, { from: 'side', ctrl: true })`);
+    await groupsAre('Ctrl+click adds it behind the shown tab', ['Build names.js*', 'names.js* reminders.js']);
+    await T.click('#doc-head .doc-tab[data-key="file:app/reminders.js"]');
+    await T.until('a tab outside the group shows on its own, full width', `${shownViews} === 1`);
     await T.click('#doc-head .tab-half[data-key="file:app/names.js"]');
     await groupsAre('the grouped tab brings the split back as it was', ['Build names.js*', 'names.js* reminders.js']);
     await T.until('both files on screen', `JSON.stringify([...document.querySelectorAll('.egroup')].map((g) => [g.querySelector('.crumbs').textContent, [...g.querySelectorAll('.view-file .monaco-editor')].filter((e) => e.getClientRects().length).length]))
@@ -218,15 +222,15 @@ module.exports = (step, T) => {
     await T.js(`Panel.toggle(false)`);
     await T.js(`closeTab('file:app/reminders.js', Layout.order(S.layout)[2])`);
     await groupsAre('a group goes with its last tab', ['Build names.js*', 'names.js* reminders.js']);
-    assert.deepEqual(await drag('#doc-head [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
+    assert.deepEqual(await drag('#doc-head [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', EXPLORER_BLUE]);
     await groupsAre('the chat moved to a new screen on that edge', ['names.js*', 'names.js* reminders.js', 'Build*']);
     assert.deepEqual(await T.js(`return [document.querySelector('.drop-overlay'), document.body.classList.contains('tab-dragging'), document.querySelector('#view-chat').getClientRects().length > 0]`), [null, false, true], 'the mark goes with the drop; the chat shows in its new screen');
     assert.deepEqual((await drag('#doc-head .tab-half[data-key="chat"]', '#doc-head .doc-tabs', 0.99, 0.5))[0], 'strip');
     await groupsAre('dragged out of the grouped tab: the chat joins the first screen, its own screen gone', ['names.js* Build', 'names.js* reminders.js']);
-    assert.deepEqual(await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', TEAL]);
-    await groupsAre('moved into the first screen', ['names.js Chat reminders.js*', 'names.js*']);
+    assert.deepEqual(await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', EXPLORER_BLUE]);
+    await groupsAre('moved into the first screen', ['names.js Build reminders.js*', 'names.js*']);
     assert.deepEqual((await drag('#doc-head .doc-tab[data-key="file:app/reminders.js"]', '.gsplit > .egroup:last-child .group-body', 0.5, 0.5, true))[0], 'centre');
-    await groupsAre('copied into the second screen', ['names.js Chat reminders.js*', 'names.js reminders.js*']);
+    await groupsAre('copied into the second screen', ['names.js Build reminders.js*', 'names.js reminders.js*']);
     await T.js(`const s = document.querySelector('#doc-head .doc-tabs'), g = Layout.order(S.layout)[0], t = s.querySelector('[data-key="chat"]'), to = s.querySelector('[data-from="' + g + '"][data-key="file:app/names.js"]'), r = to.getBoundingClientRect(), dt = new DataTransfer();
       const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 4, clientY: r.top + 10 };
       t.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); to.dispatchEvent(new DragEvent('dragover', at)); to.dispatchEvent(new DragEvent('drop', at))`);
@@ -237,15 +241,15 @@ module.exports = (step, T) => {
     await fresh();
   });
 
-  step('W4 a tab\'s right-click menu works: Close, Close Others, Close to the Right, Close Saved, Close All (pinned tabs and unsaved edits survive), Copy Path, Copy Relative Path, Reveal in Side Bar, Keep Open, Pin and Unpin, Split Right, Split Down', async () => {
+  step('W4 a tab\'s right-click menu works: Close, Close Others, Close to the Right, Close Saved, Close All (pinned tabs and unsaved edits survive), Copy Path, Copy Relative Path, Reveal in Side Bar, Make temporary, Pin and Unpin, Split Right, Split Down', async () => {
     const names = ['a.txt', 'b.txt', 'c.txt', 'd.txt'];
     write(Object.fromEntries(names.map((n) => [n, `${n}\n`])));
     await fresh();
     for (const n of names) await open(n);
     await groupsAre('four files open', ['Build a.txt b.txt c.txt d.txt*']);
     await menuOn('b.txt');
-    assert.deepEqual(await menuSays(), ['Close', 'Close others', 'Close to the right', 'Close saved', 'Close all', '-', 'Copy path', 'Copy relative path', '-', 'Reveal in side bar', '-', 'Keep open', 'Make temporary', 'Pin', '-', 'Split right', 'Split down', 'Move to a new window']);
-    assert.deepEqual(await menuOff(), ['Keep open'], 'a kept tab has nothing to keep');
+    assert.deepEqual(await menuSays(), ['Close', 'Close others', 'Close to the right', 'Close saved', 'Close all', '-', 'Copy path', 'Copy relative path', '-', 'Reveal in side bar', '-', 'Make temporary', 'Pin', '-', 'Split right', 'Split down', 'Move to a new window']);
+    assert.deepEqual(await menuOff(), [], 'a kept file tab can do all of it');
     assert.deepEqual(await T.js(`const m = document.querySelector('${MENU}'), r = m.getBoundingClientRect(), t = document.querySelector('${FILE_TAB}[data-key="file:b.txt"]').getBoundingClientRect(), rows = [...m.querySelectorAll('[role=menuitem]')];
       return [document.activeElement.textContent, r.left >= t.left && r.top >= t.top && r.bottom <= innerHeight, [...m.querySelectorAll('.text-label-medium')].map((k) => k.textContent), [rows[0], rows[1], rows.at(-1)].map((x) => getComputedStyle(x).borderTopLeftRadius)]`),
       ['CloseCtrl+W', true, ['Ctrl+W', 'Ctrl+\\'], ['12px', '4px', '12px']]);
@@ -254,11 +258,11 @@ module.exports = (step, T) => {
     await T.until('Esc closes the menu', `!document.querySelector('${MENU}')`);
     await groupsAre('and nothing else', ['Build a.txt b.txt c.txt d.txt*']);
     await menuOn('Build');
-    assert.deepEqual(await menuOff(), ['Copy path', 'Copy relative path', 'Reveal in side bar', 'Keep open', 'Make temporary', 'Pin'], 'the chat closes as any tab; it has no path and is never pinned or temporary');
+    assert.deepEqual(await menuOff(), ['Copy path', 'Copy relative path', 'Reveal in side bar', 'Make temporary', 'Pin', 'Move to a new window'], 'the chat closes as any tab; it has no path and is never pinned, temporary or in another window');
     await T.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
     await T.until('a click elsewhere closes the menu', `!document.querySelector('${MENU}')`);
     await pick('c.txt', 'Pin');
-    await groupsAre('pinned', ['c.txt^ Chat a.txt b.txt d.txt*']);
+    await groupsAre('pinned', ['c.txt^ Build a.txt b.txt d.txt*']);
     assert.deepEqual(await T.js(`const t = document.querySelector('${FILE_TAB}[data-key="file:c.txt"]'), r = t.getBoundingClientRect(), shown = (p) => getComputedStyle(t.querySelector('[data-part=' + p + ']')).display !== 'none';
       return [Math.round(r.width), Math.round(r.height), shown('label'), shown('close'), t.getAttribute('aria-label'), t.dataset.tip.endsWith('c.txt')]`), [28, 28, false, false, 'c.txt, pinned', true]);
     await shots('w04-pinned-tab');
@@ -295,7 +299,7 @@ module.exports = (step, T) => {
     await pick('names.js', 'Copy relative path');
     await copied('the path inside the task\'s folder is copied', 'app/names.js');
     await groupsAre('a single click: a temporary tab', ['a.txt names.js*~']);
-    await pick('names.js', 'Keep open');
+    await T.click('#doc-head [data-key="file:app/names.js"] [data-part="keep"]');
     await groupsAre('a kept tab', ['a.txt names.js*']);
     await pick('names.js', 'Make temporary');
     await groupsAre('a temporary tab', ['a.txt names.js*~']);
@@ -303,7 +307,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await menuOff(), ['Make temporary']);
     T.key('Escape');
     await T.until('closed', `!document.querySelector('${MENU}')`);
-    await pick('names.js', 'Keep open');
+    await T.click('#doc-head [data-key="file:app/names.js"] [data-part="keep"]');
     await groupsAre('kept', ['a.txt names.js*']);
     await T.click(row('app'));
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
@@ -315,7 +319,7 @@ module.exports = (step, T) => {
     await pick('a.txt', 'Split down', 0);
     await groupsAre('Split down', ['a.txt names.js*', 'a.txt*', 'names.js*']);
     await menuOn('names.js', 2);
-    assert.deepEqual(await menuOff(), ['Keep open', 'Split right', 'Split down'], 'with three groups there is no room for another');
+    assert.deepEqual(await menuOff(), ['Split right', 'Split down'], 'with three groups there is no room for another');
     T.key('Escape');
     await T.until('closed', `!document.querySelector('${MENU}')`);
     await T.js(`${tabIn(1)}[0].dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))`);
@@ -351,8 +355,11 @@ module.exports = (step, T) => {
     await T.click('#doc-head [data-action="split"]');
     await T.js(`Panel.toggle(true)`);
     await T.until('two groups over the panel', `document.querySelectorAll('.egroup').length === 2 && !document.querySelector('#panel').hidden`);
-    const SCREEN = 'oklch(0.164405 0.00513452 219.773)', LINE = 'oklch(0.285405 0.00513452 219.773)', SIDE = 'oklch(0.224405 0.00513452 219.773)', BG = 'rgb(17, 20, 21)', NONE = 'rgba(0, 0, 0, 0)';
-    for (const [sel, fill] of [['#side', SIDE], ['.egroup', BG], ['.gsplit > .egroup:last-child', BG], ['#panel', BG]]) {
+    const NONE = 'rgba(0, 0, 0, 0)', colour = (sel, name) => T.js(`const p = document.createElement('i'), at = document.querySelector(${JSON.stringify(sel)}); p.style.backgroundColor = 'var(${name})'; at.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c`);
+    const SCREEN = await colour('body', '--screen');
+    for (const [sel, name] of [['#side', '--side'], ['.egroup', '--color-surface'], ['.gsplit > .egroup:last-child', '--color-surface'], ['#panel', '--color-surface']]) {
+      const [LINE, fill] = [await colour(sel, '--line'), await colour(sel, name)];
+      assert.notEqual(fill, SCREEN, `${sel} stands out from the window behind it`);
       assert.deepEqual(await css(sel, 'borderTopLeftRadius', 'borderBottomRightRadius', 'borderTopWidth', 'borderTopColor', 'borderRightColor', 'backgroundColor', 'overflow'), ['8px', '8px', '1px', LINE, LINE, fill, 'hidden'], `${sel} is a card`);
     }
     assert.deepEqual([(await css('body', 'backgroundColor'))[0], await css('#activity', 'backgroundColor', 'borderRightWidth'), await css('#titlebar', 'backgroundColor', 'borderBottomWidth')], [SCREEN, [NONE, '0px'], [NONE, '0px']], 'the window\'s colour shows between the cards; the strip and the title bar lie flat on it');
@@ -369,7 +376,7 @@ module.exports = (step, T) => {
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
     T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
     T.wc.sendInputEvent({ type: 'mouseMove', x, y: y - 60, button: 'left', modifiers: ['leftButtonDown'] });
-    await T.until('the panel\'s sash, held, is teal', `getComputedStyle(document.querySelector('#panel-sash')).backgroundColor === '${TEAL}'`);
+    await T.until('the panel\'s sash, held, takes the accent colour', `getComputedStyle(document.querySelector('#panel-sash')).backgroundColor === '${await colour('#panel-sash', '--accent')}'`);
     T.wc.sendInputEvent({ type: 'mouseUp', x, y: y - 60, button: 'left', clickCount: 1 });
     await T.until('the panel 60px taller, kept for the task', `Math.round(document.querySelector('#panel').getBoundingClientRect().height) === 300 && JSON.parse(localStorage.getItem('sloth-prefs')).layout[${JSON.stringify(fx.issue)}].panelHeight === 300`);
     T.wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 300 });
@@ -379,21 +386,21 @@ module.exports = (step, T) => {
     await fresh();
   });
 
-  step('W11 sizes: 13px text in the bars, the main screen window a step up (14px / 20px, the chat too, 13px breadcrumbs, 14px tabs with 16px icons), a 13px command center, 11px status bar items, 13px 700 side bar headers, 13px 600 dialog titles; every size is a token', async () => {
+  step('W11 sizes: 14px text in the bars and the main screen (the chat 16px / 26px, 13px breadcrumbs, 14px tabs with 16px icons), a 14px command center, 12px status bar items, 13px 700 side bar headers, 13px 600 dialog titles; every size is a token', async () => {
     await fresh();
     await open('app/names.js');
     await T.click(CHAT);
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
     assert.deepEqual({ window: await size('body'), main: await size('#groups', 'lineHeight'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
-      tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#sb-mode') },
-    { window: ['13px'], main: ['14px', '20px'], chat: ['14px', '20px'], chat_title: ['14px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['14px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
-    assert.match((await css('body', 'fontFamily'))[0], /^"?Plus Jakarta Sans/, 'the interface is Plus Jakarta Sans');
+      tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight') },
+    { window: ['14px'], main: ['14px', '20px'], chat: ['16px', '26px'], chat_title: ['20px', '700'], title_bar: ['14px'], status: ['12px'], tab: ['14px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'] });
+    assert.match((await css('body', 'fontFamily'))[0], /^("Wider Space", )?"?Plus Jakarta Sans/, 'the interface is Plus Jakarta Sans');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
     assert.deepEqual([await size('.egroup .crumbs'), await T.js(`return [...new Set([...document.querySelectorAll('.doc-tab > svg, .doc-tab > img, .group-actions svg')].map((i) => Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height)))]`)], [['13px'], ['16x16']], 'breadcrumbs 13px; every tab and title action icon 16px');
     assert.deepEqual(await css(`${FILE_TAB}`, 'paddingLeft', 'height'), ['12px', '28px'], 'a tab is the Material pill');
     assert.deepEqual(await T.js(`const r = getComputedStyle(document.documentElement); return Object.fromEntries(['--title-h', '--tab-h', '--crumb-h', '--side-head-h', '--sec-h', '--status-h', '--card-gap', '--card-r', '--tab-px', '--icon', '--fs', '--fs-small', '--fs-caps', '--lh'].map((t) => [t, r.getPropertyValue(t).trim()]))`),
-      { '--title-h': '36px', '--tab-h': '35px', '--crumb-h': '22px', '--side-head-h': '44px', '--sec-h': '22px', '--status-h': '24px', '--card-gap': '4px', '--card-r': '8px', '--tab-px': '10px', '--icon': '16px', '--fs': '13px', '--fs-small': '12px', '--fs-caps': '11px', '--lh': '1.5' });
+      { '--title-h': '36px', '--tab-h': '35px', '--crumb-h': '22px', '--side-head-h': '44px', '--sec-h': '22px', '--status-h': '24px', '--card-gap': '4px', '--card-r': '8px', '--tab-px': '10px', '--icon': '16px', '--fs': '14px', '--fs-small': '13px', '--fs-caps': '12px', '--lh': '1.5' });
     const sheet = fs.readFileSync(path.join(__dirname, '../../renderer/groups.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.deepEqual(sheet.match(/font-size:\s*\d+px/g) || [], [], 'no text size is a bare number in the shell\'s own sheet');
     await T.openTab('code');
@@ -454,15 +461,15 @@ module.exports = (step, T) => {
   const newPage = `!!document.querySelector('#new-task-said') && activeTab()?.key === 'newtask'`;
   const closeNew = async () => { await T.click('#new-task-cancel'); await T.until('the page closes', `!Layout.groupOf(S.layout, 'newtask')`); };
 
-  step('W1 the board\'s New task opens the New task page beside the board tab: folder, scope, name and setup, Start on screen', async () => {
+  step('W1 the board\'s New task opens the New task page beside the board tab: folder, name and setup, Start on screen', async () => {
     await T.click('#tasks-open');
     await T.until('the board tab is open with New task as its FAB and ⋮ in its header', `Board.isOpen() && document.querySelector('#board-new').textContent.includes('New task')
       && document.querySelector('#board-new').dataset.variant === 'fab' && !!document.querySelector('#board-more')`);
     await T.click('#board-new');
     await T.until('the New task page open, the board tab kept', `Board.isOpen() && ${newPage}`);
-    assert.deepEqual(await T.js(`return ['#new-task-folder', '#task-pick', '[data-kind="bug"]', '[data-kind="feature"]', '[data-kind="research"]', '#task-id', '#task-start', '#new-task-cancel']
+    assert.deepEqual(await T.js(`return ['#new-task-folder', '#task-pick', '#task-name', '#task-preset', '#task-start', '#new-task-cancel']
       .map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })`),
-      [true, true, true, true, true, true, true, true], 'every part of the page is on screen');
+      [true, true, true, true, true, true], 'every part of the page is on screen');
     await T.shot('w01-board-new-task');
     await closeNew();
     await T.js('Board.toggle(false); return 1');
@@ -477,7 +484,7 @@ module.exports = (step, T) => {
     await closeNew();
   });
 
-  step('W1 another task in the side bar that starts waiting for the user says so in the status bar and the notice', async () => {
+  step('W1 another task in the side bar that starts waiting for the user says so in the status bar and the notice, even with the window hidden', async () => {
     const other = path.join(path.dirname(fx.g), 'sloth-w01wait'), asked = [];
     fs.mkdirSync(other, { recursive: true });
     fs.writeFileSync(path.join(other, 'group.json'), JSON.stringify({ front: 'ai_sloth', name: 'w01wait', task_title: 'The other task' }));
@@ -485,13 +492,14 @@ module.exports = (step, T) => {
     try {
       await T.js(`return api.tasks.show('sloth-w01wait', true)`);
       await T.until('the task read in the side bar, nothing waiting', `S.tasks.some((t) => t.issue === 'sloth-w01wait' && t.shown && t.waiting === 0)`, 10000);
+      await T.js(`Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); return 1`);
       fs.appendFileSync(path.join(other, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'chat1', kind: 'question', by: 'test', text: '**Pick one**\n- Which one?' })}\n`);
-      await T.until('the status bar says it waits, with Open', `document.querySelector('#status').textContent.startsWith('w01wait waits for you') && !!document.querySelector('#status button')`, 10000);
-      assert.deepEqual(asked, [['w01wait: waiting for you', 'The other task']], 'one notice');
+      await T.until('the status bar says it waits, with Open', `document.querySelector('#status').textContent.includes('The other task waits for you') && !!document.querySelector('#status button')`, 10000);
+      assert.deepEqual(asked, [['The other task: waiting for you', 'A session asks you something']], 'one notice');
       await T.shot('w01-task-waits');
     } finally {
       T.wc.ipc.removeHandler('notify');
-      await T.js(`return api.tasks.show('sloth-w01wait', false)`);
+      await T.js(`delete document.hidden; return api.tasks.show('sloth-w01wait', false)`);
       fs.rmSync(other, { recursive: true });
       await T.js(`status('')`);
     }

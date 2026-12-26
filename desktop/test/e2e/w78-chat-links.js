@@ -22,7 +22,7 @@ module.exports = (step, T) => {
     const asked = '> file:.claude/settings.local.json#L16-L20\n>       "Bash(pnpm exec *)",\nwhat do you think of this';
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, report: null, by: 'test', re: 99, asked,
       terms: { 'goal file': 'The short note that holds a session\'s agreed goal.' } })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('the message shows', `!!${NOTE}`, 20000);
     await T.until('its paths are looked up', `!${NOTE}.querySelector('span.fileref:not([data-marked])')`, 10000);
   });

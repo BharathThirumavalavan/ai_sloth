@@ -89,7 +89,7 @@ module.exports = (step, T) => {
     const press = async (modifiers) => {
       await T.js(`go('chat')`);
       await T.until('the chat shows', `document.querySelector('#view-chat').getClientRects().length > 0`);
-      const [x, y] = await T.js(`const c = ${chip}; c.scrollIntoView({ block: 'center' }); await new Promise((r) => requestAnimationFrame(r)); const b = c.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]`);
+      const [x, y] = await T.js(`const c = ${chip}; c.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); const b = c.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]`);
       T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers });
       T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers });
     };

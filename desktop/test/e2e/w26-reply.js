@@ -14,7 +14,7 @@ module.exports = (step, T) => {
   const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [[...p.querySelectorAll('button')].at(-1).dataset.tip === 'Ask in chat', r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
 
   step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('notes are in the chat', `document.querySelectorAll('#chat .item.note').length >= 2`, 15000);
     await T.js(`document.querySelectorAll('#chat .item.show-time').forEach((e) => e.classList.remove('show-time'))`);
     assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.getClientRects().length).length`), 0, 'no time shows');
@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('#box')); return [s.outlineWidth, s.outlineStyle, /0\\.4\\)$/.test(s.outlineColor)]`), ['1px', 'solid', true], 'focus: 1px of primary at 40%, no thick ring');
     assert.deepEqual(await T.js(`await document.fonts.load('500 14px "Plus Jakarta Sans"'); const m = getComputedStyle(document.querySelector('#msg')), n = getComputedStyle(document.querySelector('#chat .item.note .note-body')), on = getComputedStyle(document.body).getPropertyValue('--color-on-surface').trim();
       return [m.fontWeight, n.fontWeight, [...document.fonts].some((f) => f.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && f.weight === '500' && f.status === 'loaded'), getComputedStyle(document.querySelector('#chat .item.note .head .title')).fontWeight]`),
-    ['500', '500', true, '500'], 'the chat box and an agent\'s note in Plus Jakarta Sans 500 (its own file loaded, not faked), its plain first line too');
+    ['500', '500', true, '700'], 'the chat box and an agent\'s note in Plus Jakarta Sans 500 (its own file loaded, not faked), its title 700');
     assert.equal(await T.js(`const probe = document.createElement('span'); probe.style.color = 'var(--color-on-surface)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(document.querySelector('#msg')).color === c`), true, 'the chat box\'s words in on-surface, full contrast');
     const calls = fx.calls().length;
     for (const v of ['', '   ']) {
@@ -117,9 +117,9 @@ module.exports = (step, T) => {
       probe.style.color = 'var(--color-primary)'; document.body.append(probe); const primary = getComputedStyle(probe).color; probe.remove();
       return [glyph.textContent, words.textContent, card.firstElementChild === bar ? 'top' : 'not top', r.height <= 20, getComputedStyle(bar).backgroundColor, getComputedStyle(bar).color === primary,
         r.width <= words.scrollWidth + glyph.getBoundingClientRect().width + 8, r.left >= k.left + parseFloat(s.paddingLeft) - 1 && r.right <= k.right - parseFloat(s.paddingRight) + 1,
-        r.top >= c.top - 1 && r.bottom <= c.bottom + 1, bar.dataset.tip.includes(${JSON.stringify(`Your message ${n}: "${LOG}"`)}), bar.dataset.tip.startsWith('Click to go to your message')]`),
+        r.top >= c.top - 1 && r.bottom <= c.bottom + 1, bar.dataset.tip.includes(${JSON.stringify(`You wrote: "${LOG}"`)}), bar.dataset.tip.startsWith('Click to go to your message')]`),
     ['reply', 'here is the log from the retry run:…', 'top', true, 'rgba(0, 0, 0, 0)', true, true, true, true, true, true],
-    'a reply icon and the message\'s whole words within 40 characters, then "…", on one line, primary, no box, as wide as its words, inside the card, on screen; the number, the whole message and what a click does in the tooltip');
+    'a reply icon and the message\'s whole words within 40 characters, then "…", on one line, primary, no box, as wide as its words, inside the card, on screen; the whole message and what a click does in the tooltip');
     assert.equal(await T.js(`return !!document.querySelector('${BAR}').closest('.item.note').textContent.includes('You asked')`), false, 'no "You asked" text in the card');
     await T.shot('w26-reply-bar');
     await T.js(`document.querySelector('${BAR}').click()`);

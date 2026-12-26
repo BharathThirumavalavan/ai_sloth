@@ -61,6 +61,9 @@ def set_title(task: TaskRecord, args: list[str]) -> int:
         die('title: give a plain task name, for example "Wrong name in reminder emails"')
     if len(title.split()) > 10:
         die("title: keep it to 10 words")
+    if task.read().get("title_by") == "user":
+        print("ok: the user named this task, so its name stays")
+        return 0
     task.change(lambda record: record.update(task_title=title))
     print("ok")
     return 0

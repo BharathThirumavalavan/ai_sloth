@@ -20,7 +20,7 @@ module.exports = (step, T) => {
     await T.openSession();
     const text = ['The new logo', 'It replaces the old one.', '**Sources**', '- w88-logo.png:1'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('the path chip in the Sources row', `!!${CHIP}`, 20000);
     await T.js(`${CHIP}.click()`);
     await T.until('the picture shows in the tab', SHOWN, 10000);

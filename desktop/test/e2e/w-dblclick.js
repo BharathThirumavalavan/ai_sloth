@@ -2,7 +2,7 @@ module.exports = (step, T) => {
   const { assert } = T;
   const row = (p) => `#grp-files [data-path="${p}"]`;
   const FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])';
-  const tabs = () => T.js(`return [...document.querySelectorAll('${FILE_TAB}')].map((t) => t.dataset.key + (t.classList.contains('preview') ? '~' : ''))`);
+  const tabs = () => T.js(`return [...document.querySelectorAll('${FILE_TAB}')].map((t) => t.dataset.key + (t.querySelector('[data-part=keep]') ? '~' : ''))`);
   const tabsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await tabs()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the tabs are ${JSON.stringify(await tabs())}`); });
 
   step('A double click or Enter on a Files row keeps that file\'s tab, as VS Code does: the file it replaced never comes back, and no second tab opens', async () => {

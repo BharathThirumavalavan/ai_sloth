@@ -29,6 +29,10 @@
     svg.append(svgEl('path', { d: WAVE, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }));
     return h('span', { role: 'progressbar', 'aria-label': label, class: `block h-3 shrink-0 overflow-hidden ${cls}` }, svg);
   }
+  function linearProgress({ value = 0, max = 1, label } = {}) {
+    return h('span', { role: 'progressbar', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': max, 'aria-valuenow': value, class: 'flex h-1 w-full gap-1' },
+      value > 0 && h('span', { class: 'rounded-full bg-primary', style: { flexGrow: value } }), value < max && h('span', { class: 'rounded-full bg-secondary-container', style: { flexGrow: max - value } }));
+  }
   function waveWhile(el, work) {
     const wave = wavyProgress({ label: 'Running', cls: 'pointer-events-none absolute inset-x-1.5 -bottom-1 text-primary' });
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
@@ -107,6 +111,14 @@
         it.icon && icon(it.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }),
         h('div', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'break-words text-body-large text-on-surface', text: it.title }),
           it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge)));
+  }
+
+  const TILE = { primary: 'bg-primary-container text-on-primary-container', secondary: 'bg-secondary-container text-on-secondary-container', tertiary: 'bg-tertiary-container text-on-tertiary-container', warn: 'bg-warn-container text-on-warn-container' };
+  function statTile({ icon: name, value, label, tone = 'secondary', selected = false, onClick } = {}) {
+    return h('button', { type: 'button', onclick: onClick, 'aria-pressed': String(selected),
+      class: `state-layer m-0 box-border flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-2 rounded-large border-0 p-3 text-left font-sans focus-visible:outline-3 focus-visible:outline-primary ${TILE[tone]} ${selected ? 'ring-2 ring-current' : ''}` },
+    icon(name, { size: 20, filled: selected }),
+    h('span', { class: 'flex max-w-full flex-wrap items-baseline gap-x-1.5' }, h('span', { class: 'text-headline-small-emphasized', text: value }), h('span', { class: 'truncate text-label-medium', text: label })));
   }
 
   function foldCard({ variant = 'outlined', icon: name, title, count, badges = [], action, open = true, onFold, children = [] } = {}) {
@@ -310,7 +322,7 @@
 
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-start gap-3' },
-    name && icon(name, { size: 24, cls: 'mt-1 shrink-0 text-primary' }),
+    name && icon(name, { size: 24, cls: 'mt-0.5 shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
   function dialog({ icon: name, headline, label = headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
@@ -365,5 +377,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, foldCard, segmentedList, floatingCard, popover, menu, searchOver, SHOWN_WITHOUT_SEARCH, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, linearProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, statTile, foldCard, segmentedList, floatingCard, popover, menu, searchOver, SHOWN_WITHOUT_SEARCH, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

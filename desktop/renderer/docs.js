@@ -148,6 +148,7 @@ async function release(gid, key) {
 }
 async function tearOut(gid, key, at) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
+  if (tab?.kind === 'chat') return api.tabWindow({ ...tab, who: S.chatWith }, at);
   const page = tab?.kind === 'settings' && { page: Settings.page() };
   if (tab && await release(gid, key)) api.tabWindow({ ...tab, ...page }, at);
 }
@@ -185,7 +186,7 @@ function tabMenu(gid, key, e) {
     'divider',
     { value: 'split-right', label: 'Split right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
     { value: 'split-down', label: 'Split down', disabled: stuck, onClick: () => splitTab(gid, key, 'down') },
-    { value: 'new-window', label: 'Move to a new window', disabled: chat, onClick: () => tearOut(gid, key) },
+    { value: 'new-window', label: chat ? 'Open in a new window' : 'Move to a new window', onClick: () => tearOut(gid, key) },
   ] }).open(e.target.closest('[data-key]'), M3.atPointer(e));
 }
 function tabList(gid, button) {
@@ -391,7 +392,7 @@ async function revealInFiles(path) {
   if (prefs.folded.files) document.querySelector('.group[data-group="files"] .fold').click();
   const parts = path.split('/');
   for (let i = 1; i <= parts.length; i++) {
-    const p = parts.slice(0, i).join('/'), find = () => [...document.querySelectorAll('#grp-files [data-path]')].find((r) => r.dataset.path === p);
+    const p = parts.slice(0, i).join('/'), find = () => [...document.querySelectorAll('#grp-files [data-path]')].find((r) => r.dataset.path === p && r.getClientRects().length);
     let row = find();
     for (let n = 0; n < 40 && !row; n++) { await new Promise((r) => setTimeout(r, 50)); row = find(); }
     if (!row) return status(`${path} is not in Files.`);

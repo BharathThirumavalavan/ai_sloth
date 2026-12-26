@@ -127,7 +127,7 @@ module.exports = (step, T) => {
     for (const n of ['w103.bin', 'id_rsa']) fs.rmSync(path.join(fx.repo, n));
   });
 
-  step('W103 a tab of any kind dragged out opens in its own window and shows its page; the chat says it stays', async () => {
+  step('W103 a tab of any kind dragged out opens in its own window and shows its page; the chat opens in a small window and stays in the main one', async () => {
     const out = (key) => T.js(`const t = document.querySelector('#doc-head [data-key=${JSON.stringify(key)}]'), dt = new DataTransfer();
       t.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
       t.dispatchEvent(new DragEvent('dragend', { bubbles: true, screenX: screenX + outerWidth + 240, screenY: screenY + 120, dataTransfer: dt }))`);
@@ -160,7 +160,26 @@ module.exports = (step, T) => {
     await T.js(`await closeShell('${terminals[0]}'); return 1`);
     await reset();
     await out('chat');
-    assert.deepEqual([await T.js(`return document.querySelector('#status').title`), !!torn()], ['The chat stays in this window.', false]);
+    const who = await T.js('return S.chatWith'), words = 'said from the small window', sent = path.join(fx.g, 'talk-sent.jsonl'), kept = fs.existsSync(sent) ? fs.readFileSync(sent, 'utf8') : '';
+    try {
+      await tornUntil('the same session\'s chat, ready to write in', `return S.chatWith === '${who}' && document.querySelector('#page-chat').getClientRects().length > 0 && !msg.disabled && [...document.querySelectorAll('#chat .item')].some((e) => e.getClientRects().length)`);
+      await tornUntil('its status card', `const e = document.querySelector('[data-island]'); return !!e && !e.hidden && e.getClientRects().length > 0`);
+      assert.equal(await T.js(`return !!Layout.groupOf(S.layout, 'chat') && S.chatWith`), who, 'the main window keeps its chat');
+      await inTorn(`msg.value = '${words}'; submit(); return 1`);
+      await T.until('the message is sent', () => fs.existsSync(sent) && fs.readFileSync(sent, 'utf8').includes(words), 8000);
+      const has = `[...document.querySelectorAll('#chat .item')].some((e) => e.textContent.includes('${words}'))`;
+      await tornUntil('it shows in the small window', `return ${has}`);
+      await T.until('and in the main one', has, 10000);
+      await T.sleep(700);
+      fs.writeFileSync(path.join(process.env.E2E_SHOTS || path.join(__dirname, '../shots'), 'w103-torn-chat.png'), (await torn().win.webContents.capturePage()).toPNG());
+    } finally {
+      torn()?.win.close();
+      await T.until('the small chat closed', () => !torn(), 8000);
+      fs.writeFileSync(sent, kept);
+    }
+    await T.js(`tabMenu(S.layout.focus, 'chat', { target: document.querySelector('#doc-head [data-key="chat"]'), clientX: 200, clientY: 60 }); return 1`);
+    await T.until('the tab\'s menu offers it', `[...document.querySelectorAll('[role=menuitem]')].some((e) => e.textContent.includes('Open in a new window') && e.getAttribute('aria-disabled') !== 'true' && !e.disabled)`, 5000);
+    T.key('Escape');
   });
 
   step('W103 half of a grouped tab dragged out opens alone', async () => {

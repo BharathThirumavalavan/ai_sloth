@@ -86,6 +86,7 @@
     row(cell('extended FAB', M3.fab({ icon: 'add', label: 'New task', extended: true })),
       cell('floating toolbar in a side bar title row', h('div', { 'data-area': 'code', class: 'flex h-11 w-64 items-center justify-between rounded-large bg-surface-container pl-3 pr-2 text-label-large-emphasized text-primary' },
         'Explorer', M3.floatingToolbar({ label: 'Explorer', buttons: ['note_add', 'create_new_folder', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) }))),
+      cell('linear progress', M3.linearProgress({ value: 2, max: 3, label: '2 of 3 done' })),
       cell('wavy progress', M3.wavyProgress({ label: 'Working' })),
       cell('session marks', h('span', { class: 'flex items-center gap-3' }, M3.stateMark({ state: 'working' }), M3.stateMark({ state: 'waiting' })))),
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
@@ -285,7 +286,7 @@
         { id: 'S', label: 'S', items: [{ id: 'sla', title: 'sla', text: 'the promised response time' }, { id: 'slot', title: 'slot', text: 'an hour a customer can book' }] }] }))));
 
   const task = (id, title, step, more = {}) =>
-    M3.taskCard({ id, title, step, at: Date.now() - 120000, ...more, onClick: () => console.log('task', id) });
+    M3.taskCard({ title, step, at: Date.now() - 120000, ...more, onClick: () => console.log('task', id) });
   section('board', 'Board column and task card',
     h('div', { id: 'board-demo', class: 'flex items-start gap-2 overflow-x-auto' },
       M3.boardColumn({ title: 'Plan', icon: 'lightbulb', cards: [task('ABC-2230', 'Map webhook retries', 'Plan', { waiting: true })] }),

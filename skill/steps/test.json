@@ -23,7 +23,7 @@
   "skills": ["principle-prove-it-works", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Bash"],
-  "app_tools": ["browser", "push_back", "progress", "evidence_add", "add_word", "comment_add", "read", "list", "handoff_read", "handoff_write"],
+  "app_tools": ["browser", "push_back", "progress", "evidence_add", "add_word", "decision_add", "comment_add", "read", "list", "handoff_read", "handoff_write"],
   "model": "claude-sonnet-5-6",
   "effort": "medium",
   "may_change_code": false,

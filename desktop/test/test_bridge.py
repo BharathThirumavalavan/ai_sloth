@@ -300,10 +300,11 @@ check("a rejected question: the team is told in one line naming it, and it no lo
 check("each answered question is saved as activity, pointing at its message",
       [(r["kind"], r["session"], r["what"], r["answer"], r["points_to"]) for r in bridge.DB.list_activity(Q)],
       [("question", "chat1", "Which one?", "Emails only — texts later", "msg:n1"), ("question", "chat2", "Keep the old server?", "Rejected", "msg:n2")])
-lines = [i for i in bridge.state("sloth-q", Q)["items"] if i["type"] in ("note", "activity")]
-check("the chat shows one line per answered question instead of the question, with what opens the full card",
-      [(i["type"], i["kind"], i["line"], i["opens"], i["points_to"]) for i in lines],
-      [("activity", "question", "Which one?: Emails only — texts later", "activity:a-1", "msg:n1"), ("activity", "question", "Keep the old server?: Rejected", "activity:a-2", "msg:n2")])
+lines = bridge.state("sloth-q", Q)["items"]
+check("an answered question stays in the chat, and the answer beside it says its question once, with no extra line",
+      [(i["type"], i.get("q"), i.get("questions"), i.get("answers")) for i in lines],
+      [("note", 1, None, None), ("note", 2, None, None), ("you", None, None, [{"question": "Which one?", "answer": "Emails only — texts later"}]),
+       ("you", None, None, [{"question": "Keep the old server?", "answer": None}])])
 ASKED_NOTE = {"at": "2026-11-18T10:07:00Z", "from": "chat1", "kind": "question",
               "text": "The link works in emails; one question for you, on the card below.",
               "ask": [{"question": "Which reminders get the link?", "why": "Texts cost per message.",
@@ -353,6 +354,13 @@ check("their answers reach the session as one message, numbered to match, a skip
       (bridge.answer_question("sloth-q", Q, 5, [{"picked": ["Texts"], "text": ""}, {"picked": [], "text": "fix/reminders"}, {"picked": [], "text": ""}])["ok"],
        calls(), bridge.state("sloth-q", Q)["waiting"]),
       (True, [["send", "sloth-q-chat1", "[from the user, message 4] Q5:\n1. Texts\n2. fix/reminders\n3. no answer"]], [4]))
+check("each of their answers is shown under its own question, a skipped one as not answered", bridge.state("sloth-q", Q)["items"][-1]["answers"],
+      [{"question": "Which reminders?", "answer": "Texts"}, {"question": "Which branch?", "answer": "fix/reminders"}, {"question": "Who reviews?", "answer": None}])
+check("a reply that names no question, or does not match its numbers, stays plain text",
+      [bridge.answers_in(t, [GROUPED]) for t in ("Texts please", "Q1: Texts", "Q9: Texts")], [None, None, None])
+check("a question answered without naming it still lists what it asked",
+      [i.get("questions") for i in bridge.chat_items([GROUPED], [{"at": "2026-11-18T10:10:00Z", "text": "Texts please", "to": "chat1"}], [GROUPED], None, lambda b, t: b)],
+      [["Which reminders?", "Which branch?", "Who reviews?"], None])
 
 check("the user's entry is kept as a task document, its slug the id", bridge.pad_add("sloth-t", S, "How to run the tests", "pnpm test")["id"], "how-to-run-the-tests")
 bridge.pad_add("sloth-t", S, "Second", "x", {"note": "2026-11-18T10:00:00Z"})
@@ -726,8 +734,8 @@ other_commits("from-other")
 ggit(OTHER, "push", "-q", "origin", "HEAD:refs/heads/gone")
 check("fetch: the remote's new commit arrives, nothing is merged", (act("scm_fetch")["ok"], ggit(MINE, "rev-list", "--count", "HEAD..origin/main")), (True, "1"))
 ggit(OTHER, "push", "-q", "origin", "--delete", "gone")
-check("fetch with prune and from every remote: a branch deleted on the remote goes", (act("scm_fetch", prune=True, every=True)["ok"], ggit(MINE, "branch", "-r")),
-      (True, "origin/HEAD -> origin/main\n  origin/main"))
+check("fetch with prune and from every remote: a branch deleted on the remote goes", (act("scm_fetch", prune=True, every=True)["ok"], ggit(MINE, "branch", "-r", "--list", "origin/main", "origin/gone")),
+      (True, "origin/main"))
 check("pull is a plain git pull, here a fast-forward; an unknown way is refused", (act("scm_pull")["ok"], ggit(MINE, "log", "-1", "--format=%s"), act("scm_pull", how="octopus")),
       (True, "from-other", {"error": "not a way of pulling this window knows"}))
 other_commits("other-2")
@@ -1484,6 +1492,36 @@ sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("the reply length goes to the session as the message's last line and is not kept in the user's line; another length is refused",
       (said["ok"], TOLD[-1][2], sent[-1]["text"], bridge.call("sloth-qa", QA, "send", {"line": "Why?", "role": "chat1", "length": "huge"})["ok"]),
       (True, f"[from the user, message {len(sent)}] Why?\nReply length: short", "Why?", False))
+lost = len(sent)
+received_of = lambda n: next(((i["received"], "flag_at" in i) for i in bridge.state("sloth-qa", QA)["items"] if i.get("msg") == f"u{n}"), None)
+before = received_of(lost)
+again = bridge.call("sloth-qa", QA, "send_again", {"n": lost})
+check("a message the session has not confirmed is marked so; Send again types the same message with the same number and adds no second line",
+      (before, again, TOLD[-1][2], len(bridge.R.jsonl(QA / "talk-sent.jsonl"))),
+      ((False, True), {"ok": True, "status": "Sent again."}, f"[from the user, message {lost}] Why?\nReply length: short", lost))
+full_text = TOLD[-1][2]
+real_screen, bridge.first_screen = bridge.first_screen, lambda issue, name: f"● Done.\n{RULE}\n❯ {full_text}\n{RULE}\n"
+bridge.call("sloth-qa", QA, "send_again", {"n": lost})
+check("Send again on a message still waiting in the input box presses Enter; it does not type it a second time", TOLD[-1], ["keys", "sloth-qa-chat1", "enter"])
+bridge.first_screen = real_screen
+bridge.A.record_receipts(QA, "chat1", full_text)
+check("once the session's own hook reports the message it is marked received, and Send again refuses to send it twice",
+      (received_of(lost), bridge.call("sloth-qa", QA, "send_again", {"n": lost})["ok"], bridge.call("sloth-qa", QA, "send_again", {"n": 99})["ok"]),
+      ((True, False), False, False))
+check("a message from before receipts were kept makes no claim either way",
+      ["received" in i for i in bridge.state("sloth-qa", QA)["items"] if i.get("msg") == "u1"], [False])
+check("a reply to a message proves it arrived, also when its receipt is missing",
+      [bridge.R.receipt(2, {"at": "2026-12-06T09:00:00Z", "tracked": True}, [], a).get("received") for a in (set(), {2})], [False, True])
+check("a progress update tied to a message counts as an answer to it", bridge.R.answered_numbers([{"re": 1}], [{"from_message": "u4"}, {}]) - {None}, {1, 4})
+PANEL_OPEN = f"● Done.\n{RULE}\n❯ \n{RULE}\n{'▔' * 120}\n  Settings  Status   Config   Usage   Stats\n  Current session\n  5% used\n"
+check("a panel over the input box counts as open until the input box is back below it",
+      [bridge.R.panel_open(raw) for raw in (PANEL_OPEN, f"{PANEL_OPEN}{INPUT_BOX}", INPUT_BOX, NUMBERED)], [True, False, False, False])
+real_screen, bridge.first_screen = bridge.first_screen, lambda issue, name: PANEL_OPEN
+held, typed = bridge.call("sloth-qa", QA, "send", {"line": "Lost?", "role": "chat1"}), len(TOLD)
+check("with a panel open in its terminal a message is not typed or recorded, and the reason is said",
+      (held["ok"], "has a panel open in its terminal" in held["status"], TOLD[-1][0] == "keys", len(bridge.R.jsonl(QA / "talk-sent.jsonl"))),
+      (False, True, True, lost))
+bridge.first_screen = real_screen
 said = bridge.call("sloth-qa", QA, "send", {"line": "And now?", "role": "chat1"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("Auto sends no length: the next message without one carries no Reply length line",

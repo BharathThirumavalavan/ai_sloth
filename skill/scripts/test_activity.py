@@ -212,6 +212,10 @@ ok("S1 a session's terminal answer to the user's message reaches the chat as its
 ask("chat1")
 rows(C / "inbox.jsonl", {"at": R.now(), "from": "chat1", "kind": "info", "text": "OK, sent", "report": None})
 stop("chat1")
+ok("S3 a user's message that reaches a session is recorded as received, by its number; a prompt that is no user message is not",
+   [(d["n"], d["to"], d["what"]) for d in R.jsonl(C / R.DELIVERIES)] == [(2, "chat1", "received"), (2, "chat1", "received")])
+A.record_receipts(C, "chat1", "[from the user, message 3] left in the box[from the user, message 4] typed after it")
+ok("S4 two messages that arrive in one prompt are both received", [d["n"] for d in R.jsonl(C / R.DELIVERIES)][-2:] == [3, 4])
 ok("S2 a session that sent its answer with send_message gets nothing extra", len(R.jsonl(C / "inbox.jsonl")) == 1)
 
 # Payload shapes logged from Claude Code 2.1.353 hooks (PreToolUse, PostToolUse, SubagentStop, SessionEnd).

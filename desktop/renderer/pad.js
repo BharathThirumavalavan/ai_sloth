@@ -78,8 +78,8 @@ function paintRulesTab(host) {
   const notepad = (r) => {
     if (!fileOf(r.notepad)) return r.notepad;
     const link = M3.button({ label: r.notepad, variant: 'text', size: 28, onClick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } });
-    link.classList.add('-ml-3');
-    return link;
+    link.classList.add('-ml-3', 'block!', 'max-w-full', 'truncate', 'leading-7!');
+    return M3.tooltip(link, r.notepad);
   };
   host.replaceChildren(h('div', { class: 'flex flex-col gap-6 p-6 pb-24 font-sans' },
     problems.length ? h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Not checked' }, M3.header({ title: 'Not checked' }),
@@ -92,7 +92,7 @@ function paintRulesTab(host) {
             [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', '), levelChip(r)],
           'h-10 border-0 border-b border-solid border-outline-variant text-body-medium text-on-surface'), null, { 'data-rule': r.id }))))));
 }
-const RULE_COLUMNS = ['w-12 font-mono', 'min-w-0 flex-1', 'w-36', 'w-44 font-mono', 'w-28', 'w-28', 'w-32'];
+const RULE_COLUMNS = ['w-12 shrink-0 font-mono', 'min-w-64 flex-1', 'w-36 min-w-0', 'w-44 min-w-0 font-mono', 'w-28 min-w-0', 'w-28 min-w-0', 'w-32 shrink-0'];
 function levelChip(r) {
   const pick = async (level) => {
     const said = await api.call('rule_level', { rule: r.id, level });
@@ -105,7 +105,7 @@ function levelChip(r) {
     { label: 'Warns', value: 'warn', selected: !blocks, onClick: () => pick('warn') }] }), null, { 'data-level': r.id });
 }
 const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3 ${cls}` },
-  cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} shrink-0 truncate` }, c)));
+  cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} truncate` }, c)));
 function warnBanner(text) {
   return h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
     M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { class: 'flex-1', text }));

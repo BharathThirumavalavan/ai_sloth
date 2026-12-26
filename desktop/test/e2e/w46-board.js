@@ -31,7 +31,7 @@ module.exports = (step, T) => {
   step('W46 Task board like Jira (screen only, fake bridge for board — not proof the backend works): always six columns Chat, Plan, Build, Test, Review, Done; waiting tasks first, marked with a hand; a card shows its step bar and when; Needs you only and search narrow it; archived tasks stay hidden until Show archived (N)', async () => {
     fakeBridge(T);
     try {
-      await T.js(`Board.toggle(true)`);
+      await T.js(`setLayout({ ...S.layout, sideOpen: false }); Board.toggle(true)`);
       await T.until('the board columns', `!!document.querySelector('#board-sloth-pla-2215')`);
       assert.deepEqual(await columns(T), [['Chat', ['2298']], ['Plan', []], ['Build', ['2230', '2215']], ['Test', ['2244']], ['Review', []], ['Done', ['2180']]],
         'six columns always; in Build the waiting task comes first');

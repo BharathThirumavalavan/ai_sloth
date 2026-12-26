@@ -463,6 +463,8 @@ test('a path with a line becomes a file link: one line, a range, never a web add
 test('comment:, note: and doc: become links to the thing they name', () => {
   const ref = (t) => inline(t).filter((n) => Array.isArray(n) && n[1].class === 'ref').map((n) => n[1]['data-ref']);
   assert.deepEqual(ref('comment:k12, note:n4 and doc:design-notes.'), ['comment:k12', 'note:n4', 'doc:design-notes']);
+  assert.deepEqual(ref('doc:crews#L2, doc:crews#L12-L20 and doc:crews#Why'), ['doc:crews#L2', 'doc:crews#L12-L20', 'doc:crews'], 'a line or a range of a doc stays in its link');
+  assert.deepEqual(ref('[the crews](doc:crews#L2)'), ['doc:crews#L2'], 'under its own words too');
   assert.deepEqual(ref('x/comment:k1 comment:12 doc:Upper doc:-a'), [], 'a word inside a path, a bad id or a bad slug is plain text');
 });
 
@@ -863,4 +865,17 @@ test('Restart accepts the same model names as the engine', () => {
   const engine = source('../../skill/scripts/claude_models.py'), families = engine.match(/FAMILIES = \((.*)\)/)[1].replace(/[" ]/g, '').split(',');
   const full = engine.match(/FULL_NAME = re\.compile\(r"(.*)"\)/)[1];
   assert.ok(source('../main.js').includes(`/^(${families.join('|')}|${full})$/`));
+});
+
+test('a watched folder removed and made again at once ends its watch, with no flood of events', async () => {
+  const fs = require('node:fs'), path = require('node:path'), Changes = require('../changes');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sloth-watch-'));
+  let heard = 0;
+  const sub = await Changes.subscribe(dir, (_, events) => { heard += events?.length || 0; }, {});
+  try {
+    fs.rmSync(dir, { recursive: true });
+    fs.mkdirSync(dir);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.ok(heard < 20, `${heard} events`);
+  } finally { await Changes.unsubscribe(sub); fs.rmSync(dir, { recursive: true, force: true }); }
 });

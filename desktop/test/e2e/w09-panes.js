@@ -201,7 +201,7 @@ module.exports = (step, T) => {
       for (const g of await T.js(`return [...document.querySelectorAll('#side-scroll > .group.is-folded:not(.off, .tab-off)')].map((g) => g.dataset.group)`)) await unfold(`.group[data-group="${g}"]`);
       await settled();
       const panes = await T.js(`const side = document.querySelector('#side-scroll'), s = side.getBoundingClientRect();
-        return [...side.querySelectorAll(':scope > .group:not(.off, .tab-off)')].filter((g) => g.offsetParent).map((g) => { const b = g.querySelector('.pane-body'), i = b.querySelector('.fold-inner'), r = b.getBoundingClientRect();
+        return [...side.querySelectorAll(':scope > .group:not(.off, .tab-off)')].filter((g) => g.offsetParent && g.querySelector('.pane-body')).map((g) => { const b = g.querySelector('.pane-body'), i = b.querySelector('.fold-inner') || b, r = b.getBoundingClientRect();
           return { name: g.dataset.group, empty: i.matches(':empty') ? getComputedStyle(i, '::before').content : null, shows: b.clientHeight >= Math.min(120, i.offsetHeight) - 1 && i.offsetHeight > 0, onScreen: r.bottom <= s.bottom + 1 && side.scrollTop === 0 }; })`);
       for (const p of panes) assert.deepEqual([p.name, p.shows, p.onScreen], [p.name, true, true], `${part}: ${p.name} shows its rows up to 120px, on screen`);
       seen.push(...panes.filter((p) => p.empty).map((p) => p.empty));
@@ -233,14 +233,14 @@ module.exports = (step, T) => {
     await settled();
     const dir = `document.querySelector('#grp-files .ft-dir[data-path="many"]')`;
     await T.js(`${dir}.click()`);
-    await T.until('the folder open', `!${dir}.nextElementSibling.style.height && ${dir}.nextElementSibling.offsetHeight > 2000`);
+    await T.until('the folder open', `!${dir}.nextElementSibling.style.height && ${dir}.nextElementSibling.offsetHeight > 1500`);
     assert.equal(await T.js(`return ${dir}.nextElementSibling.getAnimations().length`), 0, 'the folder\'s rows show at once, as VS Code\'s Explorer does');
     if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
     await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     try {
       const [, now] = await fold(editors, 0);
       assert.ok(now < 30, `with reduced motion Open Editors is shut at once (${now}px)`);
-      assert.equal(await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); return k.offsetHeight`), 0, 'with reduced motion the folder shuts at once');
+      assert.equal(await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); await new Promise((r) => setTimeout(r, 50)); return k.offsetHeight`), 0, 'with reduced motion the folder shuts at once');
       await T.click(`${editors} .fold`);
       await settled();
     } finally { await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] }); }

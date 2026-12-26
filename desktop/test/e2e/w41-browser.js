@@ -1,10 +1,10 @@
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const { spawn } = require('node:child_process');
-  const { pathToFileURL } = require('node:url');
+  const http = require('node:http');
   const { scriptCommand } = require('../../systems');
   const SCRIPTS = path.join(__dirname, '..', '..', '..', 'skill', 'scripts');
-  const PAGE = path.join(fx.root, 'browser-page.html');
+  let server = null;
 
   const browser = (args) => new Promise((resolve, reject) => {
     const msgs = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
@@ -27,11 +27,13 @@ module.exports = (step, T) => {
   };
 
   step('w41 the Test step drives the window\'s own browser: open a local page, type, click, read, screenshot, console', async () => {
-    fs.writeFileSync(PAGE, `<!doctype html><title>Sign in</title>
+    const html = `<!doctype html><title>Sign in</title>
       <label>Name <input id="name"></label>
       <button onclick="document.querySelector('#out').textContent = 'Hello ' + document.querySelector('#name').value; console.log('greeted')">Greet</button>
-      <p id="out">nobody yet</p>`);
-    assert.match(await ok({ action: 'open', target: pathToFileURL(PAGE).href }), /Opened file:.*browser-page\.html: Sign in/);
+      <p id="out">nobody yet</p>`;
+    server = http.createServer((q, a) => { a.setHeader('content-type', 'text/html'); a.end(html); });
+    await new Promise((up) => server.listen(0, '127.0.0.1', up));
+    assert.match(await ok({ action: 'open', target: `http://127.0.0.1:${server.address().port}/` }), /Opened http:.*: Sign in/);
     await ok({ action: 'type', target: 'Name', text: 'Ada' });
     await ok({ action: 'click', target: 'Greet' });
     assert.equal(await ok({ action: 'read', target: '#out' }), 'Hello Ada');
@@ -43,8 +45,11 @@ module.exports = (step, T) => {
 
   step('w41 what the browser cannot do is said in words', async () => {
     const missing = await browser({ action: 'click', target: 'No such button' });
-    assert.deepEqual([missing.error, /Nothing on file:.* matches No such button/.test(missing.text)], [true, true]);
+    assert.deepEqual([missing.error, /Nothing on http:.* matches No such button/.test(missing.text)], [true, true]);
+    const local = await browser({ action: 'open', target: 'file:///etc/hosts' });
+    assert.deepEqual([local.error, local.text.includes('opens only http and https addresses')], [true, true], 'a file on this machine is refused');
     const unknown = await browser({ action: 'scroll' });
     assert.deepEqual([unknown.error, unknown.text.startsWith('action is one of')], [true, true]);
+    server.close();
   });
 };

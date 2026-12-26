@@ -449,6 +449,7 @@ button.row:hover { background: var(--ask); }
 #activity nav [data-sec] > span:first-child, #settings-open { width: 40px; height: 40px; border-radius: 50%; color: var(--sec);
   background: color-mix(in oklab, var(--sec) var(--tint-icon), transparent); transition: border-radius 350ms var(--ease-spatial-fast), background-color 200ms var(--ease-effects-fast); }
 #activity nav [data-sec] > span > span:first-child { display: none; }
+#activity nav [data-sec] > span > span:has(> [data-badge] > .unread-dot) { left: auto; right: 2px; top: 2px; margin: 0; }
 #activity nav [data-sec][aria-current="page"] > span:first-child, body[data-sec="settings"] #settings-open { background: var(--sec); color: var(--sec-ink); border-radius: 14px; }
 body { --sec: gray; --sec-mix: 0%; --screen: color-mix(in oklab, var(--sec) var(--sec-mix), var(--color-surface-container-lowest));
   --side: color-mix(in oklab, var(--sec) var(--sec-mix), var(--color-surface-container-low)); }
@@ -474,3 +475,4 @@ body[data-sec] #side .current { background: color-mix(in oklab, var(--sec) var(-
 #side .tree-row button { height: var(--side-row-h); }
 #side .tree-row button.size-7 { width: var(--side-row-h); }
 #side :is(#side-head, .side-title) button:not(.floating-toolbar > button) + button { margin-left: 4px; }
+#progress-pane { max-width: calc(100% - 32px); }

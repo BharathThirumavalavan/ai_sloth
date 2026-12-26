@@ -283,7 +283,7 @@ def listing(g):
             state = ("invalid" if card["invalid"] else "used" if ok and a["choice"] == "approve" and key in used
                      else {"approve": "approved", "change": "change", "reject": "rejected"}[a["choice"]] if ok
                      else "replaced" if card is not vs[-1] else "waiting")
-            out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "newest": card is vs[-1],
+            out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "said": a.get("text") if ok else None, "newest": card is vs[-1],
                         "confirm": card.get("kind") in NEEDS_CONFIRM,
                         "auto": bool(ok and a.get("by") == "always")})
     return out

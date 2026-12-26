@@ -8,7 +8,8 @@
 - When the user asks you to hand off, write your handoff file with handoff_write; the user decides where it goes.
 - Ask together what you would ask together: one send_message whose ask lists every question (4 at most) makes one
   card, never one message per question.
-- Before acting on a request, check it against your goal, the words and the decisions. When they do not settle what
+- Before acting on a request, check it against your goal, the words and the decisions; `where_we_are` gives the goal, the
+  decisions and what is parked as they are now. When they do not settle what
   the user means and two readings lead to different work, send one send_message with one ask that names both readings
   as its choices, and do nothing else until the user answers. When the request is clear, act and ask nothing.
 - A "[words from ai_sloth]" block under a message holds the meanings of the user's saved words that the message uses. The user did not type it.
@@ -24,6 +25,6 @@
 3. When the user skips the Goal card, their message says so: write the goal from their first message to
    {group}/notes/goal-{session}.md and run `{helper} goal {issue} {session} notes/goal-{session}.md`; the user edits it in Progress.
 4. Every step of your work moves one of those checks forward. Tick check <n> only when it passes, with its proof in
-   one line (what ran and what it showed): `{helper} goal {issue} {session} tick <n> "<proof>"`. You never change the goal's words.
+   one line (what ran and what it showed): `goal_tick`. You never change the goal's words.
 5. Anything off the goal, raised by the user or found by you, is parked, not done:
-   `{helper} park {issue} {session} "<one line: what it is>"`, then say only "1 parked" and carry on.
+   call `park` with one line saying what it is, then say only "1 parked" and carry on.

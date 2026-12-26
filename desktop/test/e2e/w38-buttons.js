@@ -133,9 +133,11 @@ module.exports = (step, T) => {
   let LS = null, LAYOUT = null;
   const snapRepo = path.join(fx.root, 'w38-repo'), snapGroup = path.join(fx.root, 'w38-group'), snapHc = path.join(fx.root, 'w38-hc');
   // keep every folder that is in the copy (.git too): the window's watches stay on the folders they started with
-  const prune = (from, to) => { for (const n of fs.readdirSync(to)) { const a = path.join(from, n), b = path.join(to, n);
+  // Windows refuses to replace a file in use
+  const openDb = (name) => name.startsWith('ai_sloth.db');
+  const prune = (from, to) => { for (const n of fs.readdirSync(to).filter((x) => !openDb(x))) { const a = path.join(from, n), b = path.join(to, n);
     if (fs.lstatSync(b).isDirectory() && fs.existsSync(a) && fs.lstatSync(a).isDirectory()) prune(a, b); else if (!fs.existsSync(a) || fs.lstatSync(b).isDirectory()) fs.rmSync(b, { recursive: true, force: true }); } };
-  const copyDir = (from, to) => { fs.mkdirSync(to, { recursive: true }); prune(from, to); fs.cpSync(from, to, { recursive: true }); };
+  const copyDir = (from, to) => { fs.mkdirSync(to, { recursive: true }); prune(from, to); fs.cpSync(from, to, { recursive: true, filter: (src, dst) => !openDb(path.basename(src)) && !(/[\\/]objects[\\/]/.test(src) && fs.existsSync(dst) && fs.statSync(dst).isFile()) }); };
 
   async function hardReset() {
     await js(`localStorage.clear(); for (const [k, v] of ${LS}) localStorage.setItem(k, v);`);

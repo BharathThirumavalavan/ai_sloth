@@ -101,20 +101,30 @@ module.exports = (step, T) => {
     } finally { await T.js('await setPane(false); return 1'); }
   });
 
+  step('W83 Progress opened again while it still slides shut stays open', async () => {
+    try {
+      for (const again of ['setPane(true)', 'togglePane()']) {
+        await T.js(`await setPane(true); const shutting = setPane(false); await ${again}; await shutting; return 1`);
+        await T.sleep(600);
+        assert.deepEqual(await T.js(`const p = document.querySelector('#progress-pane'), r = p.getBoundingClientRect(); return [p.hidden, prefs.paneOpen, r.right <= innerWidth]`), [false, true, true], `${again}: open, and wholly on screen`);
+      }
+    } finally { await T.js('await setPane(false); return 1'); }
+  });
+
   step('W83 each pane card folds to its title and a count, and the fold is remembered through a repaint', async () => {
     const scripts = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts');
     const py = (code) => fx.python(['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\nimport db\n${code}`, scripts, fx.g]).trim();
     const item = py(`print(db.add_progress(g, kind='slice', title='W83 reminder reads the assigned technician', state='done', session='${T.SESSION}'))`);
     try {
       await T.js('showChat(); await setPane(true); return 1');
-      await T.until('the decisions card', `!!document.querySelector('#pane-progress [data-panel-card="decisions"] [data-fold]')`, 10000);
+      await T.until('the goal and work cards', `!!document.querySelector('#pane-progress [data-panel-card="goal"] [data-fold]') && !!document.querySelector('#pane-progress [data-panel-card="work"] [data-fold]')`, 10000);
       await T.js(`document.querySelector('#pane-progress [data-panel-card="goal"] [data-fold]').click(); document.querySelector('#pane-progress [data-panel-card="work"] [data-fold]').click(); return 1`);
       assert.deepEqual(await T.js('return [prefs.paneFolded.goal, prefs.paneFolded.work, !!prefs.paneFolded.decisions]'), [true, true, false], 'the folds are saved');
       await T.js('paintPane(true); return 1');
       await T.until('the repaint', `!!document.querySelector('#pane-progress [data-panel-card="work"]') && !document.querySelector('#pane-progress [data-panel-card="work"] [data-fold-count]').hidden && document.querySelector('#pane-progress [data-panel-card="work"] [data-fold-count]').textContent.includes(' of ')`, 10000);
       const folded = await T.js(`const c = (id) => document.querySelector('#pane-progress [data-panel-card="' + id + '"]');
-        return [c('goal').lastElementChild.hidden, c('work').lastElementChild.hidden, c('decisions').lastElementChild.hidden, c('work').querySelector('[data-fold-count]').textContent.includes(' of '), c('work').querySelector('[data-fold]').getAttribute('aria-expanded')]`);
-      assert.deepEqual(folded, [true, true, false, true, 'false'], 'folded cards show the title and a count; the others stay open');
+        return [c('goal').lastElementChild.hidden, c('work').lastElementChild.hidden, c('work').querySelector('[data-fold-count]').textContent.includes(' of '), c('work').querySelector('[data-fold]').getAttribute('aria-expanded')]`);
+      assert.deepEqual(folded, [true, true, true, 'false'], 'folded cards show the title and a count');
       const [w, h] = T.win.getContentSize();
       try {
         for (const width of [1400, 1000]) {

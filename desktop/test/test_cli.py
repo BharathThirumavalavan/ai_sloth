@@ -100,6 +100,19 @@ def check_start() -> None:
     check("a long id is kept as chosen and shortened inside, the same way each time",
           [start("a-long-id-for-one-task")[1].split(" in ")[0], (SPACES / "sloth-a-long-id-5f27/group.json").is_file()],
           ["started a-long-id-for-one-task", True])
+    named_task = lambda text, folder=OTHER: run("start", str(folder), "--name", text)[0]
+    kept = lambda name: {k: json.loads((SPACES / name / "group.json").read_text(encoding="utf-8")).get(k) for k in ("task_title", "title_by")}
+    check("start --name: any text is the task's name, and its id is made from it",
+          (named_task("Job hunting:  résumé & cover letters!"), kept("sloth-job-hunting-r")),
+          (0, {"task_title": "Job hunting: résumé & cover letters!", "title_by": "user"}))
+    check("start --name twice with one name: two tasks, and the second one's name and id get a number",
+          (named_task("Same name"), named_task("Same name"), kept("sloth-same-name-2")), (0, 0, {"task_title": "Same name 2", "title_by": "user"}))
+    check("start --name with no letter an id can hold: the id comes from the folder, the name is kept",
+          (named_task("求职"), kept("sloth-other-place")), (0, {"task_title": "求职", "title_by": "user"}))
+    check("start --name left empty: a new task named after its folder, which a session may still rename",
+          (named_task(""), kept("sloth-other-place-2")), (0, {"task_title": "other place", "title_by": None}))
+    typo = run("start", "no-such-place", "--name", "Any")
+    check("start --name with a folder that is not there: refused, nothing made", (typo[0] != 0, "no such folder" in "".join(map(str, typo[1:])), (SPACES / "sloth-any").exists()), (True, True, False))
     check("a mistyped command starts nothing", run("strat")[2].splitlines()[-1], "ai_sloth: unknown command, and no such folder: strat")
 
 

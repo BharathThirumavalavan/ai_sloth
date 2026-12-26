@@ -68,10 +68,11 @@ function buildCardRow() {
   const head = h('div', { class: 'ap-head', role: 'button', tabindex: 0, title: 'Click to see exactly what this card covers',
     onclick: () => { details.hidden = !details.hidden; } },
   h('span', { class: 'dot' }), cardBadge('Approval'), h('span', { class: 'title' }), h('span', { class: 'right' }));
-  return { cardRow: { head, details }, el: h('div', { class: 'item card-row' }, head, details) };
+  const said = h('p', { class: 'm-0 whitespace-pre-wrap px-3 pb-2 text-body-medium text-on-surface', hidden: true, 'data-said': '' });
+  return { cardRow: { head, said, details }, el: h('div', { class: 'item card-row' }, head, said, details) };
 }
 
-function paintCardRow({ el, it, cardRow: { head, details } }) {
+function paintCardRow({ el, it, cardRow: { head, said, details } }) {
   const versions = S.st.cards.filter((c) => c.id === it.card), c = versions.find((x) => x.version === it.version);
   const state = c ? c.state : 'invalid', [mark, words] = CARD_STATES[state];
   el.className = `item card-row state-${state}`;
@@ -82,6 +83,8 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   keyed(head.children[0], [who || mark], () => (ok ? M3.approvalTick({ label: who[0].toUpperCase() + who.slice(1) }) : M3.icon(mark, { size: 18 })));
   head.children[3].textContent = ok ? `${who}${state === 'used' ? ' · done' : ''}`
     : `${ref} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}` + (c?.answered_at ? ` ${hm(c.answered_at)}` : '');
+  said.textContent = c?.said ? `You: ${c.said}` : '';
+  said.hidden = !c?.said;
   head.title = ok ? `${ref}. Click to see exactly what was approved` : 'Click to see exactly what this card covers';
   keyed(details, [c || 'gone', CR.words], () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }

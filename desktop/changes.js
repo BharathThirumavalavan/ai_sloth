@@ -64,7 +64,8 @@ function watchWithNode(dir, callback, rules = {}) {
     if (!name) return tellAll();
     if (ignored(name)) return;
     const file = path.join(dir, name), found = await fs.promises.stat(file).catch(() => null);
-    if (!found && !fs.existsSync(dir)) {
+    // Windows names the watched folder by its full address once it is gone, even if a new one took its place.
+    if (path.isAbsolute(name) || (!found && !fs.existsSync(dir))) {
       tell(null, [{ type: 'delete', path: dir }]);
       return close();
     }

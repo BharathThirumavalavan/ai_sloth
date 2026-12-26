@@ -234,7 +234,12 @@ async function paintDocTab(t, host) {
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, h('div', { class: 'flex min-h-0 flex-1' }, page, side || null)));
   Figure.drawAll(page);
   if (open) { markDoc(page); page.querySelector('iframe')?.addEventListener('load', () => markDoc(page)); }
-  if (s.line && side) { side.querySelector(`[data-line="${s.line}"]`)?.scrollIntoView({ block: 'nearest' }); s.line = null; }
+  if (s.line) { showDocLine(page, side, s); s.line = null; }
+}
+function showDocLine(page, side, { line, text }) {
+  const said = flat((text.split('\n')[line - 1] || '').replace(/^\s*(?:[-+]|\d+[.)])\s+/, ''));
+  if (said) [...page.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, tr, pre')].find((x) => flat(x.textContent).includes(said))?.scrollIntoView({ block: 'center' });
+  if (side) side.querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 function pageComments(file, key, what) {
   const rows = pageRows(file).filter((c) => !CM.folded.has(c.id));
@@ -329,7 +334,7 @@ Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc
 
 function openDocAt(address, how) {
   const [slug, line] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);
-  if (line && tdDoc(slug)?.indexed) TD.open.get(slug).line = Number(line);
+  if (line && tdDoc(slug)?.indexed) TD.open.get(slug).line = parseInt(line, 10);
   return opened;
 }
 

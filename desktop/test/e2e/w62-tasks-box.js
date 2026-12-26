@@ -35,7 +35,7 @@ module.exports = (step, T) => {
       await T.until('the menu closes', `!document.querySelector('[role=menu]')`);
 
       await remove();
-      await T.until('it asks in a dialog', `document.querySelector('dialog[open] h2')?.textContent === 'Remove w62?'`);
+      await T.until('it asks in a dialog', `document.querySelector('dialog[open] h2')?.textContent === 'Remove this task?'`);
       assert.ok((await T.js(`return document.querySelector('dialog[open]').textContent`)).includes('The folder it works in is not touched.'));
       assert.deepEqual(await buttons(), ['Cancel', 'Yes, remove'], 'Cancel, then the red yes');
       await T.shot('w62-tasks-remove-asks');
@@ -46,7 +46,7 @@ module.exports = (step, T) => {
       await remove();
       await T.until('asked again', `!!document.querySelector('dialog[open] h2')`);
       await press('Yes, remove');
-      await T.until('removed and said', `document.querySelector('#status').textContent.includes('Removed w62') && !${CARD}`, 10000);
+      await T.until('removed and said', `document.querySelector('#status').textContent.includes('Removed A task to remove') && !${CARD}`, 10000);
       assert.equal(fs.existsSync(task), false, 'the task is gone');
       assert.ok(fs.existsSync(cwd), 'the folder it worked in is untouched');
     } finally {

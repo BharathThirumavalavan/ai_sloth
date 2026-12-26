@@ -28,10 +28,14 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1), b = s.querySelector('button[data-kind="msg"]'); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), b?.dataset.link, b?.textContent.slice(4), b?.dataset.tip]`),
       [true, true, `msg:${id}`, 'your message: how does the chief of staff call custom…', 'Goes to your message in this chat'], 'a status line, not a bubble, linking to the message by its words without the quote, never its id');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', by: 'test', report: null, text: note('The 429 test', `As you asked in msg:${id}, it retries once.`) })}\n`);
-    await T.until('the chip in the note', `!!${chip(`msg:${id}`)}?.closest('.note-body')`, 15000);
-    assert.deepEqual(await T.js(`const b = ${chip(`msg:${id}`)}; return [b.textContent.slice(4), b.dataset.tip]`),
+    const inNote = `[...document.querySelectorAll('#items .note-body button[data-link="msg:${id}"]')].at(-1)`;
+    await T.until('the chip in the note', `!!${inNote}`, 15000);
+    assert.deepEqual(await T.js(`const b = ${inNote}; return [b.textContent.slice(4), b.dataset.tip]`),
       ['your message: how does the chief of staff call custom…', 'Goes to your message in this chat'], 'the chip in a note reads the same');
-    const [x, y] = await T.js(`const b = ${chip(`msg:${id}`)}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2].map(Math.round)`);
+    await T.js(`${inNote}.scrollIntoView({ block: 'center' })`);
+    // near its end the chat settles at the end
+    await T.sleep(400);
+    const [x, y] = await T.js(`const b = ${inNote}, r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2].map(Math.round)`);
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
     await T.until('the tooltip', `document.querySelector('[role="tooltip"]')?.textContent === 'Goes to your message in this chat'`);
     await T.shot('w27-msg-chip-named');
@@ -61,14 +65,18 @@ module.exports = (step, T) => {
     assert.ok(await T.js(`return [...${fig}.querySelectorAll('button')].some((b) => b.textContent.includes('Open as whiteboard'))`), 'a flowchart opens as a whiteboard');
   });
 
-  step('w27 write_report opens its page as a tab with its diagram; the user\'s comment on one of its lines shows beside the page', async () => {
+  step('w27 write_report waits in Docs with a count, and opens as a tab with its diagram; the user\'s comment on one of its lines shows beside the page', async () => {
     const r = tool('chat2', 'write_report', { title: 'Retry check', kind: 'report', markdown: '## For the human\nThe retry passes 3 of 3 cases.\n\n```mermaid\nflowchart LR\n  a[Ask] --> b[Pass]\n```\n' });
     ok(r);
     const slug = JSON.parse(r.text).slug;
+    await T.until('it waits in Docs, counted on its icon', `TD.waiting.has('taskdoc:${slug}') && !Layout.groupOf(S.layout, 'taskdoc:${slug}')`, 15000);
+    await T.js(`openDoc('${slug}')`);
     await T.until('the report tab', `S.layout.groups.some((g) => g.active === 'taskdoc:${slug}')`, 15000);
     await T.until('its diagram', `document.querySelector('.fv-md figure.mermaid img')?.naturalWidth > 0`, 20000);
     const added = await T.call('comment_add', { file: `doc:${slug}`, line: 2, body: 'Name the three cases', to: T.SESSION });
     assert.ok(added.ok, added.error);
+    await T.until('its count on the page\'s Comments button', `document.querySelector('#doc-head [data-action="taskdoc-comments"]')?.textContent.includes('1')`, 15000);
+    await T.click('#doc-head [data-action="taskdoc-comments"]');
     await T.until('the comment beside the page', `[...document.querySelectorAll('[data-doc-comments="${slug}"] [data-line="2"] .cm-card')].some((c) => c.textContent.includes('Name the three cases'))`, 15000);
     await T.shot('w27-report-comments');
   });
@@ -94,22 +102,23 @@ module.exports = (step, T) => {
     await T.until('and from the chat', `document.querySelector('#card').hidden`, 5000);
   });
 
-  step('w27 doc:<slug>#L2 in a message opens that doc', async () => {
-    const d = await T.call('taskdoc_add', { title: 'Crews', text: '# Crews\n\nAsk the tester about crews.' });
+  step('w27 doc:<slug>#L163 in a message opens that doc at that line', async () => {
+    const d = await T.call('taskdoc_add', { title: 'Crews', text: `# Crews\n\n${'A line before it.\n\n'.repeat(80)}- Ask the **tester** about crews.` });
     assert.ok(d.ok, d.error);
-    const ref = `doc:${d.doc.slug}#L2`;
+    const ref = `doc:${d.doc.slug}#L163`;
     ok(tool(T.SESSION,'send_message', { text: note('Retry: a doc for later', `I kept ${ref} for the crews.`) }));
     await T.until('the doc chip', `!!${chip(ref)}`, 15000);
     await T.sleep(3500);
     await T.js(`${chip(ref)}.click()`);
     await T.until('the doc is in front', `activeTab()?.key === 'taskdoc:${d.doc.slug}'`, 5000);
+    await T.until('the line is on screen', `(() => { const x = [...document.querySelectorAll('.view-taskdoc li')].find((e) => e.textContent.includes('Ask the tester')), r = x?.getBoundingClientRect(); return !!r && r.top > 0 && r.bottom < innerHeight; })()`, 5000);
   });
 
   step('w27 chat text is Plus Jakarta Sans; code and link chips are JetBrains Mono', async () => {
     await T.js(`go('chat')`);
     ok(tool(T.SESSION,'send_message', { text: note('Retry: the first wait', 'The retry waits `250 ms` first, as app/names.js:2 says.') }));
     await T.until('the note', `[...document.querySelectorAll('#items .note-body code')].some((c) => c.textContent === '250 ms')`, 15000);
-    const font = (sel) => `getComputedStyle(${sel}).fontFamily.split(',')[0].replace(/['"]/g, '')`;
+    const font = (sel) => `getComputedStyle(${sel}).fontFamily.replace(/['"]/g, '').split(', ').find((f) => f !== 'Wider Space')`;
     assert.deepEqual(await T.js(`const n = [...document.querySelectorAll('#items .item.note')].at(-1);
       return [${font('n.querySelector(".note-body")')}, ${font('n.querySelector(".title")')}, ${font('n.querySelector("code")')}, ${font('document.querySelector("#items button[data-kind]")')}, ${font('document.querySelector("#working")')}]`),
     ['Plus Jakarta Sans', 'Plus Jakarta Sans', 'JetBrains Mono', 'JetBrains Mono', 'Plus Jakarta Sans']);
@@ -117,21 +126,24 @@ module.exports = (step, T) => {
     await T.shot('w27-chat-fonts');
   });
 
-  step('w27 a builder\'s note while another part is shown names the builder in the status bar and the notice; the chat in front of an unfocused window counts it until the window gets the focus', async () => {
+  step('w27 a builder\'s note while another part is shown behind a side-by-side pair counts as unread, with a notice that names the session; the chat in front of an unfocused window counts it until the window gets the focus', async () => {
     const asked = [];
     T.wc.ipc.handle('notify', (e, title, body) => { asked.push([title, body]); });
     const builderNote = (title) => fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: T.SESSION, kind: 'info', by: 'test', text: note(title, 'Built.') })}\n`);
     try {
-      await T.openTab('code');
+      await T.js('openRules()');
+      await T.until('the Rules page in front', `S.view === 'rules'`);
       const unread = await T.js(`return S.unread || 0`);
       builderNote('The retry is built');
       await T.until('the bell counts it, not the status line', `/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label')) && !document.querySelector('#status').textContent.startsWith('New from') && S.unread === ${unread + 1}`, 10000);
-      assert.equal(asked.length, 1, 'one notice');
-      assert.match(asked[0][0], /: new from the builder$/);
+      await T.until('a notice in the window names the session', `[...document.querySelectorAll('.m3-float, [role=status], [role=alert]')].some((e) => e.textContent.includes(' replied') && e.textContent.includes('The retry is built'))`, 5000);
+      assert.equal(asked.length, 0, 'no notice outside the window while it has the focus');
       await T.js(`document.hasFocus = () => false`);
-      await T.openTab('chat');
+      await T.js('showChat()');
       builderNote('The retry tests pass');
       await T.until('the chat in front of an unfocused window still counts', `S.unread === ${unread + 2} && document.querySelector('#activity [data-badge="chat"] > .unread-dot')?.getAttribute('aria-label') === '${unread + 2} new in the chat'`, 10000);
+      assert.equal(asked.length, 1, 'one notice outside the window');
+      assert.match(asked[0][0], / replied$/);
       await T.js(`document.hasFocus = () => true; dispatchEvent(new Event('focus'))`);
       await T.until('the focus clears the count', `!S.unread && !document.querySelector('#activity [data-badge="chat"] > .unread-dot')`, 3000);
     } finally {

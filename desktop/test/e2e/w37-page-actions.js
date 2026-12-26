@@ -8,10 +8,10 @@ module.exports = (step, T) => {
   const ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const REVIEW = '[role=menu][aria-label="Review"]';
   const pick = async (pre, v) => { await T.click(ACT(`${pre}-more`)); await T.until('the ⋮ menu', `!!document.querySelector('${ROW(v)}')`); await T.click(ROW(v)); };
-  const topBar = () => T.js(`return [...document.querySelectorAll('${G} .tab-bar [data-action]')].map((b) => b.dataset.action)`);
+  const topBar = () => T.js(`return [...document.querySelectorAll('#doc-head [data-action]')].map((b) => b.dataset.action)`);
   const look = (id) => T.js(`return [document.querySelector('${ACT(id)}')?.dataset.variant, document.querySelector('${ACT(id)} .icon')?.textContent, document.querySelector('${ACT(id)}')?.dataset.tip]`);
   const filled = () => T.js(`return [...document.querySelectorAll('${G} .page-actions button[data-variant="filled"]')].map((b) => b.dataset.action || b.dataset.act || b.id)`);
-  const floats = () => T.js(`return [...document.querySelectorAll('${G} .page-actions [data-group]')].map((g) => [...g.querySelectorAll('[data-action]')].map((b) => b.dataset.action))`);
+  const floats = () => T.js(`return [...document.querySelectorAll('${G} .page-actions [data-group]')].map((g) => [...g.querySelectorAll('[data-action]')].map((b) => b.dataset.action)).filter((g) => g.length)`);
   const NOTE = { id: 'global:Graph layout.md', title: 'Graph layout', text: 'Lay the nodes out left to right by stage.\n\nLong chains wrap onto a second row.' };
   const NOTE_FILE = path.join(fx.root, 'notepads', 'Graph layout.md'), saved = () => fs.readFileSync(NOTE_FILE, 'utf8');
   const openNote = async () => {
@@ -34,9 +34,9 @@ module.exports = (step, T) => {
     await T.shot('w37-note');
   });
 
-  step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from Claude Code, Settings, a session', async () => {
+  step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from this device, Settings, a session', async () => {
     const pages = [['a file', `openFile('app/names.js')`, 'file:app/names.js'], ['the Rules page', 'openRules()', 'rules'], ['search results', 'openResults()', 'results'],
-      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: '${T.SESSION}' })`, `session:${T.SESSION}`]];
+      ['Import from this device', `Settings.open('import')`, 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: '${T.SESSION}' })`, `session:${T.SESSION}`]];
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);

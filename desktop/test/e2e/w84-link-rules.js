@@ -24,7 +24,7 @@ module.exports = (step, T) => {
     const text = ['Where the settings live', 'The project file wins over the user file.', '**Sources**',
       '- https://docs.claude.com/en/docs/claude-code/settings', '- review/kinds.js:2'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('a web and a file chip in the Sources row', `!!${WEB} && !!${FILE}`, 20000);
     await T.js(`${NOTE}.scrollIntoView({ block: 'center' })`);
     await T.sleep(400);

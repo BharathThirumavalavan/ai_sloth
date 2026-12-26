@@ -62,7 +62,7 @@ module.exports = (step, T) => {
     assert.equal(JSON.parse(gs('comment', fx.issue, 'list')).some((c) => c.id === info.id), false, 'gone from the list, kept in the store');
   });
 
-  step('integration: a lint rule with a stand-in ESLint becomes a blocking comment the window shows', async () => {
+  step('integration: a lint rule with a stand-in ESLint becomes a comment the window shows, which never holds the review', async () => {
     const lintFile = JSON.parse(fx.python([path.join(SKILL, 'rules.py'), 'show'], { env: env() })).lint.file;
     fs.mkdirSync(path.dirname(lintFile), { recursive: true });
     fs.writeFileSync(lintFile, JSON.stringify({ version: 1, rules: [{ id: 'L1', words: "Don't use useEffect without dependencies", approved: 'test',
@@ -74,9 +74,14 @@ module.exports = (step, T) => {
     const bin = path.join(fx.repo, 'node_modules', '.bin');
     fs.mkdirSync(bin, { recursive: true });
     fx.standIn(path.join(bin, 'eslint'), `#!/bin/sh\ncat >/dev/null\necho '[{"filePath": "x", "messages": [{"ruleId": "react-hooks/exhaustive-deps", "line": 3, "endLine": 3, "message": "React Hook useEffect has a missing dependency"}]}]'\n`);
+    const pack = path.join(bin, '..', 'eslint'), found = [{ filePath: 'x', messages: [{ ruleId: 'react-hooks/exhaustive-deps', line: 3, endLine: 3, message: 'React Hook useEffect has a missing dependency' }] }];
+    // Windows starts the package's own script
+    fs.mkdirSync(pack);
+    fs.writeFileSync(path.join(pack, 'package.json'), '{"bin": "eslint.js"}');
+    fs.writeFileSync(path.join(pack, 'eslint.js'), `console.log(${JSON.stringify(JSON.stringify(found))});`);
     const out = JSON.parse(gs('comment', fx.issue, 'lint'));
     const lint = out.comments.find((c) => c.file === FILE);
-    assert.ok(lint && lint.kind === 'lint' && lint.blocking && lint.rule === 'L1', JSON.stringify(out));
+    assert.ok(lint && lint.kind === 'lint' && !lint.blocking && lint.rule === 'L1', JSON.stringify(out));
     await T.js(`dispatchEvent(new Event('focus'))`);
     await T.until('the lint comment shows on line 3', `!!document.querySelector('${CARD(lint.id)}')`, 15000);
     fs.rmSync(path.join(fx.repo, 'node_modules'), { recursive: true, force: true });

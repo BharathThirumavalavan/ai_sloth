@@ -59,7 +59,7 @@ module.exports = (step, T) => {
       await T.click('#status button');
       await T.until('Open shows the report', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('Findings')`, 10000);
       assert.deepEqual(await T.js(`return TD.docs.filter((d) => d.title.startsWith('Lint report')).map((d) => [d.kind, d.by])`), [['report', 'app']], 'listed under Reports, written by the app');
-      fs.rmSync(BIN, { recursive: true });
+      fs.rmSync(path.dirname(BIN), { recursive: true });
       await T.js(`openRules()`);
       await T.click(BTN);
       const said = `eslint isn't installed, so ${name} wasn't checked. Install it to check this repository.`;

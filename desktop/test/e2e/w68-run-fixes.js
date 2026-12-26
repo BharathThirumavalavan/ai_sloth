@@ -2,12 +2,12 @@ module.exports = (step, T) => {
   const { assert, fx, path } = T;
   const SCRIPTS = path.join(__dirname, '../../../skill/scripts');
   const CHAT = `chat:${T.SESSION}`;
-  step('w68 a finding the user resolved says "sent to chat · waiting" only until the chat has it, then "resolved"', async () => {
+  step('w68 a finding the user resolved says "sent to <the chat> · waiting" only until the chat has it, then "resolved"', async () => {
     const k = (await T.call('comment_add', { file: 'app/reminders.js', line: 2, body: 'Run fixes: name the list', kind: 'review', to: T.SESSION })).comment.id;
     assert.ok((await T.call('comment_do', { id: k, action: 'resolve' })).ok);
     const chip = `document.querySelector('[data-finding="${k}"] [data-role]')?.textContent`;
     await T.js(`openFindings(); await refreshComments(); return 1`);
-    await T.until('queued for the chat', `${chip} === 'sent to chat · waiting'`, 10000);
+    await T.until('queued for the chat', `/^sent to .+ · waiting$/.test(${chip})`, 10000);
     fx.python(['-c', 'import sys, comments; comments.take_delivered(__import__("pathlib").Path(sys.argv[1]), sys.argv[2])', fx.g, T.SESSION], { cwd: SCRIPTS });
     await T.js(`CM.key = ''; await refreshComments(); return 1`);
     await T.until('the chat has it: resolved', `${chip} === 'resolved'`, 10000);
@@ -22,7 +22,7 @@ module.exports = (step, T) => {
     await T.until('the doc in the side bar', `!!document.querySelector('${row}')`, 10000);
     assert.equal(await T.js(`return document.querySelector('${row}').textContent.endsWith('You · ' + MD.hm(${JSON.stringify(made.doc.at)}))`), true, 'the row ends with the local time');
     const at = '2026-03-04T23:30:00Z';
-    assert.equal(await T.js(`return noteRead('decisions', { what: 'W', reason: 'R', by: 'user', at: '${at}' })[0].textContent.endsWith('user · ' + MD.hm('${at}'))`), true, 'a decision too');
+    assert.equal(await T.js(`return noteRead({ what: 'W', reason: 'R', by: 'user', at: '${at}' })[0].textContent.endsWith('user · ' + MD.hm('${at}'))`), true, 'a decision too');
   });
 
   step('w68 the Context rail button and its side bar title use the same word', async () => {

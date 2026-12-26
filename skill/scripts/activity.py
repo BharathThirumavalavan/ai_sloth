@@ -215,6 +215,11 @@ def mark_asked(g: Path, role: str, prompt) -> None:
         R.save_json(g / ASKED_AT, {**R.load(g / ASKED_AT, {}), role: {"at": R.now(), "re": int(m[1]) if m else None}})
 
 
+def record_receipts(g: Path, role: str, prompt) -> None:
+    for n in ASKED.findall(str(prompt or "")):
+        R.record(g, R.DELIVERIES, {"at": R.now(), "n": int(n), "to": role, "what": "received"})
+
+
 def answer_to_chat(g: Path, role: str, text) -> None:
     text, asked = str(text or "").strip(), R.load(g / ASKED_AT, {}).get(role) or {}
     sent, since, n = R.jsonl(g / "talk-sent.jsonl"), str(asked.get("at") or ""), asked.get("re")
@@ -279,6 +284,8 @@ def word_news(g: Path, role: str) -> str:
 
 
 def hook(g, role, event):
+    if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "UserPromptSubmit":
+        record_receipts(g, role, event.get("prompt"))
     track_agents(g, role, event)
     if event.get("hook_event_name") in ("UserPromptSubmit", "Stop"):
         record_messages(g, role, event.get("transcript_path"))

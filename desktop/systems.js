@@ -6,7 +6,14 @@ const path = require('node:path');
 
 const WINDOWS = process.platform === 'win32', MACOS = process.platform === 'darwin', LINUX = process.platform === 'linux';
 const UTF8 = ['-X', 'utf8'];
-const HERE = { platform: process.platform, env: process.env, isFile: (file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false };
+// Windows refuses to stat a Microsoft Store program's link, though the link runs.
+function isFile(file) {
+  try { return fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false; } catch (e) {
+    if (e.code !== 'EACCES') throw e;
+    return fs.lstatSync(file).isSymbolicLink();
+  }
+}
+const HERE = { platform: process.platform, env: process.env, isFile };
 const pathsOf = (platform) => (platform === 'win32' ? path.win32 : path.posix);
 
 function pythonOf(root, platform = process.platform) {
@@ -108,14 +115,5 @@ function gpgHome(folder, from = HERE) {
 
 const systemVars = (env = process.env, platform = process.platform) => (platform === 'win32' ? { SYSTEMROOT: env.SYSTEMROOT ?? env.SystemRoot } : {});
 
-function replaceFile(source, target) {
-  try { fs.renameSync(source, target); } catch (e) {
-    if (!WINDOWS || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
-    // Windows refuses to replace a file another program has open, but lets its text be written.
-    fs.copyFileSync(source, target);
-    fs.rmSync(source);
-  }
-}
-
 module.exports = { WINDOWS, MACOS, LINUX, pythonOf, scriptCommand, terminalCommand, appCommand, appName, ownFolders, terminalHostAddress, browserAddress,
-  defaultShell, terminalEnvironment, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars, replaceFile };
+  defaultShell, terminalEnvironment, printEnvironment, slashes, inside, onPath, programToStart, bashProgram, gpgHome, systemVars };

@@ -4,6 +4,19 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
+## Not released
+
+| Area | What changed |
+|---|---|
+| Status card | A small card at the chat's top right names the work, or says Idle or Needs you. An agent starting or finishing, a goal check, a decision or a parked item opens it for 6 seconds |
+| Progress | It slides over the chat, which keeps its size: what happens now, tiles for the goal, parked items and decisions, and what happened, with what is new since you last looked |
+| Chat in a small window | Drag a chat's tab out of the window, or pick Open in a new window in its menu; the main window keeps its chat |
+| Red dot | Something new in Chats, Source Control or on the status card is a small red dot: it blinks for 5 seconds, then stays until you look. The green dot on Chats is gone: the status card says what is running |
+| Task names | A task shows the name you typed, any words; its id is made from it and stays out of sight |
+| Undelivered messages | A message its session has not confirmed after 10 seconds says "Not received by the session", with Send again |
+| Answered cards | Answered questions and approval cards stay in the chat with what you answered |
+| Session tools | A session can read its goal, the decisions and the parked items, tick a goal check and park an item with its own tools |
+
 ## 1.1.0-alpha.2 (25 Dec 2026)
 
 | Area | What changed |

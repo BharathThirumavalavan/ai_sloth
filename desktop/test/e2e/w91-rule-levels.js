@@ -1,3 +1,12 @@
+const columnsReadable = async (T) => {
+  const { assert } = T;
+  assert.deepEqual(await T.js(`const row = document.querySelector('.view-rules [data-rule="C1"]'), words = row.children[1], head = row.previousElementSibling;
+    return [words.clientWidth >= 256, words.scrollWidth <= words.clientWidth, [...row.children].every((c, i) => Math.abs(c.getBoundingClientRect().left - head.children[i].getBoundingClientRect().left) < 1)]`),
+  [true, true, true], 'what the rule says has room to be read, each column under its heading');
+  assert.deepEqual(await T.js(`const link = document.querySelector('.view-rules [data-rule="C1"]').children[2].querySelector('button'), cell = link.parentElement.getBoundingClientRect(); return [getComputedStyle(link).textOverflow, link.getBoundingClientRect().right <= cell.right + 1, link.dataset.tip]`),
+    ['ellipsis', true, 'Code guidelines'], 'a guideline name too long for its column ends in an ellipsis, whole in its tooltip');
+};
+
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const NP = path.join(fx.root, 'notepads');
@@ -24,6 +33,7 @@ module.exports = (step, T) => {
     await pick('L1', 'block');
     assert.equal(JSON.parse(fs.readFileSync(LINT, 'utf8')).rules[0].level, 'block', 'Blocks is "level": "block" in Lint rules.json');
     assert.deepEqual(await T.js(`return [${onScreen(CHIP('C1'))}, ${onScreen(CHIP('L1'))}]`), [true, true], 'both controls sit on screen, not cut off');
+    await columnsReadable(T);
     await T.shot('w91-rule-levels');
     await pick('C1', 'warn');
     assert.ok(fs.readFileSync(CODE, 'utf8').includes('`check: comment-lines 1`'), 'back to Warns, the word block is gone');

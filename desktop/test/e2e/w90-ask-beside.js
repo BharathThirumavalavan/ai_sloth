@@ -9,7 +9,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, FILE), 'const one = 1;\nconst two = 2;\n');
     await T.closeAllTabs();
     await T.openSession();
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); openFile('${FILE}', 1); return 1`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click(); openFile('${FILE}', 1); return 1`);
     const ED = `[...CM.editors.keys()].find((e) => e.getModel()?.uri.path.endsWith('${FILE}') && e.getDomNode()?.offsetParent)`;
     await T.until('the file is open over the chat', `!!${ED}`, 15000);
     assert.deepEqual(await panes(), [[`chat ${KEY}`, KEY]], 'one pane: the chat hidden behind the file');

@@ -22,29 +22,43 @@ function openChatProgress() {
   status('Open a session\'s chat first: its Progress shows this', 'bad');
   return null;
 }
-const togglePane = () => (paneShown() ? setPane(false) : openChatProgress());
+const togglePane = () => (paneShown() && !paneShutting ? setPane(false) : openChatProgress());
 
+// The sheet covers the chat, so it never opens by itself at start.
+prefs.paneOpen = false;
+const PANE_NEW = new Map();
+let paneAsks = 0, paneShutting = false, paneTile = 'goal', paneFrom = null;
 async function setPane(open) {
-  const pane = $('#progress-pane'), was = !pane.hidden;
-  if (!open && was) await M3.motion.slide(pane, { marginRight: `-${pane.offsetWidth}px` });
+  const pane = $('#progress-pane'), was = !pane.hidden, asked = ++paneAsks;
+  paneShutting = !open && was;
+  if (!open && was) await M3.motion.slide(pane, { marginRight: `-${pane.offsetWidth + 32}px` });
   pane.style.marginRight = '';
+  if (asked !== paneAsks) return;
+  paneShutting = false;
   prefs.paneOpen = open;
-  savePrefs();
+  if (open && !was) paneFrom = document.activeElement;
+  if (!open) PANE_NEW.clear();
   paintPane(open);
+  if (open && !was && !pane.hidden) $('#pane-close').focus();
+  if (!open && was && paneFrom?.isConnected) paneFrom.focus();
   if (open && !was) pane.lastElementChild.scrollTop = 0;
-  if (open && !was && !pane.hidden) M3.motion.slide(pane, { marginRight: [`-${pane.offsetWidth}px`, '0px'] });
+  if (open && !was && !pane.hidden) M3.motion.slide(pane, { marginRight: [`-${pane.offsetWidth + 32}px`, '0px'] });
 }
 
 function paintPane(fresh = false) {
   const on = paneShown(), pane = $('#progress-pane');
-  pane.hidden = !on;
+  pane.hidden = $('#pane-scrim').hidden = !on;
+  $('#chat-col').inert = on;
   if (on && (fresh || pane.dataset.who !== S.chatWith)) paintPaneBody(pane.dataset.who = S.chatWith);
   if (!on) delete pane.dataset.who;
   $('#pane-toggle')?.setAttribute('aria-pressed', String(on));
   const edge = $('#pane-edge');
   if (!edge.firstChild) edge.append(withId(M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress (ctrl+alt+b)', onClick: () => setPane(true) }), 'pane-open'));
   edge.hidden = on || !isSession(S.chatWith);
+  Island.follow();
 }
+
+$('#pane-scrim').addEventListener('click', () => setPane(false));
 
 function paintPaneBody(who) {
   $('#pane-head').replaceChildren(M3.header({ title: `Progress: ${roleName(who)}`, actions: [
@@ -196,7 +210,7 @@ function goalForm(name, goal, { onSkip, onCancel } = {}) {
     onClick: () => { fields.append(apart); more.remove(); apart.input.focus(); } }), null, { 'data-goal': 'not-touching' });
   return h('div', { class: 'flex flex-col gap-3', 'data-goal-form': name, oninput: () => { GOAL_DRAFTS.set(name, values()); ready(); },
     onkeydown: (e) => {
-      if (e.key === 'Escape' && onCancel) onCancel();
+      if (e.key === 'Escape' && onCancel) { e.stopPropagation(); onCancel(); }
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !send.disabled) { e.preventDefault(); send.click(); }
     } }, fields,
   h('div', { class: 'flex flex-wrap items-center gap-2' }, more,
@@ -218,7 +232,7 @@ function paintGoalCard() {
 }
 
 function goalCard(goal, who, ended) {
-  const checks = goal?.checks || [];
+  const checks = goal?.checks || [], done = checks.filter((c) => c.done).length;
   if (goal && GOAL_EDIT.has(who)) {
     const cancel = () => { GOAL_DRAFTS.delete(who); GOAL_EDIT.delete(who); repaintSessions(); };
     return panelCard('goal', 'flag', 'Goal checks', [goalForm(who, { by_end: goal.by_end, checks: checks.map((c) => c.text), not_touching: goal.not_touching || '' }, { onCancel: cancel })], '');
@@ -226,39 +240,94 @@ function goalCard(goal, who, ended) {
   const edit = goal && !ended && withId(M3.iconButton({ icon: 'edit', label: 'Edit the goal', onClick: () => { GOAL_EDIT.add(who); repaintSessions(); } }), null, { 'data-goal': 'edit' });
   return panelCard('goal', 'flag', 'Goal checks', goal ? [
     h('p', { class: 'm-0 text-body-medium text-on-surface', text: goal.by_end }),
+    checks.length > 0 && M3.linearProgress({ value: done, max: checks.length, label: `${done} of ${plural(checks.length, 'goal check')} done` }),
     ...checks.map((c) => h('div', { class: 'flex flex-col', 'data-goal-check': c.done ? 'ticked' : 'open' },
       h('span', { class: `flex items-start gap-2 text-body-medium ${c.done ? 'text-on-surface' : 'text-on-surface-variant'}` },
         M3.icon(c.done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: `shrink-0 ${c.done ? 'text-success-icon' : 'text-outline'}` }), c.text),
       c.proof && panelLine(`Proof: ${c.proof}`, 'pl-7 text-body-small text-on-surface-variant'))),
     goal.not_touching && h('div', { class: 'mt-1 flex flex-col' }, panelLine('Not touching', 'text-label-medium text-on-surface-variant'),
-      panelLine(goal.not_touching, 'text-body-small text-on-surface'))] : [], 'No goal yet.',
-  { action: edit, count: checks.length ? `${checks.filter((c) => c.done).length} of ${checks.length} checked` : '' });
+      panelLine(goal.not_touching, 'text-body-small text-on-surface')),
+    fileLink(`docs/goals/${who}.md`, 'Open the goal file')] : [], 'No goal yet.',
+  { variant: 'filled-high', action: edit, count: checks.length ? `${done} of ${checks.length} checked` : '' });
 }
 
-const decisionsCard = (said) => panelCard('decisions', 'gavel', 'Decisions', said.map((d) => h('div', { class: 'flex flex-col', 'data-decision': d.id },
-  panelLine(d.what, 'text-body-medium text-on-surface'), d.reason && panelLine(d.reason), d.advice && panelLine(`Your choice over the advice: ${d.advice}`))), 'No decisions yet.',
-{ count: said.length ? String(said.length) : '' });
+async function openNoteFile(path) {
+  const find = () => TD.docs.find((d) => d.path === path)?.slug;
+  await setPane(false);
+  if (!find()) await refreshTaskDocs();
+  return openDoc(find());
+}
+const fileLink = (path, label) => h('div', { class: 'flex' }, withId(M3.button({ label, icon: 'article', variant: 'text', size: 32,
+  onClick: () => openNoteFile(path) }), null, { 'data-note-file': path }));
+
+function nowCard(who, agents) {
+  const row = sessionRow(who), state = stateOf(row), running = agents.filter((r) => r.state === 'working'), moving = running.length > 0 || state === 'working' || state === 'resuming';
+  return h('section', { class: `flex flex-col gap-2 rounded-large-increased p-4 ${moving ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-high text-on-surface'}`, 'data-happening': moving ? 'running' : state },
+    h('h3', { class: 'm-0 text-label-medium-emphasized', text: 'Happening now' }),
+    h('div', { class: 'flex items-center gap-3' }, moving ? M3.progressCircle({ size: 24, label: 'Working' }) : M3.icon(HELD_ICONS[state] || 'bedtime', { size: 24 }),
+      h('span', { class: 'min-w-0 flex-1 text-title-medium-emphasized', text: running.length ? plural(running.length, 'agent') + ' working' : sessionLook(row)[1] })),
+    row?.now && h('span', { class: 'line-clamp-2 text-body-medium', text: row.now }),
+    running.map((r) => h('span', { class: 'flex items-start gap-2 text-body-medium', 'data-agent': 'working' }, M3.icon('smart_toy', { size: 18, cls: 'shrink-0' }), h('span', { class: 'min-w-0 flex-1', text: r.working_on }), h('span', { class: 'shrink-0 text-label-medium', text: hm(r.at) }))));
+}
+
+function paneTiles({ s, parked, decisions, unread }) {
+  const checks = s?.goal?.checks || [], read = (what, value) => (unread.includes(what) ? '–' : value);
+  const tile = (id, icon, value, label, tone) => withId(M3.statTile({ icon, value, label, tone, selected: paneTile === id, onClick: () => { paneTile = id; repaintSessions(); } }), null, { 'data-pane-tile': id });
+  return h('div', { class: 'flex gap-2', role: 'group', 'aria-label': 'Show' },
+    tile('goal', 'flag', read('goal', checks.length ? `${checks.filter((c) => c.done).length}/${checks.length}` : '0'), 'done', 'secondary'),
+    tile('parked', 'inventory_2', read('parked items', String(parked.length)), 'parked', 'warn'), tile('decisions', 'gavel', read('decisions', String(decisions.length)), 'decided', 'tertiary'));
+}
+
+const HAPPENED = { check: ['flag', 'Goal check done', 'text-success-icon'], decision: ['gavel', 'Decided', 'text-tertiary'], parked: ['inventory_2', 'Parked', 'text-warn-icon'], agent: ['task_alt', 'Agent finished', 'text-primary'] };
+const HAPPENED_SHOWN = 8;
+function happenedRows({ s, agents, decisions, parked }, fresh) {
+  const row = (kind, key, text, at) => ({ kind, text, at, isNew: fresh.has(`${kind}:${key}`) });
+  const checks = (s?.goal?.checks || []).filter((c) => c.done && fresh.has(`check:${c.text}`)).map((c) => row('check', c.text, c.text, ''));
+  const dated = [...decisions.map((d) => row('decision', d.id, d.what, d.at)), ...parked.map((p) => row('parked', p.text, p.text, p.at)),
+    ...agents.filter((r) => r.state === 'done').map((r) => row('agent', `${r.agent}:${r.at}`, r.working_on, r.at))].sort((a, b) => b.at.localeCompare(a.at));
+  return [...checks, ...dated].slice(0, HAPPENED_SHOWN);
+}
+function happenedList(rows) {
+  const line = ({ kind, text, at, isNew }) => { const [glyph, word, tint] = HAPPENED[kind]; return h('li', { class: 'flex items-start gap-3', 'data-happened': kind, 'data-new': isNew ? '' : null },
+    M3.icon(glyph, { size: 20, cls: `shrink-0 ${tint}` }), h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'line-clamp-2 text-body-medium text-on-surface', text }), panelLine(word, 'text-label-small text-on-surface-variant')),
+    isNew && M3.statusBadge({ role: 'info', label: 'New', icon: null, small: true }), panelLine(at.includes('T') ? hm(at) : at.slice(5), 'shrink-0 text-label-medium text-on-surface-variant')); };
+  return h('section', { class: 'flex flex-col gap-2 px-2' }, h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'What happened' }),
+    rows.length ? h('ul', { class: 'm-0 flex list-none flex-col gap-3 p-0' }, rows.map(line)) : panelLine('Nothing yet.', 'text-body-medium text-on-surface-variant'));
+}
+
+const decisionsCard = (said) => panelCard('decisions', 'gavel', 'Decisions', said.toReversed().map((d) => h('div', { class: 'flex flex-col', 'data-decision': d.id },
+  h('div', { class: 'flex items-baseline gap-2' }, panelLine(d.what, 'min-w-0 flex-1 text-body-medium text-on-surface'), panelLine(hm(d.at), 'shrink-0 text-label-medium text-on-surface-variant')), d.reason && panelLine(d.reason), d.advice && panelLine(`Your choice over the advice: ${d.advice}`))), 'No decisions yet.',
+{ variant: 'filled-high', count: said.length ? String(said.length) : '' });
 
 const parkedCard = (open, done) => panelCard('parked', 'inventory_2', 'Parked', [
   ...open.map((p) => h('div', { class: 'flex items-start gap-2', 'data-parked': 'open' }, panelLine(p.text, 'min-w-0 flex-1 text-body-medium text-on-surface'),
     M3.statusBadge({ role: 'warn', label: 'to decide', icon: null, small: true }))),
-  ...done.map((p) => h('div', { class: 'flex flex-col', 'data-parked': 'decided' }, panelLine(p.text, 'text-body-medium text-on-surface-variant line-through'), panelLine(capital(p.outcome))))], 'Nothing parked.',
-{ count: open.length ? `${open.length} to decide` : done.length ? `${done.length} decided` : '' });
+  ...done.map((p) => h('div', { class: 'flex flex-col', 'data-parked': 'decided' }, panelLine(p.text, 'text-body-medium text-on-surface-variant line-through'), panelLine(capital(p.outcome)))),
+  open.length + done.length > 0 && fileLink('docs/parked.md', 'Open the parked file')].filter(Boolean), 'Nothing parked.',
+{ variant: 'filled-high', count: open.length ? `${open.length} to decide` : done.length ? `${done.length} decided` : '' });
 
 const unreadLine = (what, who, host) => h('div', { class: 'flex items-center gap-2 text-body-medium text-error', role: 'alert', 'data-unread': '' },
   h('span', { class: 'min-w-0 flex-1', text: `Could not read: ${what.join(', ')}.` }), M3.button({ label: 'Try again', variant: 'text', onClick: () => paintProgress(who, host) }));
 
-async function paintProgress(who, host) {
-  const asked = host.progressAsked = (host.progressAsked || 0) + 1;
-  const [team, prog, dec, park] = await Promise.all([bridgeGot('sessions'), bridgeGot('progress_list'), bridgeGot('decisions_list'), bridgeGot('parked_list')]);
-  if (asked !== host.progressAsked) return;
-  const unread = [[team, 'goal'], [prog, 'work'], [dec, 'decisions'], [park, 'parked items']].filter(([r]) => !r).map(([, what]) => what);
+async function readProgress(who) {
+  const [team, prog, dec, park, board] = await Promise.all([bridgeGot('sessions'), bridgeGot('progress_list'), bridgeGot('decisions_list'), bridgeGot('parked_list'), bridgeGot('agents_board', { role: who })]);
+  const unread = [[team, 'goal'], [prog, 'work'], [dec, 'decisions'], [park, 'parked items'], [board, 'agents']].filter(([r]) => !r).map(([, what]) => what);
   const s = (team?.sessions || []).find((x) => x.name === who), label = s?.label || roleName(who);
   const mine = (prog?.items || []).filter((x) => (x.session || x.step) === who), parkedBy = (p) => p.by === label;
-  const cards = [team && goalCard(s?.goal, who, s?.state === 'ended'), dec && decisionsCard(dec.decisions.filter((d) => sessionOf(d.by) === who)),
-    park && parkedCard(park.items.filter(parkedBy), park.decided.filter(parkedBy)), prog && workCard(who, mine, prog.allowed || [])];
-  host.replaceChildren(h('div', { class: 'flex flex-col gap-2', 'data-progress-panel': who },
-    REFS.opened && openedCard(REFS.opened), unread.length ? unreadLine(unread, who, host) : null, cards));
+  const agents = board?.agents || [], decisions = (dec?.decisions || []).filter((d) => sessionOf(d.by) === who), parked = (park?.items || []).filter(parkedBy);
+  return { who, s, agents, decisions, parked, decided: (park?.decided || []).filter(parkedBy), mine, allowed: prog?.allowed || [], unread };
+}
+
+async function paintProgress(who, host) {
+  const asked = host.progressAsked = (host.progressAsked || 0) + 1, now = await readProgress(who);
+  if (asked !== host.progressAsked) return;
+  const { s, agents, decisions, parked, unread } = now, got = (what) => !unread.includes(what);
+  if (!unread.length) PANE_NEW.set(who, new Set([...(PANE_NEW.get(who) || []), ...ProgressSeen.look(now)]));
+  const detail = { goal: () => got('goal') && goalCard(s?.goal, who, s?.state === 'ended'), parked: () => got('parked items') && parkedCard(parked, now.decided), decisions: () => got('decisions') && decisionsCard(decisions) }[paneTile];
+  const work = got('work') && workCard(who, now.mine, now.allowed), asksYou = now.mine.some((x) => x.state === 'assumed' && !x.answer);
+  host.replaceChildren(h('div', { class: 'flex flex-col gap-3', 'data-progress-panel': who },
+    REFS.opened && openedCard(REFS.opened), unread.length ? unreadLine(unread, who, host) : null, nowCard(who, agents), asksYou && work, paneTiles(now), detail(),
+    happenedList(happenedRows(now, PANE_NEW.get(who) || new Set())), !asksYou && work));
 }
 
 const RECORD_TITLE = { review: (x) => `Review ${x.handle}, round ${x.round}`, error: (x) => x.summary, terminal: (x) => `Terminal ${x.handle}`, chat: (x) => x.title,

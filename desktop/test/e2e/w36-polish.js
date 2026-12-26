@@ -218,6 +218,18 @@ module.exports = (step, T) => {
       return got`), [true, true], 'a taller chat keeps following the end, no Latest');
   });
 
+  step('W36 scrolled up past the goal card to read the last message, the chat stays there when something under it grows', async () => {
+    await T.click(CHAT);
+    await T.until('the goal card under the messages', `!!document.querySelector('#goal-card > *')`, 15000);
+    const top = await T.js(`const c = document.querySelector('#chat'), last = document.querySelector('#items').lastElementChild;
+      c.scrollTop = c.scrollHeight; await new Promise((r) => setTimeout(r, 200));
+      c.scrollTop -= c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom < 60 ? 0 : 150; await new Promise((r) => setTimeout(r, 200));
+      const at = c.scrollTop; document.querySelector('#working').style.paddingBottom = '40px'; await new Promise((r) => setTimeout(r, 300));
+      document.querySelector('#working').style.paddingBottom = ''; return [last.getBoundingClientRect().bottom <= c.getBoundingClientRect().bottom, S.stick, c.scrollTop - at]`);
+    assert.deepEqual(top, [true, false, 0], 'the last message is in view, the chat does not follow, and it has not moved');
+    await T.click('#new-hint');
+  });
+
   step('W36 the chat opens at its end with no "Latest"; at the end, a question arriving with its answer box keeps the chat there', async () => {
     const { fx, fs, path } = T, inbox = path.join(fx.g, 'inbox.jsonl'), was = fs.readFileSync(inbox, 'utf8');
     const atEnd = `(() => { const c = document.querySelector('#chat'); return c.scrollHeight - c.scrollTop - c.clientHeight < 24 })()`;

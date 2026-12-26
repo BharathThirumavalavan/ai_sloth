@@ -11,6 +11,7 @@ import db
 import handoffs
 import setup_import
 import setup_tools
+import where_we_are
 
 TEXT = {"type": "string"}
 EVIDENCE = ("request", "response", "screenshot", "log")
@@ -45,7 +46,7 @@ TOOLS = [
          "module": {"type": "string", "enum": ["decision", "word"]},
          "where": {"type": "object", "description": "Field -> value; only records with those values come back"}}}},
 ]
-TOOLS += card_tools.TOOLS + setup_tools.TOOLS + setup_import.TOOLS
+TOOLS += card_tools.TOOLS + setup_tools.TOOLS + setup_import.TOOLS + where_we_are.TOOLS
 ANSWERS = {**card_tools.ANSWERS, **setup_tools.ANSWERS, **setup_import.ANSWERS}
 NAMES = {t["name"] for t in TOOLS}
 
@@ -115,7 +116,7 @@ def list_records(g: Path, by: str, a: dict) -> tuple:
 
 HANDLERS = {"comment_resolve": comment_resolve, "decision_add": decision_add, "evidence_add": evidence_add, "list": list_records}
 BY_ROLE = {"handoff_read": lambda g, role, a: handoffs.read(g, role), "handoff_write": handoffs.write, **card_tools.HANDLERS,
-           **setup_tools.HANDLERS, **setup_import.HANDLERS}
+           **setup_tools.HANDLERS, **setup_import.HANDLERS, **where_we_are.HANDLERS}
 
 
 def call(g: Path, role: str, name: str, a: dict) -> tuple:

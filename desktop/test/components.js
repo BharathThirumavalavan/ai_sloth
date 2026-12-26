@@ -408,13 +408,13 @@ app.whenReady().then(async () => {
       move({ x: 1, y: 1 });
     });
 
-    await step('board: a column counts its cards; a card shows id, title and the newest session\'s step, a hand while it waits for you, and a click reaches onClick', async () => {
-      const r = await js(`const opened = [], c = M3.taskCard({ id: 'PLA-1', title: 'Calendar sync tests', step: 'Implement', waiting: true, onClick: () => opened.push('PLA-1') });
+    await step('board: a column counts its cards; a card shows its title and the newest session\'s step, a hand while it waits for you, and a click reaches onClick', async () => {
+      const r = await js(`const opened = [], c = M3.taskCard({ title: 'Calendar sync tests', step: 'Implement', waiting: true, onClick: () => opened.push('PLA-1') });
         const col = M3.boardColumn({ title: 'Build', cards: [c] }); c.click();
-        const quiet = M3.taskCard({ id: 'PLA-2', title: 'Brief posting retry' });
+        const quiet = M3.taskCard({ title: 'Brief posting retry' });
         return [col.getAttribute('aria-label'), col.querySelector('[role=status]').textContent, c.textContent, c.querySelector('[data-step]').textContent,
           !!c.querySelector('[data-waiting]'), opened, M3.boardColumn({ title: 'Done' }).querySelector('[role=status]').textContent, quiet.querySelector('[data-step], [data-waiting]')]`);
-      assert.deepEqual(r, ['Build', '1', 'PLA-1front_handCalendar sync testsImplement', 'Implement', true, ['PLA-1'], '0', null]);
+      assert.deepEqual(r, ['Build', '1', 'Calendar sync testsfront_handImplement', 'Implement', true, ['PLA-1'], '0', null]);
     });
 
     await step('status bar: no errors, no errors item', async () => {
@@ -561,11 +561,11 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['visible', 'Copied the preset as JSON.Undo', 48, 4, 0, 40, true, true, true, 'none', 'auto'], [1, 'hidden', ''], ['Copied.', false, 'hidden', '']]);
     });
 
-    await step('connected button group, extra small: two 32px halves 2px apart, same shape (round outside, 8px inside) and grey; the picked one soft teal with a check; a click or an arrow key moves the pick', async () => {
+    await step('connected button group, extra small: two 32px halves 2px apart, same shape (round outside, 8px inside); the picked one in the main colour with a check; a click or an arrow key moves the pick', async () => {
       const r = await js(`const wait = () => new Promise((r) => setTimeout(r, ${SETTLE})), role = (n) => { const p = document.body.appendChild(document.createElement('i')); p.style.color = 'var(--color-' + n + ')'; const c = __rgb(getComputedStyle(p).color); p.remove(); return c; };
         const shape = (b) => { const s = getComputedStyle(b); return ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((k) => Math.min(parseFloat(s[k]), b.offsetHeight / 2)).join(' '); };
-        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'secondary-container' : 'surface-container-highest'),
-          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-secondary-container' : 'on-surface'), !!b.querySelector('.icon')?.offsetWidth === (b.getAttribute('aria-checked') === 'true')];
+        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'primary' : 'primary-container'),
+          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-primary' : 'on-primary-container'), !!b.querySelector('.icon')?.offsetWidth === (b.getAttribute('aria-checked') === 'true')];
         const got = [], g = M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange: (v) => got.push(v) });
         document.body.append(g); const [a, b] = g.children;
         const before = [g.getAttribute('role'), look(a), look(b), Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right)];

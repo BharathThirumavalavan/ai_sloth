@@ -69,7 +69,7 @@ const SETUP_PICKS = {
   setup_export: async (win) => (await dialog.showSaveDialog(win, { title: 'Save the setup', defaultPath: 'ai_sloth-setup.zip', filters: SETUP_FILTERS })).filePath,
 };
 const setupFile = (win, cmd) => process.env.AI_SLOTH_PICK || SETUP_PICKS[cmd](win);
-const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
+const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'send_again', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
 const READS = new Set(['state', 'team', 'peek', 'tasks', 'comments_list', 'taskdocs_list']), READ_MS = 30000;
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -225,8 +225,31 @@ function setShown(folder, on) {
 const tellWindows = (channel, ...args) => { for (const w of windows.values()) if (!w.win.webContents.isDestroyed()) w.win.webContents.send(channel, ...args); };
 function watchTasksList() {
   const dir = path.dirname(shownFile());
-  const changed = gather(dir, (paths) => paths.includes('tasks.json') && tellWindows('tasks:changed'));
+  const changed = gather(dir, (paths) => {
+    if (!paths.includes('tasks.json')) return;
+    watchShownTasks();
+    tellWindows('tasks:changed');
+  });
   subscribe(dir, changed, { ignore: ['**/*/**'] }).catch((e) => errors.record('watch tasks list', e));
+  watchShownTasks();
+}
+const taskWatches = new Map();
+function endTaskWatch(folder) {
+  taskWatches.get(folder)?.then(unsubscribe);
+  taskWatches.delete(folder);
+}
+function watchShownTasks() {
+  const wanted = new Set(shown().filter((f) => fs.existsSync(f)));
+  for (const folder of taskWatches.keys()) if (!wanted.has(folder)) endTaskWatch(folder);
+  for (const folder of wanted) {
+    if (taskWatches.has(folder)) continue;
+    const told = gather(folder, (paths) => {
+      const removed = paths.includes('');
+      if (removed) endTaskWatch(folder);
+      if (removed || paths.some((p) => ASKS_OR_SAYS.test(p))) tellWindows('tasks:changed');
+    });
+    taskWatches.set(folder, subscribe(folder, told, { ignore: GROUP_IGNORE }).catch((e) => { taskWatches.delete(folder); errors.record('watch a task', e); }));
+  }
 }
 
 function terminalChanged(name, status) {
@@ -720,7 +743,7 @@ function handlers() {
     const name = path.basename(String(issue || '')), folder = path.join(rootOf(ctx), name);
     return /^sloth-./.test(name) && groupOf(folder)?.front === 'ai_sloth' ? folder : null;
   };
-  const named = (f) => groupOf(f)?.name || path.basename(f).replace(/^sloth-/, '');
+  const named = (f) => groupOf(f)?.task_title || groupOf(f)?.name || path.basename(f).replace(/^sloth-/, '');
   handle('tasks:list', async (e) => {
     const ctx = ctxOf(e), r = await ctx.bridge.call('tasks'), listed = shown();
     return { error: r.error, tasks: (r.tasks || []).map((t) => {
@@ -742,29 +765,18 @@ function handlers() {
     const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'The folder the new task works in', properties: ['openDirectory'] });
     return r.canceled ? null : slashes(r.filePaths[0]);
   });
-  const titleTask = (made, title) => {
-    const file = path.join(made, 'group.json');
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ ...groupOf(made), task_title: title }, null, 1));
-    systems.replaceFile(`${file}.tmp`, file);
-  };
-  handle('tasks:new', async (e, folder, id, preset, title, parked) => {
+  handle('tasks:new', async (e, folder, name, preset, parked) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
-    id = String(id || '').trim();
-    title = String(title || '').replace(/\s+/g, ' ').trim();
-    if (title.length > 300) return { ok: false, status: 'Not started: a title is 300 characters at most.' };
+    name = String(name || '').trim();
+    if (name.length > 300) return { ok: false, status: 'Not started: a name is 300 characters at most.' };
     if (preset != null && !/^[a-z][a-z0-9-]{0,23}$/.test(String(preset))) return { ok: false, status: 'Not started: that is not a preset\'s name.' };
-    let real;
-    try { real = fs.statSync(folder).isDirectory() && path.isAbsolute(folder) && fs.realpathSync(folder); } catch { real = null; }
-    if (!real) return { ok: false, status: 'Not started: choose a folder that exists.' };
-    if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(id)) return { ok: false, status: 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.' };
-    const r = await cli(ctx, ['start', ...(id ? [id] : []), folder, ...(preset ? ['--preset', String(preset)] : [])]);
+    if (!path.isAbsolute(folder) || !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return { ok: false, status: 'Not started: choose a folder that exists.' };
+    const before = new Set(fs.readdirSync(rootOf(ctx)));
+    const r = await cli(ctx, ['start', folder, '--name', name, ...(preset ? ['--preset', String(preset)] : [])]);
     if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
-    const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)
-      .filter((f) => [folder, real].map((x) => slashes(x)).includes(slashes(groupOf(f)?.cwd?.coordinator)))
-      .sort((a, b) => fs.statSync(path.join(b, 'group.json')).mtimeMs - fs.statSync(path.join(a, 'group.json')).mtimeMs)[0];
+    const made = fs.readdirSync(rootOf(ctx)).filter((n) => !before.has(n)).map((n) => taskFolder(ctx, n)).find(Boolean);
     if (!made) return { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
-    if (title) titleTask(made, title);
     if (parked) await ctx.bridge.call('parked_decide', { n: parked.n, text: parked.text, how: 'task' });
     return { ok: switchTo(ctx, made) };
   });
@@ -784,11 +796,11 @@ function handlers() {
     await cli(ctx, ['stop', path.basename(f)]);
     for (const role of sessionsIn(f)) await hc('rm', `${path.basename(f)}-${role}`);
     for (const t of await shellsOf(path.basename(f)) || []) await hc('rm', t.name);
-    const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
+    const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in', name = named(f);
     await secrets.removeTask({ folder: f });
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
-    return { ok: true, status: `Removed ${named(f)}. The folder ${cwd} is as it was.` };
+    return { ok: true, status: `Removed ${name}. The folder ${cwd} is as it was.` };
   });
   const shellsOf = async (issue) => {
     let list = null;
@@ -890,8 +902,9 @@ function handlers() {
   handle('term:close', (e, role) => { const ctx = ctxOf(e); if (ctx) killTerm(ctx, role); });
   handle('notify', (e, title, body, buttons, id) => {
     const ctx = ctxOf(e);
-    if (!ctx || process.env.AI_SLOTH_HIDDEN) return;
-    if (!ctx.flashing && !ctx.win.isFocused()) {
+    const inUse = ctx && [...windows.values()].some((w) => w.folder === ctx.folder && w.win.isFocused());
+    if (!ctx || ctx.torn || inUse || process.env.AI_SLOTH_HIDDEN) return;
+    if (!ctx.flashing) {
       ctx.flashing = true;
       ctx.win.flashFrame(true);
       ctx.win.once('focus', () => { ctx.flashing = false; ctx.win.flashFrame(false); });

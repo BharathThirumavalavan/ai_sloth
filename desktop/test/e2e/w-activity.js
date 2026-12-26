@@ -3,11 +3,11 @@ module.exports = (step, T) => {
   const { clipboard } = require('electron');
   const at = (m) => { const d = new Date(); d.setHours(10, m, 0, 0); return d.toISOString().replace(/\.\d+Z$/, 'Z'); };
   const ACTS = [
-    { type: 'activity', at: at(9), id: 'a-1', kind: 'question', line: 'Brainstorm questions: 3 answered', opens: 'activity:a-1', points_to: 'msg:n1' },
-    { type: 'activity', at: at(40), id: 'a-2', kind: 'plan', line: 'Plan v2: Approved by you', opens: 'activity:a-2', points_to: 'card:a2' },
-    { type: 'activity', at: at(41), id: 'a-3', kind: 'permission', line: 'Bash `rm -rf node_modules` requested: Denied', opens: null, points_to: null },
-    { type: 'activity', at: at(42), id: 'a-4', kind: 'permission', line: 'Bash `npm run dev` requested: Approved', opens: null, points_to: null },
-    { type: 'activity', at: at(55), id: 'a-5', kind: 'cases', line: 'Cases: Approved', opens: 'activity:a-5', points_to: 'card:a3' },
+    { type: 'activity', from: T.SESSION, at: at(9), id: 'a-1', kind: 'question', line: 'Brainstorm questions: 3 answered', opens: 'activity:a-1', points_to: 'msg:n1' },
+    { type: 'activity', from: T.SESSION, at: at(40), id: 'a-2', kind: 'plan', line: 'Plan v2: Approved by you', opens: 'activity:a-2', points_to: 'card:a2' },
+    { type: 'activity', from: T.SESSION, at: at(41), id: 'a-3', kind: 'permission', line: 'Bash `rm -rf node_modules` requested: Denied', opens: null, points_to: null },
+    { type: 'activity', from: T.SESSION, at: at(42), id: 'a-4', kind: 'permission', line: 'Bash `npm run dev` requested: Approved', opens: null, points_to: null },
+    { type: 'activity', from: T.SESSION, at: at(55), id: 'a-5', kind: 'cases', line: 'Cases: Approved', opens: 'activity:a-5', points_to: 'card:a3' },
   ];
   const READ = { 'activity:a-2': { ok: true, module: 'activity', activity: { id: 'a-2', kind: 'plan', session: 'plan', what: 'Plan v2', answer: 'Approved by you', at: at(40) },
     card: { id: 'a2', kind: 'plan', title: 'Plan v2', body: { Decided: 'One shared name lookup used by the reminder, the job page and the invoice.', Slices: ['Slice 1: shared lookup', 'Slice 2: reminder uses it'] } } } };

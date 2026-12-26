@@ -71,6 +71,7 @@
   --color-inverse-on-surface: oklab(from var(--surface-base) calc(l + 0.123) a b);
   --color-inverse-primary: oklch(from var(--theme-primary) 0.474 calc(c * 0.7) h);
   --color-scrim: #000000;
+  --color-notify: #dc362e;
   --color-user-primary: var(--color-green);
   --color-on-user-primary: var(--color-on-green);
   --color-user-primary-container: var(--color-green-container);
@@ -338,12 +339,10 @@
 @keyframes m3-turn { to { rotate: 360deg; } }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
-.unread-dot { width: 8px; height: 8px; background: var(--sec); }
-.running-dot { width: 8px; height: 8px; background: var(--color-success-icon); }
+.unread-dot { width: 6px; height: 6px; background: var(--color-notify); }
 [data-badge] { display: flex; }
-[data-badge] > .unread-dot { width: 10px; height: 10px; }
-[data-badge] > :is(.unread-dot, .running-dot) { box-shadow: 0 0 0 2px var(--color-surface); }
-.unread-dot.blinks { animation: unread-blink 1s ease-in-out 10; }
+[data-badge] > .unread-dot { box-shadow: 0 0 0 2px var(--color-surface); }
+.unread-dot.blinks { animation: unread-blink 1s ease-in-out 5; }
 @keyframes unread-blink { 50% { opacity: .25; } }
 
 @media (prefers-reduced-motion: reduce) {

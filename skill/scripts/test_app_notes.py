@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 import re
 import socket
@@ -206,6 +207,12 @@ def check_title_and_refusals() -> None:
         assert said(group("title", PLAIN, "Job links in reminder emails")) == OK
         assert read_json(PLAIN_GROUP / "group.json")["task_title"] == "Job links in reminder emails"
         assert "10 words" in said(group("title", PLAIN, "word " * 11))
+    with case("title: a name the user typed is never replaced by a session"):
+        record = read_json(PLAIN_GROUP / "group.json")
+        write(PLAIN_GROUP / "group.json", json.dumps({**record, "task_title": "My name", "title_by": "user"}))
+        assert "its name stays" in said(group("title", PLAIN, "Another name"))
+        assert read_json(PLAIN_GROUP / "group.json")["task_title"] == "My name"
+        write(PLAIN_GROUP / "group.json", json.dumps(record))
     with case("gate: an info note that asks the user a question is sent, and the next note brings advice to use the "
               "question card; a quoted question or one in a code block gets none"):
         answer = note("chat1", "info", N1.replace("pass.", "pass. Which colour should the button be?"))

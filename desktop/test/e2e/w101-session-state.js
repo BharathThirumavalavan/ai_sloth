@@ -126,15 +126,15 @@ module.exports = (step, T) => {
     await T.openSession();
     try {
       failing(true);
-      await T.js(`const kept = NOTES.lists.decisions; document.body.append(h('div', { id: 'w101-host' })); await paintProgress('${T.SESSION}', ${host}); await refreshNotes(); window.sameKept = JSON.stringify(kept || []) === JSON.stringify(NOTES.lists.decisions); return 1`);
-      assert.deepEqual(await T.js(`return [${host}.querySelector('[data-unread] span').textContent, !!${host}.querySelector('[data-panel-card="decisions"]'), !!${host}.querySelector('[data-panel-card="parked"]'), ${side}?.dataset.error, window.sameKept]`),
-        ['Could not read: decisions.', false, true, 'The record is locked.', true]);
+      await T.js(`const kept = NOTES.lists.decisions; document.body.append(h('div', { id: 'w101-host' })); paneTile = 'decisions'; await paintProgress('${T.SESSION}', ${host}); await refreshNotes(); window.sameKept = JSON.stringify(kept || []) === JSON.stringify(NOTES.lists.decisions); return 1`);
+      assert.deepEqual(await T.js(`return [${host}.querySelector('[data-unread] span').textContent, !!${host}.querySelector('[data-panel-card="decisions"]'), [...${host}.querySelectorAll('[data-pane-tile]')].map((t) => t.querySelector('.text-headline-small-emphasized').textContent === '–'), ${side}?.dataset.error, window.sameKept]`),
+        ['Could not read: decisions.', false, [false, false, true], 'The record is locked.', true], 'the decisions tile shows a dash, never 0');
       failing(false);
       await T.js(`${host}.querySelector('[data-unread] button').click(); ${side}.querySelector('button').click()`);
       await T.until('both read again', `!${host}.querySelector('[data-unread]') && !!${host}.querySelector('[data-panel-card="decisions"]') && !${side}`, 5000);
     } finally {
       failing(false);
-      await T.js(`${host}?.remove(); return 1`);
+      await T.js(`paneTile = 'goal'; ${host}?.remove(); return 1`);
     }
   });
 

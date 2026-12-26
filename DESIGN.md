@@ -135,8 +135,8 @@ folder. In short:
    hand-made overlay; scroll bars follow the shared rule in `app.css`; nothing scrolls inside a card.
 5. Something that needs you shows a chip and a badge, never an outline: a "Waiting for you" chip on the item and a count
    badge on the button or rail icon that leads to it; no coloured edge, tint or outline. Something new in Chats or
-   Source Control is a dot in that icon's own colour: it blinks for 10 seconds, then stays until the panel is opened.
-   A hollow ring on the Chats icon means a session is running.
+   Source Control, or on the chat's status card, is the red dot (`countBadge`, role `unread`): it blinks for 5 seconds,
+   then stays until the panel is opened.
 6. Fields keep their own width: a one-line field is 480 px, a several-line field stops at the reading width; neither
    stretches across a wide card.
 7. Each control names the one thing it runs; several related runs are named items in a menu (Open pull request sits in

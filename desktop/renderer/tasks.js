@@ -1,5 +1,7 @@
 'use strict';
 
+const taskName = (t) => t.title || t.id;
+
 function taskState(t) {
   const s = taskLook(t);
   return [s === 'idle' || s === 'unknown' ? '○' : '●', SESSION_STATES[s][1], `s-${s}`];
@@ -19,17 +21,16 @@ function announceTasks(now) {
   const was = Object.fromEntries(S.tasks.map((t) => [t.issue, t.waiting || 0]));
   const t = now.find((x) => x.shown && !x.current && (x.waiting || 0) > (was[x.issue] ?? Infinity));
   if (!t) return;
-  status(`${t.id} waits for you`, 'ok', { action: 'Open', ms: 8000, onAction: () => switchTask(t.issue) });
-  api.notify(`${t.id}: waiting for you`, t.title || 'A session asks you something');
+  status(`${taskName(t)} waits for you`, 'ok', { action: 'Open', ms: 8000, onAction: () => switchTask(t.issue) });
+  api.notify(`${taskName(t)}: waiting for you`, 'A session asks you something');
 }
 
 function paintTasks() {
   const listed = S.tasks.filter((t) => t.shown);
-  keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.waiting, t.current]), () => listed.map((t) => {
+  keyed($('#grp-tasks'), listed.map((t) => [t.issue, taskName(t), t.state, t.waiting, t.current]), () => listed.map((t) => {
     const [mark, word, cls] = taskState(t);
-    return M3.pressMorph(h('button', { class: `${QUICK_ROW} task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
-      h('span', { class: `dot-only ${cls}`, text: mark, title: word, 'aria-label': word }), h('span', { class: 'task-id w-28 shrink-0 truncate text-label-large-emphasized', text: t.id }),
-      h('span', { class: 'min-w-0 flex-1 truncate text-body-small text-on-surface-variant', text: t.title || '' }),
+    return M3.pressMorph(h('button', { class: `${QUICK_ROW} task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [taskName(t), t.cwd].filter(Boolean).join('\n') },
+      h('span', { class: `dot-only ${cls}`, text: mark, title: word, 'aria-label': word }), h('span', { class: 'task-id min-w-0 flex-1 truncate text-label-large-emphasized', text: taskName(t) }),
       t.stage && M3.statusBadge({ role: t.current ? 'info' : 'neutral', label: t.stage, icon: null, small: true }), M3.icon('check', { size: 18, cls: t.current ? 'text-task' : 'invisible' })));
   }), true);
   repaintTaskTabs();
@@ -38,12 +39,12 @@ function paintTasks() {
 async function taskDo(issue, act) {
   const t = S.tasks.find((x) => x.issue === issue);
   if (!t) return null;
-  if (act === 'remove' && !await M3.choose({ icon: 'delete', headline: `Remove ${t.id}?`, body: 'Its notes, plan, attachments, saved secrets and tools added only for it are deleted. The folder it works in is not touched.',
+  if (act === 'remove' && !await M3.choose({ icon: 'delete', headline: 'Remove this task?', body: `${taskName(t)}: its notes, plan, attachments, saved secrets and tools added only for it are deleted. The folder it works in is not touched.`,
     choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Yes, remove', variant: 'error', value: true }] })) return null;
   if (act === 'sessions') return t.current ? openSessions() : switchTask(issue);
   if (act === 'hide' || act === 'show') await api.tasks.show(issue, act === 'show');
   else {
-    status(`${t.id}: working on it…`);
+    status(`${taskName(t)}: working on it…`);
     const r = await api.tasks[act](issue);
     status(r.status || '', r.ok ? 'ok' : 'bad');
   }
@@ -65,10 +66,9 @@ function paintNewTask(host) {
   const folder = M3.textField({ placeholder: '/full/path/to/the/code', value: NEW.folder || '', mono: true });
   folder.input.id = 'new-task-folder';
   folder.input.addEventListener('input', () => { NEW.folder = folder.input.value.trim() || null; });
-  const id = M3.textField({ placeholder: 'abc-123', maxlength: 60 });
-  id.input.id = 'task-id';
-  const title = NEW.parked && M3.textField({ value: NEW.parked.text, maxlength: 300 });
-  if (title) title.input.id = 'task-title';
+  const name = M3.textField({ placeholder: 'Any name, or an issue such as ABC-123', value: NEW.parked?.text || '', maxlength: 300 });
+  name.input.id = 'task-name';
+  for (const field of [folder, name]) field.input.addEventListener('input', () => newSaid(''));
   const recent = [...new Set(S.tasks.map((t) => t.cwd).filter(Boolean))].slice(0, 4);
   const pick = (f) => { NEW.folder = f; folder.input.value = f; };
   host.replaceChildren(taskPage(
@@ -80,9 +80,8 @@ function paintNewTask(host) {
       recent.length > 0 && h('div', { class: 'flex flex-wrap items-center gap-2 text-body-medium text-on-surface-variant' }, 'Recent:',
         recent.map((f) => withId(M3.button({ label: f.split('/').slice(-2).join('/'), variant: 'tonal', onClick: () => pick(f) }), null, { title: f, 'data-recent': f })))),
     h('div', { class: 'flex max-w-3xl items-end gap-4' },
-      h('div', { class: 'flex flex-1 flex-col gap-2' }, label('2. Name or issue id', '(optional)'), id),
+      h('div', { class: 'flex flex-1 flex-col gap-2' }, label('2. Name', NEW.parked ? '(from the parked list)' : '(optional)'), name),
       h('div', { class: 'flex w-64 flex-col gap-2' }, label('Setup'), h('span', { id: 'task-preset', 'aria-label': 'Preset the new task starts with' }))),
-    title && h('div', { class: 'flex max-w-3xl flex-col gap-2' }, label('Title', '(from the parked list)'), title),
     h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Start task', icon: 'play_arrow', onClick: () => startTask() }), 'task-start'),
       withId(M3.button({ label: 'Cancel', variant: 'text', onClick: () => { const g = Layout.groupOf(S.layout, 'newtask'); if (g) Tabs.close('newtask', g.id); } }), 'new-task-cancel')),
     h('div', { id: 'new-task-said', role: 'status', class: 'text-body-medium' })));
@@ -100,7 +99,7 @@ async function startTask(anyway = false) {
         withId(M3.button({ label: 'Start without them', onClick: () => startTask(true) }), null, { 'data-start': 'anyway' }))));
   }
   newSaid('Starting the sessions there… this takes a few seconds.');
-  const r = await api.tasks.new(NEW.folder, $('#task-id').value, preset, $('#task-title')?.value || '', NEW.parked);
+  const r = await api.tasks.new(NEW.folder, $('#task-name').value, preset, NEW.parked);
   return r.ok ? null : newSaid(r.status || 'Not started.', 'text-error');
 }
 
@@ -111,9 +110,10 @@ function openTaskForm(parked) {
 const openNewTask = () => openTaskForm(null);
 
 const taskOf = (issue) => S.tasks.find((t) => t.issue === issue);
+const issueName = (issue) => (taskOf(issue) ? taskName(taskOf(issue)) : issue);
 const openIssue = (issue) => Tabs.open({ kind: 'issue', key: `issue:${issue}`, issue });
 const openIssues = () => Tabs.open({ kind: 'issues', key: 'issues' });
-const goToTask = (issue) => M3.loadingOver($('#groups'), api.tasks.switch(issue).then((r) => { if (!r.ok) say(r); return r.reloads ? new Promise(() => {}) : r; }), `Opening ${taskOf(issue)?.title || issue}…`);
+const goToTask = (issue) => M3.loadingOver($('#groups'), api.tasks.switch(issue).then((r) => { if (!r.ok) say(r); return r.reloads ? new Promise(() => {}) : r; }), `Opening ${issueName(issue)}…`);
 const switchTask = (issue) => Docs.leaveOk().then((ok) => ok && goToTask(issue));
 const waitChip = (t) => t.waiting > 0 && M3.statusBadge({ role: 'warn', label: 'Waiting for you', icon: 'front_hand', small: true });
 const taskPage = (...kids) => h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface', 'data-task-area': '' }, h('div', { class: 'flex max-w-4xl flex-col gap-4 p-6 font-sans' }, ...kids));
@@ -127,7 +127,7 @@ const taskStep = (t) => stepOf(t) && M3.statusBadge({ role: 'neutral', label: st
 function paintIssue(issue, host) {
   const t = taskOf(issue);
   if (!t) return host.replaceChildren(taskPage(h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: 'This task is not in the list any more.' })));
-  return host.replaceChildren(taskPage(taskHead('view_kanban', t.title || t.id, t.id),
+  return host.replaceChildren(taskPage(taskHead('view_kanban', taskName(t), t.cwd || ''),
     h('div', { class: 'flex items-start gap-4' },
       h('div', { class: 'min-w-0 flex-1' }, M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-2' },
         h('span', { class: 'flex items-center gap-2 text-label-large text-on-surface-variant' }, M3.icon('terminal', { size: 16 }), 'Newest session'),
@@ -147,8 +147,8 @@ function paintIssues(host) {
     withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: (e) => M3.busyWhile(e.currentTarget, refreshTasks()) }), 'issues-refresh')),
   h('div', { class: 'flex flex-col gap-1' }, list.map((t) => M3.pressMorph(h('button', { type: 'button', 'data-issue': t.issue, onclick: () => openIssue(t.issue),
     class: 'state-layer m-0 grid w-full cursor-pointer grid-cols-3 items-center gap-4 rounded-medium border-0 bg-surface-container px-4 py-2 text-left font-sans' },
-  h('span', { class: 'flex min-w-0 flex-col' }, h('span', { class: 'truncate text-label-large-emphasized text-on-surface', text: t.title || t.id }),
-    h('span', { class: 'text-label-medium text-on-surface-variant', text: t.current ? `${t.id} · open here` : t.id })),
+  h('span', { class: 'flex min-w-0 flex-col' }, h('span', { class: 'truncate text-label-large-emphasized text-on-surface', text: taskName(t) }),
+    t.current && h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Open here' })),
   taskStep(t), h('span', { class: 'justify-self-end' }, waitChip(t) || M3.statusBadge({ role: SESSION_STATES[taskLook(t)][0], label: SESSION_STATES[taskLook(t)][1], icon: null, small: true }))))))));
 }
 
@@ -159,7 +159,7 @@ function repaintTaskTabs() {
   for (const g of S.layout.groups) for (const t of g.tabs) if (t.kind === 'issue' || t.kind === 'issues') Tabs.repaint(t.key);
 }
 
-Tabs.register('issue', { view: 'issue', glyph: 'view_kanban', name: (t) => taskOf(t.issue)?.id || t.issue, title: (t) => taskOf(t.issue)?.title || t.issue,
+Tabs.register('issue', { view: 'issue', glyph: 'view_kanban', name: (t) => issueName(t.issue), title: (t) => issueName(t.issue),
   icon: () => M3.icon('view_kanban', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintIssue(t.issue, host) });
 Tabs.register('issues', { view: 'issues', glyph: 'timeline', name: () => 'Progress per task', title: () => 'Where every task is: its newest session and what waits for you',
   icon: () => M3.icon('timeline', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintIssues(host) });

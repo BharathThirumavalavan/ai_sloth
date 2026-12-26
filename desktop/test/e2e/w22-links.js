@@ -15,7 +15,7 @@ module.exports = (step, T) => {
     const text = ['**ai_sloth: where the bug is**', '**What happened:**', `- The bug is at ${FILE}:3 and the loop at ${FILE}:10-12.`, '- See comment:k30, note:n4 and doc:design-notes.',
       '- Not files: gone/missing.js:5, https://example.com:8080/a.js:12 and localhost:3000.', '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text, report: null, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('the message shows its links', `${NOTE}?.querySelectorAll('.fileref').length === 3`, 20000);
     await T.until('the paths are looked up', `${NOTE}.querySelectorAll('button.fileref').length === 2`, 10000);
     assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('.fileref')].map((e) => [e.dataset.path, e.dataset.line, e.dataset.end ?? null, e.tagName === 'BUTTON'])`),
@@ -46,7 +46,7 @@ module.exports = (step, T) => {
   });
 
   step('w22 a range lights all its lines', async () => {
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.js(`[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.end === '12').click()`);
     await T.until('the three lines are lit', `document.querySelectorAll('${LIT}').length === 3`, 10000);
     assert.equal(await T.js(`return ${editorOf}.getPosition().lineNumber`), 10);
@@ -56,10 +56,11 @@ module.exports = (step, T) => {
     const OTHER = 'review/other.js', MORE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('one more file'))`;
     fs.writeFileSync(path.join(fx.repo, OTHER), 'const other = 1;\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('its link', `!!${MORE}?.querySelector('button.fileref')`, 20000);
     const shown = `JSON.stringify([S.layout.focus, S.layout.groups.filter((g) => g.tabs.some((t) => t.key !== 'file:${OTHER}')).map((g) => [g.id, g.active, g.tabs.filter((t) => t.temporary).map((t) => t.key)])])`;
     const before = await T.js(`${MORE}.querySelector('button.fileref').scrollIntoView({ block: 'center' }); msg.focus(); return ${shown}`);
+    await T.sleep(400);
     const [x, y] = await T.js(`const r = ${MORE}.querySelector('button.fileref').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
     T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
@@ -74,38 +75,41 @@ module.exports = (step, T) => {
   });
 
   step('w22 a click on a card, a table, a link or plain text in the chat never puts the keyboard in the message box; a letter typed with nothing focused lands there', async () => {
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); document.activeElement?.blur()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click(); document.activeElement?.blur()`);
     assert.notEqual(await T.js(`return document.activeElement?.id`), 'msg', 'the Chat tab does not take the keyboard to the box');
     for (const sel of [`${NOTE}.querySelector('p, li')`, `document.querySelector('#items .note')`, `document.querySelector('#items table, #items .bubble')`, `document.querySelector('#card:not([hidden])')`,
       `[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.line === '3')`]) {
-      await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+      await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
       const at = await T.js(`const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + Math.min(4, r.width / 2)), Math.round(r.top + r.height / 2)]`);
       if (!at) continue;
       T.mouseClick(...at);
       await T.sleep(300);
       assert.notEqual(await T.js(`return document.activeElement?.id`), 'msg', `a click on ${sel} took the keyboard to the message box`);
     }
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); msg.value = ''; document.activeElement?.blur()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click(); msg.value = ''; document.activeElement?.blur()`);
     T.key('q');
     await T.until('the letter in the box, the box focused', `document.activeElement === msg && msg.value === 'q'`, 3000);
     await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true })); msg.blur()`);
   });
 
   step('w22 comment:k30 opens the file at that comment, with the comment open on its line', async () => {
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.js(`[...${NOTE}.querySelectorAll('button.ref')].find((e) => e.dataset.ref === 'comment:k30').click()`);
     await T.until('the cursor is on line 7 with the comment card', `${editorOf}?.getPosition().lineNumber === 7 && !!document.querySelector('.monaco-editor .cm-card[data-comment="k30"]')`, 15000);
   });
 
   step('w22 note: and doc: go to what the Notes part registers', async () => {
-    await T.js(`window.__opened = []; window.__kept = { ...REFS.open }; REFS.open.note = (id) => window.__opened.push('note:' + id); REFS.open.doc = (id) => window.__opened.push('doc:' + id);
-      document.querySelector('.egroup [data-tab-kind="chat"]')?.click();`);
+    await T.js(`window.__opened = []; window.__kept = { note: LINK_RULES.note.opens, doc: LINK_RULES.doc.opens }; LINK_RULES.note.opens = (id) => window.__opened.push('note:' + id); LINK_RULES.doc.opens = (id) => window.__opened.push('doc:' + id);
+      document.querySelector('#doc-head [data-tab-kind="chat"]')?.click();`);
     await T.js(`[...${NOTE}.querySelectorAll('button.ref')].filter((e) => !e.dataset.ref.startsWith('comment')).forEach((e) => e.click())`);
+    await T.until('both links told where to go', `window.__opened.length === 2`, 3000);
     assert.deepEqual(await T.js(`return window.__opened`), ['note:n4', 'doc:design-notes']);
-    await T.js(`Object.assign(REFS.open, window.__kept)`);
+    await T.js(`LINK_RULES.note.opens = window.__kept.note; LINK_RULES.doc.opens = window.__kept.doc`);
   });
 
   step('w22 Ask in chat opens a box at the selection with the lines\' address; Esc closes it and the chat box is untouched', async () => {
+    await T.click(`#doc-head [data-key="file:${FILE}"]`);
+    await T.until('the file in front', `!!${editorOf}`, 5000);
     await T.js(`const ed = ${editorOf}; ed.setSelection(new monaco.Selection(5, 1, 7, 8)); msg.value = 'why'; ed.getAction('sloth.ask-chat').run();`);
     await T.until('the box with the address', `document.querySelector('[data-ask-box]')?.textContent.includes('file:${FILE}#L5-L7')`, 5000);
     await T.js(`document.querySelector('[data-ask-box] textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
@@ -122,7 +126,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, 'review', 'deep', 'seed-master.ts'), 'x\n'.repeat(20));
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: T.SESSION, kind: 'info',
       text: '**ai_sloth: the bare name**\n**What happened:**\n- Found at `tool-context.ts:44` and seed-master.ts:9 in prose.\n**Nothing needed**', report: null, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('both become links', `${BARE}?.querySelectorAll('button.fileref').length === 2`, 20000);
     assert.deepEqual(await T.js(`return [...${BARE}.querySelectorAll('button.fileref')].map((e) => [e.dataset.path, e.dataset.line])`),
       [[DEEP, '44'], ['review/deep/seed-master.ts', '9']], 'each opens the one file that ends with that name');

@@ -83,6 +83,7 @@ sloth-<id>/
   plan-approvals.jsonl        the user's yes on each plan version
   inbox.jsonl                 notes and card announcements from sessions
   talk-sent.jsonl             messages the user sent
+  deliveries.jsonl            which of them each session confirmed, and which were sent again
   cards/<id>.v<version>.json  approval cards as issued
   card-answers.jsonl          the user's answers on cards
   card-used.jsonl             approvals already acted on
@@ -175,8 +176,12 @@ An `inbox.jsonl` note has `at`, `from`, `kind` and `text`, and may have `report`
 and `asked` (the message it answers), `answer` (a question's choices) and `terms`. A card announcement has `kind`
 `card` with the card's `card` id and `version`. Malformed rows are skipped and logged to `talk-errors.log`.
 
-`talk-sent.jsonl` rows have `at`, `text`, `to` (the session it went to) and optional `files`. A row is written only
-after the session's terminal took the line.
+`talk-sent.jsonl` rows have `at`, `text`, `to` (the session it went to) and optional `files`, `words` and `length`. A row is
+written only after the session's terminal took the line; `tracked` says its receipt is expected.
+
+`deliveries.jsonl` rows have `at`, `n` (the message's number), `to` and `what`: `received`, written by the session's
+own hook when the message reaches it, or `typed again`. A tracked message with no `received` row after 10 seconds shows
+"Not received by the session" with Send again.
 
 ### Approval events
 

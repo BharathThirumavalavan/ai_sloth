@@ -5,7 +5,7 @@ module.exports = (step, T) => {
   const DOT = (part) => `#activity [data-badge="${part}"] > .unread-dot`, SECTION = '.group[data-group="comments"]';
   const rowDot = (id) => `!!document.querySelector('#grp-comments [data-id="${id}"] .unread-dot')`;
   const label = (part) => `document.querySelector('${DOT(part)}')?.getAttribute('aria-label')`;
-  const sameColour = (part) => T.js(`const probe = document.createElement('i'); probe.style.background = 'var(--sec-${part})'; document.body.append(probe);
+  const isRed = (part) => T.js(`const probe = document.createElement('i'); probe.style.background = 'var(--color-notify)'; document.body.append(probe);
     const want = getComputedStyle(probe).backgroundColor; probe.remove(); return getComputedStyle(document.querySelector('${DOT(part)}')).backgroundColor === want`);
 
   step('W91 the folder in the status bar shows its full path on hover, wrapped inside the label', async () => {
@@ -65,7 +65,7 @@ module.exports = (step, T) => {
     await T.until('the reply gives it a dot', rowDot('w91b'), 15000);
   });
 
-  step('W91 Source Control\'s icon: a dot in its own colour when a file changes or a session comments while the panel is closed; it blinks for 10 seconds, a new comment blinks it again, opening the panel clears it', async () => {
+  step('W91 Source Control\'s icon: a red dot when a file changes or a session comments while the panel is closed; it blinks for 5 seconds, a new comment blinks it again, opening the panel clears it', async () => {
     await T.openTab('scm');
     await T.js(`return scmRefresh().then(() => 1)`);
     await T.until('nothing unread with the panel open', `!document.querySelector('${DOT('scm')}')`, 10000);
@@ -75,8 +75,8 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, FILE), 'const one = 11;\nconst two = 2;\n');
     await T.js(`return scmRefresh().then(() => 1)`);
     await T.until('the dot', `${label('scm')} === 'Files changed'`, 10000);
-    assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('${DOT('scm')}')); return [s.animationDuration, s.animationIterationCount, s.width]`), ['1s', '10', '10px'], 'ten blinks of a second');
-    assert.equal(await sameColour('scm'), true, 'the colour of its icon');
+    assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('${DOT('scm')}')); return [s.animationDuration, s.animationIterationCount, s.width]`), ['1s', '5', '6px'], 'five blinks of a second, Material\'s small badge');
+    assert.equal(await isRed('scm'), true, 'red');
     await T.js(`document.querySelector('${DOT('scm')}').getAnimations().forEach((a) => a.finish()); return 1`);
     await T.shot('w91-scm-dot');
     await T.js(`window.__dot = document.querySelector('${DOT('scm')}'); return scmRefresh().then(() => 1)`);
@@ -87,22 +87,22 @@ module.exports = (step, T) => {
     await T.until('opening the panel clears it', `!document.querySelector('${DOT('scm')}')`, 10000);
   });
 
-  step('W91 the Chats icon: a dot in its own colour for a new message, readable on the selected icon; a solid green one while a session runs, both on the icon\'s corner', async () => {
-    await T.js(`S.unread = 0; S.working = true; paintChatBadge(); return 1`);
-    assert.deepEqual(await T.js(`const r = document.querySelector('#activity [data-badge="chat"] > .running-dot'), at = r.getBoundingClientRect(), glyph = document.querySelector('#activity [data-sec="chat"] .icon').getBoundingClientRect();
-      return [getComputedStyle(r).borderTopWidth, at.left < glyph.right && at.right > glyph.right - 4, at.bottom > glyph.top && at.top < glyph.top + 4]`), ['0px', true, true], 'solid, over the top right corner of the icon');
-    await T.shot('w91-chat-running');
+  step('W91 the Chats icon: a red dot for a new message only, at the button\'s corner and clear of the icon', async () => {
+    T.states({ [T.SESSION]: 'working' });
+    await T.js(`S.unread = 0; await refreshTeam(true); paintChatBadge(); return 1`);
+    assert.equal(await T.js(`return document.querySelector('#activity [data-badge="chat"]').childElementCount`), 0, 'a running session alone gives no dot');
     const cards = await T.js(`return [...document.querySelectorAll('.cm-zone .cm-card')].map((c) => { const r = c.firstElementChild.getBoundingClientRect(), x = c.querySelector('[data-fold]').getBoundingClientRect(), face = c.querySelector('[data-fold]').parentElement.parentElement.firstElementChild.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, level: Math.abs((x.top + x.bottom) - (face.top + face.bottom)) < 4 }; }).sort((a, b) => a.top - b.top)`);
     assert.equal(cards.length, 3);
     assert.deepEqual([cards.slice(1).every((c, i) => Math.round(c.top - cards[i].bottom) === 8), cards.every((c) => c.level)], [true, true], `comments on one line have a gap, and × stays beside the badge: ${JSON.stringify(cards)}`);
     await T.js(`S.unread = 1; paintChatBadge(); window.__dot = document.querySelector('${DOT('chat')}'); paintChatBadge(); return 1`);
-    assert.deepEqual([await T.js(`return window.__dot.isConnected`), await sameColour('chat')], [true, true]);
+    assert.deepEqual([await T.js(`return window.__dot.isConnected`), await isRed('chat')], [true, true]);
     await T.js(`S.unread = 2; paintChatBadge(); return 1`);
     assert.equal(await T.js(`return !window.__dot.isConnected && ${label('chat')} === '2 new in the chat'`), true, 'a second message blinks again');
     await T.openTab('chat');
     await T.js(`document.hasFocus = () => false; S.unread = 1; paintChatBadge(); return 1`);
     await T.js(`document.querySelector('${DOT('chat')}').getAnimations().forEach((a) => a.finish()); return 1`);
+    assert.equal(await T.js(`const d = document.querySelector('${DOT('chat')}').getBoundingClientRect(), g = document.querySelector('#activity [data-sec="chat"] .icon').getBoundingClientRect(); return d.left >= g.right || d.bottom <= g.top`), true, 'the dot does not cover the icon');
     await T.shot('w91-chat-dot-selected');
     await T.js(`delete document.hasFocus; S.unread = 0; paintCards(); return 1`);
     assert.equal(await T.js(`return !!document.querySelector('${DOT('chat')}')`), false);

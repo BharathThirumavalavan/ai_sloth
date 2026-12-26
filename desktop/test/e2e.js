@@ -1,4 +1,6 @@
 process.env.TZ = ((o) => `Etc/GMT${o >= 0 ? '-' : '+'}${Math.abs(o)}`)(12 - new Date().getUTCHours());
+// npx adds this project's own ESLint
+process.env.PATH = process.env.PATH.split(require('node:path').delimiter).filter((d) => !/node_modules[\\/]\.bin$/.test(d)).join(require('node:path').delimiter);
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -66,7 +68,7 @@ const CARDS_PY = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname
 function newCard(spec, replaces) {
   const file = path.join(fx.root, 'spec.json');
   fs.writeFileSync(file, JSON.stringify(spec));
-  const made = JSON.parse(fx.python([CARDS_PY, 'new', fx.g, file, ...(replaces ? ['--replaces', replaces] : [])]));
+  const made = JSON.parse(fx.python([CARDS_PY, 'new', fx.g, file, '--by', SESSION, ...(replaces ? ['--replaces', replaces] : [])]));
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: SESSION, kind: 'card', card: made.id, version: made.version })}\n`);
   return made;
 }
@@ -188,10 +190,10 @@ step('the header says the app, the task, where it runs and what waits', async ()
   await openSession();
   await until('the session\'s notes and lines shown', `document.querySelectorAll('#items .item:not(.chat-other)').length === 6`);
   const appName = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';
-  assert.equal(await js(`return document.title`), `${appName} · e2e`);
+  assert.equal(await js(`return document.title`), `${appName} · Reminder emails name the wrong technician`);
   await until('the command center names the task', `document.querySelector('#issue-key').textContent === 'e2e'`);
   assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`), 'work·e2e·Reminder emails name the wrong technician');
-  assert.match(await js(`return document.querySelector('#command-center').title`), /^Task e2e: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s id are in its tooltip');
+  assert.match(await js(`return document.querySelector('#command-center').title`), /^Task: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s name are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
   assert.equal(await text('#brand'), appName, 'the icon, then the app\'s name');
@@ -248,11 +250,12 @@ step('a typed line goes to the open session, numbered, and shows as the user\'s 
   key('Enter');
   await until('delivered', `[...document.querySelectorAll('#items .you .bubble')].some((b) => b.textContent.includes('is the server up?'))`);
   states({ [SESSION]: 'idle' });
-  await until('sent: no "sent" line under the box; the line shows one grey tick, delivered', `!document.querySelector('#status').textContent.includes('Sent to') && (() => { const t = [...document.querySelectorAll('#items .you .bubble')].find((b) => b.textContent.includes('is the server up?'))?.querySelector('.ticks'); return t && t.classList.contains('sent') && /delivered/.test(t.title); })()`);
+  await until('sent: no "sent" line under the box; the line shows one grey tick, not confirmed yet', `!document.querySelector('#status').textContent.includes('Sent to') && (() => { const t = [...document.querySelectorAll('#items .you .bubble')].find((b) => b.textContent.includes('is the server up?'))?.querySelector('.ticks'); return t && t.classList.contains('sent') && /not confirmed/.test(t.title); })()`);
   assert.deepEqual(lastCall(), ['send', `sloth-e2e-${SESSION}`, '[from the user, message 3] is the server up?']);
   const answeredAt = new Date(Math.max(Date.now(), Date.parse(fx.rows('talk-sent.jsonl').at(-1).at) + 1000)).toISOString().replace(/\.\d+Z$/, 'Z');
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: answeredAt, from: SESSION, kind: 'info', by: 'test', text: '**The server is up**\n**What happened:**\n- It answers on its port.\n**Nothing needed**' })}\n`);
-  await until('once the session answers, the line shows two green ticks', `(() => { const t = [...document.querySelectorAll('#items .you .bubble')].find((b) => b.textContent.includes('is the server up?'))?.querySelector('.ticks'); return t && t.classList.contains('seen') && getComputedStyle(t, '::after').content === '"✓✓"'; })()`, 6000);
+  fs.appendFileSync(path.join(fx.g, 'deliveries.jsonl'), `${JSON.stringify({ at: answeredAt, n: 3, to: SESSION, what: 'received' })}\n`);
+  await until('once the session has it, the line shows two green ticks', `(() => { const t = [...document.querySelectorAll('#items .you .bubble')].find((b) => b.textContent.includes('is the server up?'))?.querySelector('.ticks'); return t && t.classList.contains('seen') && getComputedStyle(t, '::after').content === '"✓✓"'; })()`, 6000);
   states({ [SESSION]: 'working' });
   await until('the answer shows as a note', `[...document.querySelectorAll('#items .note .title')].some((x) => x.textContent.endsWith('The server is up'))`);
   await js(`document.activeElement.blur(); const t = [...document.querySelectorAll('#items .note .title')].find((x) => x.textContent.endsWith('The server is up')); const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); t.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
@@ -1879,26 +1882,32 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   await js(`dispatchEvent(new Event('focus'))`);
   await until('only the task opened here is in the side bar', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e' && document.querySelector('#grp-tasks .task-row.current') !== null`);
   const card = (issue) => `document.querySelector('#board-${issue}')`;
-  const more = async (issue) => { await click(`#board-${issue} [data-act="more"]`); await until('its menu', `${menuWords}.length > 0`); return js(`return ${menuWords}`); };
+  const menuGone = () => until('no menu open', `!document.querySelector('[role=menu]')`);
+  const more = async (issue) => {
+    await js(`const c = ${card(issue)}, r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 }))`);
+    await until('its menu', `!!${lastMenu}`);
+    return js(`return ${menuWords}`);
+  };
   const pickMenu = (label) => js(`[...${lastMenu}.querySelectorAll('[role=menuitem]')].find((r) => r.textContent.includes(${JSON.stringify(label)})).click(); return 1`);
   await click('#tasks-open');
   await until('the board shows both tasks', `!!${card('sloth-e2e')} && !!${card('sloth-two')}`, 10000);
-  assert.deepEqual(await more('sloth-e2e'), ['Hide from the side bar'], 'the task that is open cannot be removed from here');
+  assert.deepEqual(await more('sloth-e2e'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Hide from the side bar', 'Copy task key'], 'the task that is open cannot be removed from here');
   key('Escape');
-  assert.deepEqual(await js(`return ['sessions', 'stop', 'more'].map((a) => ${card('sloth-two')}.querySelector('[data-act="' + a + '"]').getAttribute('aria-label'))`),
-    ['Show its sessions', 'Stop this task. Everything is kept', 'More'], 'each card has its own buttons');
+  await menuGone();
+  assert.deepEqual(await more('sloth-two'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key'], 'a right click on a card has all its actions');
   await shot('board-card-actions');
-  await click('#board-sloth-two [data-act="stop"]');
-  await until('stopped through the command', `document.querySelector('#status').textContent.includes('two: Stopped. Everything is kept; resume brings it back.')`);
+  await pickMenu('Stop this task');
+  await menuGone();
+  await until('stopped through the command', `document.querySelector('#status').textContent.includes('Second task: Stopped. Everything is kept; resume brings it back.')`);
   assert.equal(fs.readFileSync(log, 'utf8'), 'stop sloth-two no_window=1\n');
-  assert.equal(await js(`return document.querySelector('#board').hidden`), false, 'a card button does not open the task or close the board');
-  assert.deepEqual(await more('sloth-two'), ['Show in the side bar', 'Remove task…']);
+  assert.equal(await js(`return Board.isOpen()`), true, 'stopping a task does not open it or close the board');
+  await more('sloth-two');
   await shot('board-card-menu');
   await pickMenu('Show in the side bar');
   await until('now in the side bar too', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e,sloth-two'`);
   await markPreset();
   await click('#board-new');
-  await until('New task closes the board and opens its page, with the preset dropdown', `document.querySelector('#board').hidden && !!document.querySelector('#new-task-said') && ${freshPreset}`);
+  await until('New task opens its page beside the board, with the preset dropdown', `Board.isOpen() && !!document.querySelector('#new-task-said') && ${freshPreset}`);
   await click('#task-preset');
   await until('the presets are listed, the one new tasks start with checked', `${menuWords}.length === 1`);
   assert.deepEqual(await js(`return [...${lastMenu}.querySelectorAll('[role=menuitemradio]')].map((o) => [o.dataset.value, o.querySelector('.flex-1').textContent, o.getAttribute('aria-checked')])`),
@@ -1927,7 +1936,7 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   await until('the board again', `!!${card('sloth-two')}`, 10000);
   await more('sloth-two');
   await pickMenu('Remove task…');
-  await until('it asks first, in a dialog', `document.querySelector('dialog[open] h2')?.textContent === 'Remove two?' && document.querySelector('dialog[open]').textContent.includes('Its notes, plan, attachments and saved secrets are deleted.')`);
+  await until('it asks first, in a dialog', `document.querySelector('dialog[open] h2')?.textContent === 'Remove this task?' && document.querySelector('dialog[open]').textContent.includes('Second task: its notes, plan, attachments, saved secrets')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('dialog[open] button')].map((b) => b.textContent)`), ['Cancel', 'Yes, remove'], 'Cancel, then the red yes');
   await shot('tasks-remove-asks');
   await js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Cancel').click()`);
@@ -1937,26 +1946,24 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   await pickMenu('Remove task…');
   await until('asked again', `!!document.querySelector('dialog[open] h2')`);
   await js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Yes, remove').click()`);
-  await until('removed', `document.querySelector('#status').textContent.includes('Removed two. The folder') && !${card('sloth-two')}`, 10000);
+  await until('removed', `document.querySelector('#status').textContent.includes('Removed Second task. The folder') && !${card('sloth-two')}`, 10000);
   assert.equal(fs.existsSync(two), false);
   assert.ok(fs.existsSync(fx.repo), 'the folder it worked in is untouched');
   assert.deepEqual(await js(`return window.sloth.tasks.remove('../work')`), { ok: false, status: 'There is no such task.' });
-  assert.deepEqual(await js(`return window.sloth.tasks.remove('sloth-e2e')`), { ok: false, status: 'e2e is open in a window. Switch to another task first.' });
-  key('Escape');
-  await until('the board closes', `document.querySelector('#board').hidden`);
+  assert.deepEqual(await js(`return window.sloth.tasks.remove('sloth-e2e')`), { ok: false, status: 'Reminder emails name the wrong technician is open in a window. Switch to another task first.' });
+  await js(`Board.toggle(false); return 1`);
+  await until('the board closes', `!Board.isOpen()`);
   process.env.AI_SLOTH_PICK = fx.repo;
+  await markPreset();
   await js(`openNewTask()`);
-  await until('the New task page', `!!document.querySelector('#new-task-said')`);
+  await until('the New task page with its preset', `!!document.querySelector('#new-task-said') && ${freshPreset}`);
   await click('#task-pick');
   await until('the folder is named', `document.querySelector('#new-task-folder').value === ${JSON.stringify(fx.repo)}`);
-  await js(`document.querySelector('#task-id').value = 'bad id!'`);
-  await click('#task-start');
-  await until('a bad id is refused in words', `document.querySelector('#new-task-said').textContent === 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.'`);
-  await js(`document.querySelector('#task-id').value = 'three'`);
+  await js(`document.querySelector('#task-name').value = 'Task three!'`);
   await click('#task-start');
   const last = () => fs.readFileSync(log, 'utf8').trim().split('\n').at(-1);
-  for (let i = 0; i < 100 && !last().startsWith('start three'); i++) await sleep(100);
-  assert.equal(last(), `start three ${fx.repo} --preset default no_window=1`);
+  for (let i = 0; i < 100 && !last().startsWith('start '); i++) await sleep(100);
+  assert.equal(last(), `start ${fx.repo} --name Task three! --preset default no_window=1`);
   await click('#new-task-cancel');
   await until('the page closes', `!Layout.groupOf(S.layout, 'newtask')`);
   await until('back in the chat', `go('chat') && document.querySelector('#view-chat').getClientRects().length > 0 && S.view === 'chat'`);
@@ -2128,7 +2135,6 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await until('back, on Chat', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'chat' && document.querySelector('#activity [data-id="chat"]').getAttribute('aria-current') === 'page'`);
   assert.ok(!/Where the task is|What changed, and the files/.test(await text('#side')), 'no description lines');
   states({ [SESSION]: 'working' });
-  await until('the Chats icon\'s running dot', `!!document.querySelector('#activity [data-badge="chat"] > .running-dot')`, 10000);
   const extra = Array.from({ length: 8 }, (_, i) => path.join(fx.repo, 'app', `extra-${i}.js`));
   for (const f of extra) fs.writeFileSync(f, 'export {};\n');
   try {

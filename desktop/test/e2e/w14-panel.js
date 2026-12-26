@@ -127,11 +127,14 @@ module.exports = (step, T) => {
     await T.until('the window has listed the terminals once (those found then open no panel)', 'shellsSynced');
     await T.js('if (S.layout.panelOpen) Panel.toggle(false); msg.focus(); window.keysAt = document.activeElement');
     fs.writeFileSync(shells, JSON.stringify([...list(), `${fx.issue}-run-dev-server`]));
+    // the stand-in pty host sends no event
+    await T.js('return syncShells()');
     await T.until('its tab, named as the session named it', `${tab}?.querySelector('.panel-name').textContent === 'dev-server'`, 25000);
     await T.until('the shut panel opened on it, its terminal live', `!document.querySelector('#panel').hidden && ${tab}.classList.contains('on') && (${frame}?.contentWindow.termText?.() || '').includes('A SESSION SHELL')`, 8000);
     assert.equal(await T.js(`return document.activeElement === window.keysAt && document.activeElement !== ${frame}`), true, 'the keys stay where they were, not in the new terminal');
     await T.shot('terminal-session');
     fs.writeFileSync(shells, JSON.stringify(list().filter((n) => n !== `${fx.issue}-run-dev-server`)));
+    await T.js('return syncShells()');
     await T.until('closed by the session: its tab gone', `!${tab}`, 25000);
     await T.js('Panel.toggle(false)');
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
@@ -176,11 +179,11 @@ module.exports = (step, T) => {
       await T.until('the second session listed', `!!${chatOf(S2)}`, 10000);
       attach('TERMINAL OF THE REVIEW\r\n');
       await open(S2);
-      await T.until('the second session\'s terminal', `activeTab()?.key === 'session:${S2}' && S.terms.has('${S2}') && !S.terms.has('${S1}') && ${rows}.includes('TERMINAL OF THE REVIEW')`, 15000);
+      await T.until('the second session\'s terminal', `activeTab()?.key === 'session:${S2}' && S.terms.has('${S2}') && ${rows}.includes('TERMINAL OF THE REVIEW')`, 15000);
       assert.deepEqual(await T.js(`return [document.querySelector('#peek-term').dataset.term, document.querySelector('iframe[data-term="${S1}"]').hidden]`), [S2, true]);
       attach('TERMINAL OF THE BUILDER\r\n');
       await T.click(tabOf(S1));
-      await T.until('the first one\'s terminal again, attached anew', `activeTab()?.key === 'session:${S1}' && S.terms.has('${S1}') && ${rows}.includes('TERMINAL OF THE BUILDER') && !${rows}.includes('REVIEW')`, 15000);
+      await T.until('the first one\'s terminal again, kept as it was', `activeTab()?.key === 'session:${S1}' && S.terms.has('${S1}') && ${rows}.trim() && !${rows}.includes('REVIEW')`, 15000);
       assert.deepEqual(await T.js(`return ['${S1}', '${S2}'].map((r) => document.querySelectorAll('#page-session iframe[data-term="' + r + '"]').length)`), [1, 1], 'a terminal per session shown so far (one each), kept when hidden');
       const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
       delete st[S2];
@@ -204,7 +207,7 @@ module.exports = (step, T) => {
   step('W14 the × hides a session\'s tab and the session keeps running; it opens again', async () => {
     attach('TERMINAL OF THE BUILDER\r\n');
     await T.click(`${tabOf(S1)} button`);
-    await T.until('the tab gone, the terminal let go', `!document.querySelector('${tabOf(S1)}') && !S.terms.has('${S1}')`);
+    await T.until('the tab gone', `!document.querySelector('${tabOf(S1)}')`);
     await T.until('the session still runs', `!!${chatOf(S1)} && ${chatOf(S1)}.state !== 'stopped'`, 10000);
     await open(S1);
     await T.until('open again on its live terminal', `activeTab()?.key === 'session:${S1}' && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
@@ -278,7 +281,7 @@ module.exports = (step, T) => {
     }
     await T.size(...was);
     await T.js(`window.confirm = () => true; hideSession('${S1}')`);
-    await T.until('the chat alone, the terminals let go', `document.querySelectorAll('.egroup').length === 1 && document.querySelector('#panel').hidden && !S.terms.size`);
+    await T.until('the chat alone', `document.querySelectorAll('.egroup').length === 1 && document.querySelector('#panel').hidden`);
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   });
 };

@@ -469,15 +469,15 @@ module.exports = (step, T) => {
   });
 
   step('w28 the task\'s repository as it was: its branch, its first commit, no remote, no tag, its two changes', async () => {
-    git(fx.repo, 'checkout', '-q', branch);
+    const reminders = path.join(fx.repo, 'app', 'reminders.js'), edited = fs.readFileSync(reminders, 'utf8');
+    git(fx.repo, 'checkout', '-q', '-f', branch);
     git(fx.repo, 'reset', '-q', first);
     git(fx.repo, 'remote', 'remove', 'origin');
     git(fx.repo, 'branch', '-q', '-D', 'w28-side');
     git(fx.repo, 'tag', '-d', 'w28-tag');
     fs.rmSync(path.join(path.dirname(fx.repo), `${path.basename(fx.repo)}.worktrees`), { recursive: true, force: true });
     for (const f of ['mine.txt', 'teammate.txt', 'teammate-0.txt', 'teammate-2.txt', 'app/w28.txt', 'app/w28-new.txt']) fs.rmSync(path.join(fx.repo, f), { force: true });
-    const reminders = path.join(fx.repo, 'app', 'reminders.js');
-    fs.writeFileSync(reminders, fs.readFileSync(reminders, 'utf8').replace(/\/\/ w28\n$/, ''));
+    fs.writeFileSync(reminders, edited.replace(/\/\/ w28\n$/, ''));
     assert.deepEqual(git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort(), changesBefore, 'the changes it found, earlier parts\' included');
   });
 };

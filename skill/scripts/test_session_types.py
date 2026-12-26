@@ -83,7 +83,7 @@ ok("T6b a name the user typed wins over the picked one", gs("helper", "label", "
 plan_prompt, (r, ran, agents) = (G / "prompts" / "chat1.md").read_text(), start("sonnet", "low", "test")
 ok("G1 a typed session waits for the goal from the Goal card, never asks it, proposes it when started from a file, and parks what is off it",
    "## Your goal first" in plan_prompt and "Never ask these yourself" in plan_prompt
-   and f"group.sh goal {G.name} chat1 propose notes/goal-chat1.md" in plan_prompt and f"group.sh park {G.name} chat1" in plan_prompt
+   and f"group.sh goal {G.name} chat1 propose notes/goal-chat1.md" in plan_prompt and "call `park` with one line" in plan_prompt
    and "Wait for the user's goal from the Goal card" in ran and "goal questions" not in ran)
 ok("Q1 a typed session is told to ask together what it would ask together, on one card",
    "Ask together what you would ask together" in plan_prompt and "never one message per question" in plan_prompt)

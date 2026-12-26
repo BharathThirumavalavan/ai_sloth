@@ -136,15 +136,18 @@ module.exports = (step, T) => {
     } finally { await T.size(...was); }
   });
 
-  step('W59 the answers to a card go to the session as one message numbered to match, and the chat keeps one line with the answers', async () => {
+  step('W59 the answers to a card go to the session as one message numbered to match, and the chat keeps the message and shows each question with its answer', async () => {
     const NOTE = noteWith('three questions for you, on the card below'), CARD = `${NOTE}.querySelector('.answer > [data-q]')`;
     assert.equal(await T.js(`return ${NOTE}.querySelector('.answer > button')`), null, 'the message has no link while it waits');
     const q = await T.js(`return S.st.items.find((x) => x.type === 'note' && x.title.startsWith('The retry works for emails; three')).q`);
     await T.js(`const f = ${CARD}; f.querySelector('.ask-choice').click(); const t = f.querySelectorAll('.ask-text')[1]; t.value = 'fix/retry'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
     assert.equal(await T.js(`return ${CARD}.querySelector('.ask-send').textContent`), 'checkSend answers');
     await T.js(`${CARD}.querySelector('.ask-send').click()`);
-    const LINE = `[...document.querySelectorAll('#items .item.activity')].find((l) => l.textContent.includes('3 questions: ${ASK.question}'))`;
-    await T.until('one line with the answers', `!!${LINE}?.textContent.includes('Emails only; fix/retry')`, 10000);
+    const LINE = `[...document.querySelectorAll('#items .you [data-answers]')].at(-1)`;
+    await T.until('the answers in the chat', `!!${LINE}?.textContent.includes('fix/retry')`, 10000);
+    assert.deepEqual(await T.js(`return [...${LINE}.children].map((row) => [...row.children].map((x) => x.textContent))`),
+      [[`1. ${ASK.question}`, 'Emails only'], [`2. ${ASK2.question}`, 'fix/retry'], [`3. ${ASK3.question}`, 'Not answered']], 'each question with its own answer');
+    assert.deepEqual(await T.js(`return [!!${NOTE}, !!${NOTE}.querySelector('.answer-form'), ${NOTE}.textContent.includes('Answered'), !!${NOTE}.querySelector('[data-asked]')]`), [true, false, true, false], 'the message that asked stays, marked Answered, its questions not said twice');
     assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `Q${q}:\n1. Emails only\n2. fix/retry\n3. no answer`, 'one message, numbered to match the card');
     await T.js(`${LINE}.scrollIntoView({ block: 'center' })`);
     await T.sleep(300);
@@ -219,7 +222,7 @@ module.exports = (step, T) => {
   });
 
   step('W59 a link on a message\'s first line is a chip that opens, not the raw [words](address)', async () => {
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     ok(tool(T.SESSION,'send_message', { text: 'Here is the page: [What the two agents share](https://example.com/page).\nIt has one diagram.' }));
     const NOTE = noteWith('It has one diagram'), TITLE = `${NOTE}.querySelector('.head .title')`;
     await T.until('the first line is drawn', `!!${NOTE}?.querySelector('.head .title')`, 20000);
@@ -234,7 +237,7 @@ module.exports = (step, T) => {
     const chart = { type: 'chart', question: 'Which lookup is slowest?', title: 'Custom fields take most of the time', summary: 'Custom fields take 1,840 ms.',
       tag: 'illustrative', mark: 'bar', data: { values: [{ part: 'Job', ms: 120 }, { part: 'Custom fields', ms: 1840 }, { part: 'Customer', ms: 310 }] },
       encoding: { x: { field: 'part', type: 'nominal', title: 'Lookup' }, y: { field: 'ms', type: 'quantitative', title: 'Milliseconds' } } };
-    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     ok(tool(T.SESSION,'send_message', { text: 'Custom fields make the reminder slow', chart }));
     const NOTE = noteWith('Custom fields make the reminder slow');
     await T.until('the chart is drawn', `!!${NOTE}?.querySelector('.note-picture svg')`, 20000);

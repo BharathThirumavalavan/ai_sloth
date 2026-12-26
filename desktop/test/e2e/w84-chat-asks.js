@@ -25,8 +25,8 @@ module.exports = (step, T) => {
     assert.deepEqual(asked, [false, false], 'no question form in the pane and no Needs you section');
     await T.js(`const f = ${NOTE}.querySelector('.answer-form'); f.querySelector('.ask-choice').click(); f.querySelector('.ask-text').value = ${JSON.stringify(LONG)}; f.dispatchEvent(new Event('input')); return 1`);
     await T.js(`${NOTE}.querySelector('.ask-send').click(); return 1`);
-    const LINE = `[...document.querySelectorAll('#items [data-activity]')].find((a) => a.textContent.includes('Claude.ai and ChatGPT'))`;
-    await T.until('the answered activity line', `!!${LINE}`, 15000);
+    const LINE = `[...document.querySelectorAll('#items [data-answers]')].find((a) => a.textContent.includes('Claude.ai and ChatGPT'))`;
+    await T.until('the answers in the chat', `!!${LINE}`, 15000);
     await T.js(`${LINE}.scrollIntoView({ block: 'center' }); return 1`);
     await T.sleep(600);
     await shot('w84-open-answered');
@@ -34,11 +34,5 @@ module.exports = (step, T) => {
       if (r.width && el.textContent.trim() && (r.right > b.right + 1 || (r.width < 16 && r.height > 120))) bad.push(el.tagName + '.' + el.className.slice(0, 40) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); } return bad.slice(0, 5)`);
     const chat = await T.js(`const c = document.querySelector('#chat'); return c.scrollWidth <= c.clientWidth`);
     assert.deepEqual([chat, await fits('#chat')], [true, []], 'the chat never scrolls sideways and nothing passes its right edge');
-    if (await T.js(`return ${LINE}.tagName === 'BUTTON'`)) {
-      await T.js(`${LINE}.click(); return 1`);
-      await T.sleep(800);
-      await shot('w84-pane-opened');
-      assert.deepEqual(await fits('#progress-pane'), [], 'the opened answer in the pane: no letter-per-line title, nothing past its edge');
-    }
   });
 };
