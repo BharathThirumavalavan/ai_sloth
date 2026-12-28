@@ -88,7 +88,7 @@
         'Explorer', M3.floatingToolbar({ label: 'Explorer', buttons: ['note_add', 'create_new_folder', 'more_vert'].map((g) => M3.iconButton({ icon: g, label: g, size: 32 })) }))),
       cell('linear progress', M3.linearProgress({ value: 2, max: 3, label: '2 of 3 done' })),
       cell('wavy progress', M3.wavyProgress({ label: 'Working' })),
-      cell('session marks', h('span', { class: 'flex items-center gap-3' }, M3.stateMark({ state: 'working' }), M3.stateMark({ state: 'waiting' })))),
+      cell('session marks', h('span', { class: 'flex items-center gap-3' }, ['response', 'question', 'permission', 'plan', 'card', 'working', 'background', 'review', 'stopped', 'failed', 'done'].map((status) => M3.sessionMark({ status })), M3.unreadDot()))),
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',
         menu: [{ value: 'revert', icon: 'undo', label: 'Revert changes' }, 'divider', { value: 'delete', icon: 'delete', label: 'Delete' }] })))));
@@ -310,7 +310,9 @@
       M3.searchField({ placeholder: 'Search tasks', onChange: (q) => console.log('search', q) }),
       M3.searchField({ placeholder: 'Search tasks', value: 'reminder' }),
       M3.searchField({ placeholder: 'Search', value: 'retry', toggles: true, wholeWord: true }),
-      M3.searchField({ placeholder: 'Search', value: 'retr(y|ies)', toggles: true, matchCase: true, regex: true })));
+      M3.searchField({ placeholder: 'Search', value: 'retr(y|ies)', toggles: true, matchCase: true, regex: true }),
+      M3.searchField({ placeholder: 'Search the menu', small: true }),
+      M3.searchField({ placeholder: 'Find', value: 'retry', toggles: true, floating: true, onStep: (by) => console.log('step', by), onClose: () => console.log('close'), replace: { onReplace: (all) => console.log('replace', all) } })));
   const RULES = [['No camelCase variables', 'Python', 'ruff N806'], ['No console.log', 'TypeScript', 'eslint no-console'],
     ['Max 300 lines per file', 'TypeScript', 'eslint max-lines'], ['No unused imports', 'Python', 'ruff F401']];
   section('rules', 'Lint rules',

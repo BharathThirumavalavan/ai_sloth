@@ -27,7 +27,8 @@ const sessionItems = (el) => [
   ...rowItems(el),
   { label: 'Rename', icon: 'edit', shortcut: 'F2', onClick: () => renameChat(el.dataset.chat) },
   { label: 'Hand off', icon: 'move_up', onClick: async () => { status(`Asking ${roleName(el.dataset.chat)} for its handoff…`); say(await api.call('helper_handoff', { name: el.dataset.chat })); } },
-  { label: 'End session', icon: 'logout', onClick: () => endChat(el.dataset.chat) },
+  'divider',
+  { label: 'End session', icon: 'close', onClick: () => endChat(el.dataset.chat) },
 ];
 M3.contextMenu(document, '#grp-chats [data-chat]', sessionItems);
 

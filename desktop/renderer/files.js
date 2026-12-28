@@ -423,21 +423,15 @@
   function finder(body) {
     const M3 = root.M3;
     let opts = {};
-    const box = M3.searchField({ placeholder: 'Find', label: 'Find on this page', toggles: true, onChange: (o) => { opts = o; run(); } }), input = box.input;
-    box.classList.add('fv-find-box', 'w-72');
-    input.classList.add('fv-find-text');
-    const count = h('span', { class: 'fv-find-count min-w-16 whitespace-nowrap px-1 font-sans text-label-small text-on-surface-variant' });
-    const small = (name, label) => M3.iconButton({ icon: name, label });
-    const prev = small('arrow_upward', 'The match before (Shift+Enter)'), next = small('arrow_downward', 'The next match (Enter)'), close = small('close', 'Close (Esc)');
-    const bar = h('div', { class: 'fv-find h-10 items-center gap-0.5 rounded-full bg-surface-container-highest px-1 shadow-level-2' }, box, count, prev, next, close);
-    for (const b of [prev, next]) b.dataset.step = '';
+    const bar = M3.searchField({ placeholder: 'Find', label: 'Find on this page', toggles: true, floating: true, onChange: (o) => { opts = o; run(); }, onStep: (by) => step(by),
+      onClose: (escaped) => { if (escaped && input.value) return clear(); clear(); open(false); return input.blur(); } }), { input } = bar;
+    bar.classList.add('fv-find');
     const open = (on) => bar.classList.toggle('open', on);
     bar.addEventListener('focusout', (e) => { if (!input.value && !bar.contains(e.relatedTarget)) open(false); });
     let hits = [], at = 0;
     const marks = typeof CSS !== 'undefined' && CSS.highlights;
     const show = () => {
-      count.textContent = !input.value ? '' : hits.length ? `${at + 1} of ${hits.length}` : 'No results';
-      bar.classList.toggle('none', !!input.value && !hits.length);
+      bar.found(at, hits.length);
       if (!marks) return;
       marks.delete('fv-cur');
       if (!hits.length) return;
@@ -468,14 +462,6 @@
     };
     const step = (by) => { if (hits.length) { at = (at + by + hits.length) % hits.length; show(); } };
     const clear = () => { input.value = ''; input.dispatchEvent(new Event('input')); };
-    bar.addEventListener('keydown', (e) => {
-      if (e.target !== input) return;
-      if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
-      else if (e.key === 'Escape') { e.stopPropagation(); if (input.value) clear(); else { open(false); input.blur(); } }
-    });
-    prev.addEventListener('click', () => step(-1));
-    next.addEventListener('click', () => step(1));
-    close.addEventListener('click', () => { clear(); open(false); });
     return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
   }
 

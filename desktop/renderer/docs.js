@@ -435,7 +435,11 @@ function wireGroup(g) {
 
 async function readTab(tab) {
   if (tabKind(tab).read) return tabKind(tab).read(tab);
-  if (tab.kind === 'doc') return { r: await api.call('doc_read', { path: tab.href }) };
+  if (tab.kind === 'doc') {
+    const own = await api.dropped.read(tab.href, true);
+    if (own && !own.error) return { r: own, editable: true, hash: own.hash };
+    return { r: await api.dropped.read(tab.href, false) || await api.call('doc_read', { path: tab.href }) };
+  }
   const raw = await api.call('files_read', { path: tab.path, raw: true });
   if (!raw.error) return { r: raw, editable: true, hash: raw.hash };
   const r = await api.call('files_read', { path: tab.path });
@@ -470,7 +474,7 @@ async function mountCode(g, body, tab, rt) {
   const monaco = await Editor.load();
   if (!body.isConnected || D.open.get(tab.key) !== rt) return;
   if (!rt.model) {
-    rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
+    rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path.replace(/^\/+/, '')}` }));
     rt.saved = rt.model.getAlternativeVersionId();
     rt.model.onDidChangeContent(() => { if (!rt.syncing) keepEdited(rt.key || tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
   }
@@ -582,7 +586,8 @@ async function writeTab(tab, rt, force) {
   let version = rt.model.getAlternativeVersionId();
   const text = rt.model.getValue(monaco.editor.EndOfLinePreference.LF);
   tellFoot(rt, 'saving…');
-  const w = own ? await own(tab, text) : await api.call('files_write', { path: tab.path, text, hash: rt.hash, force });
+  const w = own ? await own(tab, text) : tab.kind === 'doc' ? await api.dropped.save(tab.href, text, rt.hash, force) || { error: 'Not saved: drop this file in again to edit it here.' }
+    : await api.call('files_write', { path: tab.path, text, hash: rt.hash, force });
   if (w.ok) {
     if (w.text != null && w.text !== text && rt.model.getAlternativeVersionId() === version) { rt.model.setValue(w.text); version = rt.model.getAlternativeVersionId(); }
     Object.assign(rt, { hash: w.hash, saved: version });
@@ -596,12 +601,12 @@ async function writeTab(tab, rt, force) {
   return false;
 }
 async function reloadFile(tab, rt) {
-  const r = await api.call('files_read', { path: tab.path, raw: true });
+  const { r } = await readTab(tab);
   if (r.error) return tellFoot(rt, r.error, true);
   rt.model.setValue(r.text);
   Object.assign(rt, { r, hash: r.hash, saved: rt.model.getAlternativeVersionId() });
   tellFoot(rt, '');
-  status(`${base(tab.path)} is reloaded.`, 'ok');
+  status(`${base(fileOfTab(tab))} is reloaded.`, 'ok');
   return paintTabs();
 }
 
@@ -758,7 +763,7 @@ const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
 async function openLink(href, how = {}) {
   if (/^https?:\/\//i.test(href)) return openWeb(href);
   const key = `doc:${href}`, open = () => openClicked({ kind: 'doc', key, href }, how);
-  if (Files.mediaKind(href)) return open();
+  if (Files.mediaKind(href) || isDirty(key)) return open();
   if (TEXT_FILE.test(href)) {
     const r = await api.call('doc_read', { path: href });
     if (!r.error && !r.binary) {

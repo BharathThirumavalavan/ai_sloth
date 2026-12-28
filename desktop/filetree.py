@@ -59,6 +59,10 @@ class Changed(ValueError):
     pass
 
 
+class Taken(ValueError):
+    pass
+
+
 def is_env(name):
     low = PurePosixPath(name).name.lower()
     return any(fnmatch.fnmatchcase(low, p) for p in ENV_NAMES) and not SHOWN_ANYWAY.search(low)
@@ -426,13 +430,47 @@ def _existing(folder, path):
     return at, rel
 
 
-def move(folder, path, to):
-    at, rel = _existing(folder, path)
-    parent, dest = _new_place(folder, to, "folder" if at.is_dir() else "file")
+def _stay_private(at: Path, rel: PurePosixPath, dest: PurePosixPath, done: str) -> None:
     inside = [p.relative_to(at) for p in at.rglob("*") if p.is_file()] if at.is_dir() and not at.is_symlink() else [PurePosixPath()]
     for sub in inside:
         if is_private((rel / sub).as_posix()) and not is_private((dest / sub).as_posix()):
-            raise ValueError(f"{rel / sub} is private, so it is not moved where the team's sessions could read it.")
+            raise ValueError(f"{rel / sub} is private, so it is not {done} where the team's sessions could read it.")
+
+
+def copy_in(folder: str | Path, source: str | Path, into: str, backups: str | Path, replace: bool = False) -> dict:
+    source = Path(source)
+    rel = PurePosixPath(system.shell_path(into or ".")) / source.name
+    place = locate(folder, rel.parent.as_posix()) / source.name
+    taken = os.path.lexists(place)
+    if source.is_dir() and source.resolve() in place.resolve().parents:
+        raise ValueError(f"{source.name} cannot be copied into itself.")
+    if taken and (place.is_dir() or source.is_dir() or place.samefile(source)):
+        raise ValueError(f"{rel} is already there.")
+    if taken and not replace:
+        raise Taken(f"{rel} is already there.")
+    if not taken:
+        _new_place(folder, rel.as_posix())
+    _stay_private(source, PurePosixPath(source.as_posix()), rel, "copied")
+    try:
+        # Copied whole beside its place first, so a copy that fails leaves the old file as it was.
+        with tempfile.TemporaryDirectory(dir=place.parent, prefix=".copying-") as beside:
+            made = Path(beside) / source.name
+            if source.is_dir():
+                shutil.copytree(source, made, symlinks=True)
+            else:
+                shutil.copy2(source, made)
+            if taken:
+                delete(folder, rel.as_posix(), backups)
+            os.rename(made, place)
+    except (OSError, shutil.Error) as e:
+        raise ValueError(f"{source.name} could not be copied: {getattr(e, 'strerror', None) or e}.") from e
+    return {"ok": True, "path": rel.as_posix()}
+
+
+def move(folder, path, to):
+    at, rel = _existing(folder, path)
+    parent, dest = _new_place(folder, to, "folder" if at.is_dir() else "file")
+    _stay_private(at, rel, dest, "moved")
     try:
         os.rename(at, parent / dest.name)
     except OSError as e:

@@ -53,10 +53,20 @@
   };
   const LOADER_FRAMES = [...LOADER, LOADER[0]].map((r, i) => ({ clipPath: outline(r), transform: `rotate(${(i * 1080) / LOADER.length}deg)`, easing: 'cubic-bezier(0.42, 1.67, 0.21, 0.9)' }));
 
-  function loadingIndicator({ contained = false, label = 'Loading', size = 48 } = {}) {
-    const shape = h('span', { class: `block ${contained ? 'bg-on-primary-container' : 'bg-primary'}`, style: { width: `${size * 0.79}px`, height: `${size * 0.79}px` } });
+  function changeShape(shape) {
     if (root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) shape.style.clipPath = LOADER_FRAMES[0].clipPath;
     else shape.animate(LOADER_FRAMES, { duration: 650 * LOADER.length, iterations: Infinity });
+  }
+  function movingIcon({ icon: glyph, size = 28, still = false, quiet = false } = {}) {
+    const back = h('span', { class: `absolute inset-0 bg-current opacity-20 ${still ? 'rounded-full' : ''}` });
+    if (!still) changeShape(back);
+    return h('span', { class: `moving-icon relative grid shrink-0 place-items-center${still && !quiet ? ' still' : ''}`, 'data-icon': glyph, 'aria-hidden': 'true', style: { width: `${size}px`, height: `${size}px` } }, back, icon(glyph, { size: Math.round(size * 0.64), filled: true }));
+  }
+  const openRow = ({ title, cls = '', more = {}, onClick }, ...parts) => h('button', { ...more, type: 'button', title, onclick: onClick,
+    class: `state-layer m-0 cursor-pointer rounded-small border-0 bg-transparent p-0 text-left font-sans text-inherit ${cls}` }, ...parts);
+  function loadingIndicator({ contained = false, label = 'Loading', size = 48 } = {}) {
+    const shape = h('span', { class: `block ${contained ? 'bg-on-primary-container' : 'bg-primary'}`, style: { width: `${size * 0.79}px`, height: `${size * 0.79}px` } });
+    changeShape(shape);
     return h('span', { role: 'progressbar', 'aria-label': label, class: `inline-grid shrink-0 place-items-center rounded-full ${contained ? 'bg-primary-container' : ''}`, style: { width: `${size}px`, height: `${size}px` } }, shape);
   }
   const loadingBlock = (label) => h('div', { role: 'status', class: 'flex flex-col items-center gap-3 px-6 py-10 text-center font-sans text-body-medium text-on-surface-variant' }, loadingIndicator({ label }), label);
@@ -213,7 +223,7 @@
       for (const r of rows) r.hidden = !words.every((w) => wordsIn(r).includes(w));
       none.hidden = rows.some((r) => !r.hidden);
     };
-    const find = root.M3.searchField({ placeholder: `Search all ${rows.length}`, label: 'Search the list', onChange: narrow });
+    const find = root.M3.searchField({ placeholder: `Search all ${rows.length}`, label: 'Search the list', small: true, onChange: narrow });
     find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); rows.find((r) => !r.hidden && !r.disabled)?.click(); } });
     return { find, none };
   }
@@ -384,5 +394,5 @@
       d.openDialog();
     });
   }
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, linearProgress, waveWhile, loadingIndicator, loadingBlock, loadingOver, busyWhile, brandTitle, card, statTile, foldCard, segmentedList, floatingCard, popover, menu, searchOver, SHOWN_WITHOUT_SEARCH, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, wavyProgress, linearProgress, waveWhile, loadingIndicator, movingIcon, openRow, loadingBlock, loadingOver, busyWhile, brandTitle, card, statTile, foldCard, segmentedList, floatingCard, popover, menu, searchOver, SHOWN_WITHOUT_SEARCH, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

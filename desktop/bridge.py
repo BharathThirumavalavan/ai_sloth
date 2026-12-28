@@ -176,7 +176,7 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
             continue
         if what == "you":
             last_line = str(x.get("text", ""))
-            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or [], "to": x.get("to"), "answers": answers_in(last_line, asks),
+            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or [], "to": x.get("to"), "answers": answers_in(last_line, asks), "answers_q": named_question(last_line, asks)[0],
                           **({"words": x["words"]} if x.get("words") else {}), **R.receipt(int(msg[1:]), x, deliveries, answered)})
             if u := waits.get(id(x)):
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
@@ -282,7 +282,7 @@ def team(issue, g, cached_git=False):
     facts = session_facts(g, j, names, hsnap, R.jsonl(g / "inbox.jsonl")) if names else {}
     icons = S.icons() if names else {}
     chats = [{"name": n, "label": agents[n].get("label") or "Chat", "type": agents[n].get("step"), "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
-              "handoff": slashed(agents[n].get("handoff")), "model": model_of(issue, j, n), "group": facts[n]["group"], "checks": facts[n]["checks"],
+              "handoff": slashed(agents[n].get("handoff")), "model": model_of(issue, j, n), "group": facts[n]["group"], "behind": facts[n]["behind"], "checks": facts[n]["checks"],
               "handed": bool(facts[n]["handoff"]), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
     usage = usage_of(issue, [n for n in names if hsnap[n][0] not in ("stopped", "unknown")])
     changes = None
@@ -653,6 +653,7 @@ def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dic
     agents = j.get("agents") or {}
     handed = {x.get("from"): x.get("doc") for x in inbox if x.get("kind") == "handoff"}
     taken = {Path(a["after"]).resolve() for a in agents.values() if isinstance(a, dict) and a.get("after")}
+    running = {r.get("parent") for r in A.board(g) if r.get("state") == "working"}
     out = {}
     for n in names:
         ended = bool(agents[n].get("ended"))
@@ -660,9 +661,10 @@ def session_facts(g: Path, j: dict, names: list, snap: dict, inbox: list) -> dic
         checks = (goal or {}).get("checks") or []
         done = bool(checks) and all(c["done"] for c in checks)
         sent = Path(agents[n].get("handoff") or "/").resolve() in taken
-        group = ("done" if ended else "working" if state == "working" else "needs_you" if state == "waiting" else "done" if done and sent
+        behind = state == "idle" and n in running
+        group = ("done" if ended else "working" if state == "working" or behind else "needs_you" if state == "waiting" else "done" if done and sent
                  else "review" if n in handed or done else "needs_you")
-        out[n] = {"state": state, "goal": goal, "handoff": handed.get(n), "group": group, "checks": [sum(c["done"] for c in checks), len(checks)]}
+        out[n] = {"state": state, "goal": goal, "handoff": handed.get(n), "group": group, "behind": behind, "checks": [sum(c["done"] for c in checks), len(checks)]}
     return out
 
 
@@ -1189,8 +1191,35 @@ def files_write(issue, g, path, text, hash=None, force=False):
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
+    return saved_in(folder, path, text, hash, backups(issue), force)
+
+
+def dropped_read(issue: str, g: Path, path: str, raw: bool = False) -> dict:
     try:
-        return FT.write(folder, path, text, hash, backups(issue), force=bool(force))
+        return FT.read(Path(path).anchor, path, raw=bool(raw))
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def dropped_save(issue: str, g: Path, path: str, text: str, hash: str | None = None, force: bool = False) -> dict:
+    return saved_in(Path(path).anchor, path, text, hash, backups(issue) / "dropped", force)
+
+
+def files_copy_in(issue: str, g: Path, source: str, into: str = "", replace: bool = False) -> dict:
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.copy_in(folder, source, into, backups(issue), bool(replace))
+    except FT.Taken as e:
+        return {"error": str(e), "taken": True}
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def saved_in(folder: str | Path, path: str, text: str, hash: str | None, keep: Path, force: bool) -> dict:
+    try:
+        return FT.write(folder, path, text, hash, keep, force=bool(force))
     except FT.Changed as e:
         return {"error": str(e), "changed": True}
     except ValueError as e:
@@ -1260,6 +1289,8 @@ def doc_read(issue, g, path):
                 continue
             out["report"] = folder == g and Path(g, "reports").resolve() in FT.locate(folder, path).parents
             return out
+    if any((r.get("job") or {}).get("output") == path for r in A.board(g)):
+        return dropped_read(issue, g, path)
     return {"error": said}
 
 
@@ -1513,6 +1544,7 @@ def pull_requests(issue, g):
 
 COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "publish_run": publish_run, "pull_requests": pull_requests,
+            "dropped_read": dropped_read, "dropped_save": dropped_save, "files_copy_in": files_copy_in,
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "send_again": send_again, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,

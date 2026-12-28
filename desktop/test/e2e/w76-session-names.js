@@ -47,19 +47,28 @@ print(json.dumps([task_docs.add(g, "agent:chat2", "Ideas for the reminder", "# I
     }
   }
 
-  step('W76 Sessions side bar as drawn: Needs you, Ready to review, Working, Done; a badge says what waits for you or that a handoff is ready, goal checks read "2 of 5"; the close X shows only on hover or focus', async () => withSessions(async () => {
+  step('W76 Sessions side bar as drawn: Needs you, Ready to review, Working, Done; a badge says what waits for you or that a handoff is ready, goal checks read "2 of 5"; only the menu button shows on hover, and ending a session is in it', async () => withSessions(async () => {
     await T.until('the four groups, as drawn', `[...document.querySelectorAll('#grp-chats [data-session-group]')].map((x) => x.textContent).join('|') === 'Needs you|Ready to review|Working|Done'`, 15000);
-    await T.until('the plan card counted for its session', `document.querySelector('#grp-chats [data-chat="chat1"] [data-why]')?.textContent === 'plan card'`, 10000);
-    const row = (n) => `[...document.querySelector('#grp-chats [data-chat="${n}"]').children].filter((e) => e.getClientRects().length && !e.querySelector('[data-row-menu]')).map((e) => e.textContent)`;
+    await T.until('the plan card counted for its session', `document.querySelector('#grp-chats [data-chat="chat1"] [data-mark]')?.dataset.mark === 'plan'`, 10000);
+    const row = (n) => `[...document.querySelector('#grp-chats [data-chat="${n}"]').children].filter((e) => e.getClientRects().length && !e.querySelector('[data-row-menu]')).map((e) => e.dataset.mark || e.textContent)`;
     assert.deepEqual(await T.js(`return [${row('chat1')}, ${row('chat2')}, ${row('chat3')}, ${row('chat4')}]`),
-      [['build', 'Busy Beaver', 'plan card'], ['lightbulb', 'Megamind', 'handoff'], ['checklist', 'Blueprint', '2 of 5'], ['travel_explore', 'Bookworm', '4 of 4']],
-      'each row: the type icon, the name, then why it is in its group; no close X until pointed at');
+      [['plan', 'Busy Beaver'], ['review', 'Megamind'], ['working', 'Blueprint'], ['done', 'Bookworm']],
+      'each row: one icon for its status and the name; no dot when there is nothing new, no words, no close X');
+    assert.equal(await T.js(`return document.querySelector('#grp-chats [data-chat="chat3"] [data-mark]').title`), 'Is working, plan session, 2 of 5 goal checks done', 'the rest is in the tooltip');
     assert.ok(await T.js(`return ${onScreen('#grp-chats [data-chat]')}`), 'every row on screen');
     await T.shot('w76-sidebar-groups');
     const { x, y } = await T.js(`const r = document.querySelector('#grp-chats [data-chat="chat3"]').getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) }`);
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
-    await T.until('the pointed row shows its close X, on screen', `${onScreen('#grp-chats [data-end="chat3"]')} && document.querySelector('#grp-chats [data-end="chat3"]').getClientRects().length === 1`);
+    const shown = `[...document.querySelectorAll('#grp-chats [data-chat="chat3"] button')].filter((b) => b.getClientRects().length)`;
+    await T.until('the pointed row shows its menu button, on screen', `${onScreen('#grp-chats [data-chat="chat3"] [data-row-menu]')} && ${shown}.length > 0`);
+    assert.deepEqual(await T.js(`return ${shown}.map((b) => b.getAttribute('aria-label'))`), ['More for Blueprint'], 'only the menu button, no close X beside it');
     await T.shot('w76-sidebar-hover');
+    await T.js(`${shown}[0].click(); return 1`);
+    await T.until('the menu open', `!!document.querySelector('[role=menu]')`);
+    await T.sleep(300);
+    await T.shot('w76-sidebar-menu');
+    await T.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
+    await T.until('the menu closed', `!document.querySelector('[role=menu]')`);
     T.wc.sendInputEvent({ type: 'mouseMove', x: 900, y: 400 });
   }));
 

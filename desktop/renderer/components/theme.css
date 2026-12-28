@@ -342,11 +342,29 @@
 .unread-dot { width: 6px; height: 6px; background: var(--color-notify); }
 [data-badge] { display: flex; }
 [data-badge] > .unread-dot { box-shadow: 0 0 0 2px var(--color-surface); }
-.unread-dot.blinks { animation: unread-blink 1s ease-in-out 5; }
+.blinks { position: relative; animation: unread-blink 1s ease-in-out 5; }
+.blinks::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--color-notify); border-radius: 50%; opacity: 0; animation: blink-ring 2s ease-out 3; }
+.blinks.until-answered, .blinks.until-answered::after { animation-iteration-count: infinite; }
+.isl-idle.blinks::after { border-color: var(--color-warn-icon); }
 @keyframes unread-blink { 50% { opacity: .25; } }
+@keyframes blink-ring { from { transform: scale(1); opacity: 1; } 70%, to { transform: scale(2.6); opacity: 0; } }
+
+.moving-icon > .icon { animation: 1.8s ease-in-out infinite; }
+.moving-icon[data-icon='hourglass_top'] > .icon { animation-name: icon-flip; animation-duration: 2.6s; animation-timing-function: cubic-bezier(.3, 0, .1, 1); }
+.moving-icon[data-icon='science'] > .icon { transform-origin: 50% 20%; animation-name: icon-tilt; }
+.moving-icon[data-icon='terminal'] > .icon { animation-name: icon-type; }
+.moving-icon[data-icon='smart_toy'] > .icon { animation-name: icon-nod; }
+.moving-icon.still > .icon { animation: icon-pop 600ms var(--ease-spatial-fast); }
+.moving-icon.still[data-icon='error'] > .icon { animation: icon-shake 500ms ease-in-out; }
+@keyframes icon-flip { 0%, 55% { transform: none; } 90%, to { transform: rotate(180deg); } }
+@keyframes icon-tilt { 0%, to { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+@keyframes icon-type { 50% { opacity: .45; } }
+@keyframes icon-nod { 50% { transform: translateY(-2px) rotate(6deg); } }
+@keyframes icon-pop { from { transform: scale(.3); } }
+@keyframes icon-shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .unread-dot.blinks { animation: none; }
+  .blinks, .blinks::after, .moving-icon > .icon { animation: none !important; }
   .icon, .state-layer, .state-layer::before, .split-button > button { transition: none; }
   .m3-ripple { display: none; }
   .m3-wave, .m3-turn, .empty::before { animation: none; }

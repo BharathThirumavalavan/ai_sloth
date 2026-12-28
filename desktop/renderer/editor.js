@@ -169,7 +169,7 @@
           callsAsFunctions(monaco);
           colourSwatches(monaco);
           checkSyntax(monaco);
-          monaco.editor.onDidCreateEditor(wireMenu);
+          monaco.editor.onDidCreateEditor((ed) => { wireMenu(ed); root.EditorFind.wire(ed); });
           monaco.editor.onDidChangeMarkers((uris) => { const list = uris.map(String); told.forEach((fn) => fn(list)); });
           await document.fonts.load(`400 13px ${FONT}`).catch(() => {});
           monaco.editor.remeasureFonts();

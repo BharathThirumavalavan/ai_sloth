@@ -31,10 +31,23 @@
     return el;
   }
 
-  function stateMark({ state } = {}) {
-    if (state === 'working') return h('span', { role: 'status', 'aria-label': 'Working', title: 'Working', 'data-mark': state, class: 'm3-turn relative block size-3 shrink-0 text-primary' }, root.M3.shape('cookie9'));
-    if (state === 'waiting') return h('span', { role: 'status', 'aria-label': 'Waits for you', title: 'Waits for you', 'data-mark': state, class: 'relative block size-3.5 shrink-0 text-tertiary' }, root.M3.shape('sunny'));
-    return null;
+  const SESSION_MARKS = {
+    response: ['chat_bubble', 'text-primary', 'Sent you a response'], question: ['help', 'text-warn-icon', 'Asks you a question'], permission: ['key', 'text-warn-icon', 'Needs a permission'],
+    plan: ['checklist', 'text-warn-icon', 'Has a plan for you to approve'], card: ['approval', 'text-warn-icon', 'Has a card for you to approve'],
+    working: [null, 'text-primary', 'Is working'], background: ['hourglass_top', 'text-primary', 'Waits for work in the background'], review: ['rate_review', 'text-success-icon', 'Is ready for your review'],
+    stopped: ['pause_circle', 'text-on-surface-variant', 'Is stopped'], failed: ['error', 'text-error', 'Did not start'], done: ['check_circle', 'text-on-surface-variant', 'Is done'],
+    unknown: ['help_center', 'text-on-surface-variant', 'State not known'], ready: ['edit', 'text-on-surface-variant', 'Ready for your first message'],
+  };
+  function sessionMark({ status, more } = {}) {
+    const [glyph, tint, words] = SESSION_MARKS[status], label = [words, more].filter(Boolean).join(', ');
+    return h('span', { role: 'status', 'aria-label': label, title: label, 'data-mark': status, class: `grid size-6 shrink-0 place-items-center ${tint}` },
+      glyph ? root.M3.movingIcon({ icon: glyph, size: 24, still: status !== 'background', quiet: true }) : root.M3.loadingIndicator({ size: 20, label }));
+  }
+  function unreadDot() {
+    const dot = countBadge({ role: 'unread', label: 'Unread' });
+    dot.classList.add('blinks', 'until-answered');
+    dot.dataset.unread = '';
+    return dot;
   }
 
   function boardColumn({ title, icon: glyph, cards = [] } = {}) {
@@ -71,28 +84,6 @@
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
       errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));
-  }
-
-  const SEARCH_TOGGLES = [['matchCase', 'match_case', 'Match case (Alt+C)', 'c'], ['wholeWord', 'match_word', 'Whole word (Alt+W)', 'w'], ['regex', 'regular_expression', 'Regular expression (Alt+R)', 'r']];
-  function searchField({ placeholder = 'Search', label = placeholder, value = '', icon: name = 'search', mono: code = false, large = false, end, toggles = false, matchCase = false, wholeWord = false, regex = false, onChange } = {}) {
-    const input = h('input', { type: 'text', placeholder, 'aria-label': label, spellcheck: 'false', autocomplete: 'off',
-      class: `m-0 min-w-0 flex-1 border-0 bg-transparent p-0 text-on-surface outline-none placeholder:font-sans placeholder:text-body-medium placeholder:text-on-surface-variant ${code ? 'font-mono text-code' : 'font-sans text-body-medium'}` });
-    input.value = value;
-    const options = { matchCase, wholeWord, regex };
-    const clear = iconButton({ icon: 'close', label: 'Clear', variant: 'quiet', size: 20, onClick: () => { input.value = ''; input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); } });
-    clear.hidden = !value;
-    const report = () => onChange?.({ text: input.value, ...options });
-    const keys = toggles ? SEARCH_TOGGLES.map(([key, glyph, words, letter]) => {
-      const b = iconButton({ icon: glyph, label: words, variant: 'quiet', size: 20, toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
-      b.dataset.key = letter;
-      return b;
-    }) : [];
-    input.addEventListener('input', () => { clear.hidden = !input.value; report(); });
-    const el = h('div', { role: name === 'search' ? 'search' : null, class: `flex min-w-0 shrink-0 items-center rounded-full bg-surface-container-high font-sans ${large ? 'h-10 gap-1.5 pl-3 pr-1 outline-primary focus-within:outline-2' : 'h-8 gap-0.5 pl-1.5 pr-1'}` },
-      icon(name, { size: large ? 18 : 16, cls: 'shrink-0 text-on-surface-variant' }), input, h('span', { class: 'flex shrink-0 items-center' }, clear, ...keys, end));
-    el.addEventListener('keydown', (e) => { const b = e.altKey && keys.find((k) => k.dataset.key === e.key.toLowerCase()); if (b) { e.preventDefault(); b.click(); } });
-    el.input = input;
-    return el;
   }
 
   const mono = (text, cls = '') => h('span', { class: `font-mono text-code ${cls}`, text });
@@ -230,5 +221,5 @@
       body, clear);
   }
 
-  Object.assign(root.M3, { taskCard, stateMark, boardColumn, statusBar, pullWords, barItem, searchField, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
+  Object.assign(root.M3, { taskCard, sessionMark, unreadDot, boardColumn, statusBar, pullWords, barItem, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
 })(window);

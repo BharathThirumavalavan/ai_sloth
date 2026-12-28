@@ -117,8 +117,8 @@ module.exports = (step, T) => {
       await T.until('the board button beside the + in Sessions, on screen', `${onScreen('#chat-board')} && ${onScreen('#chat-new')}`, 8000);
       await T.openSession();
       await T.until('the side bar rows under inbox headings, as drawn', `[...document.querySelectorAll('#grp-chats [data-session-group]')].map((x) => x.textContent).join('|') === 'Ready to review|Working'`, 10000);
-      assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-chats [data-chat]')].map((r) => r.dataset.chat), document.querySelector('#grp-chats [data-chat="chat1"] [data-checks]')?.textContent, document.querySelector('#grp-chats [data-chat="chat2"] [data-why="review"]')?.textContent, !!document.querySelector('#grp-chats [data-chat="sloth"]'), ${onScreen('#grp-chats [data-chat]')}]`),
-        [['chat2', 'chat1'], '1 of 2', 'handoff', false, true], 'Ready to review before Working, its badge says handoff, the goal checks as 1 of 2, no Sloth row; every row on screen');
+      assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-chats [data-chat]')].map((r) => r.dataset.chat), document.querySelector('#grp-chats [data-chat="chat1"] [data-mark]')?.title.split(', ').at(-1), document.querySelector('#grp-chats [data-chat="chat2"] [data-mark]')?.dataset.mark, !!document.querySelector('#grp-chats [data-chat="sloth"]'), ${onScreen('#grp-chats [data-chat]')}]`),
+        [['chat2', 'chat1'], '1 of 2 goal checks done', 'review', false, true], 'Ready to review before Working, its icon says so, the goal checks in the tooltip, no Sloth row; every row on screen');
       await T.shot('w73-sidebar-groups');
       await T.click('#chat-board');
       await T.until('a card per session', `Tabs.active()?.key === 'sessions' && !!${card('chat1')} && !!${card('chat2')}`, 10000);

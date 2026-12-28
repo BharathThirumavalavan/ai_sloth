@@ -121,7 +121,8 @@ function openPromptCard() {
   PC.slot = h('div');
   PC.add = M3.button({ label: 'Add section', variant: 'quiet', icon: 'add', onClick: pcAdding });
   PC.send = M3.button({ label: 'Send', variant: 'filled', icon: 'send', disabled: true, onClick: pcSend });
-  PC.el = withId(M3.card({ variant: 'filled-high', children: [h('div', { class: 'flex flex-col gap-3' }, PC.list, PC.slot,
+  PC.el = withId(M3.card({ variant: 'filled-high', children: [h('div', { class: 'relative flex flex-col gap-3' },
+    h('span', { class: 'absolute -right-1 -top-1 z-1 flex' }, M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: closePromptCard })), PC.list, PC.slot,
     h('div', { class: 'flex items-center gap-2' }, PC.add, h('span', { class: 'flex-1' }), PC.send))] }), 'chat-prompt', { role: 'region', 'aria-label': 'Prompt card' });
   PC.el.classList.add('absolute', 'inset-x-0', 'bottom-full', 'z-20', 'mb-1', 'max-h-120', 'overflow-auto', 'shadow-level-2');
   PC.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closePromptCard(); } });

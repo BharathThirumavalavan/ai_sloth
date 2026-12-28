@@ -27,6 +27,58 @@ module.exports = (step, T) => {
     }
   });
 
+  step('W89 a test and a script in the background: the island says what it waits for and since when, tells when each starts, finishes or fails, and Needs you blinks until answered', async () => {
+    const file = path.join(fx.g, 'progress.jsonl'), kept = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, output = path.join(fx.g, 'w89-output.txt');
+    const button = `${ISL}.querySelector('.isl')`, at = (min) => new Date(Date.now() - min * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const job = (id, name, state, more, when = 0) => fs.appendFileSync(file, `${JSON.stringify({ at: at(when), agent: `${T.SESSION}/${id}`, parent: T.SESSION, working_on: name, progress: null, from_message: null, state, job: { id, what: name, kind: 'test', output, started: at(6), ...more } })}\n`);
+    const opens = (kind, words) => T.until(`opens for ${kind}`, `${button}.dataset.kind === '${kind}' && ${button}.querySelector('.isl-kind').textContent === '${words}'`, 15000);
+    const small = () => T.until('small again', `!${button}.dataset.kind`, 15000);
+    const says = (words) => T.until(words, `${ISL}.querySelector('.isl-word')?.textContent === ${JSON.stringify(words)}`, 10000);
+    fs.writeFileSync(output, 'running 12 tests\n');
+    try {
+      await T.openSession();
+      T.states({ [T.SESSION]: 'idle' });
+      await T.js('return refreshTeam(true)');
+      job('b1', 'Window tests', 'working', {}, 6);
+      await opens('began', 'Started in the background');
+      await shot('w89-job-started');
+      await small();
+      await says('Waiting for Window tests');
+      await T.sleep(700);
+      assert.deepEqual(await T.js(`const e = ${ISL}, q = (c) => e.querySelector(c); return [q('.isl-since').textContent.startsWith('since '), q('.isl-spin').hidden, q('.isl-wait').hidden, q('.isl-more').hidden, q('.isl-wait [data-icon] > .icon') && getComputedStyle(q('.isl-wait [data-icon] > .icon')).animationName, q('.isl').getBoundingClientRect().height]`), [true, true, false, true, 'icon-flip', 40]);
+      await shot('w89-job-waiting');
+      job('b2', 'Build the app', 'working', { kind: 'script' });
+      await says('Waiting for 2 things');
+      T.states({ [T.SESSION]: 'working' });
+      await T.until('its own work, and what runs beside it', async () => { await T.js('return refreshTeam(true)'); return T.js(`const m = ${ISL}.querySelector('.isl-more'); return !!m && !m.hidden && m.textContent.includes('2 in background')`); }, 10000);
+      await small();
+      await shot('w89-job-beside');
+      await T.click('[data-island] .isl');
+      await T.until('both under Happening now', `document.querySelectorAll('#pane-progress button[data-agent="working"]').length === 2`, 8000);
+      await shot('w89-job-sheet');
+      await T.js(`document.querySelector('#pane-progress button[data-agent="working"]').click(); return 1`);
+      await T.until('its output opens', `Tabs.active()?.key === ${JSON.stringify(`doc:${output}`)} && D.code?.getValue()?.includes('running 12 tests')`, 15000);
+      await T.openSession();
+      job('b1', 'Window tests', 'done', {});
+      await opens('finished', 'Finished in 6 min');
+      await shot('w89-job-finished');
+      job('b2', 'Build the app', 'done', { kind: 'script', failed: true });
+      await opens('failed', 'Failed after 6 min');
+      await shot('w89-job-failed');
+      await small();
+      T.states({ [T.SESSION]: 'blocked' });
+      await T.js('return refreshTeam(true)');
+      await says('Needs you');
+      assert.deepEqual(await T.js(`const s = getComputedStyle(${ISL}.querySelector('.isl-idle')), r = getComputedStyle(${ISL}.querySelector('.isl-idle'), '::after'); return [s.animationName, s.animationIterationCount, r.animationName, r.animationIterationCount]`), ['unread-blink', 'infinite', 'blink-ring', 'infinite']);
+      await shot('w89-needs-you');
+    } finally {
+      T.states({ [T.SESSION]: 'idle' });
+      if (kept == null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, kept);
+      fs.rmSync(output, { force: true });
+      await T.js(`await setPane(false); return closeTab(${JSON.stringify(`doc:${output}`)})`);
+    }
+  });
+
   step('W89 the status card: small at rest; an agent, a goal check, a decision or a parked item opens it for 6 seconds, then it shrinks with a red dot; a click opens the Progress sheet over the chat and clears the dot', async () => {
     const keep = {}, files = ['group.json', 'progress.jsonl', 'docs/parked.md', 'docs/goals/chat1.md'];
     for (const f of files) keep[f] = fs.existsSync(path.join(fx.g, f)) ? fs.readFileSync(path.join(fx.g, f), 'utf8') : null;
@@ -45,13 +97,14 @@ module.exports = (step, T) => {
       const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
       fs.writeFileSync(path.join(fx.g, 'progress.jsonl'), row(now, 'chat1/look', 'checking the card closes', 'working') + row(now, 'chat1/read', 'read composer.js', 'done'));
       decision = py(`print(db.add_decision(g, what='A comment answers the card', reason='The session keeps waiting otherwise', by='agent:chat1'))`);
+      T.states({ [T.SESSION]: 'working' });
       await T.closeAllTabs();
       await T.js('return readTeam()');
       await T.openSession();
       const button = `${ISL}.querySelector('.isl')`, dot = `${ISL}.querySelector('.unread-dot')`, PANEL = `document.querySelector('#pane-progress')`;
       await T.js(`await setPane(false); ProgressSeen.look({ who: 'chat1', s: null, agents: [], decisions: [], parked: [] }); return 1`);
       await T.until('the small card names the goal', `!${ISL}.hidden && !${button}.dataset.kind && ${ISL}.querySelector('.isl-word').textContent === ${JSON.stringify(GOAL)} && !${ISL}.querySelector('.isl-spin').hidden`, 32000);
-      const place = () => T.js(`const r = ${button}.getBoundingClientRect(), c = document.querySelector('#chat-col').getBoundingClientRect(); return [Math.round(r.height), Math.round(c.right - r.right), Math.round(r.top - c.top), r.width < 340]`);
+      const place = () => T.js(`const r = ${button}.getBoundingClientRect(), c = document.querySelector('#chat-col').getBoundingClientRect(); return [Math.round(r.height), Math.round(c.right - r.right), Math.round(r.top - c.top), r.width < 380]`);
       await T.sleep(700);
       assert.deepEqual(await place(), [40, 16, 8, true], 'a 40 px card at the chat\'s top right, a long goal cut');
       await shot('w89-small');

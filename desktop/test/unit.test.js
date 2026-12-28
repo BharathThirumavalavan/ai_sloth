@@ -544,7 +544,7 @@ test('every bridge action is one main lets through, or one main calls itself and
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
   const mainOwn = new Set([...source('../main.js').matchAll(/bridge\.call\('(\w+)'/g)].map((m) => m[1]).filter((n) => !allowed().has(n)));
   assert.ok(actions.includes('publish_run'), 'publish_run is a bridge action');
-  assert.deepEqual([...mainOwn].sort(), ['folder_change', 'media_path', 'tasks', 'terminal_record']);
+  assert.deepEqual([...mainOwn].sort(), ['dropped_read', 'dropped_save', 'files_copy_in', 'folder_change', 'media_path', 'tasks', 'terminal_record']);
   assert.deepEqual(actions.filter((n) => !mainOwn.has(n) && !allowed().has(n)), []);
 });
 

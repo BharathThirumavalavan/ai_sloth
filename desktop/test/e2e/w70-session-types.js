@@ -108,8 +108,8 @@ print(handoffs.write(sys.argv[1], "chat1", {"sections": {x["heading"]: "Change t
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the Plan chat row', `!!document.querySelector('#grp-chats [data-chat="chat1"]')`, 8000);
       await T.js(`pickChat('chat1'); return 1`);
-      assert.deepEqual(await T.js(`return [...['chat1', 'chat2'].map((n) => document.querySelector('#grp-chats [data-chat="' + n + '"]').firstChild.textContent), document.querySelector('#doc-head [data-key="chat"]')?.textContent.includes('checklist'), ${onScreen('#grp-chats [data-chat]')}]`),
-        ['checklist', 'build', true, true], 'each row in Sessions shows its type\'s icon, and the chat tab the open session\'s; the rows are on screen');
+      assert.deepEqual(await T.js(`return [...['chat1', 'chat2'].map((n) => document.querySelector('#grp-chats [data-chat="' + n + '"] [data-mark]').title.match(/(\\w+) session/)?.[1]), document.querySelector('#doc-head [data-key="chat"]')?.textContent.includes('checklist'), ${onScreen('#grp-chats [data-chat]')}]`),
+        ['plan', 'implement', true, true], 'each row in Sessions names its type in the tooltip, and the chat tab the open session\'s; the rows are on screen');
       await T.shot('w71-sidebar-types');
       const CARD = '.item.handoff';
       await T.until('the handoff card in the Plan chat', `document.querySelector('${CARD}')?.textContent.includes('Handoff from Plan')`, 10000);

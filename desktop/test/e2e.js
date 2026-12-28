@@ -223,12 +223,12 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   await openSession();
   await until('the session\'s question has its answer box', `!!document.querySelector('#items .answer-form')`);
   const heads = await js(`return [...document.querySelectorAll('#items .head')].map((h) => h.textContent)`);
-  assert.match(heads[1], /^Question 1The plan is ready for your yescheck_circleAnswered · /);
-  assert.match(heads[3], /^Question 2The change is ready, one decision for youwarningWaiting for you/, 'one "Question n" label per card');
+  assert.match(heads[1], /^The plan is ready for your yesQuestion 1check_circleAnswered\d/);
+  assert.match(heads[3], /^The change is ready, one decision for youQuestion 2warningWaiting for you/, 'one "Question n" label per card');
   assert.equal(await js(`return document.querySelectorAll('#items table').length`), 2);
   const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}], b = h.querySelector('[data-role]'); return [getComputedStyle(h.querySelector('.dot')).display, b.textContent, getComputedStyle(b).display, b.dataset.role]`);
-  assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'neutral']);
-  assert.deepEqual(await look(1), ['none', 'Question 1', 'inline-flex', 'neutral']);
+  assert.deepEqual(await look(3), ['none', 'Question 2', 'flex', 'neutral']);
+  assert.deepEqual(await look(1), ['none', 'Question 1', 'flex', 'neutral']);
   assert.deepEqual(await js(`const b = document.querySelectorAll('#items .item.note .note-body')[3]; return [[...b.querySelectorAll('h4')].map((x) => x.textContent), getComputedStyle(b.querySelector('ul')).listStyleType, !!b.querySelector('.table-scroll.rounded-medium table')]`),
     [['What happened:', 'What I need from you:'], 'none', true], 'a question\'s two labels (E22), no bullet marks, the table is the Material inline table');
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
@@ -483,11 +483,11 @@ step('a changed file opens its diff, side by side by default or one column; the 
   assert.equal(await js(`return document.querySelector('#grp-changes .scm-file.current')?.dataset.path`), 'app/reminders.js');
   await js(`${diffEd()}.focus()`);
   key('F', ['control']);
-  await until('Ctrl+F opens the editor\'s find', `!!document.querySelector('#diff-body .find-widget.visible') && document.activeElement.closest('.find-widget') !== null`);
+  await until('Ctrl+F opens the editor\'s find', `!!document.querySelector('#diff-body .fv-find.open') && document.activeElement.closest('.fv-find.open') !== null`);
   await js(`const i = document.activeElement; i.value = 'techs'; i.dispatchEvent(new InputEvent('input', { bubbles: true }))`);
-  await until('it finds the word', `/^1 of [2-9]$/.test(document.querySelector('#diff-body .find-widget .matchesCount')?.textContent)`);
+  await until('it finds the word', `/^1 of [2-9]$/.test(document.querySelector('#diff-body .fv-find.open [data-count]')?.textContent)`);
   key('Escape');
-  await until('Esc closes the find', `!document.querySelector('#diff-body .find-widget.visible') && !document.querySelector('#view-diff').hidden`);
+  await until('Esc closes the find', `!document.querySelector('#diff-body .fv-find.open') && !document.querySelector('#view-diff').hidden`);
   await shot('6-diff-one-column');
   const diffHead = [ACT('diff-menu'), ACT('split'), ACT('tabs')];
   const one = await boxes(diffHead);
@@ -728,7 +728,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   const before = await js(`return document.querySelectorAll('#items .note').length`);
   await ask('**Re-test passed**\n- 6 of 6 passed\n**What I need from you:**\n- Stop the test server?\n- It still runs on port 5199', { type: 'one', choices: ['Yes, stop it', 'No, leave it running'] });
   await until('the note shows without a click', `document.querySelectorAll('#items .note').length === ${before + 1}`, 3000);
-  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3Re-test passedwarningWaiting for you/);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Re-test passedQuestion 3warningWaiting for you/);
   assert.equal(await js(`return [...document.querySelectorAll('#items .item.note')].at(-1).querySelector('.note-from').textContent`), 'Tester', 'who sent it, as a small label above the title');
   await until('Q3 waits and the answer form is in the message', `waitingItems().map((w) => w.key).join() === 'Q3' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
   await click('#sb-messages');
@@ -750,7 +750,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await until('nothing waits', `!waitingItems().length && !document.querySelector('#items .answer-form')`);
   assert.match(lastCall()[2], /^\[from the user, message \d+\] Q3: Yes, stop it — after the run finishes$/);
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'Q3: Yes, stop it — after the run finishes');
-  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3.*check_circleAnswered/);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /Question 3check_circleAnswered/);
 
   await ask('**Which reminders get the fix**\n**What I need from you:**\n- Which kinds of reminder should change?', { type: 'many', choices: ['Emails', 'Texts', 'Calendar invites'] });
   await until('question 4 has its form', `document.querySelectorAll('#items .answer-form .ask-choice input[type=checkbox]').length === 3`);
@@ -1145,17 +1145,17 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   assert.equal(await js(`return !document.querySelector('#composer').getClientRects().length`), true);
   await js(`D.code.focus()`);
   key('F', ['control']);
-  await until('Ctrl+F opens the editor\'s find', `!!document.querySelector('#file-body .find-widget.visible') && document.activeElement.closest('.find-widget') !== null`);
+  await until('Ctrl+F opens the editor\'s find', `!!document.querySelector('#file-body .fv-find.open') && document.activeElement.closest('.fv-find.open') !== null`);
   wc.insertText('TECHNICIAN');
   const hits = names.toLowerCase().split('technician').length - 1;
-  await until('every match counted', `document.querySelector('#file-body .find-widget .matchesCount')?.textContent === '1 of ${hits}'`);
-  await js(`document.querySelector('#file-body .find-widget [aria-label^="Next Match"]').click()`);
-  await until('the arrow goes to the next match', `document.querySelector('#file-body .find-widget .matchesCount').textContent === '2 of ${hits}'`);
-  await js(`document.querySelector('#file-body .find-widget [aria-label^="Match Case"]').click()`);
-  await until('with case matched, capitals find nothing', `document.querySelector('#file-body .find-widget .matchesCount').textContent === 'No results'`);
-  await js(`document.querySelector('#file-body .find-widget [aria-label^="Match Case"]').click()`);
-  await js(`document.querySelector('#file-body .find-widget [aria-label^="Close"]').click()`);
-  await until('its × closes the find, the file stays', `!document.querySelector('#file-body .find-widget.visible') && !!document.querySelector('#view-file')?.getClientRects().length`);
+  await until('every match counted', `document.querySelector('#file-body .fv-find.open [data-count]')?.textContent === '1 of ${hits}'`);
+  await js(`document.querySelector('#file-body .fv-find.open [aria-label^="The next match"]').click()`);
+  await until('the arrow goes to the next match', `document.querySelector('#file-body .fv-find.open [data-count]').textContent === '2 of ${hits}'`);
+  await js(`document.querySelector('#file-body .fv-find.open [aria-label^="Match case"]').click()`);
+  await until('with case matched, capitals find nothing', `document.querySelector('#file-body .fv-find.open [data-count]').textContent === 'No results'`);
+  await js(`document.querySelector('#file-body .fv-find.open [aria-label^="Match case"]').click()`);
+  await js(`document.querySelector('#file-body .fv-find.open [aria-label^="Close"]').click()`);
+  await until('its × closes the find, the file stays', `!document.querySelector('#file-body .fv-find.open') && !!document.querySelector('#view-file')?.getClientRects().length`);
   await js(`D.code.focus()`);
   key('A', ['control']);
   await until('all of it selected', `D.code.getSelection().equalsRange(D.code.getModel().getFullModelRange())`);
@@ -1681,13 +1681,13 @@ step('a session\'s page is a real terminal on its session: it shows what the ses
   assert.deepEqual(await js(`return ${term}.termLinksOn(2)`), ['https://example.com/run/77'], 'the address on line 2 is a link');
   await js(`${term}.termFocus()`);
   key('F', ['control']);
-  await until('Ctrl+F opens the terminal\'s find box', `!${term}.document.querySelector('#find').hidden && ${term}.document.activeElement.id === 'find-text'`);
-  assert.deepEqual(await js(`return ${term}.termFind('BUILDER')`), { open: true, found: 1 });
-  await until('it counts the match', `${term}.document.querySelector('#find-count').textContent === '1 of 1'`);
+  await until('Ctrl+F opens the search bar on the terminal', `document.activeElement.matches('#page-session .fv-find.open input')`);
+  wc.insertText('BUILDER');
+  await until('it counts the match', `document.querySelector('#page-session .fv-find.open [data-count]').textContent === '1 of 1'`);
   assert.equal(await js(`return ${term}.termUnicode()`), '11');
   await shot('terminal');
   key('Escape');
-  await until('Esc closes the find box, the keys back on the terminal', `${term}.document.querySelector('#find').hidden`);
+  await until('Esc closes the search bar, the keys back on the terminal', `!document.querySelector('#page-session .fv-find.open') && document.activeElement.id === 'peek-term'`);
   await click(SESSION_X);
   await until('back to the chat alone, the terminal let go', `${PANEL_SHUT} && !S.terms.size`);
   fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
@@ -2013,8 +2013,8 @@ step('a control changing state moves nothing around it and keeps its own size', 
   const flip = async () => diffView(!await js('return prefs.split'));
   await steady('diff-switch', head, flip, flip);
   await steady('find-open', [ACT('diff-review'), SWITCH, '#doc-head'],
-    async () => { await js(`${diffEd()}.focus()`); key('F', ['control']); }, () => js(`document.querySelector('#diff-body .find-widget [aria-label^="Close"]').click()`));
-  await until('the editor\'s find closes', `!document.querySelector('#diff-body .find-widget.visible')`);
+    async () => { await js(`${diffEd()}.focus()`); key('F', ['control']); }, () => js(`document.querySelector('#diff-body .fv-find.open [aria-label^="Close"]').click()`));
+  await until('the editor\'s find closes', `!document.querySelector('#diff-body .fv-find.open')`);
   const [two] = await boxes([SWITCH]);
   await steady('hover', head, async () => { wc.sendInputEvent({ type: 'mouseMove', x: two[0] + 10, y: two[5] }); });
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });

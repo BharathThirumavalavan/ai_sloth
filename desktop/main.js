@@ -20,6 +20,7 @@ const perf = require('./perf');
 const errors = require('./errors');
 const browser = require('./browser');
 const recentFolders = require('./recent_folders');
+const droppedFiles = require('./dropped_files');
 
 process.on('uncaughtException', (error) => { errors.record('uncaughtException', error); app.exit(1); });
 process.on('unhandledRejection', (reason) => errors.record('unhandledRejection', reason));
@@ -227,6 +228,7 @@ function setShown(folder, on) {
 const codeFolderOf = (task) => { try { return JSON.parse(fs.readFileSync(path.join(task, 'group.json'), 'utf8')).cwd?.coordinator || null; } catch { return null; } };
 const recent = recentFolders(() => path.join(app.getPath('userData'), 'recent-folders.json'),
   () => (fs.existsSync(SPACES) ? fs.readdirSync(SPACES) : []).filter((d) => d.startsWith('sloth-')).map((d) => codeFolderOf(path.join(SPACES, d))).filter(Boolean));
+const dropped = droppedFiles(() => path.join(app.getPath('userData'), 'dropped-files.json'));
 function openedTask(task) {
   setShown(task, true);
   const folder = codeFolderOf(task);
@@ -481,7 +483,7 @@ function makeWindow(folder, torn = null) {
     if (input.type !== 'keyDown') return;
     const step = { '=': 0.5, '+': 0.5, '-': -0.5, '0': 0 }[input.key];
     if ((input.control || input.meta) && step !== undefined) { wc.setZoomLevel(step ? wc.getZoomLevel() + step : 0); e.preventDefault(); }
-    else if (input.key === 'F12') wc.toggleDevTools();
+    else if (input.key === 'F12' && !app.isPackaged) wc.executeJavaScript(`!!document.activeElement?.closest('.monaco-editor')`).then((inFile) => inFile || wc.toggleDevTools());
   });
   win.once('ready-to-show', () => shown || process.env.AI_SLOTH_HIDDEN || win.show());
   win.on('close', (e) => {
@@ -509,7 +511,8 @@ async function taskFile(issue, asked) {
   return (ctx && asked && await ctx.bridge.call('media_path', { path: asked }))?.path || null;
 }
 async function mediaFile(issue, asked) {
-  const found = asked && mediaKind(asked) && await taskFile(issue, asked);
+  const task = [...windows.values()].find((w) => w.issue === issue)?.folder;
+  const found = asked && mediaKind(asked) && (await dropped.has(task, asked) ? asked : await taskFile(issue, asked));
   return found && mediaKind(found) ? found : null;
 }
 
@@ -670,6 +673,19 @@ function handlers() {
     return given;
   });
   ipcMain.on('answer', (_e, id, value) => answer(id, value));
+  handle('dropped:open', async (e, src) => {
+    const ctx = ctxOf(e);
+    try {
+      const real = await fs.promises.realpath(src), folder = codeFolderOf(ctx.folder), root = folder && await fs.promises.realpath(folder);
+      if (!(await fs.promises.stat(real)).isFile()) return { error: `${path.basename(src)} is a folder: drop it on Files to copy it there` };
+      if (root && inside(root, real)) return { inside: slashes(path.relative(root, real)) };
+      dropped.add(ctx.folder, slashes(real));
+      return { path: slashes(real) };
+    } catch (err) { return { error: `could not open ${path.basename(String(src))}: ${err.code || err.message}` }; }
+  });
+  handle('dropped:read', async (e, file, args) => (await dropped.has(ctxOf(e).folder, file) ? ctxOf(e).bridge.call('dropped_read', { ...args, path: file }) : null));
+  handle('dropped:save', async (e, file, args) => (await dropped.has(ctxOf(e).folder, file) ? ctxOf(e).bridge.call('dropped_save', { ...args, path: file }) : null));
+  handle('dropped:copy', (e, source, into, replace) => ctxOf(e).bridge.call('files_copy_in', { source, into, replace }));
   handle('attach:path', async (e, src) => {
     const ctx = ctxOf(e);
     try {

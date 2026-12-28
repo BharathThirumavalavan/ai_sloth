@@ -251,5 +251,38 @@ ok("AG6 the session's end closes its working agents and leaves other sessions' a
 subprocess.run([sys.executable, str(HERE / "activity.py"), "close", str(H), "chat2"], check=True)
 ok("AG7 activity.py close (run when a session is ended) closes its agents", [r["state"] for r in A.board(H) if r["parent"] == "chat2"] == ["closed"])
 
+# Payload and transcript shapes logged from Claude Code 2.1.358.
+J, LOG = T / "sloth-jobs", T / "transcript.jsonl"
+J.mkdir()
+LOG.write_text("")
+jobs = lambda: [(r["working_on"], r["state"], r["job"]["kind"], bool(r["job"].get("failed"))) for r in A.board(J) if r.get("job")]
+event = lambda kind, **more: A.hook(J, "chat1", {"hook_event_name": kind, "transcript_path": str(LOG), **more})
+launch = lambda i, command, **more: event("PostToolUse", tool_name="Bash", tool_input={"command": command, **more},
+                                          tool_response={"stdout": "", "backgroundTaskId": i, "backgroundOutputPath": f"/tmp/{i}.output"})
+
+
+def ends(i, status):
+    note = f"<task-notification>\n<task-id>{i}</task-id>\n<output-file>/tmp/{i}.output</output-file>\n<status>{status}</status>\n</task-notification>"
+    with LOG.open("a") as f:
+        f.write(json.dumps({"type": "queue-operation", "operation": "enqueue", "content": note}) + "\n")
+
+
+launch("b1", "npm run e2e", description="Window tests")
+launch("b2", "npm run build")
+launch("b3", "node server.js", description="Show the latest page")
+event("PostToolUse", tool_name="Bash", tool_input={"command": "pytest"}, tool_response={"stdout": "ok"})
+event("PostToolUse", tool_name="Bash", agent_id="a1", tool_input={"command": "pytest"}, tool_response={"backgroundTaskId": "b9"})
+ok("BJ1 a command left running shows as a test or a script; one that returned, or a helper agent's own, does not",
+   jobs() == [("Window tests", "working", "test", False), ("npm run build", "working", "script", False), ("Show the latest page", "working", "script", False)])
+ends("b1", "completed")
+ends("b2", "failed")
+event("Stop")
+ok("BJ2 the next hook reads from the transcript that they ended, and which one failed", [(s, f) for _, s, _, f in jobs()] == [("done", False), ("done", True), ("working", False)])
+event("PostToolUse", tool_name="TaskStop", tool_input={"task_id": "b3"}, tool_response={})
+ok("BJ3 one the session stopped itself is closed, and nothing is left to follow", jobs()[2][1] == "closed" and R.load(J / "background-jobs.json", None) == {})
+launch("b4", "sleep 100")
+event("SessionEnd")
+ok("BJ4 the session's end closes what still ran and keeps what it was", jobs()[3][:3] == ("sleep 100", "closed", "script") and R.load(J / "background-jobs.json", None) == {})
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

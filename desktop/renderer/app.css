@@ -190,6 +190,10 @@ button.row:hover { background: var(--ask); }
 .head .title.plain { font-size: 16px; line-height: 26px; font-weight: 500; max-width: 70ch; }
 .head:has(.title.plain) + .note-body:not(:empty) { margin-top: 8px; }
 .head .meta { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
+.head.question { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; }
+.head.question .title { grid-area: 2 / 1 / 3 / 3; }
+.head.question .meta { grid-area: 1 / 1; margin-left: 0; gap: 8px; }
+.head.question .pin { grid-area: 1 / 2; justify-self: start; }
 .head.lit { animation: ring 1.6s var(--ease); }
 .note-body { color: var(--text); font-size: 16px; line-height: 26px; font-weight: 500; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .note-body > :is(p, ul, ol, blockquote, h4) { max-width: 70ch; }
@@ -234,6 +238,7 @@ button.row:hover { background: var(--ask); }
 .term { border-bottom: 1px dotted var(--dim); cursor: help; position: relative; }
 .you { align-self: flex-end; max-width: 72%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .you.sending { opacity: .55; }
+.item.you:not(:has(> :not([hidden]))) { display: none; }
 .you .no-reply { margin-top: -2px; font-size: var(--fs-small); color: var(--amber); }
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
 .item.you .thumbs { justify-content: flex-end; }
@@ -420,9 +425,10 @@ button.row:hover { background: var(--ask); }
 #build-pin .build-title { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #build-pin .plan-detail { max-height: 40vh; overflow: auto; }
 
-.you .bubble .ticks { margin-left: 8px; font-size: var(--fs-caps); line-height: 1; letter-spacing: -2px; user-select: none; }
-.you .bubble .ticks.sent { color: var(--dim2); } .you .bubble .ticks.sent::after { content: '✓'; }
-.you .bubble .ticks.seen { color: var(--green); } .you .bubble .ticks.seen::after { content: '✓✓'; }
+.ticks { font-size: var(--fs-caps); line-height: 1; letter-spacing: -2px; user-select: none; }
+.you .bubble .ticks { margin-left: 8px; }
+.ticks.sent { color: var(--dim2); } .ticks.sent::after { content: '✓'; }
+.ticks.seen { color: var(--green); } .ticks.seen::after { content: '✓✓'; }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }
 .answer-label { color: var(--dim2); font-size: var(--fs-small); }
 

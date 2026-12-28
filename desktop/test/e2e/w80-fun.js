@@ -122,10 +122,10 @@ module.exports = (step, T) => {
     T.states({ [T.SESSION]: 'working' });
     await T.until('the wavy line', `!!document.querySelector('#working [role=progressbar] .m3-wave') && document.querySelector('#working-text').textContent !== ''`, 10000);
     await T.openTab('chat');
-    await T.until('the turning mark', `!!document.querySelector('#grp-chats [data-mark="working"].m3-turn')`, 10000);
+    await T.until('the turning mark', `!!document.querySelector('#grp-chats [data-mark="working"] [role=progressbar]')`, 10000);
     await T.shot('fun-2-chat-working');
     T.states({ [T.SESSION]: 'blocked' });
-    await T.until('the sunny mark', async () => { await T.js(`refreshTeam(true)`); await T.sleep(300); return T.js(`return !!document.querySelector('#grp-chats [data-mark="waiting"]')`); }, 10000);
+    await T.until('the sunny mark', async () => { await T.js(`refreshTeam(true)`); await T.sleep(300); return T.js(`return !!document.querySelector('#grp-chats :is([data-mark="permission"], [data-mark="question"])')`); }, 10000);
     await T.shot('fun-2-chat-waiting');
     T.states({ [T.SESSION]: 'idle' });
   });

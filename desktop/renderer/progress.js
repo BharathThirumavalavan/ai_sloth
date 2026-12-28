@@ -265,10 +265,11 @@ function nowCard(who, agents) {
   return h('section', { class: `flex flex-col gap-2 rounded-large-increased p-4 ${moving ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-high text-on-surface'}`, 'data-happening': moving ? 'running' : state },
     h('h3', { class: 'm-0 text-label-medium-emphasized', text: 'Happening now' }),
     h('div', { class: 'flex items-center gap-3' }, moving ? M3.progressCircle({ size: 24, label: 'Working' }) : M3.icon(HELD_ICONS[state] || 'bedtime', { size: 24 }),
-      h('span', { class: 'min-w-0 flex-1 text-title-medium-emphasized', text: running.length ? plural(running.length, 'agent') + ' working' : sessionLook(row)[1] })),
+      h('span', { class: 'min-w-0 flex-1 text-title-medium-emphasized', text: !running.length ? sessionLook(row)[1] : running.some((r) => r.job) ? `${running.length} in the background` : plural(running.length, 'agent') + ' working' })),
     row?.now && h('span', { class: 'line-clamp-2 text-body-medium', text: row.now }),
-    running.map((r) => h('span', { class: 'flex items-start gap-2 text-body-medium', 'data-agent': 'working' }, M3.icon('smart_toy', { size: 18, cls: 'shrink-0' }), h('span', { class: 'min-w-0 flex-1', text: r.working_on }), h('span', { class: 'shrink-0 text-label-medium', text: hm(r.at) }))));
+    running.map((r) => jobRow(r, 'flex w-full items-center gap-2 text-body-medium', { 'data-agent': 'working' }, M3.movingIcon({ icon: Jobs.icon(r) }), h('span', { class: 'min-w-0 flex-1', text: r.working_on }), h('span', { class: 'shrink-0 text-label-medium', text: hm(Jobs.start(r)) }))));
 }
+const jobRow = (r, cls, more, ...parts) => (r?.job?.output ? M3.openRow({ title: 'Open its output', cls, more, onClick: () => Jobs.open(r) }, ...parts) : h('span', { ...more, class: cls }, ...parts));
 
 function paneTiles({ s, parked, decisions, unread }) {
   const checks = s?.goal?.checks || [], read = (what, value) => (unread.includes(what) ? '–' : value);
@@ -278,18 +279,18 @@ function paneTiles({ s, parked, decisions, unread }) {
     tile('parked', 'inventory_2', read('parked items', String(parked.length)), 'parked', 'warn'), tile('decisions', 'gavel', read('decisions', String(decisions.length)), 'decided', 'tertiary'));
 }
 
-const HAPPENED = { check: ['flag', 'Goal check done', 'text-success-icon'], decision: ['gavel', 'Decided', 'text-tertiary'], parked: ['inventory_2', 'Parked', 'text-warn-icon'], agent: ['task_alt', 'Agent finished', 'text-primary'] };
+const HAPPENED = { check: ['flag', 'Goal check done', 'text-success-icon'], decision: ['gavel', 'Decided', 'text-tertiary'], parked: ['inventory_2', 'Parked', 'text-warn-icon'], agent: ['task_alt', 'Agent finished', 'text-primary'], finished: ['task_alt', '', 'text-success-icon'], failed: ['error', '', 'text-error'] };
 const HAPPENED_SHOWN = 8;
 function happenedRows({ s, agents, decisions, parked }, fresh) {
   const row = (kind, key, text, at) => ({ kind, text, at, isNew: fresh.has(`${kind}:${key}`) });
   const checks = (s?.goal?.checks || []).filter((c) => c.done && fresh.has(`check:${c.text}`)).map((c) => row('check', c.text, c.text, ''));
   const dated = [...decisions.map((d) => row('decision', d.id, d.what, d.at)), ...parked.map((p) => row('parked', p.text, p.text, p.at)),
-    ...agents.filter((r) => r.state === 'done').map((r) => row('agent', `${r.agent}:${r.at}`, r.working_on, r.at))].sort((a, b) => b.at.localeCompare(a.at));
+    ...agents.filter((r) => r.state === 'done').map((r) => ({ ...row('agent', `${r.agent}:${r.at}`, r.working_on, r.at), ...(r.job && { kind: r.job.failed ? 'failed' : 'finished', of: r }) }))].sort((a, b) => b.at.localeCompare(a.at));
   return [...checks, ...dated].slice(0, HAPPENED_SHOWN);
 }
 function happenedList(rows) {
-  const line = ({ kind, text, at, isNew }) => { const [glyph, word, tint] = HAPPENED[kind]; return h('li', { class: 'flex items-start gap-3', 'data-happened': kind, 'data-new': isNew ? '' : null },
-    M3.icon(glyph, { size: 20, cls: `shrink-0 ${tint}` }), h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'line-clamp-2 text-body-medium text-on-surface', text }), panelLine(word, 'text-label-small text-on-surface-variant')),
+  const line = ({ kind, text, at, isNew, of }) => { const [glyph, word, tint] = HAPPENED[kind]; return h('li', { class: 'flex items-start gap-3', 'data-happened': kind, 'data-new': isNew ? '' : null },
+    M3.icon(glyph, { size: 20, cls: `shrink-0 ${tint}` }), jobRow(of, 'flex min-w-0 flex-1 flex-col', {}, h('span', { class: 'line-clamp-2 text-body-medium text-on-surface', text }), panelLine(word || Jobs.ended(of), 'text-label-small text-on-surface-variant')),
     isNew && M3.statusBadge({ role: 'info', label: 'New', icon: null, small: true }), panelLine(at.includes('T') ? hm(at) : at.slice(5), 'shrink-0 text-label-medium text-on-surface-variant')); };
   return h('section', { class: 'flex flex-col gap-2 px-2' }, h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'What happened' }),
     rows.length ? h('ul', { class: 'm-0 flex list-none flex-col gap-3 p-0' }, rows.map(line)) : panelLine('Nothing yet.', 'text-body-medium text-on-surface-variant'));

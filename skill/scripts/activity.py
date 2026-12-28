@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 
+import background_jobs
 import chat_line
 import comments
 import disk
@@ -36,7 +37,7 @@ def reminders(g):
     return R.load(g / "reminders.json", {})
 
 
-def update(g, role, agent, working_on, progress=None, from_message=None, state="working", agent_id=None):
+def update(g, role, agent, working_on, progress=None, from_message=None, state="working", agent_id=None, job=None):
     agent, working_on = str(agent), " ".join(str(working_on).split())
     if agent != role and not background(role, agent):
         return False, f"Write rows for {role}, or for {role}/<short-name>: a background agent you started."
@@ -50,7 +51,7 @@ def update(g, role, agent, working_on, progress=None, from_message=None, state="
         return False, f"state is one of {', '.join(STATES)}."
     at = R.now()
     R.record(g, "progress.jsonl", {"at": at, "agent": agent, "parent": None if agent == role else role, "working_on": working_on,
-                                   "progress": progress, "from_message": from_message, "state": state, **({"agent_id": agent_id} if agent_id else {})})
+                                   "progress": progress, "from_message": from_message, "state": state, **({"agent_id": agent_id} if agent_id else {}), **({"job": job} if job else {})})
     with locked(g):
         rems = reminders(g)
         if agent in rems:
@@ -69,7 +70,17 @@ def board(g):
 def close_agents(g, role):
     for r in board(g):
         if r.get("parent") == role and r.get("state") == "working":
-            update(g, role, r["agent"], r.get("working_on") or "Background agent", state="closed")
+            update(g, role, r["agent"], r.get("working_on") or "Background agent", state="closed", job=r.get("job"))
+    background_jobs.forget(g, role)
+
+
+def track_jobs(g, role, event):
+    for job, status in background_jobs.take_ended(g, role, event):
+        ended = {**job, "failed": True} if status == "failed" else job
+        update(g, role, f"{role}/{job['id']}", job["what"], state="done" if status in ("completed", "failed") else "closed", job=ended)
+    if job := background_jobs.started(event):
+        background_jobs.add(g, role, job, event.get("transcript_path"))
+        update(g, role, f"{role}/{job['id']}", job["what"], job=job)
 
 
 def subagent(role, event):
@@ -286,6 +297,7 @@ def word_news(g: Path, role: str) -> str:
 def hook(g, role, event):
     if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "UserPromptSubmit":
         record_receipts(g, role, event.get("prompt"))
+    track_jobs(g, role, event)
     track_agents(g, role, event)
     if event.get("hook_event_name") in ("UserPromptSubmit", "Stop"):
         record_messages(g, role, event.get("transcript_path"))

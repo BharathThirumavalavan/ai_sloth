@@ -191,6 +191,28 @@ function definitionSteps(step, T, kit) {
     await T.until('at the definition', `D.code?.getModel()?.uri.path === '/nav/maths.js' && D.code.getPosition().lineNumber === 61`, 10000);
   });
 
+  step('W112 F12 in a file goes to the definition and never opens the developer tools; elsewhere it opens them only when ai_sloth runs from its source', async () => {
+    const { app } = require('electron'), real = Object.getOwnPropertyDescriptor(T.wc, 'toggleDevTools');
+    const packaged = (value) => Object.defineProperty(app, 'isPackaged', { value, configurable: true });
+    let opened = 0;
+    T.wc.toggleDevTools = () => { opened += 1; };
+    const pressed = async () => { opened = 0; T.key('F12'); await T.sleep(300); return opened; };
+    try {
+      for (const installed of [false, true]) {
+        packaged(installed);
+        await kit.open('nav/bill.js');
+        await T.js(`D.code.focus(); D.code.setPosition({ lineNumber: 1, column: 17 }); return 1`);
+        assert.equal(await pressed(), 0, 'no developer tools from a file');
+        await T.until('at the definition', `D.code?.getModel()?.uri.path === '/nav/maths.js' && D.code.getPosition().lineNumber === 61`, 10000);
+        await T.js(`go('chat'); msg.focus(); return 1`);
+        assert.equal(await pressed(), installed ? 0 : 1, installed ? 'none in the installed app' : 'from the source they open');
+      }
+    } finally {
+      packaged(false);
+      if (real) Object.defineProperty(T.wc, 'toggleDevTools', real); else delete T.wc.toggleDevTools;
+    }
+  });
+
   step('W112 a name defined in several places lists them; one that is defined nowhere says so', async () => {
     await kit.open('nav/bill.js');
     await kit.ctrlClick(2, 16);
@@ -254,6 +276,76 @@ function shortcutSteps(step, T, kit) {
   });
 }
 
+function findSteps(step, T, kit) {
+  const { assert } = T;
+  const W = '#file-body .fv-find', count = `document.querySelector('${W} [data-count]').textContent`, text = `D.code.getModel().getValue()`;
+  const press = (label) => T.click(`${W} [aria-label^="${label}"]`), pressText = (label) => T.js(`[...document.querySelectorAll('${W} button')].find((b) => b.textContent === '${label}').click(); return 1`);
+  const cutOff = () => T.js(`const w = document.querySelector('${W}').getBoundingClientRect(), e = D.code.getDomNode().getBoundingClientRect();
+    return [...document.querySelectorAll('${W} :is(button, input)')].filter((x) => x.getClientRects().length).filter((x) => { const r = x.getBoundingClientRect(); return r.left < Math.max(w.left, e.left) || r.right > Math.min(w.right, e.right) || r.top < w.top || r.bottom > w.bottom + 1; }).map((x) => x.ariaLabel || x.textContent)`);
+  const openFind = async (what) => {
+    await T.js(`D.code.focus(); return 1`);
+    T.key('F', ['control']);
+    await T.until('the bar, the keyboard in it', `document.activeElement.matches('${W}.open input')`);
+    await T.js(`document.activeElement.select(); return 1`);
+    T.wc.insertText(what);
+    await T.until('counted', `/ of /.test(${count})`);
+  };
+
+  step('W112 Ctrl+F in a file opens the app\'s own search bar in the colour of the Explorer, never the editor\'s, and nothing is cut off', async () => {
+    await kit.open('nav/maths.js');
+    await openFind('row1');
+    await T.sleep(300);
+    await T.shot('w112-find');
+    assert.equal(await T.js(`return document.querySelectorAll('.find-widget').length`), 0, 'the editor\'s own box is never made');
+    assert.deepEqual(await T.js(`return [getComputedStyle(document.activeElement).caretColor, getComputedStyle(document.activeElement.parentElement).outlineColor].map((c) => c === getComputedStyle(document.querySelector('${W} .text-primary')).color)`), [true, true], 'one colour');
+    await press('Replace');
+    await T.until('the second bar', `document.activeElement.getAttribute('aria-label') === 'Replace with'`);
+    await T.sleep(300);
+    await T.shot('w112-find-replace');
+    for (const width of [0, 420, 320]) {
+      if (width) await T.js(`const l = D.code.getLayoutInfo(); D.code.layout({ width: ${width}, height: l.height }); return 1`);
+      await T.sleep(300);
+      if (width) await T.shot(`w112-find-${width}`);
+      assert.deepEqual(await cutOff(), [], `nothing cut off in an editor ${width || 'as wide as it was'}`);
+      assert.ok(await T.js(`return document.querySelector('${W} input').offsetWidth`) >= 100, 'room to type');
+      assert.ok(await T.js(`return document.querySelector('${W}').getBoundingClientRect().bottom <= D.code.getDomNode().getBoundingClientRect().top + D.code.getTopForLineNumber(1) - D.code.getScrollTop()`), 'line 1 is not under the bar');
+    }
+    await T.js(`D.code.layout(); return 1`);
+    T.key('Escape');
+    await T.until('Esc closes it, the keyboard back in the file', `!document.querySelector('${W}').getClientRects().length && D.code.hasTextFocus()`);
+  });
+
+  step('W112 Replace changes one match, All the rest, Undo brings them back; a file that can only be read has no Replace', async () => {
+    const before = await T.js(`return ${text}`), n = before.split('row1').length - 1;
+    await openFind('row1');
+    await press('Replace');
+    await T.until('the second bar', `document.activeElement.getAttribute('aria-label') === 'Replace with'`);
+    T.wc.insertText('line');
+    await T.sleep(100);
+    await pressText('Replace');
+    await T.until('one replaced', `${text}.split('line').length - 1 === ${before.split('line').length}`);
+    if (n > 1) await pressText('All');
+    await T.until('all replaced', `!${text}.includes('row1') && ${count} === 'No results'`);
+    await T.js(`D.code.focus(); D.code.trigger('test', 'undo'); ${n > 1 ? `D.code.trigger('test', 'undo');` : ''} return 1`);
+    assert.equal(await T.js(`return ${text}`), before, 'undone');
+    await T.js(`D.code.updateOptions({ readOnly: true }); return 1`);
+    assert.deepEqual(await T.js(`return ['[aria-label="Replace"]', '[aria-label="Replace with"]'].map((s) => document.querySelector('${W} ' + s).getClientRects().length)`), [0, 0], 'no Replace in a read only file');
+    await T.js(`D.code.updateOptions({ readOnly: false }); return 1`);
+    await press('Close');
+  });
+
+  step('W112 Find in selection counts only the selected lines', async () => {
+    await openFind('r');
+    const all = Number((await T.js(`return ${count}`)).split(' of ')[1]);
+    await T.js(`D.code.setSelection({ startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 1 }); return 1`);
+    await press('Find only in the selected lines');
+    await T.until('fewer', `Number(${count}.split(' of ')[1]) < ${all}`);
+    await T.js(`D.code.focus(); return 1`);
+    await press('Close');
+    await T.until('closed', `!document.querySelector('${W}').getClientRects().length`);
+  });
+}
+
 module.exports = (step, T) => {
   const kit = editingKit(T);
   openingSteps(step, T, kit);
@@ -261,6 +353,8 @@ module.exports = (step, T) => {
   historySteps(step, T, kit);
   definitionSteps(step, T, kit);
   shortcutSteps(step, T, kit);
+  findSteps(step, T, kit);
+
   step('W112 the files of these checks are taken away again', async () => {
     await T.closeAllTabs();
     kit.git('Ada', 'rm', '-rqf', 'nav');

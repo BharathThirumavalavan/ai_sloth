@@ -143,10 +143,13 @@ module.exports = (step, T) => {
     await T.js(`const f = ${CARD}; f.querySelector('.ask-choice').click(); const t = f.querySelectorAll('.ask-text')[1]; t.value = 'fix/retry'; t.dispatchEvent(new Event('input', { bubbles: true }))`);
     assert.equal(await T.js(`return ${CARD}.querySelector('.ask-send').textContent`), 'checkSend answers');
     await T.js(`${CARD}.querySelector('.ask-send').click()`);
-    const LINE = `[...document.querySelectorAll('#items .you [data-answers]')].at(-1)`;
+    const LINE = `${NOTE}.querySelector('.answer [data-answers]')`;
     await T.until('the answers in the chat', `!!${LINE}?.textContent.includes('fix/retry')`, 10000);
     assert.deepEqual(await T.js(`return [...${LINE}.children].map((row) => [...row.children].map((x) => x.textContent))`),
-      [[`1. ${ASK.question}`, 'Emails only'], [`2. ${ASK2.question}`, 'fix/retry'], [`3. ${ASK3.question}`, 'Not answered']], 'each question with its own answer');
+      [[`1. ${ASK.question}`, 'checkEmails only'], [`2. ${ASK2.question}`, 'checkfix/retry'], [`3. ${ASK3.question}`, 'removeNot answered']], 'each question with its own answer, under the message that asked');
+    assert.deepEqual(await T.js(`const box = (s) => ${NOTE}.querySelector(s).getBoundingClientRect(), chip = box('.head .meta'), title = box('.head .title'), card = box('.answer > [data-msg]');
+      return [chip.bottom <= title.top + 1, Math.abs(chip.left - title.left) < 2, title.bottom <= card.top, !!${NOTE}.querySelector('.answer .ticks'), [...document.querySelectorAll('#items .item.you')].filter((x) => x.getClientRects().length && x.textContent.includes('fix/retry')).length]`),
+    [true, true, true, true, 0], 'number and status on top, then the title, then the answers; no second copy as a bubble');
     assert.deepEqual(await T.js(`return [!!${NOTE}, !!${NOTE}.querySelector('.answer-form'), ${NOTE}.textContent.includes('Answered'), !!${NOTE}.querySelector('[data-asked]')]`), [true, false, true, false], 'the message that asked stays, marked Answered, its questions not said twice');
     assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `Q${q}:\n1. Emails only\n2. fix/retry\n3. no answer`, 'one message, numbered to match the card');
     await T.js(`${LINE}.scrollIntoView({ block: 'center' })`);

@@ -105,6 +105,13 @@ module.exports = (step, T) => {
     await T.until('open', `!!document.querySelector('#chat-prompt')`);
     await pressCard(true);
     await T.until('the menu closes it', `!document.querySelector('#chat-prompt')`);
+    await pressCard(false);
+    await T.until('open once more', `!!document.querySelector('#chat-prompt')`);
+    await T.js(`PC.sections[0].text = 'kept words'; return 1`);
+    await T.shot('w61-close');
+    T.mouseClick(...await T.js(`const r = document.querySelector('#chat-prompt [aria-label="Close (Esc)"]').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`));
+    await T.until('its × closes it', `!document.querySelector('#chat-prompt')`);
+    assert.equal(await T.js(`const kept = PC.sections[0].text; PC.sections = pcFresh(); return kept`), 'kept words', 'what was typed stays for the next time');
     await T.js(`msg.value = ''; sendReady(); return 1`);
   });
 };

@@ -84,14 +84,11 @@
   },
   "term.css": {
     "comments": 1,
-    "colour-outside-theme": 2,
-    "font-outside-theme": 6
-  },
-  "term.html": {
-    "hand-made-control": 4
+    "colour-outside-theme": 1,
+    "font-outside-theme": 3
   },
   "term.js": {
-    "colour-outside-theme": 4
+    "colour-outside-theme": 3
   },
   "viz.js": {
     "calls-itself": 1

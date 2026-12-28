@@ -1,9 +1,9 @@
 (function () {
   const colours = () => {
     if (parent === window) return {};
-    const c = Object.fromEntries(['bg', 'side', 'band', 'edge', 'text', 'body', 'dim', 'accent'].map((n) => [n, parent.cssHex(n)]));
-    for (const [n, v] of Object.entries(c)) document.documentElement.style.setProperty(`--${n}`, v);
-    return c;
+    const bg = parent.cssHex('bg');
+    document.documentElement.style.setProperty('--bg', bg);
+    return { bg };
   };
   const themeOf = (c) => ({ background: c.bg || '#1a1b1e', foreground: '#cccccc', cursor: '#2fb3c7', cursorAccent: c.bg || '#1a1b1e', selectionBackground: '#167d8d88',
     black: '#000000', red: '#cd3131', green: '#0dbc79', yellow: '#e5e510', blue: '#2472c8', magenta: '#bc3fbc', cyan: '#11a8cd', white: '#e5e5e5',
@@ -34,28 +34,17 @@
     window.termDrawnBy = 'graphics card';
   } catch { window.termDrawnBy = 'page elements'; }
 
-  const $ = (id) => document.getElementById(id), box = $('find'), input = $('find-text'), count = $('find-count');
-  const marks = { matchBackground: '#167d8d55', matchOverviewRuler: '#167d8d', activeMatchBackground: '#167d8dcc', activeMatchColorOverviewRuler: '#2fb3c7' };
-  const find = (back = false, incremental = false) => (back ? search.findPrevious : search.findNext).call(search, input.value, { decorations: marks, incremental });
-  search.onDidChangeResults(({ resultIndex, resultCount }) => {
-    count.textContent = !input.value ? '' : resultCount ? `${resultIndex + 1} of ${resultCount}` : 'No results';
-    window.termFound = resultCount;
-  });
-  const showFind = () => { box.hidden = false; input.focus(); input.select(); if (input.value) find(false, true); };
-  const hideFind = () => { box.hidden = true; search.clearDecorations(); term.focus(); };
+  search.onDidChangeResults(({ resultIndex, resultCount }) => window.onTermFound?.(resultIndex, resultCount));
+  window.termSearch = ({ text, matchCase, wholeWord, regex, colour, by = 0 }) => {
+    if (!text) { search.clearDecorations(); term.clearSelection(); return; }
+    const decorations = { matchBackground: `${colour}4d`, matchOverviewRuler: colour, activeMatchBackground: `${colour}99`, activeMatchColorOverviewRuler: colour };
+    (by < 0 ? search.findPrevious : search.findNext).call(search, text, { decorations, incremental: !by, caseSensitive: matchCase, wholeWord, regex });
+  };
   term.attachCustomKeyEventHandler((e) => {
-    if (e.type === 'keydown' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); showFind(); return false; }
+    if (e.type === 'keydown' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); window.onTermFind?.(); return false; }
     if (e.type === 'keydown' && parent.passKey?.(e)) { e.preventDefault(); return false; }
     return true;
   });
-  input.addEventListener('input', () => find(false, true));
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); find(e.shiftKey); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideFind(); }
-  });
-  $('find-next').addEventListener('click', () => find(false));
-  $('find-prev').addEventListener('click', () => find(true));
-  $('find-close').addEventListener('click', hideFind);
 
   const size = () => { try { fit.fit(); } catch {} if (window.onTermSize) window.onTermSize(term.cols, term.rows); };
   new ResizeObserver(size).observe(document.body);
@@ -72,7 +61,6 @@
     for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true));
     return out.join('\n');
   };
-  window.termFind = (text) => { showFind(); input.value = text; find(false, true); return new Promise((done) => setTimeout(() => done({ open: !box.hidden, found: window.termFound || 0 }), 150)); };
   window.termLinksOn = (y) => new Promise((done) => webLinks.provideLinks(y, (links) => done((links || []).map((l) => l.text))));
   window.termUnicode = () => term.unicode.activeVersion;
   size();

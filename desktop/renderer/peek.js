@@ -50,7 +50,7 @@ function shellPanelTab(name) {
   return id;
 }
 const shellParts = new Map();
-const shellBox = (name) => shellParts.get(name) || shellParts.set(name, h('div', { class: 'flex min-h-0 flex-1 flex-col', 'data-shell-box': name }, shellNote(name), termFrame(name))).get(name);Tabs.register('shell', { view: 'shell', glyph: 'terminal', name: (t) => shellTitle(t.name), icon: () => M3.icon('terminal', { size: 16 }),
+const shellBox = (name) => shellParts.get(name) || shellParts.set(name, h('div', { class: 'relative flex min-h-0 flex-1 flex-col', 'data-shell-box': name }, shellNote(name), ...termFrame(name))).get(name);Tabs.register('shell', { view: 'shell', glyph: 'terminal', name: (t) => shellTitle(t.name), icon: () => M3.icon('terminal', { size: 16 }),
   title: (t) => `${shellTitle(t.name)}: ${t.name.startsWith(RUN_PREFIX) ? 'a terminal a session opened' : 'a terminal in the task\'s folder'}`,
   text: (t) => frameOf(t.name)?.contentWindow.termText?.(),
   paint: (t, { host }) => {
@@ -176,8 +176,20 @@ function toggleTerminal() {
   const tabs = shellTabs(), id = tabs.includes(S.layout.panelTab) ? S.layout.panelTab : tabs.at(-1);
   return id ? Panel.show(id) : openShell();
 }
-const termFrame = (name) => h('iframe', { title: `The terminal of ${roleName(name)}`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true,
-  onload: () => { if (S.terms.has(name) || termsKept().includes(name)) attachTerm(name); } });
+function termFinder(frame) {
+  let asked = {};
+  const find = (by) => frame.contentWindow.termSearch({ ...asked, by, colour: cssHex('color-primary', bar) });
+  const bar = M3.searchField({ placeholder: 'Find', label: 'Find in the terminal', toggles: true, floating: true, onChange: (o) => { asked = o; find(); if (!o.text) bar.found(-1, 0); }, onStep: find,
+    onClose: () => { bar.classList.remove('open'); frame.contentWindow.termSearch({}); frame.contentWindow.termFocus(); } });
+  bar.classList.add('fv-find');
+  frame.finder = { found: bar.found, show: () => { bar.classList.add('open'); bar.input.focus(); bar.input.select(); if (asked.text) find(); } };
+  return h('div', { class: 'fv-float', hidden: true }, bar);
+}
+function termFrame(name) {
+  const frame = h('iframe', { title: `The terminal of ${roleName(name)}`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true,
+    onload: () => { if (S.terms.has(name) || termsKept().includes(name)) attachTerm(name); } });
+  return [frame, termFinder(frame)];
+}
 const termsKept = () => [...new Set([...shellsIn(S.layout), ...shellTabs().map(shellName),
   ...[...document.querySelectorAll('#page-session iframe[data-term]')].map((f) => f.dataset.term).filter(isSession)])];
 
@@ -195,7 +207,7 @@ function syncTerms() {
   if (!S.layout) return;
   shellsClosed();
   const session = watchingSession() && isSession(S.role) ? S.role : null, shown = [session, shellShown(), ...shownShells()].filter(Boolean);
-  if (session && !frameOf(session)) $('#page-session').insertBefore(termFrame(session), sayBox);
+  if (session && !frameOf(session)) sayBox.before(...termFrame(session));
   const want = [...new Set([...shown, ...termsKept()])];
   for (const [name, t] of S.terms) if (t.over && isSession(name) && sessionRow(name).state !== 'stopped' && Date.now() - t.over > 2000) S.terms.delete(name);
   for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
@@ -220,6 +232,8 @@ async function attachTerm(name) {
   w.onTermInput = (d) => api.term.input(name, d);
   w.onTermSize = (cols, rows) => api.term.size(name, cols, rows);
   w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) openWeb(uri); };
+  w.onTermFind = frame.finder.show;
+  w.onTermFound = frame.finder.found;
   if (!(await api.term.open(name, ...w.termSize()))?.ok) { mine.over = Date.now(); paintTerms(); }
 }
 
@@ -230,7 +244,7 @@ function paintTerms() {
   for (const room of ['p-4', 'gap-4']) $('#page-session').classList.toggle(room, !on);
   for (const f of document.querySelectorAll('iframe[data-term]')) {
     const session = !!f.closest('#page-session'), mine = !session || f.dataset.term === S.role;
-    f.hidden = !mine || !live(f.dataset.term) || (session && asking);
+    f.hidden = f.nextElementSibling.hidden = !mine || !live(f.dataset.term) || (session && asking);
     if (session && mine) f.id = 'peek-term'; else f.removeAttribute('id');
   }
   for (const note of document.querySelectorAll('[data-shell-note]')) {

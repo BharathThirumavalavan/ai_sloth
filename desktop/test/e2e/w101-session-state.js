@@ -5,7 +5,7 @@ module.exports = (step, T) => {
   const sf = path.join(fx.hcDir, 'states.json'), sent = path.join(fx.g, 'talk-sent.jsonl'), gj = path.join(fx.g, 'group.json');
   const said = `document.querySelector('#working-text').textContent`, moving = `!document.querySelector('#working-wave').hidden`;
   const button = `document.querySelector('#working-action button')`, word = `document.querySelector('.isl-word')?.textContent`;
-  const why = `document.querySelector('#grp-chats [data-chat="${T.SESSION}"] [data-why]')?.textContent`;
+  const why = `document.querySelector('#grp-chats [data-chat="${T.SESSION}"] [data-mark]')?.dataset.mark`;
   const stop = async () => {
     const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
     delete st[T.SESSION];
@@ -24,7 +24,7 @@ module.exports = (step, T) => {
       await T.shot('w101-stopped');
       cli('import time; time.sleep(1.5); sys.exit("Claude is not signed in.")\n');
       const at = await T.js(`${button}.click(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); return [${said}, ${moving}, !!${button}, ${word}, ${why}]`);
-      assert.deepEqual(at, ['Bringing Build back…', true, false, 'Resuming', 'resuming'], 'the press shows in the next frame, everywhere the same');
+      assert.deepEqual(at, ['Bringing Build back…', true, false, 'Resuming', 'working'], 'the press shows in the next frame, everywhere the same');
       await T.until('the reason stays, with Try again', `/did not start.*not signed in/.test(${said}) && ${button}.textContent.endsWith('Try again')`, 10000);
       await T.shot('w101-failed');
       cli(`import json; p = ${JSON.stringify(sf)}; s = json.load(open(p)); s["${T.SESSION}"] = "idle"; json.dump(s, open(p, "w"))\n`);

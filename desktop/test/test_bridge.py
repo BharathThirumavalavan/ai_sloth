@@ -310,9 +310,9 @@ check("each answered question is saved as activity, pointing at its message",
       [("question", "chat1", "Which one?", "Emails only — texts later", "msg:n1"), ("question", "chat2", "Keep the old server?", "Rejected", "msg:n2")])
 lines = bridge.state("sloth-q", Q)["items"]
 check("an answered question stays in the chat, and the answer beside it says its question once, with no extra line",
-      [(i["type"], i.get("q"), i.get("questions"), i.get("answers")) for i in lines],
-      [("note", 1, None, None), ("note", 2, None, None), ("you", None, None, [{"question": "Which one?", "answer": "Emails only — texts later"}]),
-       ("you", None, None, [{"question": "Keep the old server?", "answer": None}])])
+      [(i["type"], i.get("q"), i.get("questions"), i.get("answers_q"), i.get("answers")) for i in lines],
+      [("note", 1, None, None, None), ("note", 2, None, None, None), ("you", None, None, 1, [{"question": "Which one?", "answer": "Emails only — texts later"}]),
+       ("you", None, None, 2, [{"question": "Keep the old server?", "answer": None}])])
 ASKED_NOTE = {"at": "2026-11-18T10:07:00Z", "from": "chat1", "kind": "question",
               "text": "The link works in emails; one question for you, on the card below.",
               "ask": [{"question": "Which reminders get the link?", "why": "Texts cost per message.",
@@ -524,6 +524,20 @@ check("a report the team wrote takes suggestions, by a short or a full path",
       [bridge.doc_read("sloth-files", F, p).get("report") for p in ("reports/summary.md", (F / "reports/summary.md").as_uri())], [True, True])
 check("a linked file of the folder the team works in is found too, and takes no suggestions",
       (lambda r: (r.get("text"), r.get("report")))(bridge.doc_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", False))
+AWAY, NEAR = D / "away" / "output.txt", D / "away" / "other.txt"
+AWAY.parent.mkdir()
+for f in (AWAY, NEAR):
+    f.write_text("3 passed\n")
+ROWS = (F / "progress.jsonl").read_text() if (F / "progress.jsonl").exists() else None
+with open(F / "progress.jsonl", "a") as f:
+    f.write(json.dumps({"at": "2026-12-28T10:00:00Z", "agent": "chat1/b1", "parent": "chat1", "state": "done", "job": {"output": AWAY.as_posix()}}) + "\n")
+check("the output of a background job opens wherever it is, and nothing beside it does",
+      (bridge.doc_read("sloth-files", F, AWAY.as_posix()).get("text"), "outside" in bridge.doc_read("sloth-files", F, NEAR.as_posix()).get("error", "")), ("3 passed\n", True))
+(F / "progress.jsonl").unlink() if ROWS is None else (F / "progress.jsonl").write_text(ROWS)
+READ = bridge.dropped_read("sloth-files", F, NEAR.as_posix(), raw=True)
+check("a dropped file is saved where it is, its old text kept in the backups, and not over a newer one",
+      (bridge.dropped_save("sloth-files", F, NEAR.as_posix(), "mine\n", READ["hash"])["ok"], NEAR.read_text(), [p.read_text() for p in (D / "backups/sloth-files/dropped").rglob("other.txt")],
+       bridge.dropped_save("sloth-files", F, NEAR.as_posix(), "late\n", READ["hash"]).get("changed")), (True, "mine\n", ["3 passed\n"], True))
 check("a link that leads outside both folders is refused in words", bridge.doc_read("sloth-files", F, "/etc/hostname"),
       {"error": "/etc/hostname is outside this folder, so it is not shown."})
 (W / "pics").mkdir()
@@ -1638,6 +1652,10 @@ check("the inbox group: working while it works, needs you while it waits or has 
       {n: (f["group"], f["checks"]) for n, f in facts.items()},
       {"chat1": ("working", [0, 0]), "chat2": ("needs_you", [0, 0]), "chat3": ("review", [2, 2]), "chat4": ("done", [2, 2]), "chat5": ("review", [0, 0]),
        "chat6": ("needs_you", [0, 0])})
+(GR / "progress.jsonl").write_text(json.dumps({"at": "2026-12-28T10:00:00Z", "agent": "chat6/b1", "parent": "chat6", "state": "working"}) + "\n")
+facts = bridge.session_facts(GR, GR_J, list(GR_SNAP), GR_SNAP, [])
+check("an idle session whose test or script still runs is working, not waiting for you", (facts["chat6"]["group"], facts["chat6"]["behind"], facts["chat1"]["behind"]), ("working", True, False))
+(GR / "progress.jsonl").unlink()
 check("a session's handoff shows in the chat as a handoff card with its doc",
       [{k: i.get(k) for k in ("type", "from", "doc", "label")} for i in bridge.chat_items(
           [{"at": "2026-12-15T09:00:00Z", "from": "chat1", "kind": "handoff", "file": HO, "doc": "chat1", "label": "Plan"}], [], [], None, lambda b, t: b)],

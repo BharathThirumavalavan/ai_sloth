@@ -20,6 +20,12 @@ contextBridge.exposeInMainWorld('sloth', {
   inspector: (what, args) => ipcRenderer.invoke('inspector', what, args || {}),
   pathOf,
   attachFile: (file) => { const src = pathOf(file); return src ? ipcRenderer.invoke('attach:path', src) : null; },
+  dropped: {
+    open: (file) => { const src = pathOf(file); return src ? ipcRenderer.invoke('dropped:open', src) : null; },
+    copy: (file, into, replace) => { const src = pathOf(file); return src ? ipcRenderer.invoke('dropped:copy', src, into, replace) : null; },
+    read: (path, raw) => ipcRenderer.invoke('dropped:read', path, { raw }),
+    save: (path, text, hash, force) => ipcRenderer.invoke('dropped:save', path, { text, hash, force }),
+  },
   attachBytes: (name, bytes) => ipcRenderer.invoke('attach:bytes', name, bytes),
   removeAttachment: (file) => ipcRenderer.invoke('attach:remove', file),
   clipboardImage: () => ipcRenderer.invoke('clipboard:image'),

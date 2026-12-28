@@ -458,12 +458,22 @@ app.whenReady().then(async () => {
 
     await step('search field: a full pill on surface-container-high with no outline; Clear shows only with text and empties it; no toggles unless asked', async () => {
       const r = await js(`const seen = [], f = M3.searchField({ placeholder: 'Search tasks', onChange: (q) => seen.push(q.text) }); document.body.append(f);
-        const clear = f.querySelector('[aria-label="Clear"]'), s = getComputedStyle(f), plain = [clear.hidden, f.querySelectorAll('[aria-pressed]').length];
+        const clear = f.querySelector('[aria-label="Clear"]'), s = getComputedStyle(f.input.parentElement), plain = [clear.hidden, f.querySelectorAll('[aria-pressed]').length], outline = s.outlineStyle;
         f.input.value = 'pla'; f.input.dispatchEvent(new Event('input')); const typed = clear.hidden; clear.click();
         const probe = Object.assign(document.body.appendChild(document.createElement('i')), { className: 'bg-surface-container-high' });
-        const out = [plain, typed, clear.hidden, f.input.value, seen, parseFloat(s.borderRadius) >= f.offsetHeight / 2, s.borderStyle, s.outlineStyle, __rgb(s.backgroundColor) === __rgb(getComputedStyle(probe).backgroundColor), f.querySelector('.icon').textContent];
+        const out = [plain, typed, clear.hidden, f.input.value, seen, parseFloat(s.borderRadius) >= f.offsetHeight / 2, s.borderStyle, outline, __rgb(s.backgroundColor) === __rgb(getComputedStyle(probe).backgroundColor), f.querySelector('.icon').textContent];
         f.remove(); probe.remove(); return out`);
       assert.deepEqual(r, [[true, 0], false, true, '', ['pla', ''], true, 'none', 'none', true, 'search']);
+    });
+
+    await step('search field with steps, Replace and Close: the count, what is off with no match, Enter, Esc, and Replace hidden where nothing can be changed', async () => {
+      const r = await js(`const calls = [], f = M3.searchField({ toggles: true, onStep: (by) => calls.push(by), onClose: (esc) => calls.push(esc ? 'esc' : 'close'), replace: { onReplace: (all) => calls.push(all ? 'all' : 'one') } }); document.body.append(f);
+        const press = (el, key, more) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more })), off = () => [...f.querySelectorAll('button:disabled')].map((b) => b.textContent), count = () => f.querySelector('[data-count]').textContent;
+        f.set({ text: 'retry' }); f.found(1, 3); const some = [count(), off()]; f.found(-1, 0); const none = [count(), off()]; f.found(0, 3);
+        press(f.input, 'Enter'); press(f.input, 'Enter', { shiftKey: true }); f.querySelector('[aria-label="Replace"]').click(); const open = document.activeElement === f.replacing;
+        press(f.replacing, 'Enter'); [...f.querySelectorAll('button')].find((b) => b.textContent === 'All').click(); press(f.replacing, 'Escape');
+        f.canReplace(false); const locked = [f.querySelector('[aria-label="Replace"]').hidden, f.replacing.parentElement.hidden]; f.remove(); return [some, none, open, calls, locked]`);
+      assert.deepEqual(r, [['2 of 3', []], ['No results', ['arrow_upward', 'arrow_downward', 'Replace', 'All']], true, [1, -1, 'one', 'all', 'esc'], [true, true]]);
     });
 
     await step('lint rules: a row shows the rule, its language chip and linter rule; the proposal card reaches onApprove and onReject', async () => {

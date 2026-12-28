@@ -449,6 +449,22 @@ check("the first rows are the full list's first rows", START["entries"], filetre
 check("a short folder comes whole, with no count", filetree.first_entries(ROOT), {"entries": filetree.entries(ROOT)})
 refused("the first rows of a folder outside", lambda: filetree.first_entries(ROOT, ".."), ".. is outside this folder, so it is not shown.")
 
+IN, FROM, KEPT = D / "copy-in", D / "from", D / "copy-backups"
+for path, data in ((IN / "docs" / "note.md", "old\n"), (FROM / "note.md", "new\n"), (FROM / "set" / "deep" / "one.txt", "1\n"), (FROM / "id_rsa", "FAKE")):
+    put(path, data)
+check("a dropped file and a dropped folder are copied into the folder they were dropped on, and stay where they were",
+      (filetree.copy_in(IN, FROM / "note.md", "", KEPT)["path"], filetree.copy_in(IN, FROM / "set", "docs", KEPT)["path"],
+       (IN / "note.md").read_text(), (IN / "docs/set/deep/one.txt").read_text(), (FROM / "note.md").is_file()), ("note.md", "docs/set", "new\n", "1\n", True))
+refused("a file of the same name is not replaced unasked", lambda: filetree.copy_in(IN, FROM / "note.md", "docs", KEPT), "docs/note.md is already there.")
+check("and is still the old one", (IN / "docs/note.md").read_text(), "old\n")
+filetree.copy_in(IN, FROM / "note.md", "docs", KEPT, replace=True)
+check("replaced when asked, the old one kept in the backups, nothing half-made left behind",
+      ((IN / "docs/note.md").read_text(), [p.read_text() for p in KEPT.rglob("note.md")], [p.name for p in IN.rglob(".copying-*")]), ("new\n", ["old\n"], []))
+refused("a folder is never replaced", lambda: filetree.copy_in(IN, FROM / "set", "docs", KEPT, replace=True), "docs/set is already there.")
+refused("a folder does not go into itself", lambda: filetree.copy_in(FROM, FROM / "set", "set/deep", KEPT), "set cannot be copied into itself.")
+refused("a file dropped on its own folder is left alone", lambda: filetree.copy_in(FROM, FROM / "note.md", "", KEPT, replace=True), "note.md is already there.")
+refused("nothing is copied outside the task's folder", lambda: filetree.copy_in(IN, FROM / "note.md", "..", KEPT), ".. is outside this folder, so it is not shown.")
+
 portable.remove(D)
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
