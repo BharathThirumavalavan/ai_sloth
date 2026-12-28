@@ -1,34 +1,38 @@
 'use strict';
 
-const SR = { q: '', rep: '', case: false, word: false, regex: false, include: '', exclude: '', replacing: false, at: null, res: null, folded: {}, gone: new Set(),
+const SR = { q: '', rep: '', case: false, word: false, regex: false, names: false, include: '', exclude: '', replacing: false, at: null, res: null, folded: {}, gone: new Set(),
   timer: 0, asked: 0, editors: new Set() };
+
+const namesChip = (field, run) => M3.tooltip(withId(M3.filterChip({ label: 'Filter files', size: 'medium', onChange: (on) => {
+  SR.names = on;
+  field.canReplace(!on);
+  run(true);
+} }), null, { class: 'sr-names' }), 'Search the names of files instead of the text in them');
 
 function searchPanel() {
   const panel = $('#search-panel');
-  const input = (cls, label) => h('input', { class: `sr-in ${cls} m-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none`, type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': label });
-  const box = (label, ...kids) => h('label', { class: 'flex h-8 shrink-0 items-center gap-2 rounded-medium bg-surface-container-high px-3 text-label-medium text-on-surface-variant outline-primary focus-within:outline-2' }, label, ...kids);
+  const box = (icon, words, cls) => { const f = M3.searchField({ icon, placeholder: words, mono: true }); f.input.classList.add('sr-in', cls); return f; };
   const run = (now) => { SR.gone.clear(); clearTimeout(SR.timer); SR.timer = setTimeout(runSearch, now ? 0 : 300); };
-  const field = M3.searchField({ onChange: ({ text, matchCase, wholeWord, regex }) => {
+  const field = SR.field = M3.searchField({ toggles: true, onChange: ({ text, matchCase, wholeWord, regex }) => {
     const typed = text !== SR.q;
     Object.assign(SR, { q: text, case: matchCase, word: wholeWord, regex });
     run(!typed);
-  } });
+  }, replace: { one: false, allLabel: 'Replace all', onReplace: () => replaceAll(), onOpen: (on) => { SR.replacing = on; paintResults(); } } });
   field.input.classList.add('sr-in', 'sr-q');
-  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('button')[i].dataset.opt = opt; });
-  const twist = withId(M3.iconButton({ icon: 'find_replace', label: 'Toggle Replace', variant: 'quiet', toggle: true }), null, { class: 'sr-twist', 'aria-expanded': 'false' });
-  field.append(twist);
-  const all = withId(M3.iconButton({ icon: 'done_all', label: 'Replace All', disabled: true }), null, { class: 'sr-all' });
-  const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-1', hidden: '' });
+  field.replacing.classList.add('sr-in', 'sr-rep');
+  field.replacing.nextElementSibling.classList.add('sr-all');
+  field.replacing.parentElement.classList.add('sr-rep-row');
+  field.querySelector('[aria-label="Replace"]').classList.add('sr-twist');
+  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('[aria-pressed]')[i].dataset.opt = opt; });
   const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
-  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')));
-  const more = withId(M3.iconButton({ icon: 'more_horiz', label: 'Toggle Search Details', variant: 'quiet', toggle: true, selected: !!prefs.searchDetails,
-    onClick: () => { prefs.searchDetails = !prefs.searchDetails; savePrefs(); details.hidden = !prefs.searchDetails; more.setAttribute('aria-expanded', String(!!prefs.searchDetails)); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
-  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, replaceRow,
-    h('div', { class: 'flex justify-end' }, more), details,
-    h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
-      h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));
+  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('folder', 'Files to include', 'sr-inc'), box('folder_off', 'Files to exclude', 'sr-exc'));
+  const more = withId(M3.filterChip({ label: 'Include or exclude', selected: !!prefs.searchDetails, size: 'medium',
+    onChange: (on) => { more.setAttribute('aria-expanded', String(on)); details.hidden = !on; prefs.searchDetails = on; savePrefs(); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
+  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, h('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1 px-1' }, more, namesChip(field, run)), details,
+    h('div', { class: 'sr-message flex min-h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
+      h('span', { class: 'sr-said min-w-0 whitespace-normal', role: 'status' }), h('span', { class: 'flex-1' }), open));
   const results = h('div', { class: 'sr-results m-0', 'data-loads': 'results' });
-  $('#side-head').append(h('span', { class: 'part-tools', 'data-part': 'search' }, Panes.tool('results', 'add')));
+  $('#side-head').append(sideBar('Search', [Panes.tool('results', null, 32)], 'search'));
   Panes.reloads('results', runSearch);
   panel.replaceChildren(head, Tree.mount(results, { below: () => head.getBoundingClientRect().bottom }));
   panel.addEventListener('input', (e) => {
@@ -43,8 +47,6 @@ function searchPanel() {
   });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (b === twist) { SR.replacing = !SR.replacing; b.setAttribute('aria-expanded', String(SR.replacing)); replaceRow.hidden = !SR.replacing; return paintResults(); }
-    if (b === all) return replaceAll();
     if (b === open) return openResults();
     const act = e.target.closest('[data-act]');
     if (act) {
@@ -54,6 +56,7 @@ function searchPanel() {
       return act.dataset.act === 'file' ? replaceIn(path) : replaceIn(path, Number(line), Number(start));
     }
     const file = e.target.closest('.sr-file');
+    if (file && SR.res.names) return openFile(file.dataset.path);
     if (file) { SR.folded[file.dataset.path] = !SR.folded[file.dataset.path]; return paintResults(); }
     const hit = e.target.closest('.sr-hit');
     if (!hit) return null;
@@ -74,10 +77,14 @@ function focusSearch() {
 async function runSearch() {
   const asked = ++SR.asked;
   if (!SR.q) { SR.res = null; return paintResults(); }
-  $('#search-panel .sr-said').textContent = 'Searching…';
-  const r = await api.call('search', { query: SR.q, regex: SR.regex, case: SR.case, word: SR.word, include: SR.include, exclude: SR.exclude });
+  $('#search-panel .sr-said').textContent = '';
+  $('#search-panel .sr-open').hidden = true;
+  const { names } = SR;
+  const answer = api.call('search', { query: SR.q, regex: SR.regex, case: SR.case, word: SR.word, include: SR.include, exclude: SR.exclude, names });
+  SR.field.busyWhile(Promise.all([answer, new Promise((done) => setTimeout(done, 400))]));
+  const r = await answer;
   if (asked !== SR.asked) return null;
-  SR.res = r;
+  SR.res = { ...r, names };
   return paintResults();
 }
 
@@ -97,13 +104,17 @@ function shown() {
   const files = (SR.res?.results || []).filter((f) => !SR.gone.has(f.path)).map((f) => ({ ...f, matches: f.matches.filter((m) => !SR.gone.has(hitKey(f.path, m))) })).filter((f) => f.matches.length);
   return { files, count: files.reduce((n, f) => n + hits(f), 0) };
 }
-const resultsSaid = (r, { files, count }) => (count ? `${plural(count, 'result')} in ${plural(files.length, 'file')}${r.truncated ? ' (the first ones only)' : ''}` : 'No results found.');
+function resultsSaid(r, { files, count }) {
+  if (!count) return r.unfinished ? 'Nothing found, stopped after 10 seconds' : 'No results found.';
+  const found = r.names ? plural(files.length, 'file') : `${plural(count, 'result')} in ${plural(files.length, 'file')}`;
+  return `${found}${r.truncated ? ' (the first ones only)' : r.unfinished ? ', stopped after 10 seconds' : ''}`;
+}
 
 const WORD_SEPARATORS = '`~!@#$%^&*()-=+[{]}\\|;:\'",.<>/?';
 function markMatches(ed) {
   const model = ed.getModel(), path = model?.uri.path.slice(1);
   let found = [];
-  if (SR.q && SR.res?.results?.some((f) => f.path === path)) {
+  if (SR.q && !SR.res?.names && SR.res?.results?.some((f) => f.path === path)) {
     try { found = model.findMatches(SR.q, false, SR.regex, SR.case, SR.word ? WORD_SEPARATORS : null, false); } catch {}
   }
   ed.searchMarks ??= ed.createDecorationsCollection();
@@ -120,18 +131,18 @@ function paintResults() {
   if (SR.editors.size) Tabs.paint();
   for (const g of G.values()) if (g.code) markMatches(g.code);
   message.hidden = !r || !!r.error;
-  $('#search-panel .sr-open').hidden = !now.count;
+  $('#search-panel .sr-open').hidden = !now.count || r.names;
   Panes.said('results', r?.error);
   if (!r || r.error) { said.textContent = ''; list.replaceChildren(); return; }
   said.textContent = resultsSaid(r, now);
   const acts = (...kids) => h('span', { class: 'sr-acts hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, kids);
   list.replaceChildren(...now.files.map((f) => {
-    const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), open = !SR.folded[f.path];
+    const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), open = r.names ? null : !SR.folded[f.path];
     return h('div', { class: 'sr-group' },
       Tree.row(h('div', { class: 'sr-file group/row text-on-surface', role: 'button', tabindex: 0, 'data-path': f.path, title: f.path },
-        Files.iconFor(name), h('span', { class: 'sr-name whitespace-nowrap text-label-large-emphasized', text: name }), h('span', { class: 'sr-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
+        Files.iconFor(name), h('span', { class: 'sr-name whitespace-nowrap text-label-large-emphasized' }, r.names ? hitLine(f.matches[0]) : name), h('span', { class: 'sr-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
         acts(SR.replacing && tool('find_replace', 'Replace All in this file', { 'data-act': 'file', 'data-path': f.path }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path })),
-        withId(M3.countBadge({ count: hits(f), role: 'neutral', label: plural(hits(f), 'result') }), null, { class: 'sr-count' })), 0, open),
+        !r.names && withId(M3.countBadge({ count: hits(f), role: 'neutral', label: plural(hits(f), 'result') }), null, { class: 'sr-count' })), 0, open, !r.names),
       open && Tree.kids(h('div', {}, f.matches.map((m) => {
         const start = (m.start || 0) + m.ranges[0][0], current = SR.at === `${f.path}:${m.line}`;
         return Tree.row(h('div', { class: `sr-hit group/row text-on-surface-variant current:bg-primary-container current:text-on-primary-container${current ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },

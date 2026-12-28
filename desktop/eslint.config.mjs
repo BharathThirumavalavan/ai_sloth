@@ -9,12 +9,12 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ['renderer/**/*.js'],
+    files: ['renderer/**/*.js', 'inspector/card.js', 'inspector/page.js', 'inspector/tour/panel.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.browser } },
     rules: { 'no-undef': 'off', 'no-unused-vars': ['error', { vars: 'local' }] },
   },
   {
-    files: ['*.js', 'tools/**/*.js', 'test/**/*.js'],
+    files: ['*.js', 'tools/**/*.js', 'test/**/*.js', 'inspector/window.js', 'inspector/tour/!(panel).js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node } },
   },
   {

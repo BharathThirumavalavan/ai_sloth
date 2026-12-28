@@ -1,0 +1,3 @@
+.isl-dock[hidden], .isl-dock [hidden] { display: none; }
+#chat-col:has(> .isl-dock:not([hidden])) #chat-box::before { content: ''; position: absolute; z-index: 5; top: 0; left: 0; right: 8px; height: 28px; pointer-events: none;
+  background: linear-gradient(var(--screen), transparent); }

@@ -33,9 +33,17 @@ module.exports = (step, T) => {
     await T.until('the panel closed', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
   });
 
-  step('W51 a plain status message stays in the status line only; rail counts are flat Material red with white numbers', async () => {
+  step('W51 a plain status message stays in the status line only, an error also goes to the notification panel; rail counts are flat Material red with white numbers', async () => {
     await T.js(`status('Saved.', 'ok'); return 1`);
     assert.doesNotMatch(await T.js(`return document.querySelector('#sb-messages').getAttribute('aria-label')`), /unread/, 'not in the bell');
+    await T.js(`status('../desktop/README.md can\\'t be opened: it is not a file in this task\\'s folders', 'bad'); return 1`);
+    assert.match(await T.js(`return document.querySelector('#sb-messages').getAttribute('aria-label')`), /1 unread/, 'an error also goes to the bell');
+    await press('#sb-messages', 'the bell');
+    await T.until('the error in the panel, word for word', `document.querySelector('[aria-label="Notifications"][role=region]')?.textContent.includes("README.md can't be opened: it is not a file in this task's folders")`);
+    await T.shot('w51-error-in-panel');
+    await press('#sb-messages', 'the bell again');
+    await T.until('the panel closed', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
+    await T.js(`status(''); return 1`);
     assert.deepEqual(await T.js(`railBadge('scm', M3.countBadge({ count: 9, role: 'attention', label: '9 changes' })); const c = getComputedStyle(document.querySelector('#activity [data-badge="scm"] > span')); return [c.backgroundColor, c.color]`), ['rgb(211, 47, 47)', 'rgb(255, 255, 255)']);
   });
 
@@ -48,21 +56,9 @@ module.exports = (step, T) => {
     await T.js('Panel.toggle(false)');
   });
 
-  step('W51 a very long coordinator message is cut with a Trimmed note; Show all opens the rest', async () => {
-    await T.js(`go('chat'); const el = buildItem({ type: 'said', at: new Date().toISOString(), text: Array.from({ length: 80 }, (_, i) => 'Line ' + (i + 1)).join('\\n\\n') }).el; el.id = 'w51-long'; $('#items').append(el); el.scrollIntoView({ block: 'end' }); return 1`);
-    await T.until('the Trimmed note', `!document.querySelector('#w51-long .trim-foot').hidden`);
-    const cut = await T.js(`const b = document.querySelector('#w51-long .note-body'); return b.scrollHeight > b.clientHeight`);
-    assert.equal(cut, true, 'the body is cut');
-    await T.js(`document.querySelector('#w51-long .trim-foot').scrollIntoView({ block: 'center' }); return 1`);
-    await T.shot('w51-trimmed');
-    await press('#w51-long .trim-foot button', 'Show all');
-    await T.until('the whole message', `!document.querySelector('#w51-long .note-body').classList.contains('trimmed') && document.querySelector('#w51-long .trim-foot button').textContent === 'Show less'`);
-    await T.js(`document.querySelector('#w51-long').remove(); return 1`);
-  });
-
   step('W51 a rebase stopped on a conflict: Merge Changes lists the file marked !, the box holds the replayed commit\'s message, the button says Continue', async () => {
     const { execFileSync } = require('node:child_process');
-    const git = (...a) => execFileSync('git', ['-C', T.fx.repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const git = (...a) => execFileSync('git', ['-C', T.fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const base = git('branch', '--show-current'), file = T.path.join(T.fx.repo, 'w51-clash.txt');
     git('stash', '--include-untracked');
     try {
@@ -75,7 +71,7 @@ module.exports = (step, T) => {
       await T.js('return Scm.refresh()');
       const group = `[...document.querySelectorAll('#grp-changes .scm-part')].map((s) => s.textContent).join('|')`;
       await T.until('Merge Changes with the file', `${group}.includes('Merge Changes') && [...document.querySelectorAll('#grp-changes .scm-file[data-letter="C"] .scm-letter')].some((l) => l.textContent === '!')`, 10000);
-      assert.deepEqual(await T.js(`return [document.querySelector('#scm-message').value, document.querySelector('#scm-commit-button').textContent.trim()]`), ['Side takes its own line', 'checkContinue']);
+      assert.deepEqual(await T.js(`return [document.querySelector('#scm-message').value, document.querySelector('#scm-commit-button').getAttribute('aria-label')]`), ['Side takes its own line', 'Continue']);
       await T.shot('w51-rebase');
     } finally {
       try { git('rebase', '--abort'); } catch { /* none left */ }

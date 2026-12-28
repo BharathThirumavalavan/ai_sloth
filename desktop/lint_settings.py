@@ -5,6 +5,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+import cards
 import db
 import lint_run
 from lint_adapter import (CHECK, LINT_HOME, builtin_saved, folder, framework_of, ignores_of, load_yours, remove_ignore,
@@ -53,21 +54,22 @@ def generated(framework: str, yours: dict) -> str:
 
 def save_yours(framework: str, yours: dict) -> None:
     folder(framework).mkdir(parents=True, exist_ok=True)
-    (folder(framework) / "yours.json").write_text(json.dumps(yours, indent=2) + "\n")
+    (folder(framework) / "yours.json").write_text(json.dumps(yours, indent=2) + "\n", encoding="utf-8", newline="\n")
     if framework == "react":
-        runs_file(framework).write_text(generated(framework, yours))
+        runs_file(framework).write_text(generated(framework, yours), encoding="utf-8", newline="\n")
 
 
 def has_ruff(repo: Path) -> bool:
     pyproject = repo / "pyproject.toml"
     if (repo / "ruff.toml").exists():
         return True
-    return pyproject.exists() and "ruff" in tomllib.loads(pyproject.read_text()).get("tool", {})
+    return pyproject.exists() and "ruff" in tomllib.loads(pyproject.read_text(encoding="utf-8")).get("tool", {})
 
 
 def repository_lint(repo: Path, framework: str) -> str | None:
     if framework == "react":
-        return "npm run lint" if "lint" in json.loads((repo / "package.json").read_text()).get("scripts", {}) else None
+        package = json.loads((repo / "package.json").read_text(encoding="utf-8"))
+        return "npm run lint" if "lint" in package.get("scripts", {}) else None
     if framework == "python":
         return "ruff check --output-format json" if has_ruff(repo) else None
     return None
@@ -104,7 +106,7 @@ def eslint_rules(yours: dict) -> tuple:
     if not runs_file("react").exists():
         save_yours("react", yours)
     out = subprocess.run([NODE, "--input-type=module", "-e", READ_RULES, runs_file("react").as_uri()],
-                         capture_output=True, text=True, cwd=folder("react"), timeout=TIMEOUT, check=False)
+                         capture_output=True, encoding="utf-8", cwd=folder("react"), timeout=TIMEOUT, check=False)
     if out.returncode != 0:
         return [], f"The rules file could not be read: {out.stderr.strip()[-300:]}"
     rules = {n: SAID_LEVEL.get(v[0] if isinstance(v, list) else v, "error") for n, v in json.loads(out.stdout).items()}
@@ -114,7 +116,7 @@ def eslint_rules(yours: dict) -> tuple:
 
 def ruff_rules(yours: dict) -> list:
     path = rules_file("python", yours)
-    data = tomllib.loads(path.read_text()) if path.exists() else {}
+    data = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     tool = data.get("tool", {}).get("ruff", {}) if path.name == "pyproject.toml" else data
     chosen = tool.get("lint", {}).get("select") or tool.get("select") or list(RUFF_DEFAULT)
     return [{"name": n, "level": "error", "source": "ruff", "on": n not in yours["off"]}
@@ -123,9 +125,9 @@ def ruff_rules(yours: dict) -> list:
 
 def repository_row(g: Path, repo: Path, saved: dict) -> dict:
     framework = framework_of(repo)
-    return {"name": repo.name, "path": str(repo), "framework": framework, "builtin_on": saved.get(repo_key(repo), True),
+    return {"name": repo.name, "path": repo.as_posix(), "framework": framework, "builtin_on": saved.get(repo_key(repo), True),
             "repo_command": repository_lint(repo, framework), "last": last_results(g, repo.name),
-            "ignores": ignores_shown(repo)}
+            "ignores": ignores_shown(repo), "missing": cards.load(Path(g) / lint_run.MISSING, {}).get(repo.name, [])}
 
 
 def ignores_shown(repo: Path) -> list:
@@ -140,8 +142,8 @@ def lint_settings(task: str, g: Path) -> dict:
         mine = load_yours(framework)
         rules, problem = eslint_rules(mine) if framework == "react" else (ruff_rules(mine), "")
         said += [problem] if problem else []
-        yours[framework] = {"rules_file": str(rules_file(framework, mine)), "runs_file": str(runs_file(framework)),
-                            "rules": rules}
+        yours[framework] = {"rules_file": rules_file(framework, mine).as_posix(),
+                            "runs_file": runs_file(framework).as_posix(), "rules": rules}
     status = " ".join(said) or f"{len(repos)} repositories in this task."
     return {"ok": True, "status": status, "repos": [{**r, "yours": yours.get(r["framework"])} for r in repos]}
 
@@ -152,7 +154,7 @@ def lint_builtin_switch(task: str, g: Path, repository: str = "", on: bool = Tru
         return {"ok": False, "status": f"No task repository is called {repository}."}
     saved = {**builtin_saved(), repo_key(repo): bool(on)}
     LINT_HOME.mkdir(parents=True, exist_ok=True)
-    (LINT_HOME / "builtin.json").write_text(json.dumps(saved, indent=2) + "\n")
+    (LINT_HOME / "builtin.json").write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8", newline="\n")
     return {"ok": True, "status": f"Built-in rules are {'on' if on else 'off'} for {repository}."}
 
 
@@ -189,9 +191,10 @@ def lint_choose_file(task: str, g: Path, framework: str = "", file: str = "") ->
 
 
 def run_tool(args: list, cwd: Path) -> tuple:
-    if not shutil.which(args[0]):
+    program = shutil.which(args[0])
+    if not program:
         return False, f"{args[0]} is not on this computer."
-    out = subprocess.run(args, capture_output=True, text=True, cwd=cwd, timeout=TIMEOUT, check=False)
+    out = subprocess.run([program, *args[1:]], capture_output=True, encoding="utf-8", errors="replace", cwd=cwd, timeout=TIMEOUT, check=False)
     return out.returncode == 0, (out.stderr or out.stdout).strip()[-300:]
 
 

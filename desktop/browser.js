@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const nodeNet = require('node:net');
 const errors = require('./errors');
+const { WINDOWS, browserAddress } = require('./systems');
 
 const KEPT = 200;
 const TEXT_MAX = 20000;
@@ -72,7 +73,7 @@ async function read(wc, target) {
 
 async function screenshot(task, folder) {
   const image = await task.win.webContents.capturePage();
-  const name = path.join('evidence', `browser-${new Date().toISOString().replace(/[:.]/g, '-')}.png`);
+  const name = `evidence/browser-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
   fs.mkdirSync(path.join(folder, 'evidence'), { recursive: true });
   fs.writeFileSync(path.join(folder, name), image.toPNG());
   return `Saved the screenshot as ${name}.`;
@@ -99,9 +100,10 @@ function answer(task, folder, sock, line) {
 }
 
 function serve(folder) {
-  const where = path.join(folder, 'browser.sock');
+  // Sessions know the task by its real folder, and on Windows the address is made from that path.
+  const where = browserAddress(WINDOWS ? fs.realpathSync.native(folder) : folder), clear = () => WINDOWS || fs.rmSync(where, { force: true });
   const task = { name: path.basename(folder), win: null, console: [], network: [] };
-  fs.rmSync(where, { force: true });
+  clear();
   const server = nodeNet.createServer((sock) => {
     let buf = '';
     sock.setEncoding('utf8');
@@ -114,7 +116,7 @@ function serve(folder) {
   });
   server.on('error', (e) => errors.record('browser', e));
   server.listen(where);
-  return { close: () => { server.close(); fs.rmSync(where, { force: true }); if (task.win) task.win.destroy(); } };
+  return { close: () => { server.close(); clear(); if (task.win) task.win.destroy(); } };
 }
 
 module.exports = { serve, isWeb, act };

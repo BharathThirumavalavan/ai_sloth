@@ -1,8 +1,5 @@
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
-  const { execFileSync } = require('node:child_process');
-  const SKILL = path.join(__dirname, '..', '..', '..', 'skill', 'scripts');
-  const py = (code) => execFileSync('python3', ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(SKILL)})\n${code}`], { env: { ...process.env, SHARED_SPACE_ROOT: fx.root }, encoding: 'utf8' }).trim();
   const ok = (r) => { assert.ok(!r.error, r.text); return r.text; };
 
   step('w33 list_messages gives the agent the chat\'s messages by the ids the chat shows, the user\'s lines among them', async () => {
@@ -11,34 +8,21 @@ module.exports = (step, T) => {
     await T.js(`go('chat')`);
     await T.until('the chat\'s messages carry ids', `document.querySelectorAll('#items [data-msg]').length >= 4`, 15000);
     const shown = await T.js(`return [...document.querySelectorAll('#items [data-msg]')].map((m) => m.dataset.msg)`);
-    const listed = JSON.parse(ok(tool('coordinator', 'list_messages', { limit: 100 })));
+    const listed = JSON.parse(ok(tool(T.SESSION, 'list_messages', { limit: 100 })));
     assert.deepEqual(listed.map((m) => m.id).filter((id) => /^[un]\d+$/.test(id)).sort(), shown.filter((id) => /^[un]\d+$/.test(id)).sort(), 'the same ids');
     const u1 = listed.find((m) => m.id === 'u1');
     assert.deepEqual([u1.author, u1.text], ['user', 'yes'], 'the user\'s first line is u1, as the chat shows it');
     assert.equal(await T.js(`return document.querySelector('#items [data-msg="u1"]').textContent.includes('yes')`), true);
   });
 
-  step('w33 progress_board lists a background agent with who started it, as the window\'s board does; set_reminder takes background agents only', async () => {
-    ok(tool('builder', 'progress_update', { agent: 'builder/w33-check', working_on: 'Checking the crews', progress: 20 }));
-    const board = JSON.parse(ok(tool('coordinator', 'progress_board', {}))).board;
-    const row = board.find((b) => b.agent === 'builder/w33-check');
+  step('w33 progress_board lists a background agent with who started it; set_reminder takes background agents only', async () => {
+    const S1 = T.SESSION;
+    ok(tool(S1, 'progress_update', { agent: `${S1}/w33-check`, working_on: 'Checking the crews', progress: 20 }));
+    const board = JSON.parse(ok(tool(S1, 'progress_board', {}))).board;
+    const row = board.find((b) => b.agent === `${S1}/w33-check`);
     assert.ok(row && row.working_on === 'Checking the crews', JSON.stringify(board));
-    await T.until('the window\'s board knows it, under the builder', `(S.team?.board || []).some((r) => r.parent === 'builder' && r.agent === 'builder/w33-check')`, 15000);
-    assert.match(ok(tool('builder', 'set_reminder', { agent: 'builder/w33-check', every_minutes: 5 })), /reminded every 5 min/);
-    const onSession = tool('builder', 'set_reminder', { agent: 'builder', every_minutes: 5 });
+    assert.match(ok(tool(S1, 'set_reminder', { agent: `${S1}/w33-check`, every_minutes: 5 })), /reminded every 5 min/);
+    const onSession = tool(S1, 'set_reminder', { agent: S1, every_minutes: 5 });
     assert.ok(onSession.error, `a session itself is never reminded: ${onSession.text}`);
-  });
-
-  step('w33 stage_status says the engine\'s stage; sign_stage signs it; the stage card in the chat says the agent signed', async () => {
-    py(`import stages\nstages.start(${JSON.stringify(fx.g)})`);
-    try {
-      assert.match(ok(tool('coordinator', 'stage_status', {})), /Stage 1 of 9: Gaps and dependencies; agent sign-off: not yet/);
-      const wrong = tool('coordinator', 'sign_stage', { stage: 4, what: 'checked' });
-      assert.ok(wrong.error, `only the stage the task is at is signed: ${wrong.text}`);
-      ok(tool('coordinator', 'sign_stage', { stage: 1, what: 'The open questions are answered' }));
-      assert.match(ok(tool('coordinator', 'stage_status', {})), /agent sign-off: yes/);
-      await T.js(`go('chat')`);
-      await T.until('the stage card says the agent signed', `[...document.querySelectorAll('#items .plan-item span')].some((s) => /^(check)?Agent:\\s*Signed$/.test(s.textContent.trim()))`, 15000);
-    } finally { fs.rmSync(path.join(fx.g, 'stage.json'), { force: true }); }
   });
 };

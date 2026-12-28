@@ -1,13 +1,17 @@
 const ImportSettings = (() => {
-  const GROUPS = [['skills', 'Skills'], ['subagents', 'Subagents'], ['servers', 'Tool servers'], ['hooks', 'Hooks']];
+  const GROUPS = [['skills', 'Skills'], ['subagents', 'Subagents'], ['commands', 'Commands'], ['instructions', 'Instructions'], ['servers', 'Tool servers'], ['hooks', 'Hooks'], ['never', 'Never allow']];
   const STATE_BADGE = { new: ['info', 'New'], changed: ['info', 'Changed'], imported: ['neutral', 'Imported'] };
-  const IS = { groups: null, host: null, picked: new Set(), results: new Map(), done: null, later: 0, running: false };
+  const IS = { groups: null, host: null, picked: new Set(), results: new Map(), done: null, later: 0, running: false, file: null, fault: '' };
+  const ASK = 'Show me what I can bring over from my own Claude.';
   const keyOf = (item) => `${item.group}/${item.name}`;
   const badge = (role, label) => M3.statusBadge({ role, label, icon: null, small: true });
 
-  async function load() {
-    const r = await api.call('import_list', {});
+  async function load(fromFile = false) {
+    const r = await api.call(fromFile ? 'setup_file_list' : 'import_list', {});
+    if (fromFile && !r?.ok) { if (r?.status || r?.error) status(r.status || r.error, 'bad'); return; }
+    IS.file = fromFile ? r.file : null;
     IS.groups = r?.ok && r.groups ? r.groups : null;
+    IS.fault = IS.groups ? '' : r?.status || r?.error || 'This device could not be read';
     IS.picked.clear();
     IS.results.clear();
     paint();
@@ -16,7 +20,7 @@ const ImportSettings = (() => {
   async function run(items) {
     IS.running = true;
     paint();
-    const r = await api.call('import_run', { items: items.map(({ group, name }) => ({ group, name })) });
+    const r = await api.call(IS.file ? 'setup_file_run' : 'import_run', { ...(IS.file && { file: IS.file }), items: items.map(({ group, name }) => ({ group, name })) });
     IS.running = false;
     status(r?.status || r?.error || 'No answer', r?.ok ? 'ok' : 'bad');
     for (const one of r?.items || []) {
@@ -33,7 +37,7 @@ const ImportSettings = (() => {
 
   function addSecret(name) {
     showSideTab('notes');
-    if (S.secretFor !== name) openSecretForm(name);
+    openSecretForm(S.secretList?.find((s) => s.name === name) ?? { name, missing: true });
   }
 
   async function restartAll() {
@@ -86,12 +90,23 @@ const ImportSettings = (() => {
     return h('section', { class: 'flex flex-col gap-1', 'data-import-group': id }, M3.header({ title, size: 'small', actions: [count] }),
       h('div', { class: 'st-list' }, items.length ? h('label', { class: 'st-row static', 'data-import-all': '' }, all, h('span', { class: 'flex-1', text: 'Select all' })) : null,
         ...rows.map((r) => r.row),
-        items.length ? null : h('div', { class: 'st-row static' }, h('span', { class: 'st-dim', text: `No ${title.toLowerCase()} on this device` }))));
+        items.length ? null : h('div', { class: 'st-row static' }, h('span', { class: 'st-dim', text: `No ${title.toLowerCase()} on this computer` }))));
+  }
+
+  const fileName = () => IS.file.split(/[\\/]/).pop();
+  function sourceRow() {
+    const pick = async (id) => { await load(id === 'file'); paint(); };
+    const which = M3.connectedGroup({ label: 'Where to import from', selected: IS.file ? 'file' : 'device', onChange: pick,
+      options: [{ id: 'device', label: 'Claude Code on this computer' }, { id: 'file', label: 'A saved setup file' }] });
+    const other = IS.file ? withId(M3.button({ label: 'Choose another file', icon: 'folder_open', variant: 'text', size: 32, onClick: () => load(true) }), null, { 'data-import-file': '' })
+      : withId(M3.button({ label: 'Import with a chat', icon: 'forum', variant: 'text', size: 32, onClick: () => AdditionRows.addWithChat(ASK) }), null, { 'data-import-chat': '' });
+    return h('div', { class: 'flex flex-col gap-2', 'data-import-source': '' }, h('div', { class: 'flex flex-wrap items-center justify-between gap-2' }, which, other),
+      h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', text: IS.file ? `What is in ${fileName()}, a .zip that Export saved` : 'What your own Claude Code has on this computer' }));
   }
 
   function paint() {
     if (!IS.host?.isConnected) return;
-    if (!IS.groups) return IS.host.replaceChildren(h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', 'data-import-empty': '', text: 'Import is not available yet' }));
+    if (!IS.groups) return IS.host.replaceChildren(sourceRow(), h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', 'data-import-empty': '', text: IS.fault || 'Reading what this device has' }));
     const go = M3.button({ label: 'Pick items', variant: 'filled', size: 40, disabled: true, onClick: () => run(GROUPS.flatMap(([id]) => (IS.groups[id] || []).filter((item) => IS.picked.has(keyOf(item))))) });
     const sync = () => {
       const n = IS.picked.size;
@@ -99,14 +114,14 @@ const ImportSettings = (() => {
       go.setLabel(n ? `Import ${n}` : 'Pick items');
     };
     sync();
-    IS.host.replaceChildren(IS.done ? restartRow() : '', ...GROUPS.map((g) => group(g, sync)),
+    IS.host.replaceChildren(sourceRow(), IS.done ? restartRow() : '', ...GROUPS.filter(([id]) => !IS.file || IS.groups[id]?.length).map((g) => group(g, sync)),
       h('div', { class: 'st-actions flex justify-end gap-2', 'data-import-run': '' }, go));
   }
 
   function page() {
     IS.host = h('div', { class: 'flex flex-col gap-4', 'data-import': '' });
     load();
-    return [pageHead('Import from this device'), IS.host];
+    return [pageHead('Import', 'From your Claude Code, or a saved file.'), IS.host];
   }
 
   return { page };

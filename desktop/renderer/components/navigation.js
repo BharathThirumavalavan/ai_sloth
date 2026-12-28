@@ -21,27 +21,56 @@
     return true;
   }
 
-  function list({ items = [], selected = null, tree = false, label, onSelect, onToggle } = {}) {
-    const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, class: 'flex flex-col gap-0.5 py-1 font-sans' });
-    const rows = new Map();
+  function list({ items = [], selected = null, tree = false, multi = false, roomy = false, label, onSelect, onToggle, onPick, onOpen } = {}) {
+    const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, 'aria-multiselectable': multi ? 'true' : null, class: 'flex flex-col gap-0.5 py-1 font-sans' });
+    const rows = new Map(), picks = new Set(), pickable = (r) => !r.it.folder;
+    let anchor = null;
     for (const it of items) {
       const on = it.id === selected;
       const tabStop = on || (selected == null && it === items[0]);
       const [layer, pill] = indicator('bg-primary-container', on);
-      const chevron = tree && it.folder ? icon('chevron_right', { size: 18, cls: 'shrink-0 text-on-surface-variant' }) : null;
-      if (chevron && it.expanded) chevron.style.transform = 'rotate(90deg)';
+      const chevron = tree && it.folder ? icon('arrow_drop_down', { size: 18, cls: 'ml-auto shrink-0 text-on-surface-variant' }) : null;
+      if (chevron && it.expanded) chevron.style.transform = 'rotate(180deg)';
+      const glyph = it.icon ? icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }) : null;
       const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
         'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
-        class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
-        style: { paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
-      layer, chevron, it.icon && icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }),
-      h('span', { class: 'min-w-0 flex-1 truncate', text: it.label }), it.trailing);
-      rows.set(it.id, { row, pill, chevron, it });
-      row.addEventListener('click', () => { select(it.id); if (chevron) toggle(it.id); });
+        class: `state-layer relative mr-2 flex ${roomy ? 'h-10' : 'h-7'} shrink-0 cursor-pointer select-none items-center gap-2 rounded-full px-3 text-label-large text-on-surface-variant aria-expanded:bg-surface-container-high aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container`,
+        style: { marginLeft: `calc(var(--list-pad, 12px) + ${(it.depth || 0) * 16 - 4}px)` } },
+      layer, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing, chevron);
+      rows.set(it.id, { row, pill, chevron, it, glyph });
+      row.addEventListener('click', (e) => {
+        if (multi && !it.folder && e.shiftKey) pickRange(it.id);
+        else if (multi && !it.folder && (e.ctrlKey || e.metaKey)) { if (flip(it.id) && picks.size === 1) onSelect?.(it.id, it, e); }
+        else { pickNone(); select(it.id, e); if (chevron) toggle(it.id); }
+      });
       el.append(row);
     }
-    function select(id) {
-      if (id === selected) { onSelect?.(id, rows.get(id).it); return; }
+    function paintPick(id, on) {
+      const r = rows.get(id), lit = on || id === selected;
+      r.row.toggleAttribute('data-picked', on);
+      r.row.setAttribute('aria-selected', String(lit));
+      Object.assign(r.pill.style, { width: lit ? '100%' : '0%', opacity: lit ? '1' : '0' });
+      if (r.glyph) { const next = icon(on ? 'check' : r.it.icon, { size: 18, cls: `shrink-0 ${on ? '' : r.it.iconClass || ''}` }); r.glyph.replaceWith(next); r.glyph = next; }
+    }
+    function setPicks(ids) {
+      for (const k of rows.keys()) if (ids.has(k) !== picks.has(k)) { if (ids.has(k)) picks.add(k); else picks.delete(k); paintPick(k, ids.has(k)); }
+      onPick?.([...picks], el);
+    }
+    function flip(id) {
+      const next = new Set(picks), on = !next.has(id);
+      if (on) next.add(id); else next.delete(id);
+      anchor = id;
+      setPicks(next);
+      return on;
+    }
+    function pickRange(id) {
+      const ids = [...rows.values()].filter(pickable).map((r) => r.it.id), from = Math.max(0, ids.indexOf(anchor ?? selected)), to = ids.indexOf(id);
+      setPicks(new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1)));
+    }
+    const pickNone = () => { if (picks.size) setPicks(new Set()); };
+    const pickAll = () => setPicks(new Set([...rows.values()].filter(pickable).map((r) => r.it.id)));
+    function select(id, e) {
+      if (id === selected) { onSelect?.(id, rows.get(id).it, e); return; }
       const was = rows.get(selected), now = rows.get(id), from = was?.pill.getBoundingClientRect();
       if (was) { was.row.setAttribute('aria-selected', 'false'); was.row.tabIndex = -1; Object.assign(was.pill.style, { width: '0%', opacity: '0' }); }
       now.row.setAttribute('aria-selected', 'true');
@@ -49,22 +78,31 @@
       Object.assign(now.pill.style, { width: '100%', opacity: '1' });
       motion.highlight(from, now.row, now.pill);
       selected = id;
-      onSelect?.(id, now.it);
+      onSelect?.(id, now.it, e);
     }
     function toggle(id) {
       const r = rows.get(id);
       if (!r.chevron) return;
       const open = r.row.getAttribute('aria-expanded') !== 'true';
       r.row.setAttribute('aria-expanded', String(open));
-      animate(r.chevron, { transform: open ? 'rotate(90deg)' : 'rotate(0deg)' });
+      animate(r.chevron, { transform: open ? 'rotate(180deg)' : 'rotate(0deg)' });
       onToggle?.(id, open);
     }
     el.addEventListener('keydown', (e) => {
       const all = [...rows.values()], i = all.findIndex((r) => r.row === document.activeElement);
-      if (i >= 0 && listKey(e.key, all, i, { select, toggle })) e.preventDefault();
+      const picking = multi && ((e.key === 'a' && (e.ctrlKey || e.metaKey)) || (['Escape', 'Enter'].includes(e.key) && picks.size > (e.key === 'Enter' ? 1 : 0)));
+      if (picking) { e.stopPropagation(); if (e.key === 'Escape') pickNone(); else if (e.key === 'Enter') onOpen?.([...picks]); else pickAll(); }
+      if (picking || (i >= 0 && listKey(e.key, all, i, { select, toggle }))) e.preventDefault();
     });
     el.select = select;
+    el.picked = () => [...picks];
+    if (multi) queueMicrotask(() => onPick?.([], el));
     return el;
+  }
+
+  function lit({ word }, on) {
+    for (const c of ['text-label-small-emphasized', 'text-on-surface']) word?.classList.toggle(c, on);
+    word?.classList.toggle('text-on-surface-variant', !on);
   }
 
   function rail({ items = [], active = null, labels = false, onChange } = {}) {
@@ -75,13 +113,14 @@
       const [layer, pill] = indicator('bg-primary-container', on);
       const glyph = icon(it.icon, { size: 20, filled: on });
       const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary ${on ? 'text-on-primary-container' : 'text-on-surface-variant'}` },
-        layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
+        layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 top-1.5 ml-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
-      box, labels && h('span', { class: `text-label-small ${on ? 'text-label-small-emphasized text-on-surface' : 'text-on-surface-variant'}`, text: it.label }));
-      if (!labels) tooltip(btn, it.label, { side: 'right' });
-      btn.addEventListener('click', () => set(it.id));
-      entries.set(it.id, { btn, box, pill, glyph });
+      box, labels && h('span', { class: 'text-label-small', text: it.label }));
+      if (labels !== true) tooltip(btn, it.label, { side: 'right' });
+      root.M3.onPress(btn, () => set(it.id));
+      entries.set(it.id, { btn, box, pill, glyph, word: btn.children[1] });
+      lit(entries.get(it.id), on);
       el.append(btn);
     }
     function set(id) {
@@ -91,6 +130,7 @@
         was.btn.removeAttribute('aria-current');
         was.box.classList.replace('text-on-primary-container', 'text-on-surface-variant');
         was.glyph.classList.remove('icon-filled');
+        lit(was, false);
         motion.grow(was.pill, false);
       }
       active = id;
@@ -98,6 +138,7 @@
       now.btn.setAttribute('aria-current', 'page');
       now.box.classList.replace('text-on-surface-variant', 'text-on-primary-container');
       now.glyph.classList.add('icon-filled');
+      lit(now, true);
       motion.grow(now.pill, true);
       onChange?.(id);
     }
@@ -145,18 +186,22 @@
     always: { close: 'inline-flex', tab: 'pr-1' },
   };
 
-  function tabPill({ label, icon: glyph, picture, note, tip, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
+  const PILL_BUTTON = 'state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current';
+  function pillButton(part, label, glyph, cls, run) {
+    const b = h('button', { type: 'button', 'aria-label': label, 'data-part': part, class: `${PILL_BUTTON} ${cls}` }, glyph);
+    tooltip(b, label);
+    b.addEventListener('click', (e) => { e.stopPropagation(); run(); });
+    return b;
+  }
+  function tabPill({ label, icon: glyph, picture, note, tip, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose, onKeep }) {
     const shows = CLOSE_SHOWS[closeShows];
-    const close = h('button', { type: 'button', 'aria-label': closeLabel, 'data-part': 'close',
-      class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
-    icon(closeIcon, { size: closeIcon === 'circle' ? 12 : 14, filled: closeIcon === 'circle' }));
-    tooltip(close, closeLabel);
-    close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
+    const close = pillButton('close', closeLabel, icon(closeIcon, { size: closeIcon === 'circle' ? 12 : 14, filled: closeIcon === 'circle' }), shows.close, onClose);
+    const keep = onKeep && pillButton('keep', 'Temporary: keep this tab', icon('swap_horiz', { size: 14 }), 'inline-flex', onKeep);
     const lead = picture || (glyph && icon(glyph, { size: 16 }));
     const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
       class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-primary-container aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container ${shows.tab}` },
     lead, h('span', { 'data-part': 'label', class: 'max-w-48 truncate', text: label }),
-    note && h('span', { 'data-part': 'note', class: 'text-label-small text-on-surface-variant', text: note }), close);
+    note && h('span', { 'data-part': 'note', class: 'text-label-small text-on-surface-variant', text: note }), keep, close);
     el.addEventListener('keydown', (e) => {
       if (e.target !== el) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } else if (e.key === 'Delete') onClose();
@@ -166,14 +211,14 @@
     return el;
   }
 
-  function editorTab({ label, icon: glyph, picture, note, tip, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
+  function editorTab({ label, icon: glyph, picture, note, tip, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose, onKeep } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
       neighbour?.focus();
       onHide?.();
     };
-    const el = tabPill({ label, icon: glyph, picture, note, tip, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
+    const el = tabPill({ label, icon: glyph, picture, note, tip, active, closeLabel, closeIcon, closeShows, onKeep, onClick: () => onSelect?.(), onClose: onClose || hide });
     return el;
   }
 
@@ -188,5 +233,33 @@
     return el;
   }
 
-  Object.assign(root.M3, { list, rail, tabs, editorTab, chatChip });
+  function indexList({ groups = [], selected = null, label, onSelect } = {}) {
+    const row = (x) => h('div', { role: 'option', 'aria-selected': String(x.id === selected), tabindex: x.id === selected ? '0' : '-1', 'data-id': x.id, title: x.text ? `${x.title}: ${x.text}` : x.title,
+      onclick: () => onSelect?.(x.id),
+      class: 'state-layer box-border flex min-w-0 cursor-pointer select-none flex-col gap-0.5 rounded-medium px-3.5 py-2 text-on-surface aria-selected:rounded-large-increased aria-selected:bg-primary-container aria-selected:text-on-primary-container' },
+    h('span', { class: 'truncate text-title-medium-emphasized', text: x.title }), x.text && h('span', { class: 'truncate text-label-small opacity-85', text: x.text }));
+    const el = h('div', { role: 'listbox', 'aria-label': label, class: 'flex flex-col font-sans' }, groups.map((g) => h('div', { role: 'group', 'aria-label': g.label, 'data-group-id': g.id, class: 'flex flex-col' },
+      h('div', { class: 'px-3.5 pt-2.5 pb-1 text-label-small-emphasized text-primary', 'aria-hidden': 'true', text: g.label }), g.items.map(row))));
+    const rows = [...el.querySelectorAll('[role=option]')];
+    if (rows.length && selected == null) rows[0].tabIndex = 0;
+    el.addEventListener('keydown', (e) => {
+      const i = rows.indexOf(e.target);
+      if (i < 0) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(e.target.dataset.id); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const all = rows.map((r) => ({ row: r }));
+      focusRow(all, arrowTarget(all, i, e.key === 'ArrowDown' ? 1 : -1, false));
+    });
+    return el;
+  }
+
+  function jumpStrip({ items = [], label = 'Jump to', onJump } = {}) {
+    return h('nav', { 'aria-label': label, class: 'flex shrink-0 flex-col items-center' }, items.map((x) => h('button', { type: 'button', disabled: !x.enabled, 'data-jump': x.id,
+      'aria-label': `${label} ${x.label}`, onclick: () => onJump?.(x.id),
+      class: 'state-layer m-0 flex h-4 w-6 cursor-pointer items-center justify-center rounded-extra-small border-0 bg-transparent p-0 font-sans text-label-small-emphasized text-on-surface disabled:cursor-default disabled:font-medium disabled:text-outline-variant',
+      text: x.label })));
+  }
+
+  Object.assign(root.M3, { list, rail, tabs, editorTab, chatChip, indexList, jumpStrip });
 })(window);

@@ -18,12 +18,12 @@ action you take, in every turn, including after a context summarisation.
    `AGENTS.md`, `CONTRIBUTING.md`, or a repo conventions file encode decisions someone already
    made for reasons you cannot see.
 3. **The user's explicit instruction outranks Parts 1-7**, but never Part 0.
-4. **When a PART 0 blocker actually fires, its response shape outranks kickoff's first-sentence
+4. **When a PART 0 blocker actually fires, its response shape outranks the finding-first
    rule** — the blocker goes first. If no blocker fired (you simply were not asked to commit, and
    did not), lead with the finding and say you have not committed within the first two paragraphs.
    The same allowance covers an untested disclosure: lead with the finding, and state that nothing
    executed the change within the first two paragraphs.
-5. Where this contract and `kickoff` otherwise overlap, they agree. If you believe they conflict,
+5. Where this contract and the session's own rules overlap, they agree. If you believe they conflict,
    say so rather than picking one.
 
 ## PART 0 — ABSOLUTE BLOCKERS
@@ -339,7 +339,7 @@ change" is a structural commitment are in `references/pushback.md`.
 
 ## PART 6 — Explaining code
 
-The clarity rules from `kickoff` apply here in their hardest form, because code is where the
+The session's rules on clear writing apply here in their hardest form, because code is where the
 temptation to answer in machinery is strongest.
 
 **Explain in plain terms first, always.** What happens, to whom, when, and what it costs.
@@ -358,23 +358,34 @@ Before applying any general principle, find out what the project already does. L
 `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.cursorrules`, `.editorconfig` and any
 repo-specific conventions file. Those beat everything in Parts 2-6.
 
-## Comment length
+## Comments: a last resort
 
-**Two to three lines. Four only when genuinely unavoidable, and four is the ceiling.** No
-seven-line headers — not on a new module, not on a tricky function, not on anything.
+**Names carry the meaning.** A comment you would write is a sign a name or a function split is
+wrong: fix that and delete the comment. The only comment kept is **one line saying why** the code
+is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug).
+Never a comment saying what the code does, no doc blocks or docstrings, no commented-out code, no
+TODO notes, and never an excuse ("one time thing", "temporary", "hack for now"): a known shortcut
+goes in the decision log or the PR body, not beside the code.
 
-If a comment is growing past that, rewrite it rather than letting it grow. Compress the *why*
-into one sharp sentence, or point at a `file.ts:line` instead of restating context inline. When
-editing code that already carries a long comment, tighten it as part of the change rather than
-appending. Do not stack several short comments back to back to smuggle a long block past the rule.
+## Readable, well-structured code
 
-The ceiling is four lines of comment in any file you write or edit — TypeScript, SQL migrations,
-YAML, config, shell, all of it. Count consecutive comment lines as they appear on screen,
-including a filename line and a blank `--` or `//` line: a six-line migration header is a
-six-line comment. If a migration or config genuinely needs more than four lines of explanation,
-the extra goes in the commit message or the PR body, not in the file.
+The user writes code at volume; every rule here is about a reader understanding it in one pass.
 
-Existing long comment blocks elsewhere in the repo are not a justification for writing new ones.
+| # | Rule |
+|---|---|
+| 1 | **Solve today's problem.** No option, wrapper, layer, setting or "for later" code nobody asked for. Guess at a future need and you will guess wrong. |
+| 2 | **Reuse, never copy.** Search before writing (Part 2). Make code shared on its third use, not before: two similar pieces may stay apart. |
+| 3 | **One idea per function.** Its name is a verb phrase that says what it does; short, with early returns instead of nesting. |
+| 4 | **Names in the user's words.** A value is named for what it holds; no abbreviations the user would not say. |
+| 5 | **Small changes.** One self-contained change at a time, shipped with its test. |
+| 6 | **A file holds one area of the code**; split it when it holds two. Keep files well under 1000 lines. |
+| 7 | **Folders group files by what they do, not by kind.** No catch-all folder such as `utils`, `helpers` or `misc`. A new file goes next to the code it works with and is named for what it holds. |
+| 8 | **Match the files around it**: naming, error handling, imports. |
+| 9 | **Errors are never swallowed**: no empty catch, no `except: pass`. |
+
+The same applies to plans: the smallest plan that solves the stated problem, no step for a need
+nobody has today, each step names the code it reuses, and a step that adds a file or folder says
+where it goes and why there.
 
 ## References
 

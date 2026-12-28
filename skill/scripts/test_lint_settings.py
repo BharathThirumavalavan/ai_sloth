@@ -8,15 +8,15 @@ import tempfile
 from pathlib import Path
 
 import db
+from stand_in_program import stand_in_program
 
-T = Path(tempfile.mkdtemp())
+T = Path(tempfile.mkdtemp()).resolve()
 os.environ["AI_SLOTH_LINT_HOME"] = str(T / "lint")
 DESKTOP = Path(__file__).resolve().parent.parent.parent / "desktop"
 SPEC = importlib.util.spec_from_file_location("lint_settings", DESKTOP / "lint_settings.py")
 lz = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lz)
 lint_adapter = sys.modules["lint_adapter"]
-db.APP_DB = T / "data" / "app.db"
 REACT = T / "lint" / "react"
 passed, failed = [], []
 
@@ -33,9 +33,7 @@ def git(repo: Path, *args: str) -> None:
 def fake(name: str, body: str) -> str:
     path = T / "bin" / name
     path.parent.mkdir(exist_ok=True)
-    path.write_text(f"#!/bin/sh\n{body}\n")
-    path.chmod(0o755)
-    return str(path)
+    return str(stand_in_program(path, f"#!/bin/sh\n{body}\n"))
 
 
 def rules_of(framework: str) -> dict:
@@ -72,7 +70,11 @@ web, api = repos()["web"], repos()["api"]
 ok("L1 lint_settings: framework from each repository's files, built-in on, its own lint command or none",
    s["ok"] and (web["framework"], web["repo_command"], web["builtin_on"]) == ("react", "npm run lint", True)
    and (api["framework"], api["repo_command"]) == ("python", None))
-ok("L1b nothing has run yet", web["last"] == {"builtin": "not run", "repo": "not run", "yours": "not run"})
+ok("L1b nothing has run yet", web["last"] == {"builtin": "not run", "repo": "not run", "yours": "not run"} and web["missing"] == [])
+(G / "lint-missing.json").write_text(json.dumps({"api": ["Ruff isn't installed, so api wasn't checked. Install it to check this repository."]}))
+ok("L1e what the last lint run could not check shows on that repository only",
+   (repos()["api"]["missing"], repos()["web"]["missing"]) == (["Ruff isn't installed, so api wasn't checked. Install it to check this repository."], []))
+(G / "lint-missing.json").unlink()
 ok("L1c it names both files: the user's rules file and the generated file ai_sloth runs",
    web["yours"]["rules_file"].endswith("react/eslint.config.mjs")
    and web["yours"]["runs_file"].endswith("react/ai_sloth.config.mjs"))
@@ -101,12 +103,12 @@ ok("L3c a rules file that exports one object, not a list, is still read",
 lz.NPX = fake("npx", "printf 'export default [{ rules: { semi: \"error\" } }];\\n' > eslint.config.mjs")
 r = lz.lint_convert("t1", G, framework="react", file=str(OLD))
 ok("L4 lint_convert runs ESLint's migration tool in the framework folder and picks the result",
-   r["ok"] and lz.load_yours("react")["rules_file"].endswith("converted/eslint.config.mjs")
+   r["ok"] and Path(lz.load_yours("react")["rules_file"]) == REACT / "converted/eslint.config.mjs"
    and "semi" in rules_of("react"))
 lz.NPX = fake("npx-broken", "echo 'no network' >&2; exit 1")
 r = lz.lint_convert("t1", G, framework="react", file=str(OLD))
 ok("L4b a failed conversion says why and keeps the rules file",
-   "no network" in r["status"] and lz.load_yours("react")["rules_file"].endswith("converted/eslint.config.mjs"))
+   "no network" in r["status"] and Path(lz.load_yours("react")["rules_file"]) == REACT / "converted/eslint.config.mjs")
 lz.lint_choose_file("t1", G, framework="react", file=str(USER))
 
 r = lz.lint_rule_add("t1", G, framework="react", level="warning", file=str(RULE))

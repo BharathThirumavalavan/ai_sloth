@@ -7,16 +7,20 @@ import shlex
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.request import url2pathname
 
 import rules
+import system
 
 LINT_HOME = Path(os.environ.get("AI_SLOTH_LINT_HOME") or Path.home() / ".config" / "ai_sloth" / "lint")
 DEFAULT_FILE = {"react": "eslint.config.mjs", "python": "ruff.toml"}
-SETS = ("built_in", "repository", "yours")
 CHECK = {"built_in": "the app's lint check", "repository": "the repository's lint command", "yours": "your lint rules"}
-PLAIN = re.compile(r"^(?P<path>[^\s:]*[./\\][^\s:]*):(?P<line>\d+)(?::\d+)?:?\s+(?P<message>.+)$")
+PLAIN = re.compile(r"^(?P<path>(?:[A-Za-z]:)?[^\s:]*[./\\][^\s:]*):(?P<line>\d+)(?::\d+)?:?\s+(?P<message>.+)$")
 CODE = re.compile(r"^([A-Z]{1,4}\d{2,5}|[a-z][\w-]*/[\w-]+)\b")
 TIMEOUT = 600
+NO_MODULE = re.compile(r"(?:Cannot find (?:package|module)|No module named) '((?:@[\w.-]+/)?[\w.-]+)'")
+NO_PROGRAM = re.compile(r"^(?:sh: \d+: |bash: )?([\w@./-]+): (?:command )?not found$"
+                        r"|^'([\w@./\\-]+)' is not recognized as an internal or external command", re.M)
 
 
 def folder(framework: str) -> Path:
@@ -25,7 +29,7 @@ def folder(framework: str) -> Path:
 
 def load_yours(framework: str) -> dict:
     path = folder(framework) / "yours.json"
-    saved = json.loads(path.read_text()) if path.exists() else {}
+    saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     return {"rules_file": saved.get("rules_file"), "rules": saved.get("rules", []), "plugins": saved.get("plugins", []),
             "off": saved.get("off", []), "removed": saved.get("removed", [])}
 
@@ -50,13 +54,13 @@ def ruff_args(yours: dict) -> list:
 
 def repo_key(repo: Path) -> str:
     out = subprocess.run(["git", "-C", str(repo), "remote", "get-url", "origin"],
-                         capture_output=True, text=True, check=False)
+                         capture_output=True, encoding="utf-8", check=False)
     return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else str(repo.resolve())
 
 
 def builtin_saved() -> dict:
     path = LINT_HOME / "builtin.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def ignores_file() -> Path:
@@ -65,17 +69,17 @@ def ignores_file() -> Path:
 
 def load_ignores() -> list:
     path = ignores_file()
-    return json.loads(path.read_text()) if path.exists() else []
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 
 
 def save_ignores(entries: list) -> None:
     ignores_file().parent.mkdir(parents=True, exist_ok=True)
-    ignores_file().write_text(json.dumps(entries, indent=2) + "\n")
+    ignores_file().write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def line_code(repo: Path, path: str, line: int | None) -> str:
     file = Path(repo) / path
-    lines = file.read_text(errors="replace").splitlines() if line and path and file.is_file() else []
+    lines = file.read_text(encoding="utf-8", errors="replace").splitlines() if line and path and file.is_file() else []
     return lines[line - 1].strip() if 0 < (line or 0) <= len(lines) else ""
 
 
@@ -113,7 +117,7 @@ def not_ignored(repo: Path, found: list) -> list:
 def framework_of(repo: Path) -> str:
     package = repo / "package.json"
     if package.exists():
-        data = json.loads(package.read_text())
+        data = json.loads(package.read_text(encoding="utf-8"))
         if "react" in {**data.get("dependencies", {}), **data.get("devDependencies", {})}:
             return "react"
     if any((repo / f).exists() for f in ("pyproject.toml", "requirements.txt", "setup.py")):
@@ -122,8 +126,9 @@ def framework_of(repo: Path) -> str:
 
 
 def relative(path: str, repo: Path) -> str:
-    p, root = Path(path.removeprefix("file://")), repo.resolve()
-    return str(p.resolve().relative_to(root)) if p.is_absolute() and p.resolve().is_relative_to(root) else str(p)
+    plain = path.removeprefix("file://")
+    p, root = Path(url2pathname(plain) if system.WINDOWS and plain != path else plain), repo.resolve()
+    return (p.resolve().relative_to(root) if p.is_absolute() and p.resolve().is_relative_to(root) else p).as_posix()
 
 
 def finding(lint_set: str, path: str, line: object, rule: str, message: str) -> dict:
@@ -187,9 +192,14 @@ def built_in(repo: Path) -> tuple:
 
 
 def run_set(repo: Path, lint_set: str, args: list) -> tuple:
-    if not shutil.which(args[0]):
-        return [], [f"{lint_set}: {Path(args[0]).name} is not on this computer"]
-    out = subprocess.run(args, cwd=repo, capture_output=True, text=True, timeout=TIMEOUT, check=False)
+    program = shutil.which(args[0])
+    if not program:
+        return [], [rules.not_installed([Path(args[0]).name], repo)]
+    # Without a JavaScript entry the .cmd is started: its arguments come from the user's own settings, never the repository.
+    out = subprocess.run([*(rules.without_cmd(program) or [program]), *args[1:]], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", timeout=TIMEOUT, check=False)
+    lacking = out.returncode and (NO_PROGRAM.search(out.stderr) or NO_MODULE.search(out.stdout + "\n" + out.stderr))
+    if lacking:
+        return [], [rules.not_installed([lacking[lacking.lastindex]], repo, fully=lacking.re is NO_MODULE)]
     found = read(out.stdout, repo, lint_set) or read(out.stderr, repo, lint_set)
     if out.returncode and not found:
         found = [finding(lint_set, "", None, "lint", k) for k in rules.output_keys(out.stdout + "\n" + out.stderr)]
@@ -199,13 +209,13 @@ def run_set(repo: Path, lint_set: str, args: list) -> tuple:
 
 
 def lint_commands(repo: Path) -> list:
-    return [c for kind, c in rules.repo_commands(str(repo)) if kind == "lint"]
+    return [c for c in [rules.repo_lint_command(str(repo))] if c]
 
 
 def repository(repo: Path) -> tuple:
     found, missing = [], []
     for command in lint_commands(repo):
-        got, why = run_set(repo, "repository", shlex.split(command))
+        got, why = run_set(repo, "repository", shlex.split(command.replace("\\", r"\\") if system.WINDOWS else command))
         found, missing = found + got, missing + why
     return found, missing
 
@@ -214,8 +224,8 @@ def yours_args(framework: str) -> list:
     if framework == "react":
         eslint = folder("react") / "node_modules" / ".bin" / "eslint"
         return [str(eslint), "--config", str(runs_file("react")), "--format", "json", "."]
-    tool = folder("python") / "bin" / "ruff"
-    ruff = str(tool) if tool.exists() else "ruff"
+    tool = folder("python") / ("Scripts" if system.WINDOWS else "bin") / "ruff"
+    ruff = str(tool) if shutil.which(tool) else "ruff"
     return [ruff, "check", *ruff_args(load_yours("python")), "--output-format", "json", "."]
 
 

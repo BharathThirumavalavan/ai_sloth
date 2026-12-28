@@ -18,9 +18,7 @@ module.exports = (step, T) => {
     await T.js(`getSelection().removeAllRanges(); hidePill(); document.querySelector('[data-w48]').remove()`);
   });
 
-  step('W48 "waiting for you" is not repeated on the Steps rail, and a new import takes the old restart reminder out of the status bar', async () => {
-    assert.deepEqual(await T.js(`const was = S.st; S.st = { ...was, waiting: [1] };
-      try { return railRows([{ id: 'plan', name: 'Plan', state: 'now' }]).map((r) => r.status ?? null); } finally { S.st = was; }`), [null]);
+  step('W48 a new import takes the old restart reminder out of the status bar', async () => {
     assert.deepEqual(await T.js(`Statusbar.pin(M3.barItem('restart', 'Restart to load 2 imported items', ['Restart to load 2 imported items'], 'plain', () => {}));
       const before = !!document.querySelector('#sb-restart'); Statusbar.unpin('restart'); return [before, !!document.querySelector('#sb-restart')]`), [true, false]);
   });

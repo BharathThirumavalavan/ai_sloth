@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
+import re
 import subprocess
 from pathlib import Path
 
 import db
 import lint_adapter
-import stages
-import steps
 import task_docs
 
 TEXT = {"type": "string"}
@@ -14,23 +13,22 @@ TOOLS = [
     {"name": "cases_card",
      "description": "Show the cases on one card: the first 4, the rest behind Show N more; the user approves them or asks for changes. Approved cases become "
                     "progress items of kind case.",
-     "inputSchema": {"type": "object", "required": ["cases"], "properties": {"cases": {"type": "array", "items": {
-         "type": "object", "required": ["title", "input", "expected"], "properties": {"title": TEXT, "input": TEXT, "expected": TEXT}}}}}},
+     "inputSchema": {"type": "object", "required": ["cases", "about", "why"], "properties": {"cases": {"type": "array", "items": {
+         "type": "object", "required": ["title", "input", "expected"], "properties": {"title": TEXT, "input": TEXT, "expected": TEXT}}},
+         "about": {**TEXT, "description": 'What the question is about and where the user sees it, as "The 5 cases for the retry bug, listed on this card"'},
+         "why": {**TEXT, "description": 'Why you ask it now, as "Testing checks only the cases you approve"'}}}},
     {"name": "plan_card",
      "description": "Show the plan on one card: the ways (as many as really differ, 4 at most), the files and the slices, "
                     "each list's first 4 shown, the rest behind Show N more. "
                     "The user picks a way; nothing is picked for them. The approved plan is saved as doc:plan, its slices as progress items.",
-     "inputSchema": {"type": "object", "required": ["ways", "files", "slices"], "properties": {
+     "inputSchema": {"type": "object", "required": ["ways", "files", "slices", "about", "why"], "properties": {
+         "about": {**TEXT, "description": 'What the question is about and where the user sees it, as "Two ways to retry the upload, listed on this card"'},
+         "why": {**TEXT, "description": 'Why you ask it now, as "Building starts only on the way you pick"'},
          "ways": {"type": "array", "items": {"type": "object", "required": ["name", "how", "cost"], "properties": {"name": TEXT, "how": TEXT, "cost": TEXT}}},
          "recommended": {**TEXT, "description": "A way's name, only when you have a real recommendation"},
          "files": {"type": "array", "items": {"type": "object", "required": ["address", "why"], "properties": {"address": TEXT, "why": TEXT}}},
          "slices": {"type": "array", "items": {"type": "object", "required": ["title", "cases"], "properties": {
              "title": TEXT, "cases": {"type": "array", "items": TEXT}}}}}}},
-    {"name": "step_change",
-     "description": "Ask the user on a card to add or remove a step of this task; only step files the user has. Nothing changes unless they say yes.",
-     "inputSchema": {"type": "object", "required": ["action", "step_id", "reason"], "properties": {
-         "action": {"type": "string", "enum": ["add", "remove"]}, "step_id": {**TEXT, "description": "A step file's id, as test"},
-         "after": {"type": "integer", "description": "For add: the stage number it comes after"}, "reason": TEXT}}},
     {"name": "request_throwaway",
      "description": "Ask the user on a card for a throwaway branch of a repository, to try something out. Only on their yes does the app "
                     "make it, as a folder of its own inside the task's folder; the answer names it.",
@@ -39,7 +37,7 @@ TOOLS = [
     {"name": "lint_cant_fix",
      "description": "Ask the user on a card about one lint finding you cannot fix, or whose fix goes against "
                     "the plan or changes something important. They pick: an ignore line for that rule on that line "
-                    "(you add it), a fix they write, or leave it for the Publish card. "
+                    "(you add it), a fix they write, or leave it as it is. "
                     "Never add an ignore line without this card.",
      "inputSchema": {"type": "object", "required": ["finding", "why"], "properties": {
          "finding": {**TEXT, "description": "The finding's id from lint_run, as lf-3"}, "why": TEXT}}},
@@ -55,16 +53,25 @@ def rows_problem(items: object, keys: tuple, what: str, empty_ok: bool = False) 
     return "" if good else f"{what} is a list of {{{', '.join(keys)}}}, each filled in."
 
 
-def card(g: Path, role: str, kind: str, title: str, body: dict, options: list, recommended: str | None = None) -> tuple:
+def card(g: Path, role: str, kind: str, title: str, body: dict, options: list, recommended: str | None = None, context: dict | None = None) -> tuple:
     import notepad_mcp
-    return notepad_mcp.put_card(g, role, kind, title, body, options, recommended)
+    return notepad_mcp.put_card(g, role, kind, title, body, options, recommended, context=context)
+
+
+def asked(a: dict, changes: list) -> dict:
+    return {"about": a.get("about"), "why": a.get("why"), "changes": changes}
 
 
 def cases_card(g: Path, role: str, a: dict) -> tuple:
     bad = rows_problem(a.get("cases"), ("title", "input", "expected"), "cases")
     if bad:
         return False, bad
-    return card(g, role, "cases", "Are these the cases?", {"cases": a["cases"], "show": SHOWN}, ["Approve the cases", "Change them"])
+    changes = ["The cases are saved as progress items of kind case; later steps check each one",
+               "Nothing is saved; you say in the chat what to change"]
+    n, about = len(a["cases"]), a.get("about")
+    about = re.sub(r"\b\d+ cases?\b", f"{n} case{'s' if n != 1 else ''}", about) if isinstance(about, str) else about
+    return card(g, role, "cases", "Are these the cases?", {"cases": a["cases"], "show": SHOWN}, ["Approve the cases", "Change them"],
+                context=asked({**a, "about": about}, changes))
 
 
 def plan_problems(a: dict) -> list:
@@ -88,27 +95,10 @@ def plan_card(g: Path, role: str, a: dict) -> tuple:
     ways = a["ways"]
     options = [f"Go with {w['name']}" for w in ways] + (["Change it"] if len(ways) < SHOWN else [])
     body = {"ways": ways, "files": a["files"], "slices": a["slices"], "show": SHOWN}
-    return card(g, role, "plan", "Which way do we build it?", body, options, f"Go with {a['recommended']}" if a.get("recommended") else None)
-
-
-def step_change(g: Path, role: str, a: dict) -> tuple:
-    s, files = stages.load(g), steps.load()[0]
-    action, sid, why = a.get("action"), str(a.get("step_id") or ""), str(a.get("reason") or "").strip()
-    if s is None or s is stages.BROKEN:
-        return False, "This task runs no steps yet; the user picks a flow and a size first."
-    if action not in ("add", "remove") or not why:
-        return False, "step_change needs action (add or remove), step_id and reason."
-    if action == "add" and sid not in files:
-        return False, f"There is no step file {sid}; the user has {', '.join(files)}."
-    later = stages.ids(s)[s["stage"]:]
-    if action == "remove" and sid not in later:
-        return False, f"{sid} is not a step still to come; those are {', '.join(later) or 'none'}."
-    after = a.get("after")
-    if action == "add" and not (type(after) is int and s["stage"] <= after <= len(stages.ids(s))):
-        return False, f"after is a stage number from {s['stage']} (the stage the task is at) to {len(stages.ids(s))}."
-    body = {"action": action, "step_id": sid, "after": after if action == "add" else None, "reason": why}
-    title = f"Add the {sid} step after stage {after}?" if action == "add" else f"Remove the {sid} step?"
-    return card(g, role, "step_change", title, body, ["Add it" if action == "add" else "Remove it", "Keep the steps as they are"])
+    changes = [f"The plan is saved as doc:plan with {w['name']} ({w['cost']}); its slices become progress items" for w in ways]
+    changes += ["Nothing is saved; you say in the chat what to change"] * (len(options) - len(ways))
+    return card(g, role, "plan", "Which way do we build it?", body, options, f"Go with {a['recommended']}" if a.get("recommended") else None,
+                asked(a, changes))
 
 
 def answer_cases(g: Path, b: dict, n: int, typed: str) -> tuple:
@@ -141,25 +131,6 @@ def answer_plan(g: Path, b: dict, n: int, typed: str) -> tuple:
     return True, f"The user chose {ways[n - 1]['name']}; the plan is doc:{entry['slug']}" + (f", its slices {', '.join(made)}." if made else ".")
 
 
-def answer_step_change(g: Path, b: dict, n: int, typed: str) -> tuple:
-    if n != 1:
-        return True, f"The user keeps the steps as they are ({b['action']} {b['step_id']} not done)."
-    with stages.locked(g):
-        s = stages.load(g)
-        order = stages.ids(s)
-        if b["action"] == "add" and not s["stage"] <= b["after"] <= len(order):
-            return False, f"The task is at stage {s['stage']} of {len(order)} now; stage {b['after']} is no longer a place to add {b['step_id']}."
-        if b["action"] == "add":
-            order.insert(b["after"], b["step_id"])
-        elif b["step_id"] in order[s["stage"]:]:
-            order.pop(s["stage"] + order[s["stage"]:].index(b["step_id"]))
-        else:
-            return False, f"{b['step_id']} is no longer a step still to come."
-        stages.save(g, {**s, "steps": order})
-    db.add_change(g, "user", f"task:{Path(g).name}", "update")
-    return True, f"The steps are now: {', '.join(order)}. The task stays at stage {s['stage']}."
-
-
 def task_repositories(g: Path) -> dict:
     import cards
     return {Path(f).name: f for f in cards.folders(g)[1:] if (Path(f) / ".git").exists()}
@@ -169,8 +140,10 @@ def request_throwaway(g: Path, role: str, a: dict) -> tuple:
     repos, repo, why = task_repositories(g), str(a.get("repository") or ""), str(a.get("reason") or "").strip()
     if repo not in repos or not why:
         return False, f"request_throwaway needs reason and repository, one of: {', '.join(repos) or 'none (this task has no repositories)'}."
+    context = {"about": f"A throwaway branch of {repo}, as a folder of its own inside the task's folder", "why": why,
+               "changes": ["The app makes the branch and its folder; the task's own branch stays as it is", "Nothing is made"]}
     return card(g, role, "throwaway", f"Make a throwaway branch of {repo}?", {"repository": repo, "reason": why},
-                ["Make the throwaway branch", "Do not make it"])
+                ["Make the throwaway branch", "Do not make it"], context=context)
 
 
 def answer_throwaway(g: Path, b: dict, n: int, typed: str) -> tuple:
@@ -184,7 +157,7 @@ def answer_throwaway(g: Path, b: dict, n: int, typed: str) -> tuple:
     while (parent / f"{b['repository']}-throwaway{k}").exists():
         k += 1
     folder, branch = parent / f"{b['repository']}-throwaway{k}", f"throwaway/{b['repository']}-{k}"
-    done = subprocess.run(["git", "-C", repo, "worktree", "add", "-b", branch, str(folder), "HEAD"], capture_output=True, text=True, timeout=120)
+    done = subprocess.run(["git", "-C", repo, "worktree", "add", "-b", branch, str(folder), "HEAD"], capture_output=True, encoding="utf-8", errors="replace", timeout=120)
     if done.returncode:
         return False, f"The throwaway branch could not be made: {(done.stderr or done.stdout).strip()}"
     db.add_change(g, "user", f"file:{folder.name}", "create")
@@ -205,7 +178,11 @@ def lint_cant_fix(g: Path, role: str, a: dict) -> tuple:
         return False, "lint_cant_fix needs why and finding, a finding id from lint_run (as lf-3)."
     body = {"finding": f["id"], "rule": f["rule"], "path": f["path"], "line": f["line"], "message": f["message"],
             "set": LINT_SET.get(f["command"], "repository"), "repository": f["repository"], "why": why, "session": role}
-    return card(g, role, "lint", "Can't fix a lint finding", body, LINT_OPTIONS)
+    where = f"{f['path']}:{f['line']}" if f["line"] else f["path"] or f["repository"]
+    context = {"about": f"Lint {f['rule']} at {where}: {f['message']}", "why": why,
+               "changes": [f"An ignore line for {f['rule']} on that line only", "You write how to fix it; the session fixes it that way",
+                           "The finding stays as it is"]}
+    return card(g, role, "lint", "Can't fix a lint finding", body, LINT_OPTIONS, context=context)
 
 
 def answer_lint(g: Path, b: dict, n: int, typed: str) -> tuple:
@@ -225,10 +202,8 @@ def answer_lint(g: Path, b: dict, n: int, typed: str) -> tuple:
         return True, f"The user chose an ignore line: add one for {b['rule']} on {where} only, then run lint_run again."
     if n == 2:
         return True, f"The user asks you to fix {b['rule']} at {where} another way: {typed.strip()}"
-    return True, f"The user leaves {b['rule']} at {where} for the Publish card; go on with the next finding."
+    return True, f"The user leaves {b['rule']} at {where} as it is; go on with the next finding."
 
 
-HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "step_change": step_change,
-            "request_throwaway": request_throwaway, "lint_cant_fix": lint_cant_fix}
-ANSWERS = {"cases": answer_cases, "plan": answer_plan, "step_change": answer_step_change, "throwaway": answer_throwaway,
-           "lint": answer_lint}
+HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "request_throwaway": request_throwaway, "lint_cant_fix": lint_cant_fix}
+ANSWERS = {"cases": answer_cases, "plan": answer_plan, "throwaway": answer_throwaway, "lint": answer_lint}

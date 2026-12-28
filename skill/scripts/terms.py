@@ -12,7 +12,6 @@ Where a meaning comes from, in order (the first three cost nothing):
   terms.py resolve <group> [--term "name=meaning" ...]   note text on stdin →
       {"terms": {name: meaning}, "problems": [...], "candidates": [phrases for the small model]}
   terms.py judged <group> --plain <phrase> ...            remember phrases the small model found plain
-  terms.py flagged <group> <phrase> ...                   list the phrases it called jargon, not explained yet
   terms.py list <group>                                   the task's terms as JSON (the window's Words list)
   terms.py mark <group> <ok|dropped> <name>               the user's own answer to a term (from the window)
 """
@@ -25,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import note_words as W
 from disk import now
 
-UNEXPLAINED = "Not explained yet: a newcomer may not know this word"
 COMMON_CAPS = {"OK", "API", "URL", "JSON", "PDF", "UI", "ID", "CSV", "HTML", "SQL", "HTTP", "HTTPS", "CSS", "CPU", "RAM", "USB", "FAQ", "PR"}
 LEAD = r"(?:the|a|an|this|that|each|every|its|your|our|new)"
 FORM = {"what happened", "what i need from you", "nothing needed", "why i ask", "answer changes"}
@@ -36,7 +34,7 @@ between about per each every all any some both one two up out off there here whi
 
 def rows(path):
     try:
-        return [json.loads(l) for l in Path(path).read_text().splitlines() if l.strip()]
+        return [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     except (OSError, ValueError):
         return []
 
@@ -46,18 +44,22 @@ def store(g):
     for r in rows(g / "terms.jsonl"):
         if isinstance(r.get("term"), str):
             out[r["term"].lower()] = {**out.get(r["term"].lower(), {}), **r}
+    if (Path(g) / "ai_sloth.db").exists():
+        import db
+        for w in db.list_words(g):
+            out[w["word"]] = {"source": "dictionary", **out.get(w["word"], {}), "term": w["word"], "meaning": w["meaning"]}
     return out
 
 
 def save(g, term, **fields):
-    with open(g / "terms.jsonl", "a") as fh:
+    with open(g / "terms.jsonl", "a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps({"term": term, "at": now(), **fields}, ensure_ascii=False) + "\n")
 
 
 def dictionary(g):
-    terms = dict(W.known_terms())
+    terms = {**W.known_terms(), **W.task_words(g)}
     try:
-        title = json.loads((g / "group.json").read_text()).get("task_title") or ""
+        title = json.loads((g / "group.json").read_text(encoding="utf-8")).get("task_title") or ""
     except (OSError, ValueError):
         title = ""
     if "main issue" in terms:
@@ -68,7 +70,7 @@ def dictionary(g):
 
 def seen(g):
     try:
-        title = json.loads((g / "group.json").read_text()).get("task_title") or ""
+        title = json.loads((g / "group.json").read_text(encoding="utf-8")).get("task_title") or ""
     except (OSError, ValueError):
         title = ""
     return (title + "\n" + "\n".join(str(r.get("text", "")) for r in rows(g / "talk-sent.jsonl"))).lower()
@@ -114,7 +116,7 @@ def resolve(g, text, given):
             used[row["term"]] = row["meaning"]
     low = {t.lower() for t in used}
     for t, m in words.items():
-        sure = " " in t or t.lower() in W.ROLES or re.search(rf"(?<![\w-]){W.NOUN}{re.escape(t)}s?(?![\w-])", text, re.I)
+        sure = " " in t or re.search(rf"(?<![\w-]){W.NOUN}{re.escape(t)}s?(?![\w-])", text, re.I)
         if sure and W.used(t, text) >= 0 and t.lower() not in low and (known.get(t.lower()) or {}).get("status") != "dropped":
             used[t] = m
     covered = {t.lower() for t in used} | {t.lower() for t in words} | set(known)
@@ -136,6 +138,13 @@ def mark(g, status, name):
     return True
 
 
+def keep_plain(g: Path, phrases: list[str]) -> None:
+    if not phrases:
+        return
+    with (g / "terms-plain.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.writelines(json.dumps({"phrase": phrase.lower(), "at": now()}) + "\n" for phrase in phrases)
+
+
 def main(argv):
     cmd, g = argv[1], Path(argv[2])
     if cmd == "resolve":
@@ -146,15 +155,7 @@ def main(argv):
                 given[name.strip()] = meaning.strip()
         print(json.dumps(resolve(g, sys.stdin.read(), given), ensure_ascii=False))
     elif cmd == "judged":
-        with open(g / "terms-plain.jsonl", "a") as fh:
-            for i, a in enumerate(argv[3:]):
-                if a == "--plain" and i + 4 < len(argv):
-                    fh.write(json.dumps({"phrase": argv[i + 4].lower(), "at": now()}) + "\n")
-    elif cmd == "flagged":
-        known = store(g)
-        for phrase in argv[3:]:
-            if phrase.lower() not in known:
-                save(g, phrase, meaning=UNEXPLAINED, source="check", status="unexplained")
+        keep_plain(g, [phrase for flag, phrase in zip(argv[3:], argv[4:], strict=False) if flag == "--plain"])
     elif cmd == "list":
         print(json.dumps([{k: r.get(k) for k in ("term", "meaning", "source", "status")} for r in store(g).values()], ensure_ascii=False))
     elif cmd == "mark":

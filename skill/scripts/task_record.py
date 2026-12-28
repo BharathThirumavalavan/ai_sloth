@@ -1,144 +1,88 @@
-#!/usr/bin/env python3
-HELP = """task_record.py <group folder> <builder folder>: keep the task's record, <group folder>/<task id>.json.
-
-The record holds what belongs to one task: its issue link, its pull requests and its artifact links. The rules are
-in ~/.config/ai_sloth/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
-for itself under "overrides" in its record. A pull request gets in two ways only:
-  - "matched by id": the task's id is an issue key (abc-250) and the pull request names it, as a whole word, in its
-    title, description or branch;
-  - "made in this task": it was opened from the branch a repository of the task is on, after the task started, by
-    the user ("mine"), by anyone ("anyone"), or never ("off"). Branches in ignore_branches never count.
-Once in, a pull request stays: later runs only refresh its state. A link listed under "ignored" never comes back.
-What the user writes by hand is kept. prs.json beside it is written from the record, for the readers that know it.
-
-    python3 task_record.py --selftest
-"""
 import json
 import os
-import re
-import subprocess
+import sqlite3
 import sys
-from datetime import date
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import NoReturn
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import settings as S
+import app_paths
 import disk
+import system
 
-ARTIFACT_KEYS = ("board", "plan", "done", "scratch")
-FIELDS = "number,url,state,createdAt,headRefName,title,body"
-load, merged, task_id = S.load, S.merged, S.task_id
-
-
-def issue_key(tid):
-    m = re.match(r"([a-z][a-z0-9]*-\d+)(?:-|$)", tid, re.I)
-    return m[1].upper() if m else None
+SPACES = Path.home() / ".claude/shared-spaces"
 
 
-def names_key(pr, key, where):
-    text = {"title": pr.get("title"), "description": pr.get("body"), "branch": pr.get("headRefName")}
-    return any(re.search(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![0-9])", text.get(w) or "", re.I) for w in where)
+def die(message: str) -> NoReturn:
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
-def entry(repo, pr, source):
-    return {"repo": repo, "number": pr["number"], "url": pr["url"], "state": pr.get("state", ""), "from": source}
-
-
-def update(record, found, ignored):
-    seen = {p["url"]: p for p in found}
-    kept = [{**p, "state": seen[p["url"]]["state"]} if p.get("url") in seen else p
-            for p in record if isinstance(p, dict) and p.get("url") not in ignored]
-    have = {p.get("url") for p in kept}
-    for p in found:
-        if p["url"] not in have and p["url"] not in ignored:
-            kept.append(p)
-            have.add(p["url"])
-    return kept
-
-
-def gh(*args):
+@contextmanager
+def stop_with(message: str) -> Iterator[None]:
     try:
-        out = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=30)
-        return json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip() else []
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return []
+        yield
+    except (OSError, ValueError, sqlite3.Error) as e:
+        print(e, file=sys.stderr)
+        die(message)
 
 
-def git(folder, *args):
-    try:
-        return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, timeout=10).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
+def skill_folder() -> Path:
+    own = Path(__file__).resolve().parents[1]
+    return Path(os.environ["CLAUDE_GROUP_SKILL"]) if app_paths.inside(own, os.environ.get("APPDIR", "")) else own
 
 
-def find(builder, key, since, rules):
-    found = []
-    for d in sorted(p for p in Path(builder).iterdir() if (p / ".git").exists()):
-        slug = re.sub(r"\.git$", "", re.sub(r"^(git@[^:]+:|https://[^/]+/)", "", git(d, "remote", "get-url", "origin")))
-        if not slug:
-            continue
-        if key and rules.get("match_task_id"):
-            hits = gh("pr", "list", "--repo", slug, "--state", "all", "--search", f'"{key}"', "--limit", "30", "--json", FIELDS)
-            if "branch" in rules.get("match_in", []):
-                hits += gh("pr", "list", "--repo", slug, "--state", "all", "--limit", "100", "--json", FIELDS)
-            found += [entry(d.name, p, "matched by id") for p in hits if names_key(p, key, rules.get("match_in", []))]
-        who, branch = rules.get("made_in_task", "mine"), git(d, "branch", "--show-current")
-        default = git(d, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
-        if who in ("mine", "anyone") and branch and branch not in {*rules.get("ignore_branches", []), default}:
-            made = gh("pr", "list", "--repo", slug, "--head", branch, "--state", "all", "--limit", "10", "--json", FIELDS,
-                      *(["--author", "@me"] if who == "mine" else []))
-            found += [entry(d.name, p, "made in this task") for p in made if since and p.get("createdAt", "") >= since]
-    return found
+def spaces_folder() -> Path:
+    if chosen := os.environ.get("SHARED_SPACE_ROOT"):
+        return Path(chosen).resolve()
+    if not SPACES.exists() and not system.is_folder_link(SPACES):
+        kept = Path.home() / ".local/share/claude-shared-spaces"
+        kept.mkdir(parents=True, exist_ok=True)
+        SPACES.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            system.link_folder(kept, SPACES)
+        except OSError as e:
+            print(f"warning: {SPACES} could not be linked to {kept}: {e}", file=sys.stderr)
+    return SPACES.resolve()
 
 
-def run(group, builder):
-    group = Path(group)
-    j = load(group / "group.json", {})
-    if not S.CONFIG.exists():
-        S.write(S.DEFAULTS)
-    tid = task_id(group.name)
-    path = group / f"{tid}.json"
-    record = load(path, {})
-    try:
-        rules = merged(S.config(), record.get("overrides"))
-    except S.Wrong:
-        rules = merged(S.DEFAULTS, record.get("overrides"))
-    ignored = set(record.get("ignored") or [])
-    found = find(builder, issue_key(tid), j.get("created") or "", rules["pull_requests"])
-    record = {"task": tid, "pull_requests": update(record.get("pull_requests") or [], found, ignored),
-              "artifacts": record.get("artifacts") or [], "ignored": sorted(ignored), "overrides": record.get("overrides") or {},
-              **{k: v for k, v in record.items() if k not in ("task", "issue", "pull_requests", "artifacts", "ignored", "overrides")}}
-    if rules["artifacts"].get("record"):
-        have = {a.get("url") for a in record["artifacts"] if isinstance(a, dict)}
-        record["artifacts"] += [{"name": k, "url": j[k], "added": date.today().isoformat()} for k in ARTIFACT_KEYS if j.get(k) and j[k] not in have]
-    for file, data in ((path, record), (group / "prs.json", [{k: p.get(k) for k in ("repo", "number", "url", "state")} for p in record["pull_requests"]])):
-        text = json.dumps(data, indent=2) + "\n"
-        if not file.exists() or file.read_text() != text:
-            disk.save(file, text)
-        else:
-            os.utime(file)
+class TaskRecord:
+    def __init__(self, issue: str) -> None:
+        self.issue = issue
+        self.folder = spaces_folder() / issue
+        self.file = self.folder / "group.json"
 
+    def read(self) -> dict:
+        try:
+            return json.loads(self.file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
 
-def selftest():
-    assert task_id("sloth-abc-250") == "abc-250" and task_id("abc-2216") == "abc-2216"
-    assert issue_key("abc-250") == "ABC-250" and issue_key("abc-2111-token-reduction") == "ABC-2111"
-    assert issue_key("sesdf") is None and issue_key("sense12332") is None and issue_key("try-1") == "TRY-1"
-    pr = {"title": "ABC-250: fix", "body": "", "headRefName": "x"}
-    assert names_key(pr, "ABC-250", ["title"]) and not names_key(pr, "ABC-25", ["title"]) and not names_key(pr, "ABC-250", ["branch"])
-    assert names_key({"headRefName": "abc-250-fix"}, "ABC-250", ["branch"]) and not names_key({"body": "see AABC-250"}, "ABC-250", ["description"])
-    a, b = {"repo": "r", "number": 1, "url": "u1", "state": "OPEN", "from": "matched by id"}, {"repo": "r", "number": 2, "url": "u2", "state": "OPEN", "from": "made in this task"}
-    assert update([a], [{**a, "state": "MERGED"}, b], set()) == [{**a, "state": "MERGED"}, b], "state refreshed, new one added"
-    assert update([a, b], [], set()) == [a, b], "not found this time: kept"
-    assert update([a, b], [a, b], {"u2"}) == [a], "an ignored link is dropped and does not come back"
-    assert update([{**a, "note": "mine"}], [a], set())[0]["note"] == "mine", "a hand-written field is kept"
-    assert merged(S.DEFAULTS, {"pull_requests": {"made_in_task": "off"}})["pull_requests"] == {**S.DEFAULTS["pull_requests"], "made_in_task": "off"}
-    print("task_record: self-test passed")
+    def change(self, edit: Callable[[dict], None]) -> dict:
+        record = self.read()
+        edit(record)
+        disk.save(self.file, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+        return record
 
+    def is_ai_sloth(self) -> bool:
+        return self.read().get("front") == "ai_sloth"
 
-if __name__ == "__main__":
-    if sys.argv[1:] == ["--selftest"]:
-        selftest()
-    elif len(sys.argv) == 3 and Path(sys.argv[1]).is_dir() and Path(sys.argv[2]).is_dir():
-        run(sys.argv[1], sys.argv[2])
-    else:
-        sys.exit(HELP)
+    def session(self, name: str) -> dict:
+        return (self.read().get("agents") or {}).get(name) or {}
+
+    def sessions(self) -> list[str]:
+        agents = self.read().get("agents") or {}
+        return [n for n, a in agents.items() if a.get("helper") is True and a.get("ended") is None]
+
+    def has_session(self, name: str) -> bool:
+        return name in self.sessions()
+
+    def session_folder(self, name: str) -> str:
+        return (self.read().get("cwd") or {}).get(name) or ""
+
+    def append_line(self, name: str, row: dict) -> None:
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8", newline="\n") as lines:
+            lines.write(json.dumps(row, separators=(",", ":"), ensure_ascii=False) + "\n")

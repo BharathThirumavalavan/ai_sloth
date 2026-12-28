@@ -1,36 +1,47 @@
 #!/usr/bin/env python3
-USAGE = """The team's own words and the group's state, joined into a note by value. No AI.
+USAGE = """The app's own words, joined into a note by value. No AI.
 
-A note may use the team's words (builder, tester, plan, brief ...): the script that owns their meaning shows it under
-the note, so the writer never has to spend its word budget on them or invent a substitute name.
+A note may use the app's words (window ...): the script that owns their meaning shows it under the note, so the
+writer never has to spend its word budget on them or invent a substitute name.
 
   note_words.py <group-folder> [term the cold reader flagged ...]      note text on stdin
-Prints JSON {"line": "Words: ..." or "", "unresolved": [flagged terms that no table and no bracket explains]}.
-  note_words.py <group-folder> --state     JSON {"plan": the plan by value or "", "agreed": bool, "meanings": {word: meaning}}
-  note_words.py <group-folder> --progress  JSON list: what each session and helper is on (group_read.progress)
-  note_words.py <group-folder> --status    the same as a status note's table, plus the plan rows no session is on
-  note_words.py <group-folder> --unanswered  JSON list: the user's messages no note answers yet (group_read.unanswered)"""
+Prints JSON {"line": "Words: ..." or "", "unresolved": [flagged terms that no table and no bracket explains]}."""
 import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from plan import plan_parts, read_plan
+import settings
 
-RULES = Path(os.environ.get("READABLE_RULES", os.path.expanduser("~/.claude/readable/rules.md")))
-SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND", os.path.expanduser("~/.claude/readable/shorthand.md")))
+RULES = Path(os.environ.get("READABLE_RULES") or settings.CONFIG.parent / "readable/rules.md")
+SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND") or settings.CONFIG.parent / "readable/shorthand.md")
 OWN = Path(__file__).resolve().parent.parent / "roles/words.md"
-ROLES = ("coordinator", "builder", "tester")
 LEAD = re.compile(r"^(the|a|an|this|that|our|your|its|both|no) ", re.I)
 NOUN = r"(?:the|a|an|one|this|that|each|every|its|your|my|our|no|first|next|last|\d+)\s+"
 
 
+def block_kind(line: str) -> str:
+    start = line.lstrip()
+    if start.startswith(("- ", "* ")):
+        return "-"
+    if re.match(r"\d+[.)]\s", start):
+        return "1"
+    return "|" if start.startswith("|") else line
+
+
+def blocks(text: str) -> str:
+    kind, out = block_kind, []
+    for line in filter(str.strip, text.splitlines()):
+        if out and not (kind(line) in ("-", "1", "|") and kind(line) == kind(out[-1])):
+            out.append("")
+        out.append(line)
+    return "\n".join(out)
+
+
 def rows(path, section=None):
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         if section:
             text = text.split(section, 1)[1].split("\n## ", 1)[0]
     except (OSError, IndexError):
@@ -54,24 +65,7 @@ def task_words(g):
     if not (Path(g) / "ai_sloth.db").exists():
         return {}
     import db
-    return {w["word"]: w["meaning"] for w in db.list_words(g) if w["state"] != "new"}
-
-
-def plan_state(g):
-    p = read_plan(g / "plan.md")
-    if not p or not p["version"]:
-        return None
-    v, agreed = p["version"], ""
-    try:
-        for l in (g / "plan-approvals.jsonl").read_text().splitlines():
-            a = json.loads(l)
-            if a.get("version") == v:
-                agreed = datetime.strptime(a["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone().strftime("%-d %b %H:%M")
-    except (OSError, ValueError, KeyError):
-        pass
-    whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in plan_parts(p["body"])[1]]
-    return f"version {v}, {'agreed ' + agreed if agreed else 'waiting for your yes'}; it changes: " \
-        + "; ".join(f"({i}) {w}" for i, w in enumerate(whats, 1))
+    return {w["word"]: w["meaning"] for w in db.list_words(g)}
 
 
 def used(term, text):
@@ -88,15 +82,10 @@ def words(text, g, flagged=()):
     low = {t.lower(): t for t in terms}
     title = ""
     try:
-        title = json.loads((g / "group.json").read_text()).get("task_title") or ""
+        title = json.loads((g / "group.json").read_text(encoding="utf-8")).get("task_title") or ""
     except (OSError, ValueError):
         pass
-    state = {}
-    plan = plan_state(g)
-    if plan:
-        state["plan"] = plan
-    if title:
-        state[g.name] = f"this task ({title})"
+    state = {g.name: f"this task ({title})"} if title else {}
 
     def add(term, meaning):
         if term not in out and not explained(term, text):
@@ -105,7 +94,7 @@ def words(text, g, flagged=()):
     for t, m in terms.items():
         if t.lower() in state:
             continue
-        sure = " " in t or t.lower() in ROLES or re.search(rf"(?<![\w-]){NOUN}{re.escape(t)}s?(?![\w-])", text, re.I)
+        sure = " " in t or re.search(rf"(?<![\w-]){NOUN}{re.escape(t)}s?(?![\w-])", text, re.I)
         if sure and used(t, text) >= 0:
             add(t, m)
     for t, m in state.items():
@@ -130,64 +119,7 @@ def words(text, g, flagged=()):
     return {"line": line, "unresolved": unresolved}
 
 
-STATE_WORDS = {"working": "🔄 working", "waiting": "⏳ waiting for you (a question on its screen)", "idle": "⏸ idle", "stopped": "⏹ not running"}
-
-
-def status_table(g, progress):
-    cell = lambda t: str(t).replace("|", "/").replace("\n", " ").strip() or "—"
-    lines = ["| Session | Doing | Plan row | Progress |", "|---|---|---|---|"]
-    shown = set()
-    for x in progress:
-        who = f"↳ helper of the {x['parent']}" if x["kind"] == "helper" else x["who"].capitalize()
-        state = STATE_WORDS.get(x["state"], x["state"])
-        if x["state"] == "idle" and x.get("at"):
-            state += f" since {x['at'][11:16]} UTC"
-        doing = state if x["state"] == "stopped" else f"{state}: {x['doing']}"
-        rows = "; ".join(f"{n}. {what}" for n, what in x["rows"])
-        shown |= {n for n, _ in x["rows"]}
-        count = "—" if x.get("step") is None else (f"{x['step']} of {x['total']} plan rows done" if x["who"] == "coordinator" else f"step {x['step']} of {x['total']}")
-        lines.append(f"| {cell(who)} | {cell(doing)} | {cell(rows)} | {cell(count)} |")
-    import group_read as R
-    plan = read_plan(g / "plan.md")
-    whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in plan_parts(plan["body"])[1]] if plan else []
-    points = R.row_points(g, len(whats))
-    try:
-        dec = (g / "decisions.md").read_text(errors="replace")
-    except OSError:
-        dec = ""
-    approach_rows = set()
-    for f in g.glob("cards/c*.v*.json"):
-        card = R.load(f, {})
-        if card.get("kind") == "approach" and isinstance((card.get("exact") or {}).get("rows"), list):
-            approach_rows |= {r for r in card["exact"]["rows"] if isinstance(r, int)}
-    for r, what in enumerate(whats, 1):
-        if r in shown:
-            continue
-        p = points.get(r)
-        if p is not None and re.search(rf"\bpoint {p} checked\b", dec):
-            state = "✅ done"
-        elif r in approach_rows or (p is not None and (g / "points" / f"{p}.md").exists()):
-            state = "⏸ started, no session on it now"
-        else:
-            state = "⏳ not started"
-        lines.append(f"| Plan row {r} | {state} | {cell(f'{r}. {what}')} | — |")
-    return lines
-
-
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(USAGE)
-    if sys.argv[2:] == ["--state"]:
-        plan = plan_state(Path(sys.argv[1])) or ""
-        print(json.dumps({"plan": plan, "agreed": ", agreed " in plan, "meanings": {**known_terms(), **task_words(Path(sys.argv[1]))}}, ensure_ascii=False))
-    elif sys.argv[2:] in (["--progress"], ["--status"]):
-        import group_read as R
-        g = Path(sys.argv[1])
-        rows = R.progress(g, g.name, R.roles_of(R.load(g / "group.json", {})))
-        print("\n".join(status_table(g, rows)) if sys.argv[2] == "--status" else json.dumps(rows, ensure_ascii=False))
-    elif sys.argv[2:] == ["--unanswered"]:
-        import group_read as R
-        g = Path(sys.argv[1])
-        print(json.dumps(R.unanswered(R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl"), datetime.now(timezone.utc)), ensure_ascii=False))
-    else:
-        print(json.dumps(words(sys.stdin.read(), Path(sys.argv[1]), sys.argv[2:]), ensure_ascii=False))
+    print(json.dumps(words(sys.stdin.read(), Path(sys.argv[1]), sys.argv[2:]), ensure_ascii=False))
