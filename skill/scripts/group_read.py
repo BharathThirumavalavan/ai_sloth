@@ -139,18 +139,22 @@ def open_questions(notes, sent):
 CODE_RE = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`)", re.S)
 
 
-def decorate(text, terms):
-    # Code is copied and pasted, so it stays exactly as written: odd parts of the split are code.
+def link_words(text: str, numbers: dict[str, int]) -> str:
+    # Code and diagrams stay exactly as written: odd parts of the split are code.
     parts = CODE_RE.split(text)
-    prose = range(0, len(parts), 2)
-    for k in prose:
-        parts[k] = STATUS_RE.sub(lambda m: f"{m[1]}{STATUS_WORDS[m[2].lower()]} {m[2]}", parts[k])
-    for i, term in enumerate(sorted(terms, key=len, reverse=True)):
-        pat = re.compile(rf"(?<![\w\[/-]){re.escape(term)}(?![\w\]-])", re.I)
-        k = next((k for k in prose if pat.search(parts[k])), None)
+    for word, number in numbers.items():
+        pat = re.compile(rf"(?<![\w\[/-]){re.escape(word)}(?![\w\]-])", re.I)
+        k = next((k for k in range(0, len(parts), 2) if pat.search(parts[k])), None)
         if k is not None:
-            parts[k] = pat.sub(lambda m: f"[{m[0]}](term:{i})", parts[k], count=1)
+            parts[k] = pat.sub(lambda m, number=number: f"[{m[0]}](term:{number})", parts[k], count=1)
     return "".join(parts)
+
+
+def decorate(text, terms):
+    parts = CODE_RE.split(text)
+    for k in range(0, len(parts), 2):
+        parts[k] = STATUS_RE.sub(lambda m: f"{m[1]}{STATUS_WORDS[m[2].lower()]} {m[2]}", parts[k])
+    return link_words("".join(parts), {term: i for i, term in enumerate(sorted(terms, key=len, reverse=True))})
 
 
 def screen_lines(raw):
@@ -234,6 +238,7 @@ def team_snapshot(issue, roles):
 
 
 HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b|\bto (navigate|select)\b", re.I)
+KEY_HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b", re.I)
 CURSOR = re.compile(r"^\s*❯\s+(\S.*?)\s*$")
 OPTION = re.compile(r"^\s*(?:❯\s*)?(\d+)\.\s+(\S.*?)\s*$")
 ABOVE = 12
@@ -267,7 +272,17 @@ def numbered_of(lines):
     above = [l.strip() for l in lines[max(0, first - ABOVE):first] if l.strip()]
     asks = [l for l in above if not l.startswith(("●", "⎿"))]
     question = next((l for l in reversed(asks) if l.endswith("?")), asks[-1] if asks else "It asks you to choose")
-    return question, [tuple(o) for o in options], above + [l.rstrip() for l in lines[first:last + 1]]
+    return question, [tuple(o) for o in options], above + [l.rstrip() for l in lines[first:last + 1]], "\n".join(l for l in above if l != question)
+
+
+def hinted_of(lines: list[str]) -> tuple[str, list[tuple[str, str]], dict[str, list[str]], list[str]] | None:
+    shown = [line.strip() for line in lines[-ABOVE:] if line.strip()]
+    does = {key.lower(): word.capitalize() for key, word in KEY_HINT.findall("\n".join(shown))}
+    if not does:
+        return None
+    options = [(str(i), word) for i, word in enumerate(does.values(), 1)]
+    question = "\n".join(line for line in shown if not KEY_HINT.search(line)) or "It waits for a key"
+    return question, options, {n: [key] for (n, _), key in zip(options, does)}, shown
 
 
 def menu_of(lines):

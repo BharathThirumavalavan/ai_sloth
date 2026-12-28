@@ -247,6 +247,7 @@ const readTeam = async () => {
   paintChats();
   repaintSessions();
   if (!S.peek) refreshPeek();
+  readAsked();
   return announceWaiting();
 };
 
@@ -265,10 +266,10 @@ function paintTop() {
   if (!st) return;
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.task || st.name}`;
   paintCommandCenter();
-  const asks = openChat()?.state === 'waiting' && openChat();
+  const unread = askedBy(), asks = unread && !unread.prompt && openChat();
   keyed($('#alerts'), [asks?.label, S.team?.ok, !S.team, !S.team && S.teamError, st.settings_problem], () => [
     st.settings_problem ? h('div', { class: 'alert-amber flex items-center gap-1', title: 'ai_sloth settings says where the settings file is and what it may hold' }, warnIcon(), `A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}`) : null,
-    asks && M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `${asks.label} waits for your answer in its terminal.`, onClick: () => openSession(asks.name) }), null, { class: 'self-start' }), 'Click to see it'),
+    asks && M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `${asks.label} asks something the chat cannot show. Open its terminal.`, onClick: () => openSession(asks.name) }), null, { class: 'self-start' }), 'Click to see it'),
     !S.team && !S.teamError && teamNotice('alert-dim', 'hourglass_empty', 'Checking the team…'),
     !S.team && S.teamError && teamNotice('alert-red', 'error', `The sessions could not be read: ${S.teamError}`, true),
     S.team && !S.team.ok && teamNotice('alert-red', 'error', 'The sessions cannot be reached: whether they run is not known, and lines cannot be sent.', true),
@@ -809,6 +810,8 @@ function chatRow(c) {
   popWaiting(c, M3.stateMark({ state: c.state })),
   role ? withId(M3.statusBadge({ role, label: words, icon: null, small: true }), null, { 'data-why': c.group })
     : words && h('span', { class: 'shrink-0 pr-2 text-label-small text-on-surface-variant', title: tip, 'data-checks': '', text: words }),
+  h('span', { class: `${on ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'} shrink-0` },
+    withId(M3.iconButton({ icon: 'more_vert', label: `More for ${c.label}` }), null, { 'data-row-menu': '', 'aria-haspopup': 'menu' })),
   h('span', { class: 'hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': c.name })));
 }
 const openingRow = (label) => h('div', { role: 'status', 'data-opening': '', class: 'flex h-8 shrink-0 items-center gap-2 px-3 font-sans' },
@@ -843,6 +846,7 @@ function pickChat(name, show = showChat) {
   S.chatWith = name;
   paintChats();
   if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); }
+  readAsked();
   show();
 }
 async function pressChat(name) {
@@ -1167,7 +1171,7 @@ function waitingItems() {
       } })),
     ...waitingCards().map((c) => ({ key: `card:${c.id}.${c.version}`, glyph: 'task_alt', role: 'info', title: `Approval card ${c.id}`, detail: c.title || '',
       go: lightRow(() => S.rows.find((r) => r.cardRow && r.it.card === c.id && r.it.version === c.version), (r) => r.cardRow.head) })),
-    ...rolesAtPrompt().map((r) => ({ key: `prompt:${r}`, glyph: 'hourglass_top', role: 'warn', title: `${roleName(r)} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),
+    ...rolesAtPrompt().map((r) => ({ key: `prompt:${r}`, glyph: 'hourglass_top', role: 'warn', title: `${roleName(r)} waits for your answer`, detail: 'Its question is in its chat', go: () => pickChat(r) })),
   ];
 }
 
@@ -1278,8 +1282,12 @@ function wire() {
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
   $('#working-wave').append(M3.wavyProgress({ label: 'Working' }));
-  $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'); if (end) endChat(end.dataset.end); });
-  M3.onPress($('#grp-chats'), (e) => { const row = e.target.closest('[data-chat]'); if (row && !e.target.closest('input, [data-end]')) pressChat(row.dataset.chat); });
+  $('#grp-chats').addEventListener('click', (e) => {
+    const end = e.target.closest('[data-end]'), more = e.target.closest('[data-row-menu]');
+    if (end) endChat(end.dataset.end);
+    if (more) M3.menu({ label: 'Actions', items: sessionItems(more.closest('[data-chat]')).filter(Boolean) }).open(more);
+  });
+  M3.onPress($('#grp-chats'), (e) => { const row = e.target.closest('[data-chat]'); if (row && !e.target.closest('input, [data-end], [data-row-menu]')) pressChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('dblclick', (e) => { const row = e.target.closest('[data-chat]'); if (row && e.target.closest('.truncate')) renameChat(row.dataset.chat); });
   $('#grp-chats').addEventListener('keydown', (e) => {
     const row = e.target.closest?.('[data-chat]');

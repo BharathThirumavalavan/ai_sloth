@@ -55,7 +55,7 @@ function taskMenu(t) {
   const item = (act, icon, label) => ({ icon, label, onClick: () => taskDo(t.issue, act) });
   return [item('sessions', 'dashboard', 'Show its sessions'), t.state === 'stopped' ? item('resume', 'play_arrow', 'Resume this task') : item('stop', 'stop', 'Stop this task. Everything is kept'),
     t.shown ? item('hide', 'visibility_off', 'Hide from the side bar') : item('show', 'visibility', 'Show in the side bar'),
-    !t.current && 'divider', !t.current && item('remove', 'delete', 'Remove task…')];
+    'divider', t.current ? { icon: 'delete', label: 'Remove task: open another task first', disabled: true } : item('remove', 'delete', 'Remove task…')];
 }
 
 const NEW = { folder: null, parked: null };

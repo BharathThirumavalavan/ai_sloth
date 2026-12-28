@@ -127,8 +127,7 @@ def link_terms(text, terms, index, words):
         if name.lower() not in index:
             index[name.lower()] = len(words)
             words.append([name, terms[name]])
-        n = index[name.lower()]
-        text = re.sub(rf"(?<![\w\[/-]){re.escape(name)}(?![\w\]-])", lambda m: f"[{m[0]}](term:{n})", text, count=1, flags=re.I)
+        text = R.link_words(text, {name: index[name.lower()]})
     return text
 
 
@@ -314,12 +313,15 @@ def prompt_in(raw: str) -> dict | None:
         return None
     lines = R.prompt_lines(raw)
     if p := R.numbered_of(lines):
-        question, options, block = p
-        found = {"question": question, "options": options, "keys": {n: [n] for n, _ in options}}
+        question, options, block, about = p
+        found = {"question": question, "about": about, "options": options, "keys": {n: [n] for n, _ in options}}
     elif m := R.menu_of(lines):
         question, options, cursor, block = m
         found = {"question": question, "options": options, "menu": True,
                  "keys": {n: ["down" if int(n) > cursor else "up"] * abs(int(n) - cursor) + ["enter"] for n, _ in options}}
+    elif k := R.hinted_of(lines):
+        question, options, keys, block = k
+        found = {"question": question, "options": options, "menu": True, "keys": keys}
     else:
         return None
     return {"id": hashlib.sha1("\n".join(block).encode()).hexdigest()[:16], **found}
@@ -476,7 +478,7 @@ def first_screen(issue: str, name: str) -> str:
 def to_session(issue: str, g: Path, name: str, line: str, again: int = 0) -> tuple[int, str]:
     screen = first_screen(issue, name)
     if prompt_in(screen):
-        return 1, f"{chat_label(g, name)} is waiting for an answer in its terminal. Answer it there first, then send this again"
+        return 1, f"{chat_label(g, name)} is waiting for an answer. Answer its question in the chat first, then send this again"
     if R.panel_open(screen):
         return 1, f"{chat_label(g, name)} has a panel open in its terminal. Close it there first (Esc), then send this again"
     try:

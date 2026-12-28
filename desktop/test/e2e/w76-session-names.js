@@ -50,7 +50,7 @@ print(json.dumps([task_docs.add(g, "agent:chat2", "Ideas for the reminder", "# I
   step('W76 Sessions side bar as drawn: Needs you, Ready to review, Working, Done; a badge says what waits for you or that a handoff is ready, goal checks read "2 of 5"; the close X shows only on hover or focus', async () => withSessions(async () => {
     await T.until('the four groups, as drawn', `[...document.querySelectorAll('#grp-chats [data-session-group]')].map((x) => x.textContent).join('|') === 'Needs you|Ready to review|Working|Done'`, 15000);
     await T.until('the plan card counted for its session', `document.querySelector('#grp-chats [data-chat="chat1"] [data-why]')?.textContent === 'plan card'`, 10000);
-    const row = (n) => `[...document.querySelector('#grp-chats [data-chat="${n}"]').children].filter((e) => e.getClientRects().length).map((e) => e.textContent)`;
+    const row = (n) => `[...document.querySelector('#grp-chats [data-chat="${n}"]').children].filter((e) => e.getClientRects().length && !e.querySelector('[data-row-menu]')).map((e) => e.textContent)`;
     assert.deepEqual(await T.js(`return [${row('chat1')}, ${row('chat2')}, ${row('chat3')}, ${row('chat4')}]`),
       [['build', 'Busy Beaver', 'plan card'], ['lightbulb', 'Megamind', 'handoff'], ['checklist', 'Blueprint', '2 of 5'], ['travel_explore', 'Bookworm', '4 of 4']],
       'each row: the type icon, the name, then why it is in its group; no close X until pointed at');

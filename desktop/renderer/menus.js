@@ -16,13 +16,20 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'c' && el?.matches('button[data-link]') && !String(getSelection()).trim()) api.copy(el.dataset.link);
 });
 
-M3.contextMenu(document, '#grp-chats [data-chat]', (el) => [
+const openItems = (name) => [
+  { label: 'Progress', icon: 'timeline', disabled: !name, onClick: () => openProgress(name) },
+  { label: 'Terminal', icon: 'terminal', disabled: !name, onClick: () => openSession(name) },
+];
+const sessionItems = (el) => [
+  ...openItems(el.dataset.chat),
+  'divider',
   sessionRow(el.dataset.chat)?.state === 'stopped' && { label: 'Resume', icon: 'play_arrow', onClick: () => resumeSession(el.dataset.chat) },
   ...rowItems(el),
   { label: 'Rename', icon: 'edit', shortcut: 'F2', onClick: () => renameChat(el.dataset.chat) },
   { label: 'Hand off', icon: 'move_up', onClick: async () => { status(`Asking ${roleName(el.dataset.chat)} for its handoff…`); say(await api.call('helper_handoff', { name: el.dataset.chat })); } },
   { label: 'End session', icon: 'logout', onClick: () => endChat(el.dataset.chat) },
-]);
+];
+M3.contextMenu(document, '#grp-chats [data-chat]', sessionItems);
 
 M3.contextMenu(document, '#chat .item.note, #chat .item.you', (el) => {
   const text = (el.querySelector('.note-body, .bubble') || el).innerText.trim();

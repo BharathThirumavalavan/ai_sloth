@@ -443,7 +443,7 @@ module.exports = (step, T) => {
       assert.ok(names.includes(given[0]) && given[1] === given[0], `a new session gets one of its type's names on its row and its tab, not its id: ${given}`);
       await menuAt(name);
       await T.until('its right-click menu', `!!document.querySelector('[role=menu]')`);
-      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Resume', 'Open to the side', 'Rename', 'Hand off', 'End session'], 'the menu of a stopped session has Resume, Rename, Hand off and End session');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Progress', 'Terminal', 'Resume', 'Open to the side', 'Rename', 'Hand off', 'End session'], 'the menu of a stopped session has Progress, Terminal, Resume, Rename, Hand off and End session');
       await T.js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.querySelector('.flex-1').textContent === 'Rename').click()`);
       await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === '${given[0]}'`);
       await T.js(`${field}.value = 'Build watch'`);

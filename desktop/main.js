@@ -15,7 +15,7 @@ if (process.argv.includes('--pty-host')) {
   app.disableHardwareAcceleration();
   return void require('./ptyhost').serve();
 }
-const { gather, GROUP_IGNORE, realFolder, subscribe, unsubscribe, unsubscribeAll } = require('./changes');
+const { gather, GROUP_IGNORE, TREE_IGNORE, busyFolder, realFolder, subscribe, unsubscribe, unsubscribeAll } = require('./changes');
 const perf = require('./perf');
 const errors = require('./errors');
 const browser = require('./browser');
@@ -306,9 +306,6 @@ function watch(ctx) {
     });
   }
 
-  const BUSY = ['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', '.turbo', '.cache', '__pycache__', '.venv', 'logs'];
-  const TREE_IGNORE = [...BUSY.map((d) => `**/${d}/**`), '**/*.log', '**/credentials/**', '**/.env*', '**/env.*'];
-  const busyFolder = new RegExp(`(^|/)(${BUSY.map((d) => d.replace('.', '\\.')).join('|')})(/|$)`);
   const watchTree = async (dir, root) => {
     const real = await fs.promises.realpath(dir).catch(() => null);
     if (!real || closed || files.has(real)) return;

@@ -304,7 +304,13 @@ const CHOICE_LOOK = {
   also: ['bg-primary-container text-on-primary-container', 'done_all'],
   stop: ['border border-solid border-outline bg-transparent text-error', 'close'],
 };
-const choiceLook = (label, i) => CHOICE_LOOK[/^no\b/i.test(label) ? 'stop' : i === 0 ? 'go' : 'also'];
+const choiceLook = (label, i) => CHOICE_LOOK[/^(no|cancel|exit)\b/i.test(label) ? 'stop' : i === 0 ? 'go' : 'also'];
+const promptTitle = (role, p) => `${roleName(role)} asks ${p.menu ? 'you to choose' : 'permission'}`;
+const promptChoices = (p, choose) => h('div', { class: 'choices flex flex-col gap-2' }, p.options.map(([n, label], i) => {
+  const [look, glyph] = choiceLook(label, i);
+  return M3.pressMorph(h('button', { type: 'button', 'data-choice': n, onclick: () => choose(n), class: `state-layer flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-full px-4 py-2 text-left font-sans text-label-large ${look}` },
+    h('span', { class: 'min-w-0 flex-1', text: `${n} ${label}` }), M3.icon(glyph, { size: 18 })));
+}));
 function paintPrompt() {
   const p = watchingSession() ? S.peek?.prompt : null, card = $('#prompt-card'), role = S.role;
   card.hidden = !p;
@@ -313,14 +319,10 @@ function paintPrompt() {
   if (p) {
     const command = !p.menu && (waitingPerms().find((x) => x.role === role)?.what);
     keyed(card, [role, p, command], () => [
-      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20, cls: 'text-warn-icon' }), `${roleName(role)} asks ${p.menu ? 'you to choose' : 'permission'}`),
+      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20, cls: 'text-warn-icon' }), promptTitle(role, p)),
       h('div', { class: 'card-text max-h-48 overflow-y-auto whitespace-pre-wrap text-body-large', text: p.question }),
       command && h('code', { class: 'prompt-command block whitespace-pre-wrap break-words rounded-small bg-surface-container-lowest px-3 py-2 font-mono text-code text-on-surface', text: command }),
-      h('div', { class: 'choices flex flex-col gap-2' }, p.options.map(([n, label], i) => {
-        const [look, glyph] = choiceLook(label, i);
-        return M3.pressMorph(h('button', { type: 'button', 'data-choice': n, onclick: () => answer(n), class: `state-layer flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-full px-4 py-2 text-left font-sans text-label-large ${look}` },
-          h('span', { class: 'min-w-0 flex-1', text: `${n} ${label}` }), M3.icon(glyph, { size: 18 })));
-      })),
+      promptChoices(p, answer),
       h('div', { class: 'text-center text-label-medium opacity-80', text: `or press ${p.options.map(([n]) => n).join(', ')}` }),
     ]);
   }

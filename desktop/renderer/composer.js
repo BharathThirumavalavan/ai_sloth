@@ -278,7 +278,8 @@ function wireComposer() {
   msg.addEventListener('keydown', mentionKeys);
   msg.addEventListener('blur', () => setTimeout(() => { if (!MN.el?.contains(document.activeElement) && document.activeElement !== msg) cancelMention(); }, 150));
   msg.addEventListener('paste', onPaste);
-  $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => pickFiles() }), 'attach'),
+  $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'more_vert', label: 'Progress and terminal of this chat', onClick: () => M3.menu({ label: 'Open for this chat', items: openItems(openChat()?.name) }).open($('#chat-menu')) }), 'chat-menu', { 'aria-haspopup': 'menu' }),
+    withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => pickFiles() }), 'attach'),
     withId(M3.iconButton({ icon: 'list_alt', label: 'Prompt card', variant: 'quiet', toggle: true, onClick: () => (PC.open ? closePromptCard() : openPromptCard()) }), 'chat-prompt-toggle'),
     withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune'),
     withId(WorkMode.button(), null, { class: 'ml-1 mr-auto' }),

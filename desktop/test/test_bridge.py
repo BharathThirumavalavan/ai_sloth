@@ -78,6 +78,12 @@ check("a word with a meaning is linked in text but never inside a command, which
       bridge.R.decorate("Run `git reset --hard session-types` now:\n```\ngit -C ai_sloth-alpha reset --hard session-types\ndone\n```\nThen session-types is current.",
                         {"session-types": "a branch", "ai_sloth-alpha": "a folder"}),
       "Run `git reset --hard session-types` now:\n```\ngit -C ai_sloth-alpha reset --hard session-types\ndone\n```\nThen [session-types](term:1) is current.")
+check("a word of the Dictionary is linked in the text around a diagram, never inside the diagram or code",
+      bridge.link_terms("```mermaid\nflowchart TD\n  B --> C{Text already in Redis?}\n```\nSee `Redis` or Redis.", {"Redis": "a store"}, {}, []),
+      "```mermaid\nflowchart TD\n  B --> C{Text already in Redis?}\n```\nSee `Redis` or [Redis](term:0).")
+check("a question with only a key hint under it offers the keys it names",
+      {k: v for k, v in bridge.prompt_in(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm · Esc to cancel\n").items() if k in ("options", "keys")},
+      {"options": [("1", "Confirm"), ("2", "Cancel")], "keys": {"1": ["enter"], "2": ["esc"]}})
 check("one option alone is not a list", bridge.R.menu_of(lines(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm\n")), None)
 screen("chat1", f"● Done.\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n")
 screen("chat2", f"● Done.\n{RULE}\n❯ \n{RULE}\n  Opus · session 23% resets 08:30 │ weekly 27% resets Wed 15:30\n")
@@ -90,7 +96,7 @@ check("keys for a cursor list: arrows from where the cursor is, then Enter",
 screen("builder", NUMBERED)
 first = bridge.prompt_on("g", "builder")[1]
 check("keys for a numbered prompt: the option's own number", (first["keys"], first.get("menu")), ({"1": ["1"], "2": ["2"], "3": ["3"]}, None))
-check("what the window gets leaves the keys out", sorted(bridge.peek("g", D, "builder")["prompt"]), ["id", "options", "question"])
+check("what the window gets leaves the keys out", sorted(bridge.peek("g", D, "builder")["prompt"]), ["about", "id", "options", "question"])
 screen("builder", NUMBERED.replace("npm install date-fns", "rm -rf build"))
 second = bridge.prompt_on("g", "builder")[1]
 check("two prompts with the same question and choices are still two prompts",
@@ -1772,7 +1778,7 @@ check("a session that is not running is named, and its message is not kept as se
 TRUST_NOW = f"{RULE}\n Trust this folder?\n\n C:\\work\\shop\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel"
 check("while the session asks a question in its terminal nothing is typed there: Enter would pick No, exit and end it",
       sent_to_terminals(json.dumps({"ok": True, "text": TRUST_NOW}), "Hello"),
-      ([{"ok": False, "status": "Not sent to the chat: Plan is waiting for an answer in its terminal. Answer it there first, then send this again"}], [], []))
+      ([{"ok": False, "status": "Not sent to the chat: Plan is waiting for an answer. Answer its question in the chat first, then send this again"}], [], []))
 check("Claude Code 2.1.358's trust question: both choices, and Down then Enter for Yes",
       (bridge.prompt_in(TRUST_NOW)["options"], bridge.prompt_in(TRUST_NOW)["keys"]["2"]), ([("1", "No, exit"), ("2", "Yes, I trust this folder")], ["down", "enter"]))
 with mock.patch.object(bridge.R, "HC", bridge.R.HC_OWN), mock.patch.object(bridge.R, "hc_run", return_value=(0, TRUST_NOW)) as read:

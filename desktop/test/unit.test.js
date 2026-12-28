@@ -596,6 +596,30 @@ test('when thousands of files change at once, a file edited among them is still 
   assert.deepEqual(w.sent.flat().filter((p) => p.startsWith('node_modules')), []);
 });
 
+test('folders are watched one at a time, so a slow one never holds up reading, saving or removing files', { skip: process.platform === 'win32' && 'on Windows Node watches the folder' }, async () => {
+  const Parcel = require('@parcel/watcher'), Changes = require('../changes.js'), real = Parcel.subscribe;
+  let atOnce = 0, most = 0, ended = 0;
+  const slow = async () => { most = Math.max(most, ++atOnce); await new Promise((r) => setTimeout(r, 20)); atOnce--; };
+  Parcel.subscribe = async (folder) => {
+    await slow();
+    if (folder === '/refused') throw new Error('refused');
+    return { unsubscribe: async () => { await slow(); ended++; } };
+  };
+  try {
+    const subs = await Promise.allSettled(['/a', '/refused', '/b', '/c'].map((folder) => Changes.subscribe(folder, () => {}, {})));
+    assert.deepEqual(subs.map((s) => s.status), ['fulfilled', 'rejected', 'fulfilled', 'fulfilled'], 'one refused folder does not stop the next');
+    await Promise.all(subs.map((s) => Changes.unsubscribe(s.value)));
+    assert.deepEqual([most, ended], [1, 3]);
+  } finally { Parcel.subscribe = real; }
+});
+
+test('the code folder\'s watcher leaves out busy folders, logs, credentials and .env files, and nothing else', () => {
+  const [pattern] = require('../changes.js').TREE_IGNORE;
+  const out = ['node_modules', 'a/node_modules/x.js', '.git/HEAD', 'a\\dist\\b.js', 'logs/a.txt', 'a/server.log', 'credentials/t', '.env', 'a/.env.local', 'env.sh'];
+  const kept = ['src/app.js', 'builder/a.js', 'my-dist/a.js', 'a/environment.js', 'catalogs/a.txt', 'a.logs', 'x.git/a', 'a/env.d/b.txt'];
+  assert.deepEqual([out.filter((p) => !pattern.test(p)), kept.filter((p) => pattern.test(p))], [[], []]);
+});
+
 test('deleting a watched folder is reported as its own delete, and ending that watch twice is safe', async (t) => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-gone-'))), seen = [];

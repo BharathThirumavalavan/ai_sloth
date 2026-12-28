@@ -18,6 +18,10 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 | Session tools | A session can read its goal, the decisions and the parked items, tick a goal check and park an item with its own tools |
 | Working mode | A button in the chat box sets how freely sessions work in a project: Hands on (shows a plan and waits for your yes), Balanced or Break and fix. Hands on is the default |
 | Memory | Settings, Connections can turn on Yaana, a separate program that learns how you work. New sessions then start with what it has learned. Off by default |
+| Diagrams | A word of the Dictionary is no longer linked inside a diagram or code, which broke the diagram |
+| Questions in the chat | What a session asks in its terminal, such as whether to trust a folder, is a card in its chat with the answers as buttons |
+| Chat menu | The menu at the left of the message box, and on each session in the side bar, opens the chat's Progress and its terminal |
+| Removing a task | It no longer hangs at "working on it…" after a task on a very large folder was opened; such a folder is also ready many times faster. Remove task is always in the menu: on the open task it says to open another one first |
 
 ## 1.1.0-alpha.2 (25 Dec 2026)
 

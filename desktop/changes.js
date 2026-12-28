@@ -3,6 +3,10 @@ const path = require('node:path');
 const { WINDOWS, MACOS } = require('./systems');
 
 const GROUP_IGNORE = ['**/credentials/**', '**/.git/**', '**/node_modules/**', '**/dist/**', '**/build/**', '**/.venv/**', '**/*.db-wal', '**/*.db-shm', '**/*.db-journal'];
+const BUSY = ['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', '.turbo', '.cache', '__pycache__', '.venv', 'logs'].map((name) => name.replace('.', '\\.')).join('|');
+// One pattern, not a list: the watcher tests every file against each pattern, which took minutes on a home folder.
+const TREE_IGNORE = [new RegExp(`(^|[\\\\/])((${BUSY}|credentials)([\\\\/]|$)|(\\.env|env\\.)[^\\\\/]*$)|\\.log$`)];
+const busyFolder = new RegExp(`(^|/)(${BUSY})(/|$)`);
 
 // macOS reports a change under the folder's real address, even when it is watched through a link.
 function realFolder(dir) {
@@ -94,13 +98,24 @@ function track(work) {
   work.catch(() => {}).finally(() => pending.delete(work));
   return work;
 }
+let line = Promise.resolve();
+// The watcher handles one folder at a time, and each one waiting for it holds one of the four workers all file work needs.
+function inTurn(work) {
+  const done = line.then(work);
+  line = done.catch(() => {});
+  return track(done);
+}
 function subscribe(dir, callback, opts) {
-  if (ending) return Promise.reject(new Error('the app is quitting'));
-  return track(startWatch(realFolder(dir), callback, opts).then((sub) => { live.add(sub); return sub; }));
+  return inTurn(async () => {
+    if (ending) throw new Error('the app is quitting');
+    const sub = await startWatch(realFolder(dir), callback, opts);
+    live.add(sub);
+    return sub;
+  });
 }
 function unsubscribe(sub) {
   if (!sub || !live.delete(sub)) return Promise.resolve();
-  return track(sub.unsubscribe().catch(() => {}));
+  return inTurn(() => sub.unsubscribe().catch(() => {}));
 }
 async function unsubscribeAll() {
   ending = true;
@@ -110,4 +125,4 @@ async function unsubscribeAll() {
   }
 }
 
-module.exports = { gather, GROUP_IGNORE, realFolder, subscribe, unsubscribe, unsubscribeAll };
+module.exports = { gather, GROUP_IGNORE, TREE_IGNORE, busyFolder, realFolder, subscribe, unsubscribe, unsubscribeAll };

@@ -89,7 +89,7 @@ function paintCardRow({ el, it, cardRow: { head, said, details } }) {
   keyed(details, [c || 'gone', CR.words], () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }
 
-const PERM_STATES = { waiting: ['pending', 'waiting for you'], allowed: ['check_circle', 'Allowed'], denied: ['cancel', 'Denied'], timeout: ['schedule', 'Asked in its terminal: no answer here in time'] };
+const PERM_STATES = { waiting: ['pending', 'waiting for you'], allowed: ['check_circle', 'Allowed'], denied: ['cancel', 'Denied'], timeout: ['schedule', 'No answer in time: the session asked again'] };
 
 function buildPermRow() {
   const why = h('div', { class: 'ap-why' }), what = h('pre', { class: 'perm-what' });
@@ -290,7 +290,35 @@ function parkedHere() {
 
 const askedHere = (by) => !!S.chatWith && chatOf({ from: String(by || '').replace(/^agent:/, '') }) === S.chatWith;
 const chatPerms = () => waitingPerms().filter((p) => askedHere(p.role));
+const ASKED = { role: null, prompt: null };
+const askedBy = () => (openChat()?.state === 'waiting' && ASKED.role === S.chatWith && !chatPerms().length ? ASKED : null);
+const readAsked = () => once('asked', async () => {
+  const role = openChat()?.state === 'waiting' ? S.chatWith : null;
+  const r = role && await api.call('peek', { role });
+  Object.assign(ASKED, { role, prompt: r?.prompt || null });
+  if (!S.st) return;
+  paintCard();
+  paintTop();
+});
+
+async function answerAsked(role, p, n) {
+  if (Date.now() - S.cardSince < SETTLE_MS) return;
+  for (const b of document.querySelectorAll('#card [data-choice]')) b.disabled = true;
+  say(await api.call('answer', { role, n, prompt_id: p.id }));
+  Object.assign(ASKED, { role: null, prompt: null });
+  paintCard();
+  refreshTeam();
+}
+
+const promptDock = (role, p) => dock({ kind: 'Question', title: promptTitle(role, p),
+  body: h('div', { class: 'flex flex-col gap-3' },
+    p.about && h('pre', { class: 'm-0 max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-code text-on-surface', text: p.about }),
+    h('div', { class: 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-body-large', text: p.question }), promptChoices(p, (n) => answerAsked(role, p, n))),
+  actions: [] });
+
 function otherDock() {
+  const asked = askedBy();
+  if (asked?.prompt) return [['asked', asked.role, asked.prompt.id], () => promptDock(asked.role, asked.prompt)];
   const asks = DOCK.asks.filter((c) => askedHere(c.by)), parked = parkedHere();
   const p = chatPerms()[0], lf = asks.find((c) => c.kind === 'lint'), pb = asks.find((c) => c.kind === 'push_back'), su = asks.find((c) => SETUP_CARDS.includes(c.kind)), qs = asks.filter((c) => !['push_back', 'lint', ...SETUP_CARDS].includes(c.kind));
   if (p) return [['perm', p.id, DOCK.scope], () => permDock(p)];
@@ -344,7 +372,7 @@ const cardModeTo = (m) => () => { S.cardMode = m; paintCard(); $('#card-text')?.
 
 function paintCard() {
   loadDock();
-  const box = $('#card'), all = waitingCards().filter((c) => askedHere(c.by)), other = chatPerms().length || !all.length ? otherDock() : null, c = other ? null : all[0];
+  const box = $('#card'), all = waitingCards().filter((c) => askedHere(c.by)), other = chatPerms().length || askedBy()?.prompt || !all.length ? otherDock() : null, c = other ? null : all[0];
   box.hidden = !(c || other) || !chatShown();
   paintPane();
   const key = c ? `${c.id}.${c.version}.${c.hash}` : other && JSON.stringify(other[0]);
