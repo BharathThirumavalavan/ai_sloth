@@ -56,6 +56,9 @@ def check_account() -> None:
     said, state = ask("account_do", action="trust"), json.loads((OWN / ".claude.json").read_text())
     ok("a yes to the task's folder is kept in ai_sloth's own account folder", said["ok"]
        and state["projects"][(T / "work").as_posix()] == {"hasTrustDialogAccepted": True})
+    said, state = ask("account_do", action="trust", folder=str(T / "next")), json.loads((OWN / ".claude.json").read_text())
+    ok("a yes to the folder a task is about to move to is kept for that folder", said["ok"]
+       and state["projects"][(T / "next").as_posix()] == {"hasTrustDialogAccepted": True})
     ok("any other action is refused in words", ask("account_do", action="rm")["ok"] is False)
 
 

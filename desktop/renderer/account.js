@@ -67,15 +67,18 @@ const AccountRow = (() => {
     return act('sign_in');
   }
 
+  async function trustFolder(folder) {
+    const yes = await askYes({ icon: 'folder', headline: 'Let Claude work in this folder?', hook: 'folder-trust', yes: 'Yes, I trust it',
+      body: `${folder}\n\nFiles here can run code on this computer without asking. Say yes only to a folder you know.` });
+    return yes ? api.call('account_do', { action: 'trust', folder }) : null;
+  }
+
   async function startChat(asked) {
     const r = await api.call('helper_new', asked);
     if (!r?.untrusted) return r;
-    const yes = await askYes({ icon: 'folder', headline: 'Let Claude work in this folder?', hook: 'folder-trust', yes: 'Yes, I trust it',
-      body: `${r.untrusted}\n\nFiles here can run code on this computer without asking. Say yes only to a folder you know.` });
-    if (!yes) return r;
-    const done = await api.call('account_do', { action: 'trust' });
-    return done?.ok ? api.call('helper_new', asked) : done;
+    const done = await trustFolder(r.untrusted);
+    return done?.ok ? api.call('helper_new', asked) : done || r;
   }
 
-  return { row, terminalEnded, notStarted, startChat };
+  return { row, terminalEnded, notStarted, startChat, trustFolder };
 })();

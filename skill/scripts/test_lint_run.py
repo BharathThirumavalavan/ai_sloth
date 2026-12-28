@@ -88,6 +88,18 @@ out = json.loads(lint_run.run(G, "step2")[1])
 runs = out["repos"][0]["runs"]
 ok("L4 findings in the baseline are saved but not answered",
    out["baseline"] and all(r["new_total"] == 0 for r in runs) and runs[0]["in_baseline"] == 1)
+first = json.loads((G / "build-baseline.json").read_text())["repos"]
+record = json.loads((G / "group.json").read_text())
+OTHER = T / "other/lib"
+OTHER.mkdir(parents=True)
+git(OTHER, "init", "-q")
+git(OTHER, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "start")
+(G / "group.json").write_text(json.dumps({**record, "cwd": {"coordinator": str(OTHER.parent)}}))
+rules.baseline(G)
+(G / "group.json").write_text(json.dumps(record))
+moved = json.loads((G / "build-baseline.json").read_text())["repos"]
+ok("L4b moving the task to another folder adds its repositories to the baseline and keeps the first ones as they were",
+   len(moved) == len(first) + 1 and {name: moved[name] for name in first} == first)
 APP_FINDINGS.append({"rule": "L2", "path": "b.js", "lines": [1, 1], "text": "x", "what": "semi: Missing semicolon"})
 out = json.loads(lint_run.run(G, "step2")[1])
 ok("L5 a finding new since the baseline is answered", [f["rule"] for f in out["repos"][0]["runs"][0]["new"]] == ["L2"])

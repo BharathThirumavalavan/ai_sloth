@@ -12,6 +12,7 @@ NO_CLAUDE = ("Claude Code (the claude program) is not installed here, and every 
              "https://claude.com/claude-code, log in once by running claude, then start again. Nothing was started.")
 COMMANDS = {
     "team": ("task_commands", "make"),
+    "folder": ("task_commands", "change_folder"),
     "title": ("task_commands", "set_title"),
     "status": ("task_commands", "show_status"),
     "stop": ("task_commands", "stop"),

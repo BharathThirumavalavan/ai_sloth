@@ -11,7 +11,8 @@ module.exports = (step, T) => {
   step('w23 the folder and the branch show; the pull requests and the limits are left out with nothing behind them', async () => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
     await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch')`, 15000);
-    assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
+    assert.equal(await text('sb-folder'), `folder_open${await T.js(`return Files.shortPath(S.st.cwd, S.info.home)`)}`, 'the task folder with the folders above it, after the icon');
+    assert.ok((await text('sb-folder')).endsWith(`/${path.basename(fx.repo)}`), 'its own name comes last');
     assert.equal(await text('sb-branch'), `fork_right${path.basename(fx.repo)}/master`, 'the repository and its branch, after the icon');
     // a real refresh landing later would replace the fake repositories; a newer one makes any older answer dropped
     await T.until('no Source Control or team refresh waiting', '!Scm.waiting() && !S.busy.team');

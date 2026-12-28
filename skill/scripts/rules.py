@@ -825,7 +825,8 @@ def baseline_lint(was: dict) -> dict:
 
 
 def baseline(g):
-    out = {"at": cards.now(), "repos": build_state(g)}
+    kept = cards.load(g / "build-baseline.json", {}).get("repos") or {}
+    out = {"at": cards.now(), "repos": {**build_state(g), **kept}}
     disk.save(g / "build-baseline.json", json.dumps(out, ensure_ascii=False))
     return out
 

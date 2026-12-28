@@ -217,6 +217,20 @@ test('a search field\'s words become one pattern: plain text as typed, or a regu
   assert.deepEqual([findPattern({ text: '(', regex: true }), findPattern({ text: 'x' }, 'g').flags], [null, 'gi']);
 });
 
+test('a folder reads as its name with up to three folders above it; the home folder itself reads in full', () => {
+  const { shortPath } = require('../renderer/files.js');
+  const read = (p) => shortPath(p, '/home/ada');
+  assert.deepEqual(['/home/ada/Development/code/kb', '/home/ada/a/b/c/d', '/home/ada/a/b/c/d/e', '/home/ada', '/home/adam/kb', '/srv/a/b/c/d', '/'].map(read),
+    ['~/Development/code/kb', '~/a/b/c/d', '…/b/c/d/e', '/home/ada', '/home/adam/kb', '…/a/b/c/d', '/']);
+});
+
+test('tabs of the old folder close and the others stay', () => {
+  let l = withChat();
+  for (const t of [{ kind: 'file', key: 'file:a.js', path: 'a.js' }, { kind: 'dictionary', key: 'dictionary' }, { kind: 'results', key: 'results' }]) l = Layout.open(l, t);
+  const kinds = Layout.withoutKinds(l, ['file', 'diff', 'results']).groups.flatMap((g) => g.tabs.map((t) => t.kind));
+  assert.deepEqual(kinds, ['chat', 'dictionary']);
+});
+
 test('a file path opens as a picture, a video or text by its extension, whatever folder or case', () => {
   const { mediaKind } = require('../renderer/files.js');
   assert.deepEqual(['shot.png', 'docs/a b.JPG', '/abs/x.jpeg', 'x.gif', 'x.webp', 'x.bmp', 'logo.svg', 'x.avif', 'file:///t/a.png', 'clip.mp4', 'clip.WEBM', 'a.png.txt', 'png', 'x.heic', 'main.js', '']
@@ -530,7 +544,7 @@ test('every bridge action is one main lets through, or one main calls itself and
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
   const mainOwn = new Set([...source('../main.js').matchAll(/bridge\.call\('(\w+)'/g)].map((m) => m[1]).filter((n) => !allowed().has(n)));
   assert.ok(actions.includes('publish_run'), 'publish_run is a bridge action');
-  assert.deepEqual([...mainOwn].sort(), ['media_path', 'tasks', 'terminal_record']);
+  assert.deepEqual([...mainOwn].sort(), ['folder_change', 'media_path', 'tasks', 'terminal_record']);
   assert.deepEqual(actions.filter((n) => !mainOwn.has(n) && !allowed().has(n)), []);
 });
 

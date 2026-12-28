@@ -11,27 +11,25 @@ const Palette = (() => {
     }
     return skipped * 2 + Math.max(first, 0);
   }
-  const commands = () => KEYS.filter((k) => k[2]).map(([key, words, id, run]) => ({ id, label: words, key, run }));
+  const commands = () => KEYS.filter((k) => k[2]).map(([key, words, id, run]) => ({ id, label: words, run,
+    trailing: key && h('span', { class: 'text-label-medium text-on-surface-variant', text: key }) }));
 
-  function open(start) {
-    let files = null, filesSaid = 'Reading the files…', at = 0, shown = [], picked = null;
-    const field = M3.searchField({ label: 'Command palette', value: start });
+  function pick({ id, label, fieldLabel, start = '', view }) {
+    let at = 0, shown = [], picked = null;
+    const field = M3.searchField({ label: fieldLabel, value: start });
     const box = h('div', { class: 'max-h-80 overflow-y-auto' });
-    const d = M3.dialog({ label: 'Go to a file or run a command', onClose: () => { d.remove(); picked?.run(); } });
-    d.id = 'palette';
+    const d = M3.dialog({ label, onClose: () => { d.remove(); picked?.run(); } });
+    d.id = id;
     d.firstElementChild.classList.replace('items-center', 'items-start');
     d.panel.prepend(field, box);
     const run = (row) => { picked = row; d.closeDialog(); };
     function paint() {
-      const text = field.input.value, asCommands = text.startsWith('>'), query = (asCommands ? text.slice(1) : text).trim();
-      field.input.placeholder = asCommands ? 'A command to run' : 'A file by name; > for commands';
-      const rows = asCommands ? commands() : (files || []).map((p) => ({ id: p, label: p, run: () => openFile(p) }));
-      shown = rows.map((r) => [fuzzy(r.label, query), r]).filter(([n]) => n >= 0).sort((a, b) => a[0] - b[0]).slice(0, 100).map(([, r]) => r);
+      const { placeholder, query, rows, listLabel, quiet } = view(field.input.value);
+      field.input.placeholder = placeholder;
+      shown = rows.map((r) => [fuzzy(r.words || r.label, query), r]).filter(([n]) => n >= 0).sort((a, b) => a[0] - b[0]).slice(0, 100).map(([, r]) => r);
       at = Math.max(0, Math.min(at, shown.length - 1));
-      const quiet = asCommands ? 'No command matches.' : filesSaid;
       box.replaceChildren(shown.length
-        ? M3.list({ label: asCommands ? 'Commands' : 'Files', selected: shown[at].id, onSelect: (id) => run(shown.find((r) => r.id === id)),
-          items: shown.map((r) => ({ id: r.id, label: r.label, trailing: r.key && h('span', { class: 'text-label-medium text-on-surface-variant', text: r.key }) })) })
+        ? M3.list({ label: listLabel, selected: shown[at].id, onSelect: (picks) => run(shown.find((r) => r.id === picks)), items: shown })
         : h('p', { class: 'm-0 px-4 py-2 text-body-medium text-on-surface-variant', text: quiet }));
       box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     }
@@ -43,7 +41,15 @@ const Palette = (() => {
     paint();
     d.openDialog();
     field.input.focus();
+    return { paint, focus: () => field.input.focus() };
+  }
+
+  function open(start) {
+    let files = [], filesSaid = 'Reading the files…';
+    const { paint } = pick({ id: 'palette', label: 'Go to a file or run a command', fieldLabel: 'Command palette', start, view: (text) => (text.startsWith('>')
+      ? { placeholder: 'A command to run', query: text.slice(1).trim(), rows: commands(), listLabel: 'Commands', quiet: 'No command matches.' }
+      : { placeholder: 'A file by name; > for commands', query: text.trim(), rows: files.map((p) => ({ id: p, label: p, run: () => openFile(p) })), listLabel: 'Files', quiet: filesSaid }) });
     api.call('files_paths').then((r) => { files = r.paths || []; filesSaid = r.error || 'No file matches.'; paint(); });
   }
-  return { open };
+  return { open, pick };
 })();

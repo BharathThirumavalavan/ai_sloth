@@ -19,6 +19,7 @@ const { gather, GROUP_IGNORE, TREE_IGNORE, busyFolder, realFolder, subscribe, un
 const perf = require('./perf');
 const errors = require('./errors');
 const browser = require('./browser');
+const recentFolders = require('./recent_folders');
 
 process.on('uncaughtException', (error) => { errors.record('uncaughtException', error); app.exit(1); });
 process.on('unhandledRejection', (reason) => errors.record('unhandledRejection', reason));
@@ -223,6 +224,15 @@ function setShown(folder, on) {
   try { fs.writeFileSync(shownFile(), JSON.stringify(on ? [...list, folder] : list)); } catch {}
 }
 
+const codeFolderOf = (task) => { try { return JSON.parse(fs.readFileSync(path.join(task, 'group.json'), 'utf8')).cwd?.coordinator || null; } catch { return null; } };
+const recent = recentFolders(() => path.join(app.getPath('userData'), 'recent-folders.json'),
+  () => (fs.existsSync(SPACES) ? fs.readdirSync(SPACES) : []).filter((d) => d.startsWith('sloth-')).map((d) => codeFolderOf(path.join(SPACES, d))).filter(Boolean));
+function openedTask(task) {
+  setShown(task, true);
+  const folder = codeFolderOf(task);
+  if (folder) recent.add(folder);
+}
+
 const tellWindows = (channel, ...args) => { for (const w of windows.values()) if (!w.win.webContents.isDestroyed()) w.win.webContents.send(channel, ...args); };
 function watchTasksList() {
   const dir = path.dirname(shownFile());
@@ -276,9 +286,7 @@ function watch(ctx) {
   const wc = ctx.win.webContents;
   let fileTimer, groupSubscription, closed = false;
   const files = new Map(), fileEvents = new Set(), gitSubs = [];
-  let group = {};
-  try { group = JSON.parse(fs.readFileSync(path.join(ctx.folder, 'group.json'), 'utf8')) || {}; } catch {}
-  const codeFolder = group.cwd?.coordinator || ctx.folder;
+  const codeFolder = codeFolderOf(ctx.folder) || ctx.folder;
   const groupChanged = gather(ctx.folder, (paths) => {
     if (closed || wc.isDestroyed()) return;
     if (!ctx.resting) wc.send('changed', paths);
@@ -378,10 +386,33 @@ function switchTo(ctx, folder) {
   const issue = path.basename(folder);
   Object.assign(ctx, { folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments') });
   watch(ctx);
-  setShown(folder, true);
+  openedTask(folder);
   ctx.win.setTitle(`${APP_TITLE} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`);
   ctx.win.loadURL('sloth://app/index.html');
   return true;
+}
+
+function reopen(ctx) {
+  if (ctx.win.isDestroyed()) return;
+  ctx.watcher?.close();
+  watch(ctx);
+  if (ctx.resting) return;
+  killTerm(ctx);
+  ctx.bridge.close();
+  ctx.bridge = new Bridge(ctx.issue, ctx.folder);
+  ctx.win.webContents.reload();
+}
+
+async function changeFolder(ctx, folder) {
+  const all = [...windows.values()].filter((w) => w.folder === ctx.folder);
+  for (const w of all) if (!await ask(w, 'leave')) return { ok: false };
+  const left = codeFolderOf(ctx.folder), r = await ctx.bridge.call('folder_change', { folder });
+  if (!r.ok) return r;
+  if (left) recent.add(left);
+  recent.add(folder);
+  for (const w of all) ask(w, 'folder').then(() => reopen(w));
+  tellWindows('tasks:changed');
+  return r;
 }
 
 function openGroup(folder) {
@@ -439,7 +470,7 @@ function makeWindow(folder, torn = null) {
   if (torn) moveShell(torn.tab.key, null, ctx);
   windows.set(wc.id, ctx);
   watch(ctx);
-  if (!torn) setShown(folder, true);
+  if (!torn) openedTask(folder);
   wc.on('will-navigate', (e) => e.preventDefault());
   wc.on('render-process-gone', (_e, details) => {
     errors.record('render-process-gone', details);
@@ -760,9 +791,12 @@ function handlers() {
   });
   handle('tasks:pick', async (e) => {
     if (process.env.AI_SLOTH_PICK) return process.env.AI_SLOTH_PICK;
-    const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'The folder the new task works in', properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'Choose the folder to work in', properties: ['openDirectory'] });
     return r.canceled ? null : slashes(r.filePaths[0]);
   });
+  handle('folders:recent', () => recent.list().map(slashes));
+  handle('folders:forget', (_e, folder) => recent.forget(path.resolve(String(folder))));
+  handle('folders:open', (e, folder) => changeFolder(ctxOf(e), path.resolve(String(folder))));
   handle('tasks:new', async (e, folder, name, preset, parked) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');

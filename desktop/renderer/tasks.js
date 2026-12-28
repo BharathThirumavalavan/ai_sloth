@@ -69,16 +69,19 @@ function paintNewTask(host) {
   const name = M3.textField({ placeholder: 'Any name, or an issue such as ABC-123', value: NEW.parked?.text || '', maxlength: 300 });
   name.input.id = 'task-name';
   for (const field of [folder, name]) field.input.addEventListener('input', () => newSaid(''));
-  const recent = [...new Set(S.tasks.map((t) => t.cwd).filter(Boolean))].slice(0, 4);
   const pick = (f) => { NEW.folder = f; folder.input.value = f; };
+  const recent = h('div', { class: 'flex flex-wrap items-center gap-2 text-body-medium text-on-surface-variant', hidden: true }, 'Recent:');
+  api.folders.recent().then((list) => {
+    recent.hidden = !list.length;
+    recent.append(...list.slice(0, 4).map((f) => withId(M3.button({ label: f.split('/').slice(-2).join('/'), variant: 'tonal', onClick: () => pick(f) }), null, { title: f, 'data-recent': f })));
+  });
   host.replaceChildren(taskPage(
     h('div', {}, withId(M3.button({ label: 'Tasks', icon: 'arrow_back', variant: 'text', onClick: () => Board.toggle(true) }), 'new-task-back')),
     h('h1', { class: 'm-0 text-headline-small text-on-surface', text: 'New task' }),
     h('div', { class: 'flex max-w-3xl flex-col gap-3' }, label('1. Where is the code?'),
       h('div', { class: 'flex items-center gap-3' }, withId(folder, null, { class: 'flex-1' }),
         withId(M3.button({ label: 'Choose folder…', icon: 'folder_open', variant: 'outlined', onClick: async () => { const f = await api.tasks.pick(); if (f) pick(f); } }), 'task-pick')),
-      recent.length > 0 && h('div', { class: 'flex flex-wrap items-center gap-2 text-body-medium text-on-surface-variant' }, 'Recent:',
-        recent.map((f) => withId(M3.button({ label: f.split('/').slice(-2).join('/'), variant: 'tonal', onClick: () => pick(f) }), null, { title: f, 'data-recent': f })))),
+      recent),
     h('div', { class: 'flex max-w-3xl items-end gap-4' },
       h('div', { class: 'flex flex-1 flex-col gap-2' }, label('2. Name', NEW.parked ? '(from the parked list)' : '(optional)'), name),
       h('div', { class: 'flex w-64 flex-col gap-2' }, label('Setup'), h('span', { id: 'task-preset', 'aria-label': 'Preset the new task starts with' }))),

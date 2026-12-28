@@ -13,6 +13,7 @@ import settings
 import system
 import task_docs
 import task_pad
+from launch_session import check_trusted
 from session_terminal import tell_terminal, terminal_state
 from task_record import TaskRecord, die, skill_folder
 
@@ -48,10 +49,29 @@ def make(task: TaskRecord, args: list[str]) -> int:
     if not decisions.is_file():
         decisions.write_text(f"# Decisions for {task.issue}\n\n", encoding="utf-8", newline="\n")
     if not (task.folder / "build-baseline.json").is_file():
-        subprocess.Popen(system.script_command(skill_folder() / "scripts/rules.py", "baseline", str(task.folder)),
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         **system.detached())
+        start_baseline(task)
     print(f"group folder: {task.folder}")
+    return 0
+
+
+def start_baseline(task: TaskRecord) -> None:
+    subprocess.Popen(system.script_command(skill_folder() / "scripts/rules.py", "baseline", str(task.folder)),
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     **system.detached())
+
+
+def change_folder(task: TaskRecord, args: list[str]) -> int:
+    need_ai_sloth(task, "folder: only a task started with ai_sloth can change its folder")
+    asked = "".join(args[:1])
+    if not Path(asked).is_absolute() or not Path(asked).is_dir():
+        die(f"folder: {asked or 'the new folder'} is not the full path of a folder that exists")
+    folder = os.path.normpath(asked)
+    check_trusted(task, folder)
+    for name in task.sessions():
+        tell_terminal("kill", f"{task.issue}-{name}")
+    task.change(lambda record: record.update(cwd=dict.fromkeys(record["cwd"], folder)))
+    start_baseline(task)
+    print(f"{task.issue} now works in {folder}")
     return 0
 
 

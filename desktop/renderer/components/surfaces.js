@@ -222,6 +222,14 @@
     return [h('div', { class: 'shrink-0 p-1 pb-2', 'data-menu-search': '' }, find), h('div', { class: 'flex h-35 flex-col overflow-y-auto', 'data-menu-list': '' }, rows, none)];
   }
 
+  const betweenRows = (heading) => (heading
+    ? h('div', { role: 'presentation', class: 'px-3 pb-1 pt-2 text-label-medium text-on-surface-variant', text: heading })
+    : h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' }));
+  const rowWords = ({ label, detail, shortcut }) => [
+    h('span', { class: `${detail ? 'max-w-64 shrink-0' : 'min-w-0 flex-1'} truncate`, title: label, text: label }),
+    detail && h('span', { class: 'ml-auto min-w-0 truncate text-label-medium text-on-surface-variant', title: detail, text: detail }),
+    shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: shortcut })];
+
   // choices: a list to pick from, which gets a search past five; a list of actions never does.
   function menu({ items = [], label, header, choices = false, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
@@ -242,12 +250,11 @@
     };
     for (const it of items) {
       if (it === 'divider' && searched) continue;
-      if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
+      if (it === 'divider' || it.heading) { el.append(betweenRows(it.heading)); continue; }
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
         class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
-      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'min-w-0 flex-1 truncate', title: it.label, text: it.label }),
-      it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
+      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), ...rowWords(it),
       it.selected && icon('check', { size: 18 }),
       it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
       if (it.items) {

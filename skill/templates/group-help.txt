@@ -2,6 +2,7 @@ Task helper: makes an ai_sloth task, starts, restarts and stops its sessions, an
   group.sh team    <issue> <folder> [preset]                       make an ai_sloth task for that folder (no session starts)
   group.sh helper  <issue> new <model> <effort> <type> [file] [on|off]   start a session of that type
   group.sh restart <issue> <session>                               bring one session back with its history
+  group.sh folder  <issue> <folder>                                 move the task to another folder; its sessions stop, each keeps its history
   group.sh stop    <issue>                                          stop every session; each keeps its history
   group.sh note    <issue> <session> <info|question> "<text>" [report-file] [re:N]   leave a note for the user; re:N = it answers the user's message N
   group.sh note    <issue> <session> question "<text>" --question "<q>" --why "<why>" --changes "<what each answer changes>" --if-no-answer "<what happens>" [--choice "<c>" ...]   the question card

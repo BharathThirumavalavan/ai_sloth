@@ -86,9 +86,8 @@ def check_signed_in(task: TaskRecord) -> None:
         die(claude_folder.SIGNED_OUT)
 
 
-def check_trusted(task: TaskRecord) -> None:
-    record = task.read()
-    folder, working = claude_folder.folder_of(record), record["cwd"]["coordinator"]
+def check_trusted(task: TaskRecord, working: str) -> None:
+    folder = claude_folder.folder_of(task.read())
     if not folder or uses_proxy():
         return
     with stop_with("the folders Claude may work in could not be read (said above); nothing was started"):

@@ -1327,7 +1327,7 @@ function wire() {
 }
 
 async function start() {
-  api.onAsk({ leave: () => Docs.leaveOk(), rest: () => Rest.ready(), give: (gid, key) => release(gid, key) });
+  api.onAsk({ leave: () => Docs.leaveOk(), rest: () => Rest.ready(), give: (gid, key) => release(gid, key), folder: () => Folders.dropTabs() });
   S.info = await api.info();
   buildShell();
   document.body.classList.toggle('torn', !!TORN);

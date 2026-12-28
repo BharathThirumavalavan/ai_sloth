@@ -32,7 +32,8 @@ def restart(task: TaskRecord, args: list[str]) -> int:
         die(f"restart: this task has no session named '{name}'")
     check_signed_in(task)
     remove_terminal(f"{task.issue}-{name}")
-    launch(task, name, f"You were restarted. Read {system.shell_path(task.folder)}/notes/{name}.md, then carry on.")
+    launch(task, name, f"You were restarted. Your folder (the code) is {system.shell_path(task.session_folder(name))}. "
+                       f"Read {system.shell_path(task.folder)}/notes/{name}.md, then carry on.")
     print(f"started {task.issue}-{name}")
     return 0
 
@@ -112,7 +113,7 @@ def start_new(task: TaskRecord, model: str, rest: list[str]) -> int:
     check_model(model, effort)
     check_start(step_id, after, code, goal)
     check_signed_in(task)
-    check_trusted(task)
+    check_trusted(task, task.session_folder("coordinator"))
     name = free_session(task)
     handoff = task.folder / f"docs/handoffs/{name}.md"
     handoff.parent.mkdir(parents=True, exist_ok=True)

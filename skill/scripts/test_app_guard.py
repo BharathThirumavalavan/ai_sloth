@@ -257,7 +257,7 @@ def check_engine_files() -> None:
             f"echo {{}} | python3 {system.shell_path(DESKTOP)}/bridge.py",
             f"python3 {SCRIPTS_TEXT}/cards.py new {FOLDER} x.json", f"python3 {SCRIPTS_TEXT}/settings.py list",
             f"bash {SCRIPTS_TEXT}/group.sh note {SLOTH} chat1 info x", f"sed -i s/a/b/ {SCRIPTS_TEXT}/cards.py",
-            f"{APP} settings", f"{APP} rm pla-9") == []
+            f"{APP} settings", f"{APP} rm pla-9", f"{SCRIPTS_TEXT}/group.sh folder {SLOTH} /tmp") == []
         change = tool_call("Edit", "file_path", str(SCRIPTS / "cards.py"), content="x")
         assert "not run or changed from a session" in gate(change)
         assert held_back(f"{SCRIPTS_TEXT}/group.sh cards {SLOTH}", f"{SCRIPTS_TEXT}/group.sh note {SLOTH} chat1 info x",

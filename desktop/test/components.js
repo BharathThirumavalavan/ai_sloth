@@ -429,7 +429,7 @@ app.whenReady().then(async () => {
         return [all.querySelector('[data-item="mode"]'), h <= 20,
           items.map((b) => b.textContent), clicks.join(), [...M3.statusBar({ branch: 'main' }).querySelectorAll('button')].map((b) => b.dataset.item)]`);
       assert.deepEqual(r, [null, true,
-        ['ai_sloth', 'fork_rightmain', 'Session 42% | Week 18%', 'cancel1 error'],
+        ['folder_openai_sloth', 'fork_rightmain', 'Session 42% | Week 18%', 'cancel1 error'],
         'folder,branch,limits,errors', ['branch']]);
     });
 

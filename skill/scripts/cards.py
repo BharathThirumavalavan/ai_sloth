@@ -948,6 +948,8 @@ def kept_refusal(cmd, name, rest, cwd, g):
             return (
                 "Archiving the task is the user's click in the window. Tell the user in the chat why you recommend it; they decide."
             ) if rest[:1] == ["archive"] else (
+                "Changing the task's folder is the user's click in the window. Tell the user in the chat which folder you need and why; they decide."
+            ) if rest[:1] == ["folder"] else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
                 "A session changes review comments only with its tools (add_comment, reply_to_comment, delete_comment, "

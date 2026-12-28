@@ -306,8 +306,9 @@ const Board = (() => {
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
-  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));
-  $('#task-board').addEventListener('click', () => Board.toggle(true));
+  $('#task-new').before(Object.assign(M3.button({ label: 'Change folder…', onClick: () => Folders.menu($('#command-center')) }),
+    { id: 'task-folder', className: '', title: 'Move this task to another folder; its chats stay' }));
+  for (const [id, name] of [['task-folder', 'folder_open'], ['task-new', 'add'], ['task-board', 'view_kanban']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));  $('#task-board').addEventListener('click', () => Board.toggle(true));
   M3.onPress($('#command-center'), () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });
   $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), 'button'));

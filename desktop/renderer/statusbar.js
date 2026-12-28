@@ -39,13 +39,13 @@
 
   function paintBar(force) {
     const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length > BRANCHES ? repos.length : 0;
-    const items = { folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1), folderPath: S.st?.cwd,
+    const items = { folder: S.st?.cwd && root.Files.shortPath(S.st.cwd, S.info?.home), folderPath: S.st?.cwd,
       branch: more ? [] : repos.map(repoBranch), more, pulls: PULLS,
       ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key && !force) return;
     bar.dataset.key = key;
-    const actions = { branches: () => branchMenu(repos), folder: () => showSideTab('code'),
+    const actions = { branches: () => branchMenu(repos), folder: () => Folders.menu(document.querySelector('#sb-folder'), { side: 'above', align: 'start' }),
       pulls: () => (PULLS.length === 1 ? openLink(PULLS[0].url) : pullMenu()), errors: () => Panel.show('problems'),
       ...Object.fromEntries(repos.map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });

@@ -50,19 +50,19 @@ def sign_out() -> dict:
     return {"ok": True, "status": "Signed out of ai_sloth's account. The Claude you open yourself is still signed in."}
 
 
-def trust(g: Path) -> dict:
+def trust(g: Path, folder: str) -> dict:
     record = json.loads((Path(g) / "group.json").read_text(encoding="utf-8"))
-    working = record["cwd"]["coordinator"]
+    working = folder or record["cwd"]["coordinator"]
     claude_folder.trust(claude_folder.folder_of(record) or claude_folder.own_folder(), Path(working))
     return {"ok": True, "status": f"Claude may work in {working}."}
 
 
-def account_do(task: str, g: Path, action: str = "") -> dict:
+def account_do(task: str, g: Path, action: str = "", folder: str = "") -> dict:
     if action not in ("sign_in", "sign_out", "trust"):
         return {"ok": False, "status": "The account can be signed in or signed out."}
     try:
         if action == "trust":
-            return trust(g)
+            return trust(g, folder)
         return sign_in(task) if action == "sign_in" else sign_out()
     except (OSError, ValueError, subprocess.TimeoutExpired, SystemExit) as e:
         return {"ok": False, "status": f"Claude Code did not answer: {e}"}

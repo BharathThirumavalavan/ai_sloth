@@ -438,6 +438,32 @@ def check_helpers() -> None:
         assert next_one == "chat5\n"
 
 
+def check_change_folder() -> None:
+    before, away = read_json(SLOTH_GROUP / "group.json"), T / "work/another"
+    away.mkdir()
+    with case("folder: a folder that does not exist, or not named in full, is refused and nothing changes"):
+        for wrong in (str(T / "work/none"), "work/another"):
+            assert missing(said(group("folder", SLOTH, wrong)), "not the full path of a folder that exists") == []
+        assert read_json(SLOTH_GROUP / "group.json") == before
+    group("restart", SLOTH, "chat1")
+    done = group("folder", SLOTH, str(away))
+    after = read_json(SLOTH_GROUP / "group.json")
+    with case("folder: every session of the task moves, its running ones stop, and nothing else about it changes"):
+        assert done.returncode == 0, said(done)
+        assert after == {**before, "cwd": dict.fromkeys(before["cwd"], str(away))}
+        assert not [name for name in live() if name.startswith(f"{SLOTH}-chat")]
+    session_id = after["sessions"]["chat1"]
+    write(PROJECTS / "p" / f"{session_id}.jsonl", "")
+    group("restart", SLOTH, "chat1")
+    with case("folder: a session comes back in the new folder with its history, and is told where it is"):
+        args = args_of(f"{SLOTH}-chat1")
+        assert args[args.index("--cwd") + 1] == str(away)
+        assert args[args.index("--resume") + 1] == session_id
+        assert f"Your folder (the code) is {system.shell_path(away)}." in " ".join(args)
+    group("folder", SLOTH, next(iter(before["cwd"].values())))
+    group("restart", SLOTH, "chat1")
+
+
 def check_launchers() -> None:
     for name, launcher, args, direct in (
             ("launcher: group.sh gives what group.py gives", GROUP_SH, ("status", SLOTH), group),
@@ -454,4 +480,4 @@ def check_launchers() -> None:
 if __name__ == "__main__":
     sys.exit(run_cases(check_new_task, check_prompts, check_restarts, check_session_command, check_start,
                        check_open_and_refuse, check_running_task, check_machine_and_settings, check_model_switch,
-                       check_notepad_tools, check_helpers, check_launchers))
+                       check_notepad_tools, check_helpers, check_change_folder, check_launchers))

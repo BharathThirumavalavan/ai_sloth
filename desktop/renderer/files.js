@@ -365,6 +365,13 @@
     return h('img', { class: 'ft-icon', src: `icons/${id}.svg`, alt: '', 'aria-hidden': 'true', draggable: 'false' });
   }
 
+  const PATH_PARTS = 4;
+  function shortPath(path, home) {
+    const inHome = !!home && path.startsWith(`${home}/`), parts = (inHome ? path.slice(home.length) : path).split('/').filter(Boolean);
+    if (parts.length > PATH_PARTS) return `…/${parts.slice(-PATH_PARTS).join('/')}`;
+    return inHome ? `~/${parts.join('/')}` : path;
+  }
+
   function icon(shapes) {
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
     for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
@@ -503,7 +510,7 @@
     try { return new RegExp(wholeWord ? `\\b(?:${src})\\b` : src, matchCase ? flags : `${flags}i`); } catch { return null; }
   }
 
-  const api = { h, link, dom, tree, nameField, view, previews, mediaKind, humanSize, finder, findPattern, iconFor, picture, icon: (name) => icon(ICONS[name]) };
+  const api = { h, link, dom, tree, nameField, view, previews, mediaKind, humanSize, finder, findPattern, shortPath, iconFor, picture, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);

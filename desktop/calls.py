@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import cards
+import claude_folder
 import db
 import disk
 import ids
@@ -225,5 +226,13 @@ def parked_decide(issue, g, n, text, how):
     return {"ok": ok, "status": said}
 
 
-COMMANDS = {"ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
+def folder_change(issue: str, g: str | Path, folder: str) -> dict:
+    code, out, err = group_sh(issue, g, ["folder", folder])
+    if code:
+        return {"ok": False, "status": f"The folder did not change: {last_line(err, out)}",
+                "untrusted": err.partition(claude_folder.UNTRUSTED)[2].strip()}
+    return {"ok": True}
+
+
+COMMANDS = {"folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
             "parked_list": parked_list, "parked_decide": parked_decide}

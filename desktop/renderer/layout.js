@@ -190,6 +190,7 @@
     return place(covered ? take(l, here.id, [tab.key]) : l, tab);
   }
   const close = (l, id, key) => take(l, id, [key]);
+  const withoutKinds = (l, kinds) => l.groups.reduce((acc, g) => take(acc, g.id, g.tabs.filter((t) => kinds.includes(t.kind)).map((t) => t.key)), l);
   const closeGroup = (l, id) => take(l, id, group(l, id)?.tabs.map((t) => t.key) || []);
   function closeMany(l, id, which, key, isDirty = () => false) {
     const g = group(l, id);
@@ -263,7 +264,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, place, placeBeside, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeGroup, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
+    open, place, placeBeside, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, withoutKinds, closeGroup, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

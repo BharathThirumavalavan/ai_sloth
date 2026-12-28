@@ -3,10 +3,13 @@
 
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
 
-  function pathLine(path) {
+  function cutPath(path, cls = '') {
     const p = path.replace(/\/+$/, ''), cut = p.lastIndexOf('/') + 1;
-    return tooltip(h('span', { 'data-path': '', class: 'flex min-w-0 whitespace-nowrap text-body-large text-on-surface' },
-      h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) })), path);
+    return h('span', { 'data-path': '', class: `flex min-w-0 whitespace-nowrap ${cls}` },
+      h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) }));
+  }
+  function pathLine(path) {
+    return tooltip(cutPath(path, 'text-body-large text-on-surface'), path);
   }
 
   function taskCard({ title, path, step, at, waiting = false, running = false, done = false, archived = false, current = false, links = [], onClick } = {}) {
@@ -59,7 +62,7 @@
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     const [pull] = pulls;
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
-      folder && tooltip(item('folder', `Folder: ${folderPath}`, h('span', { class: 'min-w-0 truncate', text: folder })), folderPath),
+      folder && tooltip(item('folder', `Folder: ${folderPath}. Change folder`, [icon('folder_open', { size: 14 }), cutPath(folder)]), folderPath),
       [branch || []].flat().map((b, i) => item(i ? `branch-${i}` : 'branch', `Branch: ${b}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: b, text: b })])),
       more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
       pulls.length === 1 && item('pulls', `Pull request ${pullWords(pull)}: open it`, [icon('merge', { size: 14 }), [`#${pull.number}`, pullState(pull)].filter(Boolean).join(' ')], 'link'),
