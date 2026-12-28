@@ -277,7 +277,7 @@ module.exports = (step, T) => {
       await T.until('the tree shows it there', `!!${row('acts/tests/retry.ts')} && !${row('acts/src/retry.ts')} && !document.querySelector('#grp-files [data-drop]')`);
       await T.click(`#grp-files [data-path="acts/tests/retry.ts"]`);
       await T.until('open in a tab', `!!document.querySelector('.doc-tab[data-key="file:acts/tests/retry.ts"]') && !!G.get(S.layout.focus)?.code?.getModel()`, 10000);
-      await T.js(`G.get(S.layout.focus).code.getModel().setValue('export const edited = 1;\\n'); return 1`);
+      await T.js(`prefs.autoSave = false; G.get(S.layout.focus).code.getModel().setValue('export const edited = 1;\\n'); return 1`);
       await T.js(`const r = document.querySelector('#grp-editors [data-key="file:acts/tests/retry.ts"]'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 }))`);
       await T.until('an open editor\'s row has its tab\'s menu', `[...document.querySelectorAll('[role=menu][aria-label="The tab retry.ts"]')].some((m) => m.getClientRects().length)`);
       T.key('Escape');
@@ -297,7 +297,7 @@ module.exports = (step, T) => {
       await T.until('F2 starts a rename too', `!!${FIELD}`);
       T.key('Escape');
       await T.until('Esc ends it, the name unchanged', `!${FIELD} && !!document.querySelector('#grp-files .ft-row[data-path="acts/tests/backoff.ts"]:not([hidden])')`);
-      await T.js(`const k = 'file:acts/tests/backoff.ts', rt = D.open.get(k); rt.saved = rt.model.getAlternativeVersionId(); closeTab(k, Layout.groupOf(S.layout, k).id); return 1`);
+      await T.js(`prefs.autoSave = true; const k = 'file:acts/tests/backoff.ts', rt = D.open.get(k); rt.saved = rt.model.getAlternativeVersionId(); closeTab(k, Layout.groupOf(S.layout, k).id); return 1`);
       await menu('acts/tests');
       await pick('Delete');
       await T.until('asked first', `document.querySelector('dialog[open] h2')?.textContent === 'Delete tests?'`);

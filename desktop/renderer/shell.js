@@ -101,9 +101,9 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
 
 
 const RAIL = [
-  { id: 'chat', icon: 'forum', label: 'Chats: the task\'s sessions (ctrl+alt+i)' },
+  { id: 'chat', icon: 'forum', label: Shortcuts.say('Chats: the task\'s sessions', 'chat') },
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
-  { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
+  { id: 'search', icon: 'search', label: Shortcuts.say('Search: find and replace in the task\'s files', 'search') },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
   { id: 'notes', icon: 'description', label: 'Context: the task\'s notes, docs and secrets' },
   { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the guidelines every task follows' },
@@ -164,14 +164,14 @@ function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
   $('#trail').replaceChildren(...Trail.buttons());
   $('#title-center').append(tasksButton());
-  $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
-    withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }),
-    withId(M3.iconButton({ icon: 'right_panel_open', label: 'Progress (ctrl+alt+b)', onClick: () => togglePane() }), 'pane-toggle', { 'aria-pressed': 'false' }));
+  $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: Shortcuts.say('Side bar', 'sideBar') }), 'side-toggle', { 'aria-pressed': 'false' }),
+    withId(M3.iconButton({ icon: 'bottom_panel_open', label: Shortcuts.say('Panel', 'panel') }), 'panel-toggle', { 'aria-pressed': 'false' }),
+    withId(M3.iconButton({ icon: 'right_panel_open', label: Shortcuts.say('Progress', 'progressPane'), onClick: () => togglePane() }), 'pane-toggle', { 'aria-pressed': 'false' }));
   $('#win-ctl').replaceChildren(...(TORN ? [withId(M3.iconButton({ icon: 'keep', label: 'Always on top', toggle: true, onClick: () => api.win('top') }), 'win-top')] : []), ...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
     .map(([win, label]) => withId(M3.iconButton({ icon: winGlyph(win), label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
   rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');
-  $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
+  $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: Shortcuts.say('Settings', 'settings'), onClick: () => Settings.open() }), 'settings-open'));
   paintUser({ name: '', email: '', about: '' });
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
@@ -196,7 +196,7 @@ function buildSideTools() {
   $('#side-head').append(
     sideBar('Explorer', [sideTool('note_add', 'New File', 'files-add'), sideTool('create_new_folder', 'New Folder', 'files-folder'),
       withId(sideMenuTool('more_vert', 'More actions', 'files-more', () => [
-        { label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', value: 'refresh', onClick: () => Panes.reload('files') },
+        { label: 'Refresh', icon: 'refresh', shortcut: Shortcuts.inMenu('refresh'), value: 'refresh', onClick: () => Panes.reload('files') },
         { label: 'Collapse All', icon: 'unfold_less', value: 'collapse', disabled: !openFolders().length, onClick: () => openFolders().reverse().forEach((r) => r.click()) }]),
       null, { 'data-reloads': 'files' })], 'code'),
     sideBar('Context', [contextNew], 'notes'),
@@ -234,7 +234,7 @@ const Board = (() => {
   const COLUMNS = [['chat', 'Chat', 'chat'], ['plan', 'Plan', 'lightbulb'], ['build', 'Build', 'construction'], ['test', 'Test', 'science'], ['review', 'Review', 'rate_review'], ['done', 'Done', 'check_circle']];
   const moreItems = () => [read.archived_count > 0 && { value: 'archived', label: `Show archived (${read.archived_count})`, icon: 'inventory_2', selected: archived, onClick: flipArchived },
     { value: 'progress', label: 'Progress per task', icon: 'timeline', onClick: openIssues },
-    { value: 'refresh', label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', onClick: () => Panes.reload('tasks') }].filter(Boolean);
+    { value: 'refresh', label: 'Refresh', icon: 'refresh', shortcut: Shortcuts.inMenu('refresh'), onClick: () => Panes.reload('tasks') }].filter(Boolean);
   function frame(host) {
     const search = withId(M3.searchField({ placeholder: 'Search tasks', value: find, onChange: ({ text }) => { find = text.trim().toLowerCase(); paint(); } }), 'board-search', { class: 'w-64' });
     const more = withId(M3.iconButton({ icon: 'more_vert', label: 'More', onClick: () => M3.menu({ label: 'More', items: moreItems() }).open(more) }), 'board-more', { 'aria-haspopup': 'menu' });
@@ -323,7 +323,7 @@ function wireShell() {
   }).observe($('#side'), { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
   $('#panel-toggle').addEventListener('click', () => Panel.toggle());
   $('#panel-bar').append(withId(M3.iconButton({ icon: 'expand_less', label: 'Maximise the panel', onClick: () => setLayout({ ...S.layout, panelMax: !S.layout.panelMax }) }), 'panel-max'),
-    withId(M3.iconButton({ icon: 'close', label: 'Close the panel (ctrl+j)', onClick: () => Panel.toggle(false) }), 'panel-close'));
+    withId(M3.iconButton({ icon: 'close', label: Shortcuts.say('Close the panel', 'panel'), onClick: () => Panel.toggle(false) }), 'panel-close'));
   $('#panel-tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-panel]'); if (t) Panel.show(t.dataset.panel); });
   $('#panel-tabs').addEventListener('dragstart', (e) => {
     const t = e.target.closest?.(`[data-panel^="${SHELL_TAB}"]`);

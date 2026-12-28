@@ -57,7 +57,7 @@
   const pullState = (p) => (p.state ? p.state[0].toUpperCase() + p.state.slice(1) : '');
   const pullWords = (p) => [`#${p.number} ${p.title || ''}`.trim(), pullState(p)].filter(Boolean).join(' · ');
 
-  function statusBar({ folder, folderPath = folder, branch, more = 0, pulls = [], session, week, errors, onClick } = {}) {
+  function statusBar({ folder, folderPath = folder, branch, more = 0, pulls = [], terminal, session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     const [pull] = pulls;
@@ -67,6 +67,7 @@
       more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
       pulls.length === 1 && item('pulls', `Pull request ${pullWords(pull)}: open it`, [icon('merge', { size: 14 }), [`#${pull.number}`, pullState(pull)].filter(Boolean).join(' ')], 'link'),
       pulls.length > 1 && item('pulls', `${pulls.length} pull requests: show them`, [icon('merge', { size: 14 }), `${pulls.length} pull requests`], 'link'),
+      terminal && tooltip(item('terminal', terminal, [icon('terminal', { size: 14 }), 'Terminal']), terminal),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
       errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));

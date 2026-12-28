@@ -55,8 +55,8 @@ const Trail = (() => {
 
   function buttons() {
     addEventListener('mouseup', (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); step(e.button === 3 ? -1 : 1); } });
-    return [withId(M3.iconButton({ icon: 'arrow_back', label: 'Back (alt+left)', variant: 'tonal', disabled: true, onClick: () => step(-1) }), 'trail-back'),
-      withId(M3.iconButton({ icon: 'arrow_forward', label: 'Forward (alt+right)', variant: 'tonal', disabled: true, onClick: () => step(1) }), 'trail-forward')];
+    return [withId(M3.iconButton({ icon: 'arrow_back', label: Shortcuts.say('Back', 'back'), variant: 'tonal', disabled: true, onClick: () => step(-1) }), 'trail-back'),
+      withId(M3.iconButton({ icon: 'arrow_forward', label: Shortcuts.say('Forward', 'forward'), variant: 'tonal', disabled: true, onClick: () => step(1) }), 'trail-forward')];
   }
 
   const forget = () => Object.assign(T, { spots: [], at: -1 });

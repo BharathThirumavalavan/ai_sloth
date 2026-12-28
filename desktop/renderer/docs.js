@@ -12,8 +12,8 @@ const diffRel = (t) => (t.repo === S.st?.cwd ? t.path : inFolder(`${t.repo}/${t.
 const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: all.slice(0, i + 1).join('/') }));
 
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', picture: () => M3.icon((S.team?.chats || []).find((c) => c.name === S.chatWith)?.icon || 'forum', { size: 16 }), name: () => (S.chatWith ? roleName(S.chatWith) : 'Chat'), title: () => (S.chatWith ? `The chat with ${roleName(S.chatWith)} (ctrl+alt+i)` : 'Chat (ctrl+alt+i)'), icon: () => shellIcon('chat'), paint: () => {} },
-  settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: (t) => paintSettingsTab(t), dirty: () => Settings.dirty() },
+  chat: { view: 'chat', page: '#page-chat', picture: () => M3.icon((S.team?.chats || []).find((c) => c.name === S.chatWith)?.icon || 'forum', { size: 16 }), name: () => (S.chatWith ? roleName(S.chatWith) : 'Chat'), title: () => (S.chatWith ? Shortcuts.say(`The chat with ${roleName(S.chatWith)}`, 'chat') : Shortcuts.say('Chat', 'chat')), icon: () => shellIcon('chat'), paint: () => {} },
+  settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => Shortcuts.say('Settings', 'settings'), icon: () => shellIcon('settings'), paint: (t) => paintSettingsTab(t), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path), badge: (t) => t.path && saidCount(t.path) },
   doc: { view: 'file', name: (t) => base(t.href), title: (t) => t.href, icon: (t) => Files.iconFor(base(t.href)), paint: (t, at) => paintFileTab(t, at),
@@ -67,7 +67,7 @@ let ACTIONS = [
     title: () => (D.reviewing ? 'Comments: on, the margin comments on a line. Click to discard changes there instead' : 'Comments: click to comment on lines'), run: () => setReviewing(!D.reviewing) },
   { id: 'full-screen', kind: '*', place: 'float', group: 'view', order: 40, when: (t) => t.kind === 'taskdoc' || t.kind === 'note', part: (t, gid) => M3.fullScreenButton({ target: G.get(gid).body, size: 48 }) },
   { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
-  { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'vertical_split', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
+  { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || Shortcuts.say('Split Right', 'split'), icon: 'vertical_split', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
   { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more_horiz', run: (t, gid, b) => tabList(gid, b) },
   { id: 'close-pane', kind: '*', place: 'top', order: 1100, title: 'Close this pane', icon: 'close', when: (t, gid) => S.layout.groups.length > 1 && Layout.groupOf(S.layout, 'chat')?.id !== gid,
     run: (t, gid) => closePane(gid) },
@@ -96,23 +96,10 @@ function drop(key) {
   D.open.delete(key);
 }
 const closedTabs = [];
-async function askUnsaved(keys, names) {
-  const answer = await M3.choose({ icon: 'warning', headline: keys.length === 1 ? `Save changes to ${names[0]}?` : `${keys.length} files have changes that are not saved`,
-    body: "Your edits are lost if you don't save them.",
-    choices: [{ label: 'Cancel', variant: 'text', value: null }, { label: "Don't save", variant: 'text', value: 'discard' }, { label: 'Save', value: 'save' }] });
-  if (answer !== 'save') return answer === 'discard';
-  for (const key of keys) {
-    const g = Layout.groupOf(S.layout, key);
-    if (g && activeTab(g.id)?.key !== key) showTab(key, g.id);
-    await save(false, g?.id);
-    if (isDirty(key)) return false;
-  }
-  return true;
-}
 async function closeTab(key, gid = S.layout.focus) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
   if (!tab) return;
-  if (isDirty(key) && !Layout.groupOf(Layout.close(S.layout, gid, key), key) && !await askUnsaved([key], [tabKind(tab).name(tab)])) return;
+  if (isDirty(key) && !Layout.groupOf(Layout.close(S.layout, gid, key), key) && !await askUnsaved([key])) return;
   setLayout(Layout.close(S.layout, gid, key));
   closedTabs.push(tab);
 }
@@ -120,7 +107,7 @@ async function closeWith(gid, make) {
   const next = make();
   const kept = new Set((Layout.group(next, gid)?.tabs || []).map((t) => t.key));
   const lost = Layout.group(S.layout, gid).tabs.filter((t) => !kept.has(t.key) && isDirty(t.key) && !Layout.groupOf(next, t.key));
-  if (lost.length && !await askUnsaved(lost.map((t) => t.key), lost.map((t) => tabKind(t).name(t)))) return;
+  if (lost.length && !await askUnsaved(lost.map((t) => t.key))) return;
   setLayout(make());
 }
 const closeMany = (gid, which, key) => closeWith(gid, () => Layout.closeMany(S.layout, gid, which, key, isDirty));
@@ -140,7 +127,7 @@ async function release(gid, key) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
   if (!tab) return false;
   if (tab.kind === 'chat') { status('The chat stays in this window.'); return false; }
-  if (isDirty(key) && !Layout.groupOf(Layout.close(S.layout, gid, key), key) && !await askUnsaved([key], [tabKind(tab).name(tab)])) return false;
+  if (isDirty(key) && !Layout.groupOf(Layout.close(S.layout, gid, key), key) && !await askUnsaved([key])) return false;
   if (tab.kind === 'shell') letShellGo(tab.name);
   setLayout(Layout.close(S.layout, gid, key));
   if (!Layout.groupOf(S.layout, key)) drop(key);
@@ -159,17 +146,13 @@ async function takeTab(data, gid, at = Infinity) {
   repaint(p.tab.key);
   setLayout(Layout.move(Layout.open(S.layout, p.tab, { group: gid }), p.tab.key, gid, gid, at));
 }
-const leaveOk = () => {
-  const tabs = [...D.open.keys()].filter(isDirty).map((k) => Layout.groupOf(S.layout, k)?.tabs.find((t) => t.key === k)).filter(Boolean);
-  return tabs.length ? askUnsaved(tabs.map((t) => t.key), tabs.map((t) => tabKind(t).name(t))) : Promise.resolve(true);
-};
 
 function tabMenu(gid, key, e) {
   const l = S.layout, lg = Layout.group(l, gid), t = lg.tabs.find((x) => x.key === key), T = tabKind(t), chat = t.kind === 'chat';
   const path = T.path?.(t), stuck = !!splitStuck(gid, key);
   const copy = (text) => api.copy(text);
   M3.menu({ label: `The tab ${T.name(t)}`, items: [
-    { value: 'close', label: 'Close', shortcut: 'Ctrl+W', onClick: () => closeTab(key, gid) },
+    { value: 'close', label: 'Close', shortcut: Shortcuts.inMenu('closeTab'), onClick: () => closeTab(key, gid) },
     { value: 'close-others', label: 'Close others', onClick: () => closeMany(gid, 'others', key) },
     { value: 'close-right', label: 'Close to the right', onClick: () => closeMany(gid, 'right', key) },
     { value: 'close-saved', label: 'Close saved', onClick: () => closeMany(gid, 'saved', key) },
@@ -184,7 +167,7 @@ function tabMenu(gid, key, e) {
     { value: 'temporary', label: 'Make temporary', disabled: !!t.temporary || !Layout.canBeTemporary(t) || isDirty(key), onClick: () => setLayout(Layout.makeTemporary(S.layout, gid, key)) },
     { value: 'pin', label: t.pinned ? 'Unpin' : 'Pin', disabled: chat, onClick: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
     'divider',
-    { value: 'split-right', label: 'Split right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
+    { value: 'split-right', label: 'Split right', shortcut: Shortcuts.inMenu('split'), disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
     { value: 'split-down', label: 'Split down', disabled: stuck, onClick: () => splitTab(gid, key, 'down') },
     { value: 'new-window', label: chat ? 'Open in a new window' : 'Move to a new window', onClick: () => tearOut(gid, key) },
   ] }).open(e.target.closest('[data-key]'), M3.atPointer(e));
@@ -335,7 +318,7 @@ function paintTabs() {
     class: `ed-row group/ed state-layer mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-0.5 pl-3 font-sans text-label-large text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container${on && gid === l.focus ? ' current' : ''}${dirty ? ' dirty' : ''}`,
     role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name min-w-0 shrink truncate', text: name }),
   h('span', { class: 'ed-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: t.kind === 'note' ? 'docs' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }),
-  withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
+  withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: closeWords(t, name, dirty) }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
     : h('div', { class: 'side-empty', text: 'No open editors.' })));
   const nowRow = $('#grp-editors .current');
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
@@ -345,7 +328,7 @@ function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty }) {
   const own = T.picture?.(t), lead = own ? { picture: own } : T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) };
   if (T.hides) return withId(M3.editorTab({ label: name, ...lead, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));
   const tab = M3.editorTab({ label: name, ...lead, note, tip: T.title(t), active: on, onKeep: t.temporary ? () => setLayout(Layout.keepOpen(S.layout, gid, t.key)) : null,
-    closeLabel: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
+    closeLabel: closeWords(t, name, dirty),
     closeIcon: dirty ? 'circle' : 'close', closeShows: dirty ? 'always' : 'hover', onClose: () => closeTab(t.key, gid) });
   if (badge) tab.querySelector('[data-part="label"]')?.after(badge);
   const attrs = pillAttrs(t, on, gid);
@@ -478,6 +461,9 @@ function codeEditor(g, monaco) {
   Editor.endMark(g.code, 'End of file');
   g.code.onDidAttemptReadOnlyEdit(() => status('This file can only be read here.'));
   watchComments(g.code, () => (g.codeKey?.startsWith('file:') ? { names: [g.codeKey.slice(5)], side: 'new' } : null));
+  Definitions.wire(g.code);
+  FileHistory.wire(g.code);
+  g.code.onDidBlurEditorWidget(saveLeftFiles);
   return g.code;
 }
 async function mountCode(g, body, tab, rt) {
@@ -508,6 +494,7 @@ async function mountCode(g, body, tab, rt) {
   }
   markMatches(ed);
   paintReviewComments();
+  saveLeftFiles();
 }
 
 function filePage(g, draw) {
@@ -558,6 +545,7 @@ async function paintFileTab(tab, { group }) {
   await M3.painted();
   if (!shows() || !rt.r) return null;
   const r = rt.r;
+  if (tab.kind === 'file' && !r.error) Palette.opened(tab.path);
   return filePage(g, () => {
     if (r.error) return g.fileBody.replaceChildren(h('div', { class: 'empty', text: r.error }));
     g.doc = r.binary ? null : r;
@@ -584,10 +572,13 @@ function saveFoot(tab, rt, gid) {
   return foot;
 }
 const tellFoot = (rt, ...said) => Object.values(rt.foots || {}).forEach((f) => f.tell(...said));
-async function save(force = false, gid = S.layout.focus) {
-  const tab = activeTab(gid), rt = tab && D.open.get(tab.key), own = tab && tabKind(tab).write;
+function save(force = false, gid = S.layout.focus) {
+  const tab = activeTab(gid), rt = tab && D.open.get(tab.key);
   if (tab && tabKind(tab).save) return tabKind(tab).save(tab);
-  if (viewOf(tab) !== 'file' || !rt?.editable || !rt.model) return;
+  return viewOf(tab) === 'file' && rt?.editable && rt.model ? saveTab(tab, rt, force) : null;
+}
+async function writeTab(tab, rt, force) {
+  const own = tabKind(tab).write;
   let version = rt.model.getAlternativeVersionId();
   const text = rt.model.getValue(monaco.editor.EndOfLinePreference.LF);
   tellFoot(rt, 'saving…');
@@ -598,9 +589,11 @@ async function save(force = false, gid = S.layout.focus) {
     tellFoot(rt, '');
     paintTabs();
     S.filesTree.refresh();
-    return;
+    Definitions.forget();
+    return true;
   }
   tellFoot(rt, w.changed ? `${w.error || 'The file changed on disk.'} Reload it, or keep yours?` : w.error || 'Not saved.', true, !!w.changed);
+  return false;
 }
 async function reloadFile(tab, rt) {
   const r = await api.call('files_read', { path: tab.path, raw: true });
@@ -608,11 +601,13 @@ async function reloadFile(tab, rt) {
   rt.model.setValue(r.text);
   Object.assign(rt, { r, hash: r.hash, saved: rt.model.getAlternativeVersionId() });
   tellFoot(rt, '');
+  status(`${base(tab.path)} is reloaded.`, 'ok');
   return paintTabs();
 }
 
 async function diskChanged(paths) {
   const hit = new Set(paths);
+  Definitions.forget();
   for (const [key, rt] of D.open) {
     if (!key.startsWith('file:') || !hit.has(key.slice(5)) || !rt.editable || !rt.model || rt.model.isDisposed()) continue;
     const r = await api.call('files_read', { path: key.slice(5), raw: true });
@@ -664,6 +659,7 @@ function closeUnder(path) {
 const cancelButton = (dialog) => M3.button({ label: 'Cancel', variant: 'text', onClick: () => dialog().closeDialog() });
 
 async function moveFile(path, to) {
+  await Promise.all(filesUnder(path).map(([, key]) => D.open.get(key)?.saving));
   const r = await api.call('files_move', { path, to });
   if (r.error) return r;
   for (const key of new Set(filesUnder(path).map(([, k]) => k))) {
@@ -734,7 +730,7 @@ function fileMenu(path, folder, row, e) {
       { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
       { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
     ] : []),
-    ...(path && !folder ? ['divider', ...rowItems(row)] : []),
+    ...(path && !folder ? ['divider', ...FileHistory.items(path), 'divider', ...rowItems(row)] : []),
   ] }).open(row, M3.atPointer(e));
 }
 

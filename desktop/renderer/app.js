@@ -36,7 +36,7 @@ const KEYS = [
   ['ctrl+2', 'Focus the second group', 'group2', () => focusGroup(2)],
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
   ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
-  ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
+  ['ctrl+g', 'Go to a line of the open file, or to what waits for you', 'waiting', () => goToLine() || goWaiting()],
   ['ctrl+r', 'Refresh the tab or side bar part you are in', 'refresh', () => refreshHere()],
 ];
 

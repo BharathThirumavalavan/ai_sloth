@@ -15,6 +15,7 @@ function takeModels(r) {
   if (!r?.models?.length) return;
   MODELS.list = r.models;
   repaintSessions();
+  paintModel();
 }
 
 async function readModels() {

@@ -3,12 +3,16 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import cards
 import claude_folder
 import db
+import definitions
 import disk
+import file_history
+import group_read as R
 import ids
 import parked
 import settings as SET
@@ -234,5 +238,27 @@ def folder_change(issue: str, g: str | Path, folder: str) -> dict:
     return {"ok": True}
 
 
-COMMANDS = {"folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
+def in_folder(g: str | Path, look: Callable[[str, str], dict], words: str) -> dict:
+    folder = R.session_dir(R.load(Path(g) / "group.json", {}))
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return look(folder, words)
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def file_commits(issue: str, g: str | Path, path: str) -> dict:
+    return in_folder(g, file_history.commits, path)
+
+
+def file_last_changes(issue: str, g: str | Path, path: str) -> dict:
+    return in_folder(g, file_history.last_changes, path)
+
+
+def definitions_find(issue: str, g: str | Path, name: str) -> dict:
+    return in_folder(g, definitions.find, name)
+
+
+COMMANDS = {"file_commits": file_commits, "file_last_changes": file_last_changes, "definitions_find": definitions_find, "folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
             "parked_list": parked_list, "parked_decide": parked_decide}

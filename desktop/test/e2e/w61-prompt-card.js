@@ -11,10 +11,17 @@ module.exports = (step, T) => {
     return r.width > 4 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && (hit === e || e.contains(hit)) ? '' : (e.getAttribute('aria-label') || e.textContent.trim());
   }).filter(Boolean)`);
 
-  step('W61 the prompt card: opens above the chat box from its icon, Goal is fixed, titles rename in place, sections delete and add from suggestions or typed', async () => {
+  const pressCard = async (open) => {
+    await T.click('#attach');
+    const row = `document.querySelector('[role=menu][aria-label="Add to the message"] [data-value="prompt-card"]')`;
+    await T.until('the menu says whether the card is open', `${row}?.getAttribute('aria-checked') === '${open}'`);
+    await T.js(`${row}.click(); return 1`);
+  };
+
+  step('W61 the prompt card: opens above the chat box from the + menu, Goal is fixed, titles rename in place, sections delete and add from suggestions or typed', async () => {
     await T.js(`go('chat'); msg.value = 'typed in the box'; sendReady(); return 1`);
-    await T.click('#chat-prompt-toggle');
-    await T.until('the card open, the icon pressed', `!!document.querySelector('#chat-prompt') && document.querySelector('#chat-prompt-toggle').getAttribute('aria-pressed') === 'true'`);
+    await pressCard(false);
+    await T.until('the card open', `!!document.querySelector('#chat-prompt')`);
     assert.deepEqual(await titles(), ['Goal', 'Context', 'Output']);
     assert.deepEqual(await T.js(`const g = ${section('Goal')}; return [!!g.querySelector('[aria-label="Delete section"]'), g.querySelector('span').getAttribute('role')]`), [false, null], 'Goal has no delete and a fixed title');
     assert.equal(await T.js(`return document.activeElement === ${section('Goal')}.querySelector('textarea')`), true, 'Goal takes the focus');
@@ -35,7 +42,7 @@ module.exports = (step, T) => {
     await T.js(`${section('Output')}.querySelector('[aria-label="Delete section"]').focus(); return 1`);
     await T.until('delete shows on focus', `getComputedStyle(${section('Output')}.querySelector('[aria-label="Delete section"]')).opacity === '1'`);
     assert.equal(await T.js(`return getComputedStyle(${section('Context')}.querySelector('[aria-label="Delete section"]')).opacity`), '0', 'and stays hidden elsewhere');
-    assert.deepEqual(await onScreen('#chat-prompt button, #chat-prompt textarea, #chat-prompt-toggle'), [], 'every control is whole on screen');
+    assert.deepEqual(await onScreen('#chat-prompt button, #chat-prompt textarea, #attach'), [], 'every control is whole on screen');
     await T.shot('w61-prompt-card-open');
 
     await T.js(`${section('Context')}.querySelector('[role=button]').click(); return 1`);
@@ -71,7 +78,7 @@ module.exports = (step, T) => {
     await write(`${section('Done when')}.querySelector('textarea')`, '  An expired token retries once.  ');
   });
 
-  step('W61 the prompt card sends Markdown of the filled sections with their files through the chat\'s send, then closes and resets; Esc and the icon close it', async () => {
+  step('W61 the prompt card sends Markdown of the filled sections with their files through the chat\'s send, then closes and resets; Esc and the + menu close it', async () => {
     T.fs.writeFileSync(T.path.join(T.fx.hcDir, 'fail'), '');
     await T.js(`PC.send.click(); return 1`);
     await T.statusIs('says not sent', 'Not sent');
@@ -86,18 +93,18 @@ module.exports = (step, T) => {
     assert.equal(sends.length, 1);
     assert.match(sends[0][2], /\] ## Goal\nRetry the login once when the token has expired\.\n\n## Done when\nAn expired token retries once\.\n\[attached by the user, [^\]]*-notes\.txt\]\nWorking mode: Hands on$/,
       'empty sections left out, the Background file attached');
-    assert.deepEqual(await T.js(`return [msg.value, document.querySelector('#chat-prompt-toggle').getAttribute('aria-pressed')]`), ['typed in the box', 'false'], 'the chat box keeps its own text');
+    assert.equal(await T.js(`return msg.value`), 'typed in the box', 'the chat box keeps its own text');
 
-    await T.click('#chat-prompt-toggle');
+    await pressCard(false);
     await T.until('open again', `!!document.querySelector('#chat-prompt')`);
     assert.deepEqual(await titles(), ['Goal', 'Context', 'Output'], 'reset to the three defaults');
     assert.equal(await T.js(`return PC.sections.every((s) => !s.text && !s.files.length)`), true);
     await key(`document.activeElement`, 'Escape');
-    await T.until('Esc closes it', `!document.querySelector('#chat-prompt') && document.querySelector('#chat-prompt-toggle').getAttribute('aria-pressed') === 'false'`);
-    await T.click('#chat-prompt-toggle');
+    await T.until('Esc closes it', `!document.querySelector('#chat-prompt')`);
+    await pressCard(false);
     await T.until('open', `!!document.querySelector('#chat-prompt')`);
-    await T.click('#chat-prompt-toggle');
-    await T.until('the icon closes it', `!document.querySelector('#chat-prompt')`);
+    await pressCard(true);
+    await T.until('the menu closes it', `!document.querySelector('#chat-prompt')`);
     await T.js(`msg.value = ''; sendReady(); return 1`);
   });
 };

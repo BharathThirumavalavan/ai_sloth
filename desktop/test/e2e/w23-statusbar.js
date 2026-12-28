@@ -34,7 +34,7 @@ module.exports = (step, T) => {
     await T.until('the real repository back', `!!document.getElementById('sb-branch') && !document.getElementById('sb-branches')`);
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
     assert.deepEqual([await text('sb-pulls'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
-    assert.deepEqual(await items(), ['sb-folder', 'sb-branch', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, no step item, the errors only while there are some');
+    assert.deepEqual(await items(), ['sb-folder', 'sb-branch', 'sb-terminal', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, no step item, the errors only while there are some');
     await T.shot('w23-statusbar-basic');
   });
 

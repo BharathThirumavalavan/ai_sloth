@@ -44,12 +44,33 @@ const Palette = (() => {
     return { paint, focus: () => field.input.focus() };
   }
 
+  const RECENT = 50;
+  function opened(path) {
+    const file = `${S.st?.cwd || ''}/${path}`, was = prefs.recentFiles || [];
+    if (was[0] === file) return;
+    prefs.recentFiles = [file, ...was.filter((f) => f !== file)].slice(0, RECENT);
+    savePrefs();
+  }
+  function recentFirst(files) {
+    const all = new Set(files), shown = activeTab()?.path;
+    const recent = (prefs.recentFiles || []).map(inFolder).filter((p) => p !== shown && all.has(p));
+    return [...new Set([...recent, ...files])].map((p, i) => ({ path: p, recent: i < recent.length }));
+  }
+  function fileRows(files, line) {
+    return files.map(({ path, recent }) => ({ id: path, label: path, run: () => openFile(path, line),
+      trailing: recent && h('span', { class: 'shrink-0 text-label-medium text-on-surface-variant', text: 'Opened lately' }) }));
+  }
+
   function open(start) {
     let files = [], filesSaid = 'Reading the files…';
+    const filesView = (text) => {
+      const [, name, line] = /^(.*?)(?::(\d*))?$/.exec(text.trim());
+      return { placeholder: 'A file by name, :120 for a line; > for commands', query: name, rows: fileRows(files, Number(line) || null), listLabel: 'Files', quiet: filesSaid };
+    };
     const { paint } = pick({ id: 'palette', label: 'Go to a file or run a command', fieldLabel: 'Command palette', start, view: (text) => (text.startsWith('>')
       ? { placeholder: 'A command to run', query: text.slice(1).trim(), rows: commands(), listLabel: 'Commands', quiet: 'No command matches.' }
-      : { placeholder: 'A file by name; > for commands', query: text.trim(), rows: files.map((p) => ({ id: p, label: p, run: () => openFile(p) })), listLabel: 'Files', quiet: filesSaid }) });
-    api.call('files_paths').then((r) => { files = r.paths || []; filesSaid = r.error || 'No file matches.'; paint(); });
+      : filesView(text)) });
+    api.call('files_paths').then((r) => { files = recentFirst(r.paths || []); filesSaid = r.error || 'No file matches.'; paint(); });
   }
-  return { open, pick };
+  return { open, pick, opened };
 })();

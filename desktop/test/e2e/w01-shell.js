@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     await T.click('#command-center');
     await T.until('the task list under the command center, the keys on the task this window is on', `!document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#grp-tasks .task-row.current')`);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.querySelector('.task-id').textContent), [...document.querySelectorAll('#task-quick > button')].map((r) => r.lastChild.textContent)]`),
-      [['Reminder emails name the wrong technician'], ['New task', 'Task board']]);
+      [['Reminder emails name the wrong technician'], ['Change folder…', 'New task', 'Task board']]);
     const quick = await box('#task-quick');
     assert.ok(quick.top >= cc.bottom - 4 && Math.abs((quick.left + quick.right) / 2 - (cc.left + cc.right) / 2) <= 1, 'the list hangs under the command center');
     await T.shot('w01-command-center');
@@ -155,7 +155,7 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     await groupsAre('the chat again, by its tab', ['Build* names.js reminders.js']);
     assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id).filter((x) => x !== 'sb-problems'); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
-      [['sb-folder', 'sb-branch'], false]);
+      [['sb-folder', 'sb-branch', 'sb-terminal'], false]);
     const sb = await box('#statusbar');
     assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`)))], [24, 0, 0, 0]);
     T.key('j', ['control']);
@@ -258,7 +258,7 @@ module.exports = (step, T) => {
     await T.until('Esc closes the menu', `!document.querySelector('${MENU}')`);
     await groupsAre('and nothing else', ['Build a.txt b.txt c.txt d.txt*']);
     await menuOn('Build');
-    assert.deepEqual(await menuOff(), ['Copy path', 'Copy relative path', 'Reveal in side bar', 'Make temporary', 'Pin', 'Move to a new window'], 'the chat closes as any tab; it has no path and is never pinned, temporary or in another window');
+    assert.deepEqual(await menuOff(), ['Copy path', 'Copy relative path', 'Reveal in side bar', 'Make temporary', 'Pin'], 'the chat closes as any tab; it has no path and is never pinned or temporary');
     await T.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
     await T.until('a click elsewhere closes the menu', `!document.querySelector('${MENU}')`);
     await pick('c.txt', 'Pin');
@@ -277,12 +277,14 @@ module.exports = (step, T) => {
     const [ex, ey] = await T.js(`const r = document.querySelector('.egroup.focus .view-file .view-lines').getBoundingClientRect(); return [Math.round(r.left + 2), Math.round(r.top + 10)]`);
     T.mouseClick(ex, ey);
     await T.until('the keys are in the editor', `!!document.activeElement.closest('.egroup.focus .view-file .monaco-editor')`);
+    await T.js('prefs.autoSave = false; return 1');
     T.wc.insertText('edited ');
     await groupsAre('an edit not saved', ['c.txt^ a.txt b.txt*! d.txt']);
     await pick('b.txt', 'Close saved');
     await groupsAre('Close saved', ['c.txt^ b.txt*!']);
     T.key('S', ['control']);
     await groupsAre('saved', ['c.txt^ b.txt*']);
+    await T.js('prefs.autoSave = true; return 1');
     assert.equal(fs.readFileSync(path.join(fx.repo, 'b.txt'), 'utf8'), 'edited b.txt\n');
     await pick('b.txt', 'Close all');
     await groupsAre('Close All: the pinned tab stays', ['c.txt*^']);

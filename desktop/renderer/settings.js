@@ -427,6 +427,8 @@ const Settings = (() => {
       h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
       h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files' }),
         withId(M3.switchControl({ selected: prefs.compactFolders, label: 'Compact folders in Files', onChange: (on) => { prefs.compactFolders = on; savePrefs(); S.filesTree?.refresh(); } }), null, { 'data-compact-folders': '' })),
+      h('div', { class: 'st-row static' }, h('span', { text: 'Save a file when you leave it' }),
+        withId(M3.switchControl({ selected: prefs.autoSave !== false, label: 'Save a file when you leave it', onChange: (on) => { prefs.autoSave = on; savePrefs(); Tabs.paint(); } }), null, { 'data-auto-save': '' })),
       h('div', { class: 'st-row static' }, h('span', { text: 'Desktop notifications' }),
         withId(M3.switchControl({ selected: prefs.desktopNotices !== false, label: 'Desktop notifications', onChange: (on) => { prefs.desktopNotices = on; savePrefs(); } }), null, { 'data-desktop-notices': '' }))),
       h('div', { class: 'st-actions' }, btn('Reset to default', () => { applyTheme(); act('theme', {}); }, { 'data-reset-theme': '' }))];
@@ -447,12 +449,12 @@ const Settings = (() => {
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
-      h('div', { class: 'st-menu-label px-2 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
+      h('div', { class: 'st-menu-label px-2 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['shortcuts', 'Shortcuts', 'keyboard'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
     SS.save = null;
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
-        { part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance, lint: LintSettings.page, import: ImportSettings.page }[SS.page](),
+        { part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance, shortcuts: Shortcuts.page, lint: LintSettings.page, import: ImportSettings.page }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);

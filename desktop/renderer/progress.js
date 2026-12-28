@@ -53,7 +53,7 @@ function paintPane(fresh = false) {
   if (!on) delete pane.dataset.who;
   $('#pane-toggle')?.setAttribute('aria-pressed', String(on));
   const edge = $('#pane-edge');
-  if (!edge.firstChild) edge.append(withId(M3.edgeTab({ icon: 'right_panel_open', label: 'Open Progress (ctrl+alt+b)', onClick: () => setPane(true) }), 'pane-open'));
+  if (!edge.firstChild) edge.append(withId(M3.edgeTab({ icon: 'right_panel_open', label: Shortcuts.say('Open Progress', 'progressPane'), onClick: () => setPane(true) }), 'pane-open'));
   edge.hidden = on || !isSession(S.chatWith);
   Island.follow();
 }
@@ -63,7 +63,7 @@ $('#pane-scrim').addEventListener('click', () => setPane(false));
 function paintPaneBody(who) {
   $('#pane-head').replaceChildren(M3.header({ title: `Progress: ${roleName(who)}`, actions: [
     withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => paintPane(true) }), null, { 'data-progress-refresh': who }),
-    withId(M3.iconButton({ icon: 'close', label: 'Close Progress (ctrl+alt+b)', onClick: () => setPane(false) }), 'pane-close')] }));
+    withId(M3.iconButton({ icon: 'close', label: Shortcuts.say('Close Progress', 'progressPane'), onClick: () => setPane(false) }), 'pane-close')] }));
   paintProgress(who, $('#pane-progress'));
 }
 

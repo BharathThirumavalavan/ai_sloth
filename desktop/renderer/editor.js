@@ -104,7 +104,7 @@
   }
 
   const MENU = [
-    [['sloth.comment-add', 'add_comment'], ['sloth.ask-chat', 'forum'], ['sloth.comment', 'add_comment'], ['sloth.discard', 'undo'], ['editor.action.quickOutline', 'list', 'Go to symbol…']],
+    [['sloth.comment-add', 'add_comment'], ['sloth.ask-chat', 'forum'], ['sloth.comment', 'add_comment'], ['sloth.discard', 'undo'], ['sloth.definition', 'near_me'], ['editor.action.quickOutline', 'list', 'Go to symbol…']],
     [['editor.action.rename', 'edit', 'Rename symbol'], ['editor.action.changeAll', 'find_replace', 'Change all occurrences'], ['editor.action.formatDocument', 'format_align_left', 'Format document'], ['editor.action.formatSelection', 'format_align_left', 'Format selection']],
     [['editor.action.clipboardCutAction', 'content_cut', 'Cut'], ['editor.action.clipboardCopyAction', 'content_copy', 'Copy'], ['editor.action.clipboardPasteAction', 'content_paste', 'Paste']],
     [['editor.action.quickCommand', 'terminal', 'Command palette']],

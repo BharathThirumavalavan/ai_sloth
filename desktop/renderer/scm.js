@@ -545,7 +545,7 @@ function commitMenu(repo, anchor) {
     { label: 'Commit & Push', icon: 'upload', disabled: idle, onClick: commitThen(() => gitDo(repo.repo, 'scm_push', {}, 'Push')) },
     { label: 'Commit & Sync', icon: 'sync', disabled: idle, onClick: commitThen(() => sync(repo)) },
     { label: held ? `Resolve ${plural(held, 'review comment')}` : 'Open pull request', icon: 'merge', disabled: held > 0, onClick: () => openPullRequest(repo) }]];
-  const refresh = [{ label: 'Refresh', icon: 'refresh', shortcut: 'Ctrl+R', onClick: () => Panes.reload('changes') }];
+  const refresh = [{ label: 'Refresh', icon: 'refresh', shortcut: Shortcuts.inMenu('refresh'), onClick: () => Panes.reload('changes') }];
   M3.menu({ label: `Git actions on ${repo.name}`, items: [...grouped([...commits, refresh]), 'divider', ...moreItems(repo, true)] }).open(anchor, { align: 'end' });
 }
 

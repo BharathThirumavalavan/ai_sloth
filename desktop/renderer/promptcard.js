@@ -109,7 +109,6 @@ async function pcSend() {
 
 function closePromptCard() {
   PC.open = false;
-  $('#chat-prompt-toggle').set({ selected: false });
   pcCloseMenu();
   if (PC.el?.contains(document.activeElement)) msg.focus();
   PC.el?.remove();
@@ -118,7 +117,6 @@ function closePromptCard() {
 
 function openPromptCard() {
   PC.open = true;
-  $('#chat-prompt-toggle').set({ selected: true });
   PC.list = h('div', { class: 'flex flex-col gap-3' });
   PC.slot = h('div');
   PC.add = M3.button({ label: 'Add section', variant: 'quiet', icon: 'add', onClick: pcAdding });

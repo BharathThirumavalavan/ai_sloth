@@ -40,21 +40,23 @@ module.exports = (step, T) => {
     await T.until('Esc pressed', () => fx.calls().at(-1).at(-1) === 'esc', 15000);
   });
 
-  step('W110 the menu at the left of the message box opens the chat\'s Progress and its terminal', async () => {
-    const pick = async (label) => {
-      await T.click('#chat-menu');
-      await T.until('the menu', `!!document.querySelector('[role=menu][aria-label="Open for this chat"]')`);
-      await T.shot(`w110-menu-${label.toLowerCase()}`);
-      await T.js(`[...document.querySelectorAll('[role=menu][aria-label="Open for this chat"] [role=menuitem]')].find((b) => b.textContent.includes('${label}')).click(); return 1`);
-    };
-    assert.ok(await inside('#box-tools button', '#box'), 'every button of the message box fits');
-    assert.equal(await T.js(`return document.querySelector('#box-tools').firstElementChild.id`), 'chat-menu');
-    await pick('Progress');
-    await T.until('Progress', `!document.querySelector('#progress-pane').hidden`);
-    await T.js('await setPane(false); return 1');
-    await pick('Terminal');
-    await T.until('its terminal', `activeTab()?.key === 'session:${S1}'`);
-    await T.closeAllTabs();
+  step('W110 the message box has +, the working mode, the model in words and Send, whole in a narrow window too; + attaches files', async () => {
+    const was = T.win.getContentSize();
+    await T.until('the model and effort in words', `document.querySelector('#chat-tune').innerText.includes('Opus') && document.querySelector('#chat-tune').innerText.includes('High')`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#box-tools button')].map((b) => b.id)`), ['attach', 'chat-mode', 'chat-tune', 'send']);
+    try {
+      for (const width of [1280, 760]) {
+        await T.size(width, was[1]);
+        assert.ok(await inside('#box-tools button', '#box'), `every button of the message box fits at ${width}`);
+        await T.shot(`w110-message-box-${width}`);
+      }
+    } finally { await T.size(...was); }
+    await T.click('#attach');
+    await T.until('the menu', `!!document.querySelector('[role=menu][aria-label="Add to the message"]')`);
+    await T.sleep(300);
+    await T.shot('w110-add-menu');
+    await T.js(`window.__picked = 0; document.querySelector('#file').click = () => { window.__picked++; }; document.querySelector('[role=menu] [data-value="files"]').click(); return 1`);
+    assert.equal(await T.js(`delete document.querySelector('#file').click; return window.__picked`), 1, 'the file picker opens');
   });
 
   step('W110 the menu on a session in the side bar opens its Progress and its terminal, beside what right-click offers', async () => {

@@ -3,7 +3,13 @@
 function paintComposer() {
   msg.disabled = !S.chatWith;
   msg.placeholder = placeholder();
+  paintModel();
   sendReady();
+}
+
+function paintModel() {
+  const [model, effort] = String(openChat()?.model || '').split(' · ');
+  $('#chat-tune').setLabel([modelName(model), STEP_EFFORTS.find(([v]) => v === effort)?.[1]].filter(Boolean).join(' · ') || 'Model');
 }
 
 const REPLY_LENGTHS = [['auto', 'Auto'], ['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']];
@@ -273,16 +279,19 @@ function chatTune(anchor, role = S.chatWith) {
   ] }).open(anchor);
 }
 
+const addMenu = () => M3.menu({ label: 'Add to the message', items: [
+  { label: 'Attach files…', icon: 'attach_file', value: 'files', onClick: () => pickFiles() },
+  { label: 'Prompt card', icon: 'list_alt', value: 'prompt-card', selected: PC.open, onClick: () => (PC.open ? closePromptCard() : openPromptCard()) },
+] }).open($('#attach'), { side: 'above' });
+
 function wireComposer() {
   msg.addEventListener('input', (e) => { sendReady(); paintMention(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
   msg.addEventListener('keydown', mentionKeys);
   msg.addEventListener('blur', () => setTimeout(() => { if (!MN.el?.contains(document.activeElement) && document.activeElement !== msg) cancelMention(); }, 150));
   msg.addEventListener('paste', onPaste);
-  $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'more_vert', label: 'Progress and terminal of this chat', onClick: () => M3.menu({ label: 'Open for this chat', items: openItems(openChat()?.name) }).open($('#chat-menu')) }), 'chat-menu', { 'aria-haspopup': 'menu' }),
-    withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => pickFiles() }), 'attach'),
-    withId(M3.iconButton({ icon: 'list_alt', label: 'Prompt card', variant: 'quiet', toggle: true, onClick: () => (PC.open ? closePromptCard() : openPromptCard()) }), 'chat-prompt-toggle'),
-    withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune'),
-    withId(WorkMode.button(), null, { class: 'ml-1 mr-auto' }),
+  $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach files or open the prompt card', size: 32, onClick: addMenu }), 'attach', { 'aria-haspopup': 'menu' }),
+    withId(WorkMode.button(), null, { class: 'mr-auto' }),
+    withId(M3.button({ label: 'Model', variant: 'quiet', trailing: 'expand_more', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune', { 'aria-haspopup': 'menu', title: 'Model, effort and reply length of this chat' }),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: () => submit() }), 'send'));
   const picker = withId(M3.filePicker({ onPick: (files) => addFiles(files, picker.to) }), 'file');
   $('#box').append(picker);
