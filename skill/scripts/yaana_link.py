@@ -14,6 +14,11 @@ from settings import Wrong
 LONGEST_WAIT = 5
 LONGEST_TEXT = 20_000
 NOT_INSTALLED = "Yaana is not installed on this computer. Set it up, then turn it on here."
+SHOW_ITS_USE = """
+When one of the points learned about the user changes what you do, and they did not ask for it in this message, say so
+in one line of your message: `Yaana: <what you do>, because <the point, in plain words>`. Name only points listed
+above, only where they fit, and leave the line out otherwise.
+"""
 
 
 def home() -> Path:
@@ -117,7 +122,7 @@ def prompt_part(folder: str) -> str:
     text, problem = try_context(folder)
     if problem:
         print(f"{problem} The session starts without it.", file=sys.stderr)
-    return f"\n{text}\n" if text else ""
+    return f"\n{text}\n{SHOW_ITS_USE}" if text else ""
 
 
 def servers(folder: str) -> dict[str, dict]:

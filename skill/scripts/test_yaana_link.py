@@ -101,8 +101,8 @@ def check_works(task: TaskRecord, plain: dict) -> None:
     ok("turning it on keeps the other settings", "is on" in said and json.loads(settings.CONFIG.read_text())
        == {"session_command": "claude", "yaana": True})
     on = start(task)
-    ok("on: its text is added to the prompt, once, and nothing else changes",
-       on["prompt"] == plain["prompt"] + "\n## About you\n\n- Likes short replies ✓\n")
+    ok("on: its text and how to show its use are added to the prompt, once, and nothing else changes",
+       on["prompt"] == plain["prompt"] + "\n## About you\n\n- Likes short replies ✓\n" + yaana_link.SHOW_ITS_USE)
     ok("on: its tool server is added, for the session's folder, and its tools need no permission card",
        on["servers"]["yaana"]["args"] == [str(YAANA / "yaana.py"), "mcp", "--folder", str(T), "--no-instructions"]
        and on["servers"]["yaana"]["env"]["YAANA_HOME"] == str(YAANA) and "mcp__yaana" in on["allow"])

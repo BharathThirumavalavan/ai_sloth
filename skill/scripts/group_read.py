@@ -46,7 +46,8 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 NOISE = re.compile(r"^\s*([─━│┌┐└┘├┤╭╮╰╯]|❯|⏵|\? for shortcuts)|ctx │|shift\+tab")
 STATUS_WORDS = {"pass": "✅", "passed": "✅", "fail": "❌", "failed": "❌", "waiting": "⏳", "done": "✔️",
                 "blocked": "⛔", "skipped": "➖", "running": "🔄"}
-STATUS_RE = re.compile(r"(^|\|\s*|^\s*[-*]\s+|:\s+)(" + "|".join(STATUS_WORDS) + r")\b", re.I | re.M)
+# "Done: …" and "Blocked: …" are lines the window labels itself (md.js)
+STATUS_RE = re.compile(r"(^|\|\s*|^\s*[-*]\s+|:\s+)(?!(?:done|blocked):\s)(" + "|".join(STATUS_WORDS) + r")\b", re.I | re.M)
 
 
 _bad = set()

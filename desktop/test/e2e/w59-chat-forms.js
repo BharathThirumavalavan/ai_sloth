@@ -236,6 +236,26 @@ module.exports = (step, T) => {
     await zoom(NOTE, 'w59-title-link-zoom');
   });
 
+  step('W59 labelled lines have their own colour and icon, on a message\'s first line too: Understood a teal box, Yaana a badge, Done green, Not tested amber', async () => {
+    await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
+    ok(tool(T.SESSION,'send_message', { text: ['Understood: You want to know why the reminder emails show the wrong name. I\'ll only look, and change nothing.',
+      'Yaana: I\'ll draw the steps, because you ask for a diagram when I explain how parts work together.'].join('\n') }));
+    ok(tool(T.SESSION,'send_message', { text: ['Done: the name is looked up when the email is sent, and the test email says Ravi', 'Done: the 38 waiting reminders are corrected',
+      'Not tested: on a phone', 'Not done: the commit, it waits for your yes', 'Blocked: the staging check, because the server is down', 'Next: the same fix for text messages'].join('\n') }));
+    const START = noteWith('I\'ll only look'), END = noteWith('the 38 waiting reminders');
+    await T.until('both messages are drawn', `!!${START} && !!${END}`, 20000);
+    const got = await T.js(`const fill = (el) => getComputedStyle(el).backgroundColor, icon = (el) => { const s = getComputedStyle(el, '::before'); return [s.content, s.fontFamily.includes('Material Symbols')]; };
+      const box = ${START}.querySelector('.head .title p.understood'), badge = ${START}.querySelector('.state-label.yaana'), done = ${END}.querySelector('.head .title .state-label.done');
+      return { box: fill(box) !== 'rgba(0, 0, 0, 0)', badge: fill(badge) !== fill(box), icons: [box.firstChild, badge, done].map(icon), amber: ${END}.querySelectorAll('.unchecked').length,
+        labels: [...${END}.querySelectorAll('.state-label')].map((x) => x.textContent) }`);
+    assert.deepEqual(got, { box: true, badge: true, icons: [['"lightbulb"', true], ['"psychology"', true], ['"check_circle"', true]], amber: 2, labels: ['Done', 'Done', 'Blocked', 'Next'] });
+    await T.js(`${END}.scrollIntoView({ block: 'end' })`);
+    await T.sleep(400);
+    await T.shot('w59-labelled-lines');
+    await zoom(START, 'w59-labelled-start-zoom');
+    await zoom(END, 'w59-labelled-end-zoom');
+  });
+
   step('W59 a chart sent with send_message is drawn under its message', async () => {
     const chart = { type: 'chart', question: 'Which lookup is slowest?', title: 'Custom fields take most of the time', summary: 'Custom fields take 1,840 ms.',
       tag: 'illustrative', mark: 'bar', data: { values: [{ part: 'Job', ms: 120 }, { part: 'Custom fields', ms: 1840 }, { part: 'Customer', ms: 310 }] },

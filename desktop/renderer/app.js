@@ -325,6 +325,11 @@ function activityLine(it) {
 const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/).flatMap((part, i, all) => (i % 3 === 0 ? inline(part, false).map((n) => dom(n))
   : i % 3 === 1 ? [M3.linkChip({ kind: 'web', ref: all[i + 1], label: part })] : []));
 
+function messageTitle(it) {
+  const line = markdown(it.title)[0], labelled = /\b(state|unchecked)\b/.test(line?.[1].class);
+  return h('span', { class: `title text-on-surface ${it.heading ? 'text-title-large' : 'plain'} ${labelled ? 'md' : ''}` }, ...(labelled ? [dom(line)] : titleParts(it.title)));
+}
+
 const chatItemTypes = {};
 window.addChatItemType = (type, build) => { chatItemTypes[type] = build; };
 
@@ -376,7 +381,7 @@ function buildItem(it) {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
   }
-  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: `title text-on-surface ${it.heading ? 'text-title-large' : 'plain'}` }, ...titleParts(it.title)), h('span', { class: 'meta' }),
+  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), messageTitle(it), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
   const slot = h('div', { class: 'answer' });
   return { head, slot, el: h('div', { class: 'item note', 'data-at': it.at || null, 'data-from': it.from || null },

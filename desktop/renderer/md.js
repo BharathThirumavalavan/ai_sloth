@@ -72,10 +72,11 @@
       ['tbody', {}, ...grid.map((row) => ['tr', {}, ...row.map((c, i) => ['td', align(i), ...cellNodes(c)])])]]];
   }
 
-  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then)(?::\*\*|\*\*:|:)\s+(.+)$/;
+  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then|Understood|Yaana)(?::\*\*|\*\*:|:)\s+(.+)$/;
   const QUIET = /^-#\s+(.+)$/;
   const STAGE_MARK = /\s*(✅|⏳)️?\s*/;
-  const UNCHECKED = /^(?:\*\*)?Not checked\b/i;
+  const UNCHECKED = /^(?:\*\*)?(?:Not checked\b|Not (?:done|tested)(?:\*\*)?:)/i;
+  const LINE_LOOK = { When: 'state cue', Then: 'state cue', Understood: 'state understood', Yaana: 'state yaana' };
 
   function stages(line) {
     const parts = line.split('→').map((part) => part.trim());
@@ -92,7 +93,7 @@
     const state = STATE.exec(text);
     const quiet = QUIET.exec(text);
     if (quiet) return ['p', { class: 'quiet-line' }, ...inline(quiet[1])];
-    if (state) return ['p', { class: /^(When|Then)$/.test(state[1]) ? 'state cue' : 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
+    if (state) return ['p', { class: LINE_LOOK[state[1]] || 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
     if (UNCHECKED.test(text)) return ['p', { class: 'unchecked' }, ...inline(text)];
     return stages(text) || ['p', {}, ...inline(text)];
   }
