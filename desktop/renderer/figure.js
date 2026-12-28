@@ -67,37 +67,61 @@
   }).catch((e) => { board = null; throw e; }));
 
   async function openBoard(fig, source) {
-    const key = key16(source), host = make('div', 'fig-board h-120 w-full');
+    const key = key16(source), host = make('div', 'fig-board h-120 w-full'), before = [...fig.childNodes];
+    let timer = null, last = '', unsaved = null;
+    const write = () => {
+      clearTimeout(timer);
+      const scene = unsaved;
+      unsaved = null;
+      return scene && root.sloth.call('whiteboard_save', { key, scene, outline: root.Outline.outline(scene.elements) });
+    };
+    const close = async () => {
+      if (document.fullscreenElement === fig) await document.exitFullscreen();
+      const r = await write();
+      if (r && !r.ok) return say(r);
+      fig.board?.destroy();
+      delete fig.board;
+      delete fig.dataset.board;
+      fig.replaceChildren(...before);
+      fig.querySelector('.fig-bar button')?.focus();
+    };
+    const closeButton = () => make('span', 'ml-auto flex', [root.M3.iconButton({ icon: 'close', label: 'Close whiteboard', size: 32, onClick: close })]);
     fig.replaceChildren(host);
     try {
       const [{ open }, kept] = await Promise.all([loadBoard(), root.sloth.call('whiteboard_load', { key })]);
-      let timer = null, last = '';
       const save = (els) => {
         const scene = { elements: els.filter((e) => !e.isDeleted) }, text = JSON.stringify(scene);
         if (text === last) return;
         last = text;
+        unsaved = scene;
         clearTimeout(timer);
-        timer = setTimeout(() => root.sloth.call('whiteboard_save', { key, scene, outline: root.Outline.outline(scene.elements) }), 800);
+        timer = setTimeout(write, 800);
       };
       fig.board = await open(host, { source, saved: kept.scene, onChange: save });
       fig.dataset.board = key;
-      fig.append(make('div', 'fig-bar mt-2 flex items-center gap-2', [root.M3.button({ label: 'Send to session', icon: 'send', variant: 'tonal', onClick: (e) => sendBoard(fig, e.currentTarget) }),
-        root.M3.fullScreenButton({ target: fig, size: 32 })]));
+      fig.append(make('div', 'fig-bar mt-2 flex items-center gap-2', [root.M3.button({ label: 'Send to session', icon: 'send', variant: 'tonal', onClick: (e) => sendBoard(fig, e.currentTarget, close) }),
+        root.M3.fullScreenButton({ target: fig, size: 32 }), closeButton()]));
     } catch (e) {
-      fig.replaceChildren(make('pre', 'fig-source', [source]), make('p', 'fig-error', [`The whiteboard could not open: ${String(e?.message || e).split('\n')[0]}`]));
+      fig.replaceChildren(make('pre', 'fig-source', [source]), make('p', 'fig-error', [`The whiteboard could not open: ${String(e?.message || e).split('\n')[0]}`]),
+        make('div', 'fig-bar mt-2 flex', [closeButton()]));
     }
   }
 
-  async function sendBoard(fig, button) {
-    const from = fig.closest('[data-from]')?.dataset.from;
-    const to = (S.team?.chats || []).some((c) => c.name === from) ? from : await sessionToSend();
-    if (!to) return;
-    const line = `My version of your diagram:\n${root.Outline.outline(fig.board.api.getSceneElements())}`;
-    const r = await root.M3.waveWhile(button, root.sloth.call('send', { line, files: [], role: to, plan_version: null }));
-    if (!r.ok) return say(r);
-    root.M3.motion.burst(button, 'bg-primary');
-    status(`Sent to ${roleName(to)}`, 'ok');
-    refreshTeam();
+  async function sendBoard(fig, button, close) {
+    if (button.dataset.sending) return;
+    button.dataset.sending = '';
+    try {
+      const from = fig.closest('[data-from]')?.dataset.from;
+      const to = (S.team?.chats || []).some((c) => c.name === from) ? from : await sessionToSend();
+      if (!to) return;
+      const line = `My version of your diagram:\n${root.Outline.outline(fig.board.api.getSceneElements())}`;
+      const r = await root.M3.waveWhile(button, root.sloth.call('send', { line, files: [], role: to, plan_version: null }));
+      if (!r.ok) return say(r);
+      root.M3.motion.burst(button, 'bg-primary');
+      status(`Sent to ${roleName(to)}`, 'ok');
+      refreshTeam();
+      await close();
+    } finally { delete button.dataset.sending; }
   }
 
   const make = (tag, cls, kids = []) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
