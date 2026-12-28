@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import filetree as FT
@@ -24,12 +25,14 @@ def lines_of(file: Path, name: str) -> list[str]:
     return data.decode("utf-8", "replace").splitlines()
 
 
-def find(folder: str, name: str) -> dict:
+def find(folder: str, name: str, over: Callable[[], bool] = FT.never) -> dict:
     if not NAME.fullmatch(name):
         return {"ok": True, "found": []}
     declared, assigned = (re.compile(p.replace("NAME", rf"(?<![\w$]){re.escape(name)}")) for p in (DECLARED, ASSIGNED))
     sure, likely = [], []
-    for path in FT.paths(folder):
+    for path in FT.paths(folder, over=over):
+        if over():
+            break
         if FT.is_private(path):
             continue
         try:

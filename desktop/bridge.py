@@ -1229,16 +1229,6 @@ def files_delete(issue, g, path):
         return {"error": str(e)}
 
 
-def search(issue, g, query, regex=False, case=False, word=False, include="", exclude="", limit=2000):
-    folder = task_folder(g)
-    if not folder:
-        return {"error": "This task has no folder to show."}
-    try:
-        return FT.search(folder, query, bool(regex), bool(case), bool(word), include, exclude, max(1, min(int(limit), 10000)))
-    except ValueError as e:
-        return {"error": str(e)}
-
-
 def replace(issue, g, path, query, replacement, regex=False, case=False, word=False, line=None, start=None):
     folder = task_folder(g)
     if not folder:
@@ -1531,7 +1521,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove,
             "settings_get": settings_get, "settings_check": settings_check, "settings_do": settings_do, "mode_get": mode_get, "mode_set": mode_set, "yaana_get": yaana_get, "yaana_set": yaana_set, "yaana_open": yaana_open, "rules_show": rules_show, "rule_level": rule_level, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read, "media_path": media_path,
-            "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
+            "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
             "models": models, "helper_new": helper_new, "session_name": session_name, "helper_end": helper_end, "helper_rename": helper_rename,
             "helper_handoff": helper_handoff, "handoff_give": handoff_give, "sessions": sessions, "agents_board": agents_board, "progress_answer": progress_answer, "goal_send": goal_send, "goal_skip": goal_skip,
             "terminal_record": terminal_record}
@@ -1555,7 +1545,7 @@ def call(issue, g, cmd, args):
 PANEL_COMMANDS = {
     "models", "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
     "secrets_status", "files_list", "files_paths", "files_exist", "words_list", "decisions_list", "parked_list",
-    "search", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
+    "search", "definitions_find", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
 
 
 def hand_out(requests: Iterable[str], run: Callable[[dict], None]) -> None:

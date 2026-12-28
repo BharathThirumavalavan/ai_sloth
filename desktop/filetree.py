@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skill/scripts"))
@@ -31,6 +32,8 @@ MAX_LINES = 2000
 FIRST_ROWS = 50
 LEFT_OUT = {".git"}
 NOT_WALKED = {"node_modules"}
+NOT_SEARCHED = {".cache"}
+SEARCH_SECONDS = 10
 BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"))
 UTF16_BOMS = {name: bom for bom, name in BOMS[1:]}
 SECRET_FOLDERS = {".ssh", ".aws", ".gnupg"}
@@ -267,23 +270,47 @@ def _listed(folder, sub, real, order):
 
 def _folders_to_walk(top: str, dirs: list[str]) -> list[str]:
     # os.walk leaves out linked folders itself, but not the junctions Windows links folders with.
-    return sorted(d for d in dirs if _walked(d) and not system.is_folder_link(Path(top, d)))
+    kept = (d for d in dirs if _walked(d) and d not in NOT_SEARCHED and not system.is_folder_link(Path(top, d)))
+    return sorted(kept, key=lambda d: (d.startswith("."), d))
 
 
-def paths(folder, limit=20000):
-    root, out = Path(folder).resolve(), []
+class Newest:
+    def __init__(self) -> None:
+        self.asked: object = None
+
+    def start(self) -> Callable[[], bool]:
+        mine, until = object(), time.monotonic() + SEARCH_SECONDS
+        self.asked = mine
+        return lambda: self.asked is not mine or time.monotonic() > until
+
+
+def never() -> bool:
+    return False
+
+
+def _files(root: Path, over: Callable[[], bool]) -> Iterator[str]:
     for top, dirs, names in os.walk(root):
+        if over():
+            return
         dirs[:] = _folders_to_walk(top, dirs)
+        inside = Path(top).relative_to(root).as_posix()
         for name in sorted(names):
-            rel = (Path(top) / name).relative_to(root).as_posix()
-            try:
-                file = Path(top, name)
-                if (locate(folder, rel) if file.is_symlink() or _why_hidden(name) else file).is_file():
-                    out.append(rel)
-            except ValueError:
-                continue
-            if len(out) >= limit:
-                return out
+            if over():
+                return
+            yield _child(inside, name)
+
+
+def paths(folder: str | Path, limit: int = 20000, over: Callable[[], bool] = never) -> list[str]:
+    root, out = Path(folder).resolve(), []
+    for rel in _files(root, over):
+        try:
+            file = root / rel
+            if (locate(folder, rel) if file.is_symlink() or _why_hidden(file.name) else file).is_file():
+                out.append(rel)
+        except ValueError:
+            continue
+        if len(out) >= limit:
+            return out
     return out
 
 
@@ -465,38 +492,52 @@ def _row(n, line, spans):
     return {"line": n, "text": text, "start": _u16(line, cut), "ranges": ranges}
 
 
-def search(folder, query, regex=False, case=False, word=False, include="", exclude="", limit=2000):
+def _spans(pat: re.Pattern[str], text: str) -> list[tuple[int, int]]:
+    return [m.span() for m in pat.finditer(text) if m.end() > m.start()]
+
+
+def _name_found(folder: str | Path, rel: str, pat: re.Pattern[str]) -> tuple[list[dict], int]:
+    name = PurePosixPath(rel).name
+    spans = _spans(pat, name)
+    if not spans:
+        return [], 0
+    searchable(folder, rel)
+    return [_row(1, name, spans)], 1
+
+
+def _lines_found(folder: str | Path, rel: str, pat: re.Pattern[str], most: int, over: Callable[[], bool]) -> tuple[list[dict], int]:
+    real = searchable(folder, rel)
+    data = b"" if real.stat().st_size > LIMIT else real.read_bytes()
+    found, count = [], 0
+    if b"\0" in data:
+        return found, count
+    for n, line in enumerate(data.decode("utf-8", "replace").replace("\r\n", "\n").split("\n"), 1):
+        spans = _spans(pat, line)[:most - count]
+        if spans:
+            count += len(spans)
+            found.append(_row(n, line, spans))
+        if count >= most or over():
+            break
+    return found, count
+
+
+def search(folder: str | Path, query: str, regex: bool = False, case: bool = False, word: bool = False, include: str = "", exclude: str = "",
+           limit: int = 2000, names: bool = False, over: Callable[[], bool] = never) -> dict:
     pat, inc, exc = _pattern(query, regex, case, word), _globs(include), _globs(exclude)
     results, count = [], 0
-    root = Path(folder).resolve()
-    if not str(query):
-        return {"results": [], "count": 0, "files": 0, "truncated": False}
-    for top, dirs, names in os.walk(root):
-        dirs[:] = _folders_to_walk(top, dirs)
-        for name in sorted(names):
-            rel = (Path(top) / name).relative_to(root).as_posix()
-            if (inc and not _matches(rel, inc)) or _matches(rel, exc):
-                continue
-            try:
-                real = searchable(folder, rel)
-                data = b"" if real.stat().st_size > LIMIT else real.read_bytes()
-            except (ValueError, OSError):
-                continue
-            if b"\0" in data:
-                continue
-            found = []
-            for n, line in enumerate(data.decode("utf-8", "replace").replace("\r\n", "\n").split("\n"), 1):
-                spans = [m.span() for m in pat.finditer(line) if m.end() > m.start()][:limit - count]
-                if spans:
-                    count += len(spans)
-                    found.append(_row(n, line, spans))
-                if count >= limit:
-                    break
-            if found:
-                results.append({"path": rel, "matches": found})
-            if count >= limit:
-                return {"results": results, "count": count, "files": len(results), "truncated": True}
-    return {"results": results, "count": count, "files": len(results), "truncated": False}
+    for rel in _files(Path(folder).resolve(), over) if str(query) else ():
+        if (inc and not _matches(rel, inc)) or _matches(rel, exc):
+            continue
+        try:
+            found, more = _name_found(folder, rel, pat) if names else _lines_found(folder, rel, pat, limit - count, over)
+        except (ValueError, OSError):
+            continue
+        if found:
+            results.append({"path": rel, "matches": found})
+            count += more
+        if count >= limit:
+            return {"results": results, "count": count, "files": len(results), "truncated": True, "unfinished": False}
+    return {"results": results, "count": count, "files": len(results), "truncated": False, "unfinished": over()}
 
 
 def replace(folder, path, query, replacement, backups, regex=False, case=False, word=False, line=None, start=None):

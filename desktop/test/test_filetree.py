@@ -351,7 +351,7 @@ refused("search: a bad regular expression is refused in words", lambda: filetree
         "The search is not a valid regular expression: missing ), unterminated subpattern at position 0.")
 check("Go to File: every file the tree shows, private ones and keys too; no left-out folder, nothing through a linked folder",
       filetree.paths(S), there([".env", "a.txt", "big.txt", "bin.dat", "client_secret.json", "emoji.txt", "link.txt", "long.txt", "server.pem", "win.txt",
-                                ".ssh/config", "credentials/c.txt", "src/app.js", "src/deep/x.js"]))
+                                "credentials/c.txt", "src/app.js", "src/deep/x.js", ".ssh/config"]))
 check("Go to File: stops at the limit", filetree.paths(S, limit=2), [".env", "a.txt"])
 check("search: include by extension, at any depth", found(query="world", include="*.js")[3], ["src/app.js", "src/deep/x.js"])
 check("search: include a folder by its bare name, at any depth", (found(query="world", include="src")[3], found(query="world", include="deep")[3]),
@@ -364,6 +364,20 @@ check("search: a long line is cut around its match; start says where", (got["sta
       (460, 300, [[40, 45]], "world"))
 check("search: stops at the limit", found(query="world", limit=2), (2, 1, True, ["a.txt"]))
 check("search: nothing to look for", found(query=""), (0, 0, False, []))
+check("search: by file name, the part that matches marked; no private file, folder name or text",
+      [(f["path"], f["matches"][0]["ranges"]) for f in filetree.search(S, "app", names=True)["results"]], [("src/app.js", [[0, 3]])])
+check("search: by file name, private files stay out", [found(query=q, names=True)[0] for q in ("secret", "env", "c.txt", "server", "world")], [0] * 5)
+check("search: by file name, an expression inside a folder", found(query=r"\.js$", regex=True, include="deep", names=True)[3], ["src/deep/x.js"])
+check("search: by file name, stops at the limit", found(query="t", names=True, limit=2), (2, 2, True, ["a.txt", "big.txt"]))
+put(S / ".cache/c.txt", "world\n")
+check("search: a .cache folder is skipped", found(query="world", include="c.txt")[0], 0)
+newest = filetree.Newest()
+first, second = newest.start(), newest.start()
+check("search: a new one stops the one before it, which says it did not finish",
+      [filetree.search(S, "world", over=over)["unfinished"] for over in (first, second)], [True, False])
+filetree.SEARCH_SECONDS = 0
+check("search: out of time, it answers and says so", filetree.search(S, "world", over=newest.start())["unfinished"], True)
+filetree.SEARCH_SECONDS = 10
 
 BACKUPS_S = D / "backups-search"
 check("replace: only the match at that line and offset", (filetree.replace(S, "a.txt", "world", "earth", BACKUPS_S, line=2, start=6),

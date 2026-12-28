@@ -12,6 +12,7 @@ import db
 import definitions
 import disk
 import file_history
+import filetree as FT
 import group_read as R
 import ids
 import parked
@@ -257,8 +258,19 @@ def file_last_changes(issue: str, g: str | Path, path: str) -> dict:
 
 
 def definitions_find(issue: str, g: str | Path, name: str) -> dict:
-    return in_folder(g, definitions.find, name)
+    over = LOOKUPS.start()
+    return in_folder(g, lambda folder, wanted: definitions.find(folder, wanted, over), name)
 
 
-COMMANDS = {"file_commits": file_commits, "file_last_changes": file_last_changes, "definitions_find": definitions_find, "folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
+SEARCHES, LOOKUPS = FT.Newest(), FT.Newest()
+
+
+def search(issue: str, g: str | Path, query: str, regex: bool = False, case: bool = False, word: bool = False, include: str = "",
+           exclude: str = "", limit: int = 2000, names: bool = False) -> dict:
+    over = SEARCHES.start()
+    return in_folder(g, lambda folder, wanted: FT.search(folder, wanted, bool(regex), bool(case), bool(word), include, exclude,
+                                                         max(1, min(int(limit), 10000)), bool(names), over), query)
+
+
+COMMANDS = {"search": search, "file_commits": file_commits, "file_last_changes": file_last_changes, "definitions_find": definitions_find, "folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
             "parked_list": parked_list, "parked_decide": parked_decide}

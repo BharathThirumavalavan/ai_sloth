@@ -1487,9 +1487,9 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   const search = (q) => js(`const i = document.querySelector('#search-panel .sr-q'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true }))`);
   const toggle = (opt) => click(`#search-panel [data-opt="${opt}"]`);
   const details = `[document.querySelector('#search-panel .sr-inc').getClientRects().length > 0, document.querySelector('#search-panel .sr-exc').getClientRects().length > 0, document.querySelector('#search-panel .sr-more').getAttribute('aria-expanded'), JSON.parse(localStorage.getItem('sloth-prefs')).searchDetails ?? null]`;
-  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind Filter files at first');
+  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind Include or exclude at first');
   await click('#search-panel .sr-more');
-  assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], 'Filter files shows them, and the window remembers');
+  assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], 'Include or exclude shows them, and the window remembers');
   await click('#search-panel .sr-more');
   assert.deepEqual(await js(`return ${details}`), [false, false, 'false', false], 'and folds them again');
   await search('quokka');
