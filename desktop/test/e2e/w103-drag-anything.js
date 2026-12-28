@@ -66,7 +66,7 @@ module.exports = (step, T) => {
     let data = null;
     const got = (_e, m, p) => { if (m === 'Input.dragIntercepted') data = p.data; };
     const mouse = (type, x, y, buttons = 1) => dbg.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
-    try { dbg.attach('1.3'); } catch {}
+    if (!dbg.isAttached()) dbg.attach('1.3');
     dbg.on('message', got);
     try {
       await dbg.sendCommand('Input.setInterceptDrags', { enabled: true });

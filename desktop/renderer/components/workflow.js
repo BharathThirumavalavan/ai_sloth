@@ -12,12 +12,15 @@
     return tooltip(cutPath(path, 'text-body-large text-on-surface'), path);
   }
 
+  function taskMark({ waiting, running, done }) {
+    if (waiting) return h('span', { role: 'img', 'aria-label': 'Waiting for you', title: 'Waiting for you', 'data-waiting': '', class: 'flex text-warn-icon' }, icon('front_hand', { size: 18 }));
+    if (running) return h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 }));
+    return done && h('span', { role: 'img', 'aria-label': 'Done', title: 'Done', 'data-done': '', class: 'flex text-success-icon' }, icon('check', { size: 18 }));
+  }
   function taskCard({ title, path, step, at, waiting = false, running = false, done = false, archived = false, current = false, links = [], onClick } = {}) {
     const el = card({ variant: 'filled-high', selected: current, onClick, children: [
       h('div', { class: 'flex items-center gap-1.5' }, h('span', { class: 'line-clamp-2 min-w-0 flex-1 text-pretty text-body-medium text-on-surface', text: title }),
-        waiting && h('span', { role: 'img', 'aria-label': 'Waiting for you', title: 'Waiting for you', 'data-waiting': '', class: 'flex text-warn-icon' }, icon('front_hand', { size: 18 })),
-        running && !waiting && h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 })),
-        done && !waiting && !running && h('span', { role: 'img', 'aria-label': 'Done', title: 'Done', 'data-done': '', class: 'flex text-success-icon' }, icon('check', { size: 18 })),
+        taskMark({ waiting, running, done }),
         at && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: ago(at) })),
       path && pathLine(path),
       step && h('span', { 'data-step': '', class: 'mt-1 truncate text-label-medium text-on-surface-variant', text: step }),

@@ -176,14 +176,14 @@ function workCard(who, mine, allowed) {
       x.state === 'assumed' ? assumedAnswer(x) : x.answer && panelLine(`You answered: ${x.answer}`, 'pl-6 text-body-small text-on-surface-variant'))),
     ...ran.map((a) => h('span', { class: 'flex items-center gap-2 text-body-small text-on-surface-variant' }, M3.icon('verified_user', { size: 16 }),
       h('span', { class: 'min-w-0 truncate font-mono', title: a.command, text: a.command }), [a.scope && (a.scope === 'once' ? 'allowed once' : `allowed for this ${a.scope}`), a.grant].filter(Boolean).join(' · ')))],
-  'Nothing on its list yet.', { variant: 'filled', count: mine.length ? `${mine.filter((x) => x.state === 'done').length} of ${mine.length} done` : '', badges: [
+  { empty: 'Nothing on its list yet.', variant: 'filled', count: mine.length ? `${mine.filter((x) => x.state === 'done').length} of ${mine.length} done` : '', badges: [
     doneBadge(who, now),
     assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })] });
   card.dataset.progressSession = who;
   return card;
 }
 
-function panelCard(id, icon, title, rows, empty, { variant = 'outlined', count, badges, action } = {}) {
+function panelCard(id, icon, title, rows, { empty = '', variant = 'outlined', count, badges, action } = {}) {
   const card = M3.foldCard({ variant, icon, title, count, badges, action, open: !prefs.paneFolded?.[id],
     onFold: (open) => { prefs.paneFolded = { ...prefs.paneFolded, [id]: !open }; savePrefs(); },
     children: rows.length ? rows : [panelLine(empty, 'text-body-medium text-on-surface-variant')] });
@@ -235,7 +235,7 @@ function goalCard(goal, who, ended) {
   const checks = goal?.checks || [], done = checks.filter((c) => c.done).length;
   if (goal && GOAL_EDIT.has(who)) {
     const cancel = () => { GOAL_DRAFTS.delete(who); GOAL_EDIT.delete(who); repaintSessions(); };
-    return panelCard('goal', 'flag', 'Goal checks', [goalForm(who, { by_end: goal.by_end, checks: checks.map((c) => c.text), not_touching: goal.not_touching || '' }, { onCancel: cancel })], '');
+    return panelCard('goal', 'flag', 'Goal checks', [goalForm(who, { by_end: goal.by_end, checks: checks.map((c) => c.text), not_touching: goal.not_touching || '' }, { onCancel: cancel })]);
   }
   const edit = goal && !ended && withId(M3.iconButton({ icon: 'edit', label: 'Edit the goal', onClick: () => { GOAL_EDIT.add(who); repaintSessions(); } }), null, { 'data-goal': 'edit' });
   return panelCard('goal', 'flag', 'Goal checks', goal ? [
@@ -247,8 +247,8 @@ function goalCard(goal, who, ended) {
       c.proof && panelLine(`Proof: ${c.proof}`, 'pl-7 text-body-small text-on-surface-variant'))),
     goal.not_touching && h('div', { class: 'mt-1 flex flex-col' }, panelLine('Not touching', 'text-label-medium text-on-surface-variant'),
       panelLine(goal.not_touching, 'text-body-small text-on-surface')),
-    fileLink(`docs/goals/${who}.md`, 'Open the goal file')] : [], 'No goal yet.',
-  { variant: 'filled-high', action: edit, count: checks.length ? `${done} of ${checks.length} checked` : '' });
+    fileLink(`docs/goals/${who}.md`, 'Open the goal file')] : [],
+  { empty: 'No goal yet.', variant: 'filled-high', action: edit, count: checks.length ? `${done} of ${checks.length} checked` : '' });
 }
 
 async function openNoteFile(path) {
@@ -297,15 +297,15 @@ function happenedList(rows) {
 }
 
 const decisionsCard = (said) => panelCard('decisions', 'gavel', 'Decisions', said.toReversed().map((d) => h('div', { class: 'flex flex-col', 'data-decision': d.id },
-  h('div', { class: 'flex items-baseline gap-2' }, panelLine(d.what, 'min-w-0 flex-1 text-body-medium text-on-surface'), panelLine(hm(d.at), 'shrink-0 text-label-medium text-on-surface-variant')), d.reason && panelLine(d.reason), d.advice && panelLine(`Your choice over the advice: ${d.advice}`))), 'No decisions yet.',
-{ variant: 'filled-high', count: said.length ? String(said.length) : '' });
+  h('div', { class: 'flex items-baseline gap-2' }, panelLine(d.what, 'min-w-0 flex-1 text-body-medium text-on-surface'), panelLine(hm(d.at), 'shrink-0 text-label-medium text-on-surface-variant')), d.reason && panelLine(d.reason), d.advice && panelLine(`Your choice over the advice: ${d.advice}`))),
+{ empty: 'No decisions yet.', variant: 'filled-high', count: said.length ? String(said.length) : '' });
 
 const parkedCard = (open, done) => panelCard('parked', 'inventory_2', 'Parked', [
   ...open.map((p) => h('div', { class: 'flex items-start gap-2', 'data-parked': 'open' }, panelLine(p.text, 'min-w-0 flex-1 text-body-medium text-on-surface'),
     M3.statusBadge({ role: 'warn', label: 'to decide', icon: null, small: true }))),
   ...done.map((p) => h('div', { class: 'flex flex-col', 'data-parked': 'decided' }, panelLine(p.text, 'text-body-medium text-on-surface-variant line-through'), panelLine(capital(p.outcome)))),
-  open.length + done.length > 0 && fileLink('docs/parked.md', 'Open the parked file')].filter(Boolean), 'Nothing parked.',
-{ variant: 'filled-high', count: open.length ? `${open.length} to decide` : done.length ? `${done.length} decided` : '' });
+  open.length + done.length > 0 && fileLink('docs/parked.md', 'Open the parked file')].filter(Boolean),
+{ empty: 'Nothing parked.', variant: 'filled-high', count: open.length ? `${open.length} to decide` : done.length ? `${done.length} decided` : '' });
 
 const unreadLine = (what, who, host) => h('div', { class: 'flex items-center gap-2 text-body-medium text-error', role: 'alert', 'data-unread': '' },
   h('span', { class: 'min-w-0 flex-1', text: `Could not read: ${what.join(', ')}.` }), M3.button({ label: 'Try again', variant: 'text', onClick: () => paintProgress(who, host) }));

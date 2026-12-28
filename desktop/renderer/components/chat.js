@@ -35,11 +35,20 @@
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
   const QUIET_LINK = 'm-0 inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-sans text-label-small text-on-surface-variant outline-offset-1 hover:text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current';
+  function webWords(ref, label, { host, commit }) {
+    if (label && label !== ref) return label;
+    return commit ? commit.slice(0, 7) : host;
+  }
+  function chipWords({ kind, ref, label }, link, site) {
+    if (kind === 'path') return (label || ref).split('/').pop();
+    if (kind === 'web') return webWords(ref, label, site);
+    if (kind === 'secret') return ref;
+    return label || root.M3.linkName?.(kind, ref)?.label || (LINK_TONE[kind] ? link : ref);
+  }
+  const siteOf = (ref) => ({ host: URL.canParse(ref) ? new URL(ref).host : ref, commit: /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1] });
   function linkChip({ kind, ref, label, quiet = false, site = true } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
-    const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '', commit = web && /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1];
-    const named = root.M3.linkName?.(kind, ref);
-    const shown = kind === 'path' ? (label || ref).split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || named?.label || (LINK_TONE[kind] ? link : ref);
+    const { host, commit } = web ? siteOf(ref) : {}, shown = chipWords({ kind, ref, label }, link, { host, commit });
     return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, 'data-quiet': quiet ? '' : null, onclick: secret ? null : (e) => { e.stopPropagation(); answerFirst(e.currentTarget, () => root.M3.openLink?.({ kind, ref }, e)); },
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
       class: quiet ? QUIET_LINK : `${secret ? 'cursor-default' : 'state-layer cursor-pointer'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-medium outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },

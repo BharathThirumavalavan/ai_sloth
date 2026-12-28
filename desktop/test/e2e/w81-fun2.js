@@ -91,7 +91,7 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('#word-new').click(); return 1`);
     await T.until('the form', `!!document.querySelector('#word-box')`, 5000);
     await T.js(`for (const [id, v] of [['word-name', 'Callback'], ['word-meaning', 'a second visit for the same fault']]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return 1`);
-    await T.js(`window.__row = []; const tick = () => { const r = document.querySelector('[data-notes-scroll] [data-id="callback"]'); window.__row.push(r ? getComputedStyle(r).transform.replace(/^matrix\(1, 0, 0, 1, 0, 0\)$/, 'none') : 'none'); if (window.__row.length < 180) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    await T.js(`window.__row = []; const tick = () => { const r = document.querySelector('[data-notes-scroll] [data-id="callback"]'); window.__row.push(r ? getComputedStyle(r).transform.replace(/^matrix\\(1, 0, 0, 1, 0, 0\\)$/, 'none') : 'none'); if (window.__row.length < 180) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
       document.querySelector('#word-save').click(); return 1`);
     await T.until('the word picked', `document.querySelector('[data-dictionary] [data-word] h1')?.textContent === 'callback'`, 10000);
     await T.sleep(150);

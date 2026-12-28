@@ -140,7 +140,7 @@ module.exports = (step, T) => {
       await T.js(`${card('chat2')}.click()`);
       await T.until('the card opens the Build chat', `S.chatWith === 'chat2'`, 10000);
     } finally {
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       fs.writeFileSync(statesFile, statesWere);
       fs.rmSync(goal, { force: true });
       await T.js('return readTeam()');
@@ -167,7 +167,7 @@ module.exports = (step, T) => {
       await T.js(`pickChat('chat3')`);
       await T.until('and not in the Plan session\'s chat', `S.chatWith === 'chat3' && ${seen} === false`, 10000);
     } finally {
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       await T.js('return readTeam()');
     }
   });

@@ -33,7 +33,7 @@ print(json.dumps({'decision': d, 'items': [a, b, c]}))`));
     } finally {
       if (rows) py(`c = db.task_db(g)\nc.execute("DELETE FROM progress WHERE id IN (${rows.items.map((i) => `'${i}'`).join(', ')})")\nc.execute("DELETE FROM decisions WHERE id = '${rows.decision}'")\nc.commit()`);
       await T.js(`await setPane(false); if (Layout.groupOf(S.layout, 'sessions')) await closeTab('sessions', Layout.groupOf(S.layout, 'sessions').id); return 1`);
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       fs.writeFileSync(statesFile, statesWere);
       fs.rmSync(goal, { force: true });
       await T.js('return readTeam()');

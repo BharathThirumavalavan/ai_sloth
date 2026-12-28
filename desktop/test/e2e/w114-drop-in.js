@@ -4,7 +4,7 @@ module.exports = (step, T) => {
   const placeOf = (sel, fx_ = 0.5, fy = 0.5) => T.js(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width * ${fx_}, r.top + r.height * ${fy}]`);
   async function dropFiles(files, at, during = async () => {}) {
     const dbg = T.wc.debugger, [x, y] = await at, data = { items: [], files, dragOperationsMask: 1 };
-    try { dbg.attach('1.3'); } catch {}
+    if (!dbg.isAttached()) dbg.attach('1.3');
     try {
       for (const type of ['dragEnter', 'dragOver']) await dbg.sendCommand('Input.dispatchDragEvent', { type, x, y, data });
       await T.sleep(250);

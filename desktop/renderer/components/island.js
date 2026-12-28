@@ -34,14 +34,33 @@
     return slot.replaceChildren(mark);
   }
 
-  function liveIsland({ onClick } = {}) {
-    let waiting = [], round = 0, showing = false, said = '';
+  function smallFace() {
     const spin = h('span', { class: 'isl-spin flex shrink-0' }, loadingIndicator({ size: 24, label: 'Working' }));
     const wait = h('span', { class: 'isl-wait flex shrink-0 text-primary', hidden: true }, movingIcon({ icon: 'hourglass_top', size: 28 }));
     const idle = h('span', { class: 'isl-idle size-2 shrink-0 rounded-full', 'aria-hidden': 'true' });
     const word = h('span', { class: 'isl-word max-w-60 truncate text-label-large-emphasized' });
     const since = h('span', { class: 'isl-since shrink-0 text-label-medium text-on-surface-variant', hidden: true });
     const more = h('span', { class: 'isl-more flex h-6 shrink-0 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium', hidden: true });
+    const set = (s) => {
+      word.textContent = s.word;
+      word.classList.toggle('max-w-60', !s.more);
+      word.classList.toggle('max-w-40', !!s.more);
+      spin.hidden = !s.working;
+      wait.hidden = !s.waiting;
+      idle.hidden = !!(s.working || s.waiting);
+      for (const name of ['bg-warn-icon', 'blinks', 'until-answered']) idle.classList.toggle(name, !!s.needsYou);
+      idle.classList.toggle('bg-on-surface-variant', !s.needsYou);
+      since.hidden = !s.since;
+      since.textContent = s.since ? `since ${s.since}` : '';
+      more.hidden = !s.more;
+      more.replaceChildren(icon('pending', { size: 14, cls: 'text-primary' }),`${s.more || 0} in background`);
+    };
+    return { parts: [spin, wait, idle, word, since, more], set };
+  }
+
+  function liveIsland({ onClick } = {}) {
+    let waiting = [], round = 0, showing = false, said = '';
+    const face = smallFace();
     const button = h('button', { type: 'button', 'aria-controls': 'progress-pane', onclick: onClick });
     const dot = h('span', { class: 'pointer-events-none absolute right-0.5 top-0.5 flex', 'data-badge': 'progress' });
     const live = h('span', { class: 'sr-only', 'aria-live': 'polite' });
@@ -52,7 +71,7 @@
       button.className = `${BASE} ${SMALL}`;
       delete button.dataset.kind;
       dot.hidden = false;
-      button.replaceChildren(spin, wait, idle, word, since, more);
+      button.replaceChildren(...face.parts);
       named(said);
     }
     function full(event) {
@@ -84,18 +103,7 @@
 
     el.set = (s) => {
       said = [s.word, s.since && `since ${s.since}`, s.more && `${s.more} in background`].filter(Boolean).join(', ');
-      word.textContent = s.word;
-      word.classList.toggle('max-w-60', !s.more);
-      word.classList.toggle('max-w-40', !!s.more);
-      spin.hidden = !s.working;
-      wait.hidden = !s.waiting;
-      idle.hidden = !!(s.working || s.waiting);
-      for (const name of ['bg-warn-icon', 'blinks', 'until-answered']) idle.classList.toggle(name, !!s.needsYou);
-      idle.classList.toggle('bg-on-surface-variant', !s.needsYou);
-      since.hidden = !s.since;
-      since.textContent = s.since ? `since ${s.since}` : '';
-      more.hidden = !s.more;
-      more.replaceChildren(icon('pending', { size: 14, cls: 'text-primary' }),`${s.more || 0} in background`);
+      face.set(s);
       paintDot(dot, s.unseen);
       if (!button.dataset.kind) named(said);
     };

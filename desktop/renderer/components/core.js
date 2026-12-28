@@ -1,17 +1,19 @@
 (function (root) {
   const M3 = (root.M3 = root.M3 || {});
 
+  const missing = (v) => v === null || v === undefined;
+
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
-      if (v == null || v === false) continue;
+      if (missing(v) || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k === 'text') el.textContent = v;
       else if (k === 'style') Object.assign(el.style, v);
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+    for (const kid of kids.flat(Infinity)) if (!missing(kid) && kid !== false) el.append(kid);
     return el;
   }
 
@@ -69,7 +71,7 @@
   function ripple(el, e) {
     if (still()) return;
     const box = el.getBoundingClientRect(), size = Math.max(box.width, box.height) * 2;
-    const x = e?.clientX != null ? e.clientX - box.left : box.width / 2, y = e?.clientY != null ? e.clientY - box.top : box.height / 2;
+    const x = missing(e?.clientX) ? box.width / 2 : e.clientX - box.left, y = missing(e?.clientY) ? box.height / 2 : e.clientY - box.top;
     const clip = h('span', { class: 'm3-ripple-clip', 'aria-hidden': 'true' }), dot = h('span', { class: 'm3-ripple' });
     Object.assign(dot.style, { width: `${size}px`, height: `${size}px`, left: `${x - size / 2}px`, top: `${y - size / 2}px` });
     clip.append(dot);

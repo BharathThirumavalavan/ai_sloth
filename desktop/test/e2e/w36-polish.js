@@ -10,7 +10,7 @@ module.exports = (step, T) => {
   const ASKS = '● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n';
   const screenFile = () => T.path.join(T.fx.hcDir, `${T.fx.issue}-${T.SESSION}.screen`);
   let kept = null;
-  const sessionBack = () => { if (kept != null) T.screen(T.SESSION, kept); kept = null; T.states({ [T.SESSION]: 'working' }); };
+  const sessionBack = () => { if (kept !== null) T.screen(T.SESSION, kept); kept = null; T.states({ [T.SESSION]: 'working' }); };
   const sessionAsks = async (before = '') => {
     kept ??= T.fs.readFileSync(screenFile(), 'utf8');
     T.screen(T.SESSION, before + ASKS);

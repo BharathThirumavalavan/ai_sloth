@@ -44,7 +44,7 @@ module.exports = (step, T) => {
   step('W59 every area wears its own colour on its action items: its picked tab, a filled button on its page and its picked row; Chat keeps the teal', async () => {
     await T.openSession();
     await T.closeAllTabs();
-    const look = async ({ area, key, row }) => T.js(`const hue = ${HUE};
+    const look = async ({ key, row }) => T.js(`const hue = ${HUE};
       const tab = document.querySelector('#doc-head [aria-selected="true"]'), page = document.querySelector('.egroup.focus .group-body');
       const b = M3.button({ label: 'Probe' }); b.classList.add('e2e-scratch'); page.append(b); const filled = getComputedStyle(b).backgroundColor; b.remove();
       return { tabArea: tab.dataset.area, tab: hue(getComputedStyle(tab).backgroundColor), filled: ${drawnRgb}(filled), want: ${drawnRgb}(${keyOf(key)}), key: hue(${keyOf(key)}),

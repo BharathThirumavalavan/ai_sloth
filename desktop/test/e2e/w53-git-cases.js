@@ -11,7 +11,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(file, 'base\n'); git('add', 'w53.txt'); git('commit', '-qm', 'w53 base');
     git('checkout', '-qb', 'w53-other'); fs.writeFileSync(file, 'theirs\n'); git('commit', '-qam', 'w53 theirs');
     git('checkout', '-q', was); fs.writeFileSync(file, 'ours\n'); git('commit', '-qam', 'w53 ours');
-    try { git('merge', 'w53-other'); } catch {}
+    assert.throws(() => git('merge', 'w53-other'), 'the merge stops on the conflict');
     await T.openTab('scm');
     await T.until('the conflict is listed', `${repo}?.state === 'merge' && !!document.querySelector('.scm-file[data-path="w53.txt"]')`, 10000);
     await T.js(`stageFiles(${repo}, ${repo}.files.filter((f) => f.path === 'w53.txt')); return 1`);

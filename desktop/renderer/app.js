@@ -361,26 +361,31 @@ const yourAnswers = (it) => h('div', { class: 'relative mt-1 max-w-3xl rounded-l
 
 const bubbleWords = (it, rest) => (it.answers ? [answeredList(it.answers)] : pointers(rest));
 
+function buildYourRow(it) {
+  const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
+  const undelivered = undeliveredLine(it);
+  const { quote, rest } = splitQuote(it.text);
+  const bubble = underItsQuestion(it) ? null : M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
+    ...bubbleWords(it, rest), ticks] });
+  bubble?.firstChild.classList.add('bubble');
+  return { noReply, undelivered, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble,
+    it.words?.length ? h('div', { class: 'text-label-medium text-on-surface-variant', 'data-meanings': '', text: `Meanings added: ${it.words.join(', ')}` }) : null, undelivered, noReply) };
+}
+function buildReportRow(it) {
+  const what = h('span', { class: 'what' });
+  return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
+}
 function buildItem(it) {
   if (chatItemTypes[it.type]) return chatItemTypes[it.type](it);
-  if (it.type === 'you') {
-    const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
-    const undelivered = undeliveredLine(it);
-    const { quote, rest } = splitQuote(it.text);
-    const bubble = underItsQuestion(it) ? null : M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
-      ...bubbleWords(it, rest), ticks] });
-    bubble?.firstChild.classList.add('bubble');
-    return { noReply, undelivered, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble,
-      it.words?.length ? h('div', { class: 'text-label-medium text-on-surface-variant', 'data-meanings': '', text: `Meanings added: ${it.words.join(', ')}` }) : null, undelivered, noReply) };
-  }
+  if (it.type === 'you') return buildYourRow(it);
   if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
   if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleName), time: hm(it.at), text: `${it.text} msg:${it.reply_to}` })) };
-  if (it.type === 'report') {
-    const what = h('span', { class: 'what' });
-    return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
-  }
+  if (it.type === 'report') return buildReportRow(it);
+  return buildNoteRow(it);
+}
+function buildNoteRow(it) {
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), messageTitle(it), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
   const slot = h('div', { class: 'answer' });
@@ -857,18 +862,26 @@ async function startChat(label, args) {
   if (r.ok && S.openingShown) pickChat(r.name);
   return r;
 }
+function startChoices(docs, after) {
+  const handoffs = docs.filter((d) => d.kind === 'handoff' && d.path)
+    .sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at)));
+  const same = handoffs.find((d) => after && (after === d.path || after.endsWith(`/${d.path}`)));
+  return { from: same?.path || after || '',
+    starts: [['', 'Nothing: start clean'], ...(after && !same ? [[after, after.split('/').pop()]] : []), ...handoffs.map((d) => [d.path, `${d.title} · ${hm(d.updated_at || d.at)}`])] };
+}
+async function settleParked(parked) {
+  if (!parked) return;
+  const decided = await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
+  if (decided && !decided.ok) say(decided);
+  if (decided) reloadDock();
+}
 async function newChat(after, parked = null) {
   let type = null, go = null;
   const form = h('div', { class: 'flex flex-col gap-3' }, M3.loadingBlock('Reading the session types…'));
   const confirmed = askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Pick a type', ready: false, content: [(b) => { go = b; return form; }] });
   const [types, listed] = await Promise.all([sessionTypes(), api.call('taskdocs_list', {})]);
   if (!types.length) { form.replaceChildren(dialogText('The session types could not be read.')); return null; }
-  const pick = { type: '', ...typeDefaults({}), after: after || '' };
-  const handoffs = (listed?.docs || []).filter((d) => d.kind === 'handoff' && d.path)
-    .sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at)));
-  const same = handoffs.find((d) => after && (after === d.path || after.endsWith(`/${d.path}`)));
-  if (same) pick.after = same.path;
-  const starts = [['', 'Nothing: start clean'], ...(after && !same ? [[after, after.split('/').pop()]] : []), ...handoffs.map((d) => [d.path, `${d.title} · ${hm(d.updated_at || d.at)}`])];
+  const { from, starts } = startChoices(listed?.docs || [], after), pick = { type: '', ...typeDefaults({}), after: from };
   const field = (key, label, options, then, placeholder) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], placeholder, onChange: (v) => { pick[key] = v; then?.(); } });
   const name = dialogField('chat-new-name', { label: 'Name', maxlength: '40' });
   const goal = parked && dialogField('chat-new-goal', { label: 'Goal', value: parked.text, rows: 2, maxlength: '300' });
@@ -895,9 +908,7 @@ async function newChat(after, parked = null) {
     ...(goalText ? { goal: goalText } : {}) });
   if (!r.ok) return AccountRow.notStarted(r);
   if (r.status) status(r.status, 'bad');
-  const decided = parked && await api.call('parked_decide', { n: parked.n, text: parked.text, how: 'session' });
-  if (decided && !decided.ok) say(decided);
-  if (decided) reloadDock();
+  await settleParked(parked);
   return null;
 }
 async function sendHandoff(anchor, it) {
@@ -1213,6 +1224,16 @@ function refreshHere() {
   return b ? b.click() : false;
 }
 
+function closeTopmost() {
+  if (!$('#task-quick').hidden) toggleTaskQuick(false);
+  else if (S.view === 'pad-new') Tabs.close(PAD_NEW);
+  else if (!$('#viewer').hidden) $('#viewer').hidden = true;
+  else if (paneShown()) setPane(false);
+  else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
+  else return false;
+  return true;
+}
+
 function onKey(e) {
   if (document.querySelector('dialog[open]')) return null;
   const over = overlay();
@@ -1220,26 +1241,26 @@ function onKey(e) {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value, bound = commandOf(e);
   if (bound && !over && bound[3]() !== false) return e.preventDefault();
-  if (e.key === 'Escape') {
-    if (!$('#task-quick').hidden) toggleTaskQuick(false);
-    else if (S.view === 'pad-new') Tabs.close(PAD_NEW);
-    else if (!$('#viewer').hidden) $('#viewer').hidden = true;
-    else if (paneShown()) setPane(false);
-    else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
-    else return null;
-  } else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
+  if (e.key === 'Escape') { if (!closeTopmost()) return null; }
+  else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
   else if (command && empty && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && S.layout.sideOpen) { sideWidth(S.layout.sideWidth + (e.key === 'ArrowLeft' ? -16 : 16)); setLayout(S.layout); }
   else return onInputKey(e, empty);
   return e.preventDefault();
 }
 
+function typesInChat(e) {
+  const letter = e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
+  return letter && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, button, a[href], [tabindex]:not([tabindex="-1"]), .monaco-editor, .menu, #panel');
+}
 function onInputKey(e, empty) {
-  const modified = e.ctrlKey || e.metaKey || e.altKey;
   if (e.target !== msg) {
-    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, button, a[href], [tabindex]:not([tabindex="-1"]), .monaco-editor, .menu, #panel')) msg.focus();
-    else return;
+    if (!typesInChat(e)) return;
+    msg.focus();
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
+  stepHistory(e, empty);
+}
+function stepHistory(e, empty) {
   const atHistory = S.histPos < S.history.length ? msg.value === S.history[S.histPos] : empty;
   if (atHistory && e.key === 'ArrowUp' && S.histPos > 0) {
     e.preventDefault();

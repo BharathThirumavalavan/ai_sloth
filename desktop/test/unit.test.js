@@ -284,7 +284,6 @@ test('a first layout has no chat tab: the window opens it only while a session r
 
 const shape = (l) => [l.groups.map((g) => `${g.id}:${g.tabs.map((t) => t.key + (t.temporary ? '~' : '')).join()}>${g.active}`), l.focus];
 const LINK = { from: 'link' }, SIDE = { from: 'side' }, CTRL = { from: 'link', ctrl: true };
-const kept = (l) => l.groups.reduce((acc, g) => g.tabs.reduce((x, t) => Layout.keepOpen(x, g.id, t.key), acc), l);
 
 test('a temporary tab is a mark on the tab: kept with the swap icon, made temporary again, pinned kept; never the chat or a terminal; a restart keeps it', () => {
   let l = Layout.place(withChat(), f('a'), SIDE);
@@ -585,10 +584,12 @@ test('a change in the group folder reaches the window as one event naming the ch
 
 test('writes that never stop (a dev server log) still reach the window, within the wait', async () => {
   const sent = [], cb = require('../changes.js').gather('/g', (paths) => sent.push(paths), 75);
-  const tick = setInterval(() => cb(null, [{ path: '/g/server.log' }]), 20);
   cb(null, [{ path: '/g/stage.json' }]);
-  await new Promise((r) => setTimeout(r, 400));
-  clearInterval(tick); cb.stop();
+  for (const end = Date.now() + 400; Date.now() < end;) {
+    await new Promise((r) => setTimeout(r, 20));
+    cb(null, [{ path: '/g/server.log' }]);
+  }
+  cb.stop();
   assert.ok(sent.length >= 3, `sent ${sent.length} times in 400 ms of steady writes`);
   assert.ok(sent[0].includes('stage.json'));
 });

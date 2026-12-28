@@ -45,10 +45,10 @@ function pcSection(s, i) {
   return h('div', { class: 'flex flex-col gap-1', 'data-section': String(i) }, row, field);
 }
 
-function pcPaint(focus) {
+function pcPaint(focus = null) {
   PC.list.replaceChildren(...PC.sections.map(pcSection));
   pcReady();
-  if (focus != null) PC.list.querySelector(`[data-section="${focus}"] textarea`)?.focus();
+  if (focus !== null) PC.list.querySelector(`[data-section="${focus}"] textarea`)?.focus();
 }
 
 function pcDelete(i) {
