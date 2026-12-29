@@ -87,7 +87,8 @@ M3.contextMenu(document, '#grp-tasks [data-task]', (el) => [
 ]);
 
 M3.contextMenu(document, '[data-board-task]', (el) => [
-  { label: 'Open this task', icon: 'open_in_new', onClick: () => el.click() },
+  el.dataset.boardTask === S.info.issue ? { label: 'Open its progress', icon: 'timeline', onClick: () => Board.progressOf(el.dataset.boardTask) }
+    : { label: 'Open this task', icon: 'open_in_new', onClick: () => Board.follow(el.dataset.boardTask) },
   inNewWindow(el.dataset.boardTask),
   'divider',
   ...(taskOf(el.dataset.boardTask) ? taskMenu(taskOf(el.dataset.boardTask)) : []),

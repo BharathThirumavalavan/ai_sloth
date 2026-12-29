@@ -26,10 +26,10 @@ module.exports = (step, T) => {
       await T.js(`refreshTasks().then(() => Board.toggle(true)); return 1`);
       await T.until('the board shows the task', `!!${CARD}`, 10000);
       assert.equal(await T.js(`return ${CARD}.querySelectorAll('button').length`), 0, 'no buttons on the card');
-      const before = await T.js(`return [...document.querySelectorAll('#board-columns [id^="board-"]')].map((c) => Math.round(c.getBoundingClientRect().top))`);
+      const before = await T.js(`return [...document.querySelectorAll('#board-list [id^="board-"]')].map((c) => Math.round(c.getBoundingClientRect().top))`);
       await menuOn();
       assert.deepEqual(await items(), ['Open this task', 'Open in new window', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key']);
-      assert.deepEqual(await T.js(`return [...document.querySelectorAll('#board-columns [id^="board-"]')].map((c) => Math.round(c.getBoundingClientRect().top))`), before, 'the menu floats: no card moves');
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('#board-list [id^="board-"]')].map((c) => Math.round(c.getBoundingClientRect().top))`), before, 'the menu floats: no card moves');
       await T.shot('w62-board-menu');
       T.key('Escape');
       await T.until('the menu closes', `!document.querySelector('[role=menu]')`);

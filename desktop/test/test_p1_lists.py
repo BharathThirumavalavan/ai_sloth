@@ -129,9 +129,9 @@ for name, agents in TASKS.items():
 (D / "spaces" / "sloth-b-published" / "published.json").write_text("{}")
 (D / "states.json").write_text(json.dumps({"chat1": "idle", "chat2": "working"}))
 rows = {t["title"]: t for t in board.board("sloth-t", G)["tasks"]}
-check("the board column is the newest running typed session's step; none running is Chat; a step it does not know goes to Build; Publish having run is Done",
-      [(rows[n]["stage"], rows[n]["step_name"]) for n in TASKS],
-      [("chat", None), ("plan", "Plan"), ("build", "Build"), ("build", "Custom step"), ("chat", None), ("done", "Review")])
+check("each task lists its chats, the newest first, each with its type in words and its state; one with no terminal is stopped",
+      [[(c["name"], c["type"], c["state"]) for c in rows[n]["chats"]] for n in TASKS],
+      [[], [("chat1", "Plan", "idle")], [("chat2", "Build", "working"), ("chat1", "Plan", "idle")], [("chat1", "Custom step", "idle")], [("chat3", "Test", "stopped")], [("chat1", "Review", "idle")]])
 check("each task says when its folder last changed, in milliseconds", rows["plan"]["at"] > 1.7e12, True)
 
 print(f"\n{passed} passed, {failed} failed")

@@ -76,7 +76,9 @@ module.exports = (step, T) => {
     fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
     await fresh();
     assert.deepEqual(await T.js(`return ['#top', '#foot', '#back-chat', '#split-toggle', '#split-sash', '#hints', '#side [data-group="tasks"]'].filter((s) => document.querySelector(s))`), [], 'none of the removed parts is on the page');
-    assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'trail', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
+    assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
+    const back = await box('#trail-back'), forward = await box('#trail-forward'), name = await box('#command-center');
+    assert.ok(back.right <= forward.left && forward.right <= name.left && name.left - forward.right <= 12, 'Back and Forward stand right before the task\'s name');
     const cc = await box('#command-center'), mid = await box('#title-center'), bar = await box('#titlebar');
     assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon):not([hidden])')].map((s) => s.textContent).join('')`)],
       [true, 36, 'work·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
@@ -422,9 +424,9 @@ module.exports = (step, T) => {
       shown: ['#activity', '#side', '#groups'].map((s) => document.querySelector(s).getClientRects().length > 0), groups: document.querySelector('#groups').getBoundingClientRect().toJSON() }`);
     const before = await where();
     assert.deepEqual([before.tabs, before.part, before.side, before.shown], [['file:app/names.js'], 'scm', true, [true, true, true]]);
-    const isOpen = `activeTab()?.key === 'board' && document.querySelectorAll('#board-columns > section').length > 0`;
+    const isOpen = `activeTab()?.key === 'board' && document.querySelectorAll('#board-list > section').length > 0`;
     await T.click('#tasks-open');
-    await T.until('the Tasks tab is open with its columns', isOpen);
+    await T.until('the Tasks tab is open with its list', isOpen);
     assert.deepEqual(await T.js(`return [document.querySelector('#board h2').textContent, !!document.querySelector('#doc-head .doc-tab[data-key="board"]'), !!document.querySelector('#board-close'),
       S.layout.groups.find((g) => g.tabs.some((t) => t.key === 'board')).tabs.map((t) => t.key)]`),
     ['Tasks', true, false, ['chat', 'file:app/names.js', 'board']], 'a tab beside the file in its group, headed Tasks; no close button of its own');
@@ -465,8 +467,8 @@ module.exports = (step, T) => {
 
   step('W1 the board\'s New task opens the New task page beside the board tab: folder, name and setup, Start on screen', async () => {
     await T.click('#tasks-open');
-    await T.until('the board tab is open with New task as its FAB and ⋮ in its header', `Board.isOpen() && document.querySelector('#board-new').textContent.includes('New task')
-      && document.querySelector('#board-new').dataset.variant === 'fab' && !!document.querySelector('#board-more')`);
+    await T.until('the board tab is open with New task and ⋮ in its header', `Board.isOpen() && document.querySelector('#board-new').textContent.includes('New task')
+      &&!!document.querySelector('#board-more')`);
     await T.click('#board-new');
     await T.until('the New task page open, the board tab kept', `Board.isOpen() && ${newPage}`);
     assert.deepEqual(await T.js(`return ['#new-task-folder', '#task-pick', '#task-name', '#task-preset', '#task-start', '#new-task-cancel']

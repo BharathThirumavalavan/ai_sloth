@@ -79,7 +79,13 @@ function withMeaning(el, attrs) {
   const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
-const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
+function codeBox(pre) {
+  const text = pre.textContent, tool = (icon, label, onClick) => M3.tooltip(M3.iconButton({ icon, label, onClick: (e) => { e.stopPropagation(); onClick(); } }), label);
+  return h('div', { class: 'relative', 'data-code-box': '' }, pre, h('div', { class: 'absolute right-1.5 top-1.5 flex gap-0.5 rounded-full bg-surface-container-high' },
+    tool('content_copy', 'Copy code', () => { api.copy(text); status('Copied.', 'ok'); }),
+    tool('reply', 'Ask in chat', () => REPLY.ask(text, pre.closest('.item').dataset.at || null))));
+}
+const md = (text) => markdown(text).map((node) => dom(node, withMeaning)).map((el) => (el.tagName === 'PRE' ? codeBox(el) : el));
 function footnote(from) {
   const at = `[data-fn-id="${CSS.escape(from.dataset.fn)}"]`;
   let to = null;
@@ -566,7 +572,10 @@ function answerInBox(q) {
   box.focus();
 }
 
+// The browser holds the chat's end still while it is on screen, so a new reply would push up the text being read.
+const markEnd = () => { const chat = $('#chat'); chat.classList.toggle('end-shown', $('#items').getBoundingClientRect().bottom <= chat.getBoundingClientRect().bottom); };
 function placeRows(items, keys) {
+  markEnd();
   const host = $('#items'), before = new Set(S.rows), kept = Map.groupBy(S.rows, (r) => r.key);
   S.rows = items.map((it, i) => kept.get(keys[i])?.shift() || { key: keys[i], it, ...buildItem(it) });
   const now = new Set(S.rows), gone = [...before].filter((r) => !now.has(r));
@@ -1343,6 +1352,7 @@ function wire() {
     if (atBottom(chat)) S.stick = true;
     else if (chat.scrollTop < lastTop) S.stick = false;
     lastTop = chat.scrollTop;
+    markEnd();
     paintNewHint(false);
   });
   const pin = new ResizeObserver(() => chatShown() && (S.stick || atBottom($('#chat'))) && followChat());

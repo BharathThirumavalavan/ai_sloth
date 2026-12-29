@@ -38,7 +38,7 @@ def typed(*steps: tuple) -> dict:
 task("chat1", agents={"chat1": {"role": "helper", "helper": True}})
 task("plan1", agents=typed((1, "plan")))
 task("impl1", agents=typed((1, "plan"), (2, "implement")), archived_at="2026-12-06T00:00:00Z")
-task("gone1", agents=typed((5, "review")))
+task("gone1", agents={**typed((5, "review")), "chat6": {"role": "helper", "helper": True, "ended": "2026-12-06T00:00:00Z"}})
 (task("pub1", agents=typed((1, "test"))) / "published.json").write_text("{}")
 task("other", front="claude-group", agents=typed((1, "plan")))
 got = bd.board("chat1", T / "spaces" / "sloth-chat1")
@@ -46,16 +46,15 @@ by = {t["id"]: t for t in got["tasks"]}
 plan1 = by["plan1"]
 
 ok("B1 only ai_sloth tasks are listed", sorted(by) == ["chat1", "gone1", "impl1", "plan1", "pub1"])
-ok("B2 a task with no typed session running is in the chat column with no step",
-   (by["chat1"]["stage"], by["chat1"]["step_name"], by["gone1"]["stage"]) == ("chat", None, "chat"))
-ok("B3 a task's column is its running typed session's step, with the step's name", (plan1["stage"], plan1["step_name"]) == ("plan", "Plan"))
-ok("B4 with two typed sessions running, the newest one decides", by["impl1"]["stage"] == "build")
-ok("B5 a pull request opened from Source control means done, whatever step a session is at", by["pub1"]["stage"] == "done")
+ok("B2 a chat with no type says none; one with no terminal is stopped; an ended one is left out",
+   ([c["type"] for c in by["chat1"]["chats"]], [c["state"] for c in by["gone1"]["chats"]]) == ([None], ["stopped"]))
+ok("B3 a chat carries its type in words, its name and its state", [(c["name"], c["label"], c["type"], c["state"]) for c in plan1["chats"]] == [("chat1", "Chat", "Plan", "idle")])
+ok("B4 the newest chat comes first", [(c["name"], c["state"]) for c in by["impl1"]["chats"]] == [("chat2", "working"), ("chat1", "idle")])
 ok("B6 an archived task is listed, marked, and counted", by["impl1"]["archived"] and not plan1["archived"] and got["archived_count"] == 1)
 ok("B7 each task says how much waits for the user, and carries its title and folder",
    plan1["waiting_for_you"] == 0 and plan1["title"] == "Title plan1" and plan1["folder"].endswith("sloth-plan1"))
-ok("B8 no stage.json is read: a task row carries no step of a chain", sorted(plan1) == ["archived", "at", "folder", "id", "issue", "pull_requests", "stage",
-                                                                                         "step_name", "title", "waiting_for_you"])
+ok("B8 a task row carries no stage: chats do not say how far a task is", sorted(plan1) == ["archived", "at", "chats", "cwd", "folder", "id", "issue", "pull_requests",
+                                                                                            "title", "waiting_for_you"])
 (T / "spaces" / "sloth-pub1" / "published.json").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "pull_requests": ["https://github.com/acme/app/pull/12", "not a link"]}))
 ok("B11 a published task carries its pull request's link and number, nothing else from the file; a task never published has none",
    [t["pull_requests"] for t in bd.board("chat1", T / "spaces" / "sloth-chat1")["tasks"] if t["id"] in ("pub1", "plan1")]

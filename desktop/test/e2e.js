@@ -1893,7 +1893,7 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   const pickMenu = (label) => js(`[...${lastMenu}.querySelectorAll('[role=menuitem]')].find((r) => r.textContent.includes(${JSON.stringify(label)})).click(); return 1`);
   await click('#tasks-open');
   await until('the board shows both tasks', `!!${card('sloth-e2e')} && !!${card('sloth-two')}`, 10000);
-  assert.deepEqual(await more('sloth-e2e'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Hide from the side bar', 'Remove task: open another task first', 'Copy task key'], 'the task that is open says why it cannot be removed from here');
+  assert.deepEqual(await more('sloth-e2e'), ['Open its progress', 'Show its sessions', 'Stop this task. Everything is kept', 'Hide from the side bar', 'Remove task: open another task first', 'Copy task key'], 'the task that is open says why it cannot be removed from here');
   key('Escape');
   await menuGone();
   assert.deepEqual(await more('sloth-two'), ['Open this task', 'Open in new window', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key'], 'a right click on a card has all its actions');

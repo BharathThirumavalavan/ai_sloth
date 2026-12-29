@@ -285,14 +285,12 @@
         { id: 'D', label: 'D', items: [{ id: 'dispatch', title: 'dispatch', text: 'sending a person to a job' }] },
         { id: 'S', label: 'S', items: [{ id: 'sla', title: 'sla', text: 'the promised response time' }, { id: 'slot', title: 'slot', text: 'an hour a customer can book' }] }] }))));
 
-  const task = (id, title, step, more = {}) =>
-    M3.taskCard({ title, step, at: Date.now() - 120000, ...more, onClick: () => console.log('task', id) });
-  section('board', 'Board column and task card',
-    h('div', { id: 'board-demo', class: 'flex items-start gap-2 overflow-x-auto' },
-      M3.boardColumn({ title: 'Plan', icon: 'lightbulb', cards: [task('ABC-2230', 'Map webhook retries', 'Plan', { waiting: true })] }),
-      M3.boardColumn({ title: 'Build', icon: 'construction', cards: [inState(task('ABC-2216', 'Brief posting retry', 'Implement', { running: true, current: true }), 'hover'),
-        task('ABC-2221', 'Rate limit banner', 'Implement')] }),
-      M3.boardColumn({ title: 'Test', icon: 'science' })),
+  const task = (id, title, about, more = {}) =>
+    M3.taskRow({ title, about, at: Date.now() - 120000, ...more, onClick: () => console.log('task', id) });
+  section('board', 'Task rows',
+    h('div', { id: 'board-demo', class: 'flex w-xl flex-col gap-1 rounded-large bg-surface-container p-2' },
+      task('ABC-2230', 'Map webhook retries', '1 chat', { waiting: true }), task('ABC-2216', 'Brief posting retry', '2 chats, 3 pull requests', { running: true, selected: true }),
+      inState(task('ABC-2221', 'Rate limit banner', '1 chat'), 'hover')),
     row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
   const bar = { folder: 'ai_sloth', branch: 'abc-2216-retry', pulls: [{ number: 31, title: 'Brief posting retry', state: 'open', url: 'https://github.com/acme/app/pull/31' }],
     session: 42, week: 18, errors: 0 };

@@ -5,6 +5,7 @@ import cards
 import group_read
 import publish
 import steps
+import system
 
 
 def role_of(by: object) -> str:
@@ -30,27 +31,22 @@ def waiting(d: Path) -> int:
     return len(waiting_items(d))
 
 
-STAGE_OF = {"brainstorm": "plan", "identify": "plan", "plan": "plan", "research": "plan",
-            "implement": "build", "test": "test", "review": "review", "write-up": "review"}
-
-
 def changed_at(d: Path) -> float:
     return max((f.stat().st_mtime for f in d.iterdir() if f.is_file()), default=0)
 
 
-def running_step(d: Path, j: dict) -> str | None:
-    live = group_read.live_terminals(d.name)[1]
-    typed = [(int(n[4:]), a["step"]) for n, a in (j.get("agents") or {}).items()
-             if isinstance(a, dict) and a.get("helper") and a.get("step") and n[4:].isdigit() and f"{d.name}-{n}" in live]
-    return max(typed)[1] if typed else None
+def chats(d: Path, j: dict) -> list:
+    reached, live = group_read.live_terminals(d.name)
+    names, icons = steps.load()[0], steps.icons()
+    return [{"name": n, "label": a.get("label") or "Chat", "type": step_name(names, a["step"]) if a.get("step") else None, "icon": icons[a.get("step")],
+             "state": live.get(f"{d.name}-{n}", "stopped") if reached else "unknown"}
+            for n, a in reversed((j.get("agents") or {}).items()) if isinstance(a, dict) and a.get("helper") and not a.get("ended")]
 
 
 def card(d: Path, j: dict) -> dict:
-    sid = running_step(d, j)
-    stage = "done" if (d / "published.json").exists() else STAGE_OF.get(sid, "build") if sid else "chat"
     return {"id": j.get("name") or d.name[len("sloth-"):], "issue": d.name, "title": j.get("task_title") or j.get("name") or d.name,
             "folder": str(d), "archived": bool(j.get("archived_at")), "waiting_for_you": waiting(d), "at": changed_at(d) * 1000,
-            "stage": stage, "step_name": step_name(steps.load()[0], sid) if sid else None, "pull_requests": publish.pull_requests(d)}
+            "cwd": system.shell_path((j.get("cwd") or {}).get("coordinator") or ""), "chats": chats(d, j), "pull_requests": publish.pull_requests(d)}
 
 
 def step_name(files: dict, sid: str) -> str:

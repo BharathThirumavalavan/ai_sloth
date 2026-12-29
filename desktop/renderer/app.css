@@ -179,6 +179,7 @@ button.row:hover { background: var(--ask); }
 #pending:empty { display: none; }
 #items > .chat-other { display: none !important; }
 #items > .item { content-visibility: auto; contain-intrinsic-block-size: auto 160px; }
+#chat.end-shown { overflow-anchor: none; }
 #chat-empty[hidden] { display: none; }
 .item { display: flex; flex-direction: column; gap: 2px; animation: item-in .22s var(--ease); }
 .item.note { gap: 4px; }
@@ -338,6 +339,7 @@ button.row:hover { background: var(--ask); }
 .ap-part ol, .ap-part ul { margin: 0; padding-left: 22px; }
 .ap-exact { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: var(--fs); display: flex; flex-direction: column; gap: 6px; }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
+[data-code-box] > pre { min-height: 40px; padding-right: 76px; }
 .ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: var(--color-surface-container-lowest); border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }

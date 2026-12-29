@@ -9,29 +9,20 @@
       h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) }));
   }
   function pathLine(path) {
-    return tooltip(cutPath(path, 'text-body-large text-on-surface'), path);
+    return tooltip(cutPath(path, 'text-body-small'), path);
   }
 
-  function taskMark({ waiting, running, done }) {
+  function taskMark({ waiting, running }) {
     if (waiting) return h('span', { role: 'img', 'aria-label': 'Waiting for you', title: 'Waiting for you', 'data-waiting': '', class: 'flex text-warn-icon' }, icon('front_hand', { size: 18 }));
-    if (running) return h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 }));
-    return done && h('span', { role: 'img', 'aria-label': 'Done', title: 'Done', 'data-done': '', class: 'flex text-success-icon' }, icon('check', { size: 18 }));
+    return running && h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 }));
   }
-  function taskCard({ title, path, step, at, waiting = false, running = false, done = false, archived = false, current = false, links = [], onClick } = {}) {
-    const el = card({ variant: 'filled-high', selected: current, onClick, children: [
-      h('div', { class: 'flex items-center gap-1.5' }, h('span', { class: 'line-clamp-2 min-w-0 flex-1 text-pretty text-body-medium text-on-surface', text: title }),
-        taskMark({ waiting, running, done }),
-        at && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: ago(at) })),
-      path && pathLine(path),
-      step && h('span', { 'data-step': '', class: 'mt-1 truncate text-label-medium text-on-surface-variant', text: step }),
-      archived && h('span', { class: 'mt-1 self-start' }, statusBadge({ role: 'neutral', label: 'Archived', icon: null, small: true })),
-      links.length > 0 && h('div', { class: 'mt-1 flex flex-wrap gap-1' }, links),
-    ] });
-    if (running && !waiting) {
-      el.classList.add('relative', 'overflow-hidden');
-      el.append(root.M3.wavyProgress({ label: 'Working', cls: 'pointer-events-none absolute inset-x-0 bottom-0 text-primary' }));
-    }
-    return el;
+  function taskRow({ title, path, about, at, waiting = false, running = false, archived = false, selected = false, onClick } = {}) {
+    return h('button', { type: 'button', 'aria-current': selected ? 'true' : null, onclick: onClick,
+      class: 'state-layer m-0 box-border flex min-h-14 w-full shrink-0 cursor-pointer items-center gap-2 rounded-large border-0 bg-transparent px-4 py-2 text-left font-sans text-on-surface aria-current:bg-primary-container aria-current:text-on-primary-container' },
+    h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'line-clamp-2 text-pretty text-body-large', text: title }), path && pathLine(path),
+      about && h('span', { 'data-about': '', class: 'truncate text-body-small', text: about })),
+    archived && statusBadge({ role: 'neutral', label: 'Archived', icon: null, small: true }), taskMark({ waiting, running }),
+    at && h('span', { class: 'shrink-0 text-label-medium', text: ago(at) }));
   }
 
   const SESSION_MARKS = {
@@ -51,14 +42,6 @@
     dot.classList.add('blinks', 'until-answered');
     dot.dataset.unread = '';
     return dot;
-  }
-
-  function boardColumn({ title, icon: glyph, cards = [] } = {}) {
-    return h('section', { 'aria-label': title, class: 'box-border flex min-w-48 flex-1 flex-col gap-2 overflow-y-auto rounded-large bg-surface-container p-2 font-sans' },
-      h('div', { class: 'flex min-h-8 items-center gap-2 py-1 pl-2 pr-1' }, glyph && icon(glyph, { size: 18, cls: 'text-on-surface-variant' }),
-        h('h3', { class: 'm-0 min-w-0 flex-1 text-pretty text-title-small-emphasized text-on-surface', text: title }),
-        countBadge({ count: cards.length, role: 'neutral', label: count(cards.length, 'task') })),
-      ...cards);
   }
 
   const BAR_LOOK = {
@@ -224,5 +207,5 @@
       body, clear);
   }
 
-  Object.assign(root.M3, { taskCard, sessionMark, unreadDot, boardColumn, statusBar, pullWords, barItem, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
+  Object.assign(root.M3, { taskRow, sessionMark, unreadDot, statusBar, pullWords, barItem, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
 })(window);

@@ -106,8 +106,6 @@ function sessionCard(s) {
   return card;
 }
 
-const pullRequestChips = (prs) => (prs || []).map((pr) => withId(M3.linkChip({ kind: 'web', ref: pr.url, label: `Pull request #${pr.number}`, site: false }), null, { 'data-pull-request': pr.number }));
-
 async function paintSessions(host) {
   const list = (await bridgeGot('sessions'))?.sessions || [];
   const [ticked, all] = list.reduce(([t, a], s) => [t + (s.checks?.[0] || 0), a + (s.checks?.[1] || 0)], [0, 0]);

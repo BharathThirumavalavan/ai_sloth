@@ -95,7 +95,7 @@
     const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' }), look = 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface';
     if (!onClick) return h('span', { class: look }, logo, title);
     return h('button', { type: 'button', 'aria-haspopup': 'menu', onclick: (e) => onClick(e.currentTarget),
-      class: `state-layer m-0 h-7 shrink-0 cursor-pointer select-none rounded-full border-0 bg-transparent pl-2 pr-1 ${look}` }, logo, h('span', { text: title }), icon('arrow_drop_down', { size: 20 }));
+      class: `state-layer m-0 h-7 shrink-0 cursor-pointer select-none rounded-full border-0 bg-transparent pl-2 pr-1 ${look}` }, logo, h('span', { text: title }), icon('expand_more', { size: 18, cls: 'text-on-surface-variant' }));
   }
 
   const CARD = {
@@ -118,11 +118,12 @@
   }
 
   function segmentedList({ label, items = [] } = {}) {
-    return h('ul', { 'aria-label': label, class: 'm-0 flex list-none flex-col gap-0.5 overflow-hidden rounded-large p-0 font-sans' }, items.map((it) =>
-      h('li', { class: 'box-border flex min-h-14 items-center gap-3 rounded-extra-small bg-surface-container-high px-4 py-2.5' },
+    const row = 'm-0 box-border flex min-h-14 w-full items-center gap-3 rounded-extra-small border-0 bg-surface-container-high px-4 py-2.5 text-left font-sans';
+    return h('ul', { 'aria-label': label, class: 'm-0 flex list-none flex-col gap-0.5 overflow-hidden rounded-large p-0 font-sans' }, items.map((it) => h('li', { class: 'flex' },
+      h(it.onClick ? 'button' : 'div', { type: it.onClick ? 'button' : null, 'data-id': it.id, onclick: it.onClick, class: it.onClick ? `state-layer cursor-pointer ${row}` : row },
         it.icon && icon(it.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }),
         h('div', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'break-words text-body-large text-on-surface', text: it.title }),
-          it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge)));
+          it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge))));
   }
 
   const TILE = { primary: 'bg-primary-container text-on-primary-container', secondary: 'bg-secondary-container text-on-secondary-container', tertiary: 'bg-tertiary-container text-on-tertiary-container', warn: 'bg-warn-container text-on-warn-container' };

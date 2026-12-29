@@ -48,6 +48,8 @@ module.exports = (step, T) => {
     await T.js(`window.w123read = ${NOTE(-1)}; return 1`);
     await say('A new reply came\n\nWhile you were selecting text.', 'A new reply came');
     near(await topOf('window.w123read'), reading, 'the text being selected stays');
+    await say('A second one came\n\nStill selecting.', 'A second one came');
+    near(await topOf('window.w123read'), reading, 'and stays for the next one');
     assert.deepEqual(await T.js(`return [String(getSelection()).length > 10, $('#new-hint').hidden, $('#new-hint .label').textContent]`), [true, false, 'New messages']);
     await T.shot('w123-selecting');
     await T.js(`getSelection().removeAllRanges(); hidePill(); $('#new-hint').click(); return 1`);
@@ -102,6 +104,11 @@ module.exports = (step, T) => {
   });
 
   step('W123 while you read further up, nothing that is added or removed below or above moves what you read', async () => {
+    await T.js(`$('#chat').scrollTop -= 60; window.w123near = ${NOTE(-1)}; return 1`);
+    await T.sleep(400);
+    const nearEnd = await topOf('window.w123near');
+    await say('Come while a little up\n\nShort.', 'Come while a little up');
+    near(await topOf('window.w123near'), nearEnd, 'a reply while you are only a little up');
     await T.js(`$('#chat').scrollTop -= 500; return 1`);
     await T.sleep(400);
     await T.js(`window.w123read = [...document.querySelectorAll('#items .item.note')].find((e) => e.getBoundingClientRect().top > 80); return 1`);
@@ -130,6 +137,25 @@ module.exports = (step, T) => {
     await T.sleep(400);
     near(await topOf('window.w123read'), at, 'and removed again');
     await T.js('toBottom(); return 1');
+  });
+
+  step('W123 code in a reply has its own Copy and Ask in chat, on the block; Copy takes the whole code and nothing else', async () => {
+    const code = `const a = 1;\nconst long = '${'x'.repeat(200)}';`, BOX = `${NOTE(-1)}.querySelector('[data-code-box]')`;
+    await say(`Here is the code\n\n\`\`\`js\n${code}\n\`\`\`\n\nAnd one line:\n\n\`\`\`\nnpm test\n\`\`\``, 'Here is the code');
+    await T.js('toBottom(); return 1');
+    await T.sleep(400);
+    assert.deepEqual(await T.js(`const b = ${BOX}.getBoundingClientRect(), chat = $('#chat'); return [[...${BOX}.querySelectorAll('button')].map((x) => x.getAttribute('aria-label')),
+      [...${NOTE(-1)}.querySelectorAll('[data-code-box]')].every((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('button')].every((x) => { const q = x.getBoundingClientRect(); return q.top >= r.top && q.right <= r.right && q.bottom <= r.bottom; }); }),
+      chat.scrollWidth <= chat.clientWidth]`), [['Copy code', 'Ask in chat'], true, true], 'inside the block, on screen, and the chat does not scroll sideways');
+    await T.shot('w123-code');
+    const copied = [];
+    T.wc.ipc.handle('copy', (_e, text) => { copied.push(text); });
+    await T.js(`${BOX}.querySelector('[aria-label="Copy code"]').click(); return 1`);
+    await T.until('copied', () => copied[0] === code);
+    T.wc.ipc.removeHandler('copy');
+    await T.js(`${BOX}.querySelector('[aria-label="Ask in chat"]').click(); return 1`);
+    await T.until('quoted in the message box', `!$('#reply-strip').hidden && REPLY.quote.text.startsWith('const a = 1;') && document.activeElement === msg`);
+    await T.js('REPLY.clear(); return 1');
   });
 
   step('W123 the ai_sloth button opens a menu: a new task here or in its own window, or a folder', async () => {

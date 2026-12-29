@@ -408,13 +408,12 @@ app.whenReady().then(async () => {
       move({ x: 1, y: 1 });
     });
 
-    await step('board: a column counts its cards; a card shows its title and the newest session\'s step, a hand while it waits for you, and a click reaches onClick', async () => {
-      const r = await js(`const opened = [], c = M3.taskCard({ title: 'Calendar sync tests', step: 'Implement', waiting: true, onClick: () => opened.push('PLA-1') });
-        const col = M3.boardColumn({ title: 'Build', cards: [c] }); c.click();
-        const quiet = M3.taskCard({ title: 'Brief posting retry' });
-        return [col.getAttribute('aria-label'), col.querySelector('[role=status]').textContent, c.textContent, c.querySelector('[data-step]').textContent,
-          !!c.querySelector('[data-waiting]'), opened, M3.boardColumn({ title: 'Done' }).querySelector('[role=status]').textContent, quiet.querySelector('[data-step], [data-waiting]')]`);
-      assert.deepEqual(r, ['Build', '1', 'Calendar sync testsfront_handImplement', 'Implement', true, ['PLA-1'], '0', null]);
+    await step('task row: its title and what it holds, a hand while it waits for you, the picked one marked, and a click reaches onClick', async () => {
+      const r = await js(`const picked = [], c = M3.taskRow({ title: 'Calendar sync tests', about: '2 chats', waiting: true, selected: true, onClick: () => picked.push('PLA-1') });
+        c.click();
+        const quiet = M3.taskRow({ title: 'Brief posting retry' });
+        return [c.textContent, c.querySelector('[data-about]').textContent, !!c.querySelector('[data-waiting]'), c.getAttribute('aria-current'), picked, quiet.querySelector('[data-about], [data-waiting]'), quiet.getAttribute('aria-current')]`);
+      assert.deepEqual(r, ['Calendar sync tests2 chatsfront_hand', '2 chats', true, 'true', ['PLA-1'], null, null]);
     });
 
     await step('status bar: no errors, no errors item', async () => {
