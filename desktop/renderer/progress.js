@@ -353,7 +353,7 @@ function recordCard({ module, address, ...r }) {
 
 const OPENED_GLYPH = { plan: 'assignment', question: 'quiz', cases: 'checklist' };
 const cardLabel = (text) => h('span', { class: 'mt-2 text-label-large-emphasized text-on-surface', text });
-function cardBody(body) {
+function openedBody(body) {
   if (!body || typeof body !== 'object') return body && md(String(body));
   if (Array.isArray(body.cases)) return caseList(body.cases, body.show || 4);
   const words = (x) => (x && typeof x === 'object' ? Object.values(x).join(' · ') : String(x));
@@ -364,7 +364,7 @@ function openedCard(o) {
   const { module, decision, activity, card } = o;
   if (!decision && !activity) return recordCard(o);
   const row = decision || activity, said = decision ? 'decided' : row.answer;
-  const body = cardBody(card?.body);
+  const body = openedBody(card?.body);
   return M3.card({ variant: 'filled', children: [h('div', { 'data-opened': `${module}:${row.id}`, class: 'flex flex-col gap-1' },
     h('div', { class: 'flex items-center gap-2' }, M3.icon(decision ? 'gavel' : OPENED_GLYPH[row.kind] || 'history', { size: 20, cls: 'text-task' }),
       h('h3', { class: 'm-0 min-w-0 flex-1 text-title-medium-emphasized text-on-surface' }, inline(decision ? row.what : card?.title || row.what).map((n) => dom(n))),
