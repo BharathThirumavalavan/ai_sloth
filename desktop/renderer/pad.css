@@ -1,5 +1,3 @@
-#view-pad:has(.pad-html) > .fv-float { display: none; }
-
 .rule-problems { color: var(--amber); }
 .view-rules { overflow: auto; }
 

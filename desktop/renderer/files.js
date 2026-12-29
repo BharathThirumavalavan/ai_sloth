@@ -428,41 +428,52 @@
     bar.classList.add('fv-find');
     const open = (on) => bar.classList.toggle('open', on);
     bar.addEventListener('focusout', (e) => { if (!input.value && !bar.contains(e.relatedTarget)) open(false); });
-    let hits = [], at = 0;
-    const marks = typeof CSS !== 'undefined' && CSS.highlights;
+    let hits = [], at = 0, page = window;
     const show = () => {
       bar.found(at, hits.length);
-      if (!marks) return;
-      marks.delete('fv-cur');
+      page.CSS?.highlights.delete('fv-cur');
       if (!hits.length) return;
-      marks.set('fv-cur', new Highlight(hits[at]));
+      page.CSS.highlights.set('fv-cur', new page.Highlight(hits[at]));
       hits[at].startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest' });
     };
     const pattern = () => findPattern({ ...opts, text: input.value }, 'g');
     const run = () => {
+      if (!input.value && !hits.length) return;
+      page.CSS?.highlights.delete('fv-hit');
+      page.CSS?.highlights.delete('fv-cur');
       hits = [];
       at = 0;
-      if (marks) marks.delete('fv-hit');
-      const re = input.value && pattern();
-      if (re) {
-        const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-        for (let node = walk.nextNode(); node && hits.length < 5000; node = walk.nextNode()) {
-          re.lastIndex = 0;
-          for (let m = re.exec(node.data); m && hits.length < 5000; m = re.exec(node.data)) {
-            if (!m[0]) { re.lastIndex++; continue; }
-            const r = document.createRange();
-            r.setStart(node, m.index);
-            r.setEnd(node, m.index + m[0].length);
-            hits.push(r);
-          }
-        }
-        if (marks && hits.length) marks.set('fv-hit', new Highlight(...hits));
+      const re = input.value && pattern(), shown = typeof body === 'function' ? body() : body, web = shown?.querySelector('iframe.pad-html')?.contentDocument;
+      const text = web ? web.body : shown;
+      if (re && text) {
+        page = text.ownerDocument.defaultView;
+        hits = matches(text, re);
+        if (hits.length) page.CSS.highlights.set('fv-hit', new page.Highlight(...hits));
       }
       show();
     };
-    const step = (by) => { if (hits.length) { at = (at + by + hits.length) % hits.length; show(); } };
+    const step = (by) => {
+      if (hits.length && !hits[at].startContainer.isConnected) return run();
+      if (hits.length) { at = (at + by + hits.length) % hits.length; show(); }
+      return null;
+    };
     const clear = () => { input.value = ''; input.dispatchEvent(new Event('input')); };
-    return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
+    return { bar, run, close: () => { clear(); open(false); }, focus: () => { open(true); input.focus(); input.select(); } };
+  }
+
+  function matches(text, re) {
+    const doc = text.ownerDocument, walk = doc.createTreeWalker(text, NodeFilter.SHOW_TEXT, (n) => (/^(STYLE|SCRIPT)$/.test(n.parentElement.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)), hits = [];
+    for (let node = walk.nextNode(); node && hits.length < 5000; node = walk.nextNode()) {
+      re.lastIndex = 0;
+      for (let m = re.exec(node.data); m && hits.length < 5000; m = re.exec(node.data)) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        const r = doc.createRange();
+        r.setStart(node, m.index);
+        r.setEnd(node, m.index + m[0].length);
+        hits.push(r);
+      }
+    }
+    return hits;
   }
 
   const named = (cls, shape, word, label) => h('button', { type: 'button', class: cls, title: label || word, 'aria-label': label }, shape && icon(ICONS[shape]), word);

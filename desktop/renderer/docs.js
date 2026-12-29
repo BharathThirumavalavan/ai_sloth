@@ -293,11 +293,12 @@ function showPage(g, tab, owner) {
   }
   for (const el of g.body.children) if (el !== g.overlay && el !== g.over && !el.classList.contains('m3-float')) el.hidden = el !== host;
   if (g.shownKey !== undefined && g.shownKey !== tab?.key) M3.motion.fadeIn(host);
+  if (g.shownKey !== tab?.key) g.pageFind?.close();
   g.shownKey = tab?.key;
   if (host === g.none || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
   host._tab = tab.key;
   host._group = g.id;
-  T.paint(tab, { group: g.id, host });
+  Promise.resolve(T.paint(tab, { group: g.id, host })).then(() => g.pageFind?.run());
 }
 
 function paintTabs() {
@@ -927,7 +928,17 @@ const shownEditor = () => {
   const g = G.get(S.layout.focus);
   return S.view === 'diff' && D.diffEl?.isConnected ? D.diff.getModifiedEditor() : S.view === 'file' && g?.codeEl?.isConnected ? g.code : null;
 };
+function pageFind() {
+  const g = activeTab() && G.get(S.layout.focus), shown = () => [...g.body.children].find((el) => el.classList.contains('view') && !el.hidden);
+  if (!g || shown()?.querySelector('.monaco-editor, iframe[data-term]')) return null;
+  if (!g.pageFind) {
+    g.pageFind = Files.finder(shown);
+    g.over.append(h('div', { class: 'fv-float' }, g.pageFind.bar));
+  }
+  return g.pageFind;
+}
 const Docs = {
+  pageFind,
   page(way) { const ed = shownEditor(); if (ed) ed.setScrollTop(ed.getScrollTop() + way * ed.getLayoutInfo().height * 0.9); return !!ed; },
   find() { const ed = shownEditor(); return ed && { focus: () => { ed.focus(); ed.getAction('actions.find').run(); } }; },
   focus() { shownEditor()?.focus(); },

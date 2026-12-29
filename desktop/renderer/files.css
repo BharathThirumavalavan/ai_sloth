@@ -55,7 +55,7 @@
 .fv-path { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-meta { font-size: var(--fs-small); white-space: nowrap; color: var(--dim); }
 .fv-float { position: absolute; top: 8px; right: 16px; left: 16px; z-index: 11; display: flex; justify-content: flex-end; pointer-events: none; }
-.fv:has(.fv-find.open) > .fv-body, #view-pad:has(.fv-find.open) > #pad-body, #chat-find:has(.open) + #chat { padding-top: 56px; }
+.fv:has(.fv-find.open) > .fv-body, #view-pad:has(.fv-find.open) > #pad-body, #chat-find:has(.open) + #chat, .group-body:has(> .page-over .fv-find.open) > .view { padding-top: 56px; }
 .fv-body { flex: 1; min-height: 0; overflow: auto; }
 .fv-quiet { padding: 14px 24px; color: var(--faint); }
 .fv-lines { min-width: max-content; padding: 8px 0; counter-reset: fv-line; font-size: var(--fs); line-height: 1.7; color: var(--body); tab-size: 4; }
@@ -70,6 +70,8 @@
 .fv-md:not(.pad-text)::after { content: ''; flex-shrink: 0; margin: 32px 16px 8px; }
 .fv-md h4 { margin-top: 8px; }
 .fv-md[data-kind="goal"] h4:not([data-level]) { margin-top: 0; font-size: inherit; font-weight: 700; color: var(--text); }
+
+.fv-md [data-lit] { background-color: color-mix(in srgb, var(--color-primary) 22%, transparent); box-shadow: -3px 0 0 var(--color-primary); }
 
 .fv-find { width: 100%; max-width: 500px; pointer-events: auto; }
 .fv-find:not(.open) { display: none; }

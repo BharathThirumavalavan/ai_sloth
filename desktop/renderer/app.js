@@ -21,7 +21,7 @@ const KEYS = [
   ['ctrl+shift+f', 'Search in files', 'search', () => focusSearch()],
   ['ctrl+shift+g', 'Show Source Control', 'scm', () => showSidePart('scm')],
   ['ctrl+a', 'Select all of the page', 'selectAll', () => selectPage()],
-  ['ctrl+f', 'Find in the page', 'find', () => { const box = VIEWS[S.view]?.find?.(); return box ? box.focus() : false; }],
+  ['ctrl+f', 'Find in the page', 'find', () => { const box = (VIEWS[S.view]?.find || Docs.pageFind)(); return box ? box.focus() : false; }],
   ['ctrl+s', 'Save the file', 'save', () => S.view === 'file' && save()],
   ['ctrl+w', 'Close the tab', 'closeTab', () => { const tab = activeTab(); if (tab) closeTab(tab.key); Docs.focus(); }],
   ['ctrl+shift+t', 'Reopen the closed tab', 'reopenTab', () => closedTabs.length > 0 && openTab(closedTabs.pop())],

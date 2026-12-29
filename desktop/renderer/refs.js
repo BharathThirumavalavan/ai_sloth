@@ -10,7 +10,7 @@ const LINK_RULES = {
   settings: { opens: (id) => (id === 'secrets' ? showSecrets() : Settings.open(id)), says: (id) => `Opens ${SETTINGS_WORDS[id]}` },
   path: { opens: (ref, how) => openPathRef(ref, how), says: (ref) => `Opens ${ref.replace(/:\d+(-\d+)?$/, '').split('/').pop()} in the editor` },
   web: { opens: (url) => openWeb(url), says: (url) => `Opens ${hostOf(url)} in your browser` },
-  doc: { opens: (id, how) => openDocAt(id, how), says: () => 'Opens the doc in a tab' },
+  doc: { opens: (id, how) => openDocAt(id, how), says: (id) => (id.includes('#L') ? `Opens the doc at ${id.split('#')[1]}` : 'Opens the doc in a tab') },
   comment: { opens: (id, how) => openCommentRef(id, how), says: () => 'Opens the comment where it was left' },
   msg: { opens: (id) => goToMessage(id), says: (id) => `${linkName('msg', id).tip} in this chat` },
   message: { opens: (id) => openMessage(id), says: () => 'Goes to the message in its chat' },

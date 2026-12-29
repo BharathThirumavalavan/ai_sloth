@@ -25,7 +25,8 @@ TEXT ={"type": "string"}
 TOOLS = [
     {"name": "read",
      "description": "Read the task's documents: every document with its id, who wrote it and its text. The user sees the same documents in the ai_sloth window. "
-                    "With an address, only that document, heading or lines.",
+                    "With an address, only that document, heading or lines, each line after its number and a tab: point the user to a "
+                    "line as doc:<slug>#L12. The numbers are not part of the text.",
      "inputSchema": {"type": "object", "properties": {
          "address": {**TEXT, "description": "doc:<slug>, doc:<slug>#<heading>, or lines as doc:<slug>#L12 or doc:<slug>#L12-L20"}}}},
     {"name": "write",
@@ -113,7 +114,7 @@ TOOLS = [
          "text": {**TEXT, "description": "Markdown, plain sentences by default, as 'Writing to the user in the chat' says. "
                   "The first line is the answer and the title. Name each thing in full: no ids (card a1, msg n15, "
                   "step1) and no labels that point back (case 1, option B, as above). Link what you mention (doc:<slug>, "
-                  "app/a.ts:42, msg:u12, https://...) and end with a Sources list when you make claims from them. "
+                  "its exact line as doc:<slug>#L12, app/a.ts:42, msg:u12, https://...) and end with a Sources list when you make claims from them. "
                   "With ask, the text says only what the user needs beside the card"},
          "reply_to": {**TEXT, "description": "As u12"},
          "chart": {"type": "object", "description": "Helps when the shape of numbers is the point (a trend, a big gap): "
@@ -666,7 +667,7 @@ def call(group, issue, role, name, a):
     if name == "read" and a.get("address"):
         import task_docs
         doc, why = task_docs.at_address(g, str(a["address"]))
-        return (True, doc["text"]) if doc else (False, why)
+        return (True, "\n".join(f"{n}\t{line}" for n, line in enumerate(doc["text"].split("\n"), doc.get("line", 1)))) if doc else (False, why)
     if name == "read":
         return pad(group, issue)
     if name == "write":

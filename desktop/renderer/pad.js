@@ -201,10 +201,24 @@ function pageSource(text) {
   const v = cssHex;
   return `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="${new URL('tailwind.css', location.href)}"><style>html{color-scheme:dark}body{margin:0;color:${v('text')};font:500 15px/24px ${getComputedStyle(document.body).fontFamily}}`
     + `h1,h2,h3,h4{font-size:16px;font-weight:700}h1,h2,h3,h4,b,strong,th{color:${v('text')}}a{color:${v('accent-text')}}table{border-collapse:collapse}th,td{border:1px solid ${v('edge')};padding:4px 10px;text-align:left}`
-    + `::highlight(cm-quote){text-decoration:underline 2px ${v('accent-text')};text-underline-offset:3px}.cm-qmark{display:inline-block;margin-left:2px;padding:0 4px;border-radius:4px;background:${v('band')};color:${v('accent-text')};font-size:12px;font-weight:600;line-height:16px;cursor:pointer;user-select:none}.cm-qmark::after{content:attr(data-n)}</style>${text}`;
+    + `::highlight(cm-quote){text-decoration:underline 2px ${v('accent-text')};text-underline-offset:3px}.cm-qmark{display:inline-block;margin-left:2px;padding:0 4px;border-radius:4px;background:${v('band')};color:${v('accent-text')};font-size:12px;font-weight:600;line-height:16px;cursor:pointer;user-select:none}.cm-qmark::after{content:attr(data-n)}`
+    + `::highlight(fv-hit){background-color:${v('color-primary')}4d}::highlight(fv-cur){background-color:${v('color-primary')};color:${v('color-on-primary')}}[data-lit]{background-color:${v('color-primary')}38;box-shadow:-3px 0 0 ${v('color-primary')}}</style>${text}`;
+}
+function findInFrame(frame) {
+  const group = () => G.get(frame.closest('.egroup')?.dataset.group);
+  frame.addEventListener('load', () => {
+    S.finds?.pad.run();
+    group()?.pageFind?.run();
+    frame.contentDocument?.addEventListener('keydown', (e) => {
+      if (commandOf(e)?.[2] !== 'find') return;
+      if (group() && group().id !== S.layout.focus) setLayout({ ...S.layout, focus: group().id });
+      onKey(e);
+    });
+  });
 }
 function htmlFrame(text) {
-  const frame = h('iframe', { class: 'pad-html', sandbox: '', title: 'The guideline as HTML: shown only, nothing in it runs' });
+  const frame = h('iframe', { class: 'pad-html', sandbox: 'allow-same-origin', title: 'The guideline as HTML: shown only, nothing in it runs' });
+  findInFrame(frame);
   frame.srcdoc = pageSource(text);
   return frame;
 }
@@ -260,6 +274,7 @@ function htmlPage(nav, onPick = null) {
     const r = await nav.read(path);
     return (r?.text ?? null) !== null ? go({ path, text: r.text, hash }) : status(r?.error || `${path} could not be read.`, 'bad');
   }
+  findInFrame(frame);
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
     scroll();

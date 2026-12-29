@@ -60,6 +60,9 @@ def changes() -> list:
 offered = {t["name"] for t in notepad_mcp.answer("group.sh", "t-1", "builder", {"method": "tools/list"})["tools"]}
 ok("sessions see add_doc and update_doc for documents, no second pair", {"add_doc", "update_doc"} <= offered
    and not {"doc_create", "doc_update"} & offered)
+ok("reading one document numbers its lines, so a session can point the user to the exact line",
+   call("read", address="doc:retry-design")[1].startswith("1\t# Retry\n2\t\n3\tIt waits.")
+   and call("read", address="doc:retry-design#L3") == (True, "3\tIt waits."))
 
 sent = []
 bridge.send = lambda issue, g, line, role=None, **more: sent.append((role, line)) or {"ok": True, "status": f"Sent to the {role}."}
