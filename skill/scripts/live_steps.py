@@ -8,6 +8,7 @@ import group_read as R
 
 FILE, READ_TO, LOCK = "steps.jsonl", "steps-read.json", ".steps.lock"
 LONGEST = 200
+INTENT = re.compile(r"^(?:\*\*)?Now(?::\*\*|\*\*:|:)\s+(.+)$", re.M)
 IN_THE_CHAT = {"send_message", "send_diagram", "ask_approval", "push_back", "cases_card", "plan_card", "request_throwaway", "lint_cant_fix", "skill_request",
                "progress_update", "progress_board", "progress", "list_messages", "guidelines", "where_we_are", "set_reminder", "show_file"}
 OWN_TOOLS = {"browser": ("web", "Used the browser", ""), "run_checks": ("command", "Ran the checks", ""), "open_terminal": ("command", "Opened a terminal", ""),
@@ -175,12 +176,18 @@ def title(steps: list[dict]) -> str:
     return said[:1].upper() + said[1:]
 
 
+def intent(notes: list[dict], role: str, start: str) -> str:
+    said = [m[1] for n in notes if n.get("from") == role and n["at"] >= start and (m := INTENT.search(str(n.get("text") or "")))]
+    return plain(re.sub(r"[*`]", "", re.split(r"(?<=[.!?])\s", said[-1])[0]).rstrip(".")) if said else ""
+
+
 def lists(rows: list[dict], notes: list[dict]) -> list[dict]:
     out = []
     for role in dict.fromkeys(r["role"] for r in rows):
         answers = [(n["at"], f"n{k}") for k, n in enumerate(notes, 1) if n.get("from") == role and R.is_answer(n)]
         out += of_session(role, [r for r in rows if r["role"] == role], answers)
-    return [{**x, "title": title(x["steps"]), "failed": sum(s["state"] == "failed" for s in x["steps"]), "steps": together(x["steps"])} for x in out]
+    return [{**x, "title": title(x["steps"]), "intent": intent(notes, x["from"], x["at"]) if x["live"] else "",
+             "failed": sum(s["state"] == "failed" for s in x["steps"]), "steps": together(x["steps"])} for x in out]
 
 
 def covers(shown: dict, item: dict) -> bool:

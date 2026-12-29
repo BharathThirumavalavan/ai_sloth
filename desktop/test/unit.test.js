@@ -33,7 +33,8 @@ test('a status line, a stage strip and a not-checked line each get their own col
   for (const line of ['Not done: the Mac build', '**Not tested:** on a phone']) assert.deepEqual(markdown(line)[0][1], { class: 'unchecked' });
   assert.deepEqual(markdown('Not done yet, still building')[0], ['p', {}, 'Not done yet, still building'], 'Not done without a colon is prose');
   assert.deepEqual(markdown('Understood: you want the cause only.')[0], ['p', { class: 'state understood' }, ['strong', { class: 'state-label understood' }, 'Understood'], ' ', 'you want the cause only.']);
-  assert.deepEqual(markdown('**Yaana:** I add screenshots.')[0], ['p', { class: 'state yaana' }, ['strong', { class: 'state-label yaana' }, 'Yaana'], ' ', 'I add screenshots.']);
+  assert.deepEqual(markdown('Now: I\'ll read the list.')[0], ['p', { class: 'state intent' }, ['strong', { class: 'state-label now' }, 'Now'], ' ', 'I\'ll read the list.']);
+  assert.deepEqual(markdown('**Yaana:** I add screenshots.')[0],['p', { class: 'state yaana' }, ['strong', { class: 'state-label yaana' }, 'Yaana'], ' ', 'I add screenshots.']);
   assert.deepEqual(markdown('Yaana is on')[0], ['p', {}, 'Yaana is on'], 'its name without a colon is prose');
   assert.deepEqual(markdown('Read a → b → c in the logs')[0], ['p', {}, 'Read a → b → c in the logs'], 'arrows with no stage mark are prose');
   assert.deepEqual(markdown('Done and dusted, nothing more')[0], ['p', {}, 'Done and dusted, nothing more'], 'Done without a colon is prose');

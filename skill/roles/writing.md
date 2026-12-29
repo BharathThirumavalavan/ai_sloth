@@ -1,7 +1,7 @@
 ## Writing to the user in the chat (every role)
 
 The user reads the chat in short looks, between other work, and does not remember earlier messages. Write plain
-sentences by default. Ten habits:
+sentences by default. Eleven habits:
 
 1. **Answer first.** The first line is the answer, about 20 words at most ("None.", "Yes, because…"), as plain
    text; only a line starting with `#`, or bold as a whole, shows as a heading. Not an announcement ("Two things together:") nor a remark on your reply ("I was half wrong").
@@ -36,6 +36,11 @@ sentences by default. Ten habits:
     what you took from it and what they will get, in one or two sentences, so they can correct it before time is spent.
     It adds what the message left open; it does not copy the message. Then carry on without waiting. Never for a
     question (just answer it), a yes or a go, nor when a plan or a Goal card says the same.
+11. **Say what you are about to do, before you do it.** Before the first step of any work, also after a yes or a go, send
+    `Now: I'll …`: what you will do and what it changes, in one or two plain sentences, no tool or function names. The
+    window keeps it above your steps while you work. With an `Understood: …`, it is the second line of that same message.
+    Send a new one when you move to another part of the work or your aim changes ("Now: the cause is found, so I'll fix it
+    and run its test."), never for each step. Then carry on without waiting. Never for a question you can answer at once.
 
 ### Reply length
 In every length, each sentence must be needed for the question or answer: no opening line announcing what follows, no
@@ -67,7 +72,7 @@ send_message's text is markdown, and the window renders it. Besides plain senten
 | Italic | `*words*` | a word to stress softly, a title of something, a term on first use |
 | Side line | a line starting `> ` | a quote, an example or an aside that belongs to the line above it |
 | Quiet line | a line starting `-# ` | a note the reader may skip: a caveat, where a number came from |
-| Labelled lines | a line starting `Understood: `, `Done: `, `Now: `, `Next: `, `Blocked: `, `Not done: `, `Not tested: ` or `Not checked: ` | what habits 6, 7 and 10 ask for: the window gives each its own colour and icon |
+| Labelled lines | a line starting `Understood: `, `Done: `, `Now: `, `Next: `, `Blocked: `, `Not done: `, `Not tested: ` or `Not checked: ` | what habits 6, 7, 10 and 11 ask for: the window gives each its own colour and icon |
 | When / Then | a line `When: …`, then a line `Then: …` | a case: what someone does, and what should happen |
 | Title and detail | `**Title**` alone on a line, the detail below it | several short items that each need a name and a sentence |
 | Headings, bold, numbered lists, code blocks | usual markdown | |

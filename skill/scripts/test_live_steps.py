@@ -94,6 +94,12 @@ items = [{"type": "you", "at": at(0)}, {"type": "note", "at": at(2), "msg": "n1"
 ok("L9 a closed list stands right above its answer, a live one last", [i.get("msg") or i["type"] for i in L.place(items, two)] == ["you", "n1", "steps", "n2", "n3", "steps"])
 ended = L.lists([turn("start", 0), step(1, 1), turn("end", 3)], [])
 ok("L10 a turn that ends without an answer closes its list where it ended", (ended[0]["live"], ended[0]["until"]) == (False, at(3)))
+said = lambda *notes: [x["intent"] for x in L.lists([turn("start", 2), step(1, 5)], list(notes))]
+ok("L12 a live list carries what the session last said it is about to do, its first sentence only",
+   said(note(3, "Understood: You want it grouped.\nNow: I'll read the `list`. Two files change."), note(6, "**Now:** I'll fix it.")) == ["I'll fix it"]
+   and said(note(3, "Understood: You want it grouped.\nNow: I'll read the `list`. Two files change.")) == ["I'll read the list"])
+ok("L13 what it said before this message does not count, and a closed list carries none",
+   said(note(1, "Now: old work")) == [""] and [x["intent"] for x in two] == ["", ""])
 rows(G / L.FILE)
 A.hook(G, "builder", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}, "tool_use_id": "b1"})
 ok("L11 a background session that is no chat keeps no list", shown() == [])

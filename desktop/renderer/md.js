@@ -84,7 +84,7 @@
   const QUIET = /^-#\s+(.+)$/;
   const STAGE_MARK = /\s*(✅|⏳)️?\s*/;
   const UNCHECKED = /^(?:\*\*)?(?:Not checked\b|Not (?:done|tested)(?:\*\*)?:)/i;
-  const LINE_LOOK = { When: 'state cue', Then: 'state cue', Understood: 'state understood', Yaana: 'state yaana' };
+  const LINE_LOOK = { When: 'state cue', Then: 'state cue', Now: 'state intent', Understood: 'state understood', Yaana: 'state yaana' };
 
   function stages(line) {
     const parts = line.split('→').map((part) => part.trim());

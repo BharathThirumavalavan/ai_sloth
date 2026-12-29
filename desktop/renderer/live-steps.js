@@ -35,8 +35,9 @@ function paintStepsRow({ it, stepsRow: { title, list, fold } }) {
   const cooking = isCooking(it), took = cooking ? '' : stepsTook(it);
   const open = STEPS_OPENED.get(it.id) ?? cooking;
   if (fold.open !== open) fold.open = open;
-  keyed(title, [cooking, it.title, it.failed, took], () => [
-    h('span', { class: 'min-w-0 truncate', 'data-steps-title': '', text: cooking ? 'Working on it' : it.title }),
+  const heading = cooking ? it.intent || 'Working on it' : it.title;
+  keyed(title, [heading, it.failed, took], () => [
+    h('span', { class: 'min-w-0 truncate', 'data-steps-title': '', title: heading, text: heading }),
     it.failed > 0 && M3.statusBadge({ role: 'fail', label: `${it.failed} failed`, small: true }),
     took && h('span', { class: 'shrink-0 text-label-medium text-on-surface-variant', text: took })]);
   const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;

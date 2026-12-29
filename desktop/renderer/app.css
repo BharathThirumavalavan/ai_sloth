@@ -223,6 +223,9 @@ button.row:hover { background: var(--ask); }
 .md p.understood { padding: 12px 16px; border-radius: var(--radius-large); background: var(--color-primary-container); color: var(--color-on-primary-container); }
 .md .state-label.understood { display: block; color: inherit; }
 .md .state-label.understood::before { content: 'lightbulb'; }
+:is(.note .head, .note:has(p.understood)) p.intent { padding: 12px 16px; border-radius: var(--radius-large); background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
+:is(.note .head, .note:has(p.understood)) .state-label.now { display: block; color: inherit; }
+:is(.note .head, .note:has(p.understood)) .state-label.now::before { content: 'arrow_forward'; font: 400 18px/1 'Material Symbols Rounded'; vertical-align: -4px; margin-right: 4px; }
 .md .state-label.yaana { padding: 2px 10px 2px 8px; border-radius: var(--radius-small); background: var(--color-tertiary-container); color: var(--color-on-tertiary-container); font-size: var(--text-label-large); }
 .md .state-label.yaana::before { content: 'psychology'; }
 .note-body > :is(p.state:not(.understood), .unchecked) + :is(p.state, .unchecked) { margin-top: -8px; }
