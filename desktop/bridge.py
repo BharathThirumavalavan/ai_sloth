@@ -96,7 +96,7 @@ def helpers_of(j, ended=False):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "confirm", "invalid", "at", "auto", "by")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "invalid", "at", "auto", "by")
 
 
 def cards_of(g):

@@ -330,11 +330,6 @@ function otherDock() {
   return null;
 }
 
-const CONFIRM = {
-  push: (e) => `Push this commit to ${e.remote} / ${e.branch}?`,
-  'pull-request': (e) => `Open this pull request on GitHub, from ${e.head} into ${e.base}${e.draft ? ', as a draft' : ''}, from your own account?`,
-  'pull-request-edit': (e) => `Replace the title and description of pull request #${e.number} on GitHub with these, from your own account?`,};
-
 const cardAct = (label, variant, data, onClick, title) => {
   const b = M3.button({ label, variant, size: 32, onClick });
   Object.assign(b.dataset, data);
@@ -348,11 +343,9 @@ const rejectOrApprove = (c, mode, label) => cardActs(cardAct('Reject', 'text', {
 const CARD_STEPS = {
   choose: (c, mode) => cardActs(
     cardAct('Reject', 'text', { step: 'reject' }, mode('reject')), cardAct('Change', 'tonal', { step: 'change' }, mode('change')),
-    cardAct('Approve', 'filled', { step: 'approve' }, () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')))),
+    cardAct('Approve', 'filled', { step: 'approve' }, () => answerCard(c, 'approve'))),
   waiver: (c, mode) => rejectOrApprove(c, mode, 'Approve'),
   once: (c, mode) => rejectOrApprove(c, mode, 'Approve once'),
-  confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
-    cardActs(cardBack(mode), cardAct('Confirm', 'filled', { answer: 'approve' }, () => answerCard(c, 'approve')))],
   change: (c, mode) => [cardInput('What should change? Your words go to the session that made the card, which must show a new version.'),
     cardActs(cardBack(mode), cardAct('Send the change', 'filled', { answer: 'change' }, () => answerCard(c, 'change')))],
   reject: (c, mode) => [cardInput('Why not? (you can leave this empty)'),

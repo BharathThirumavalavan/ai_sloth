@@ -65,7 +65,6 @@ NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use", "risky-command")
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
-NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit")
 PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "comments.jsonl", ".comments.lock")
 
 
@@ -286,7 +285,6 @@ def listing(g):
                      else {"approve": "approved", "change": "change", "reject": "rejected"}[a["choice"]] if ok
                      else "replaced" if card is not vs[-1] else "waiting")
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "said": a.get("text") if ok else None, "newest": card is vs[-1],
-                        "confirm": card.get("kind") in NEEDS_CONFIRM,
                         "auto": bool(ok and a.get("by") == "always")})
     return out
 
