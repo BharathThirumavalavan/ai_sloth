@@ -6,6 +6,24 @@ const RESUME = { going: new Set(), failed: new Map() };
 const stateOf = (c) => (RESUME.going.has(c?.name) ? 'resuming' : c?.state);
 const sessionLook = (c) => SESSION_STATES[stateOf(c)] || SESSION_STATES.unknown;
 
+const ASK_SETTLES_MS = 1000;
+const FRESH_ASKS = { since: new Map(), timer: null };
+const forgetAsk = (name) => FRESH_ASKS.since.delete(name);
+
+function holdFreshAsks(chats) {
+  const now = Date.now(), { since } = FRESH_ASKS, asking = chats.filter((c) => c.state === 'waiting');
+  for (const { name, state } of chats) if (state !== 'waiting') forgetAsk(name);
+  const held = asking.filter(({ name }) => {
+    const shown = sessionRow(name);
+    if (!shown || shown.state === 'waiting') return false;
+    if (!since.has(name)) since.set(name, now);
+    return now - since.get(name) < ASK_SETTLES_MS;
+  });
+  clearTimeout(FRESH_ASKS.timer);
+  if (held.length) FRESH_ASKS.timer = setTimeout(() => refreshTeam(true), Math.min(...held.map(({ name }) => since.get(name) + ASK_SETTLES_MS - now)));
+  return chats.map((c) => (held.includes(c) ? { ...c, state: 'working', group: 'working' } : c));
+}
+
 const taskLook = (t) => (t.waiting > 0 ? 'waiting' : { running: 'working', asks: 'waiting' }[t.state] || t.state);
 
 function awaitsStart(c) {

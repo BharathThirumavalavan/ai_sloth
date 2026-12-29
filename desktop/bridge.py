@@ -140,6 +140,24 @@ def activity_item(row):
             "opens": None if row["kind"] == "permission" else f"activity:{row['id']}", "points_to": row["points_to"]}
 
 
+def is_allowed_call(item):
+    return item["type"] == "activity" and item["kind"] == "permission" and not item["line"].endswith(": Denied")
+
+
+def fold_calls(items):
+    out, last = [], {}
+    for item in items:
+        chat = item.get("to") if item["type"] in ("you", "comment") else item.get("from")
+        if is_allowed_call(item):
+            if last.get(chat, {}).get("type") == "calls":
+                last[chat]["calls"].append(item)
+                continue
+            item = {"type": "calls", "at": item["at"], "id": item["id"], "from": chat, "calls": [item]}
+        out.append(item)
+        last[chat] = item
+    return [item["calls"][0] if item["type"] == "calls" and len(item["calls"]) == 1 else item for item in out]
+
+
 def named_question(text, asks):
     m = re.match(r"Q(\d+):\s*", text)
     return (int(m[1]), text[m.end():]) if m and 0 < int(m[1]) <= len(asks) else (0, text)
@@ -194,7 +212,7 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
         items.append({**item, "q": q, **({"questions": [r["question"] for r in R.questions(x)]} if q and q not in named else {}), "heading": bool(q) or item["heading"], "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
-    return items
+    return fold_calls(items)
 
 
 def waiting_questions(notes, sent, asks):

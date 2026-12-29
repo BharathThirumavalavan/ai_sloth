@@ -30,6 +30,8 @@ module.exports = (step, T) => {
     await T.js(`${LINE}.scrollIntoView({ block: 'center' }); return 1`);
     await T.sleep(600);
     await shot('w84-open-answered');
+    assert.deepEqual(await T.js(`const card = ${LINE}.closest('[data-msg]').getBoundingClientRect(), row = ${LINE}.closest('.answer').getBoundingClientRect(); return [Math.abs(card.right - row.right) < 2, card.left > row.left]`),
+      [true, true], 'your answers sit on the right, as your replies do');
     const fits = (box) => T.js(`const b = document.querySelector('${box}').getBoundingClientRect(), bad = []; for (const el of document.querySelectorAll('${box} *')) { const r = el.getBoundingClientRect();
       if (r.width && el.textContent.trim() && (r.right > b.right + 1 || (r.width < 16 && r.height > 120))) bad.push(el.tagName + '.' + el.className.slice(0, 40) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); } return bad.slice(0, 5)`);
     const chat = await T.js(`const c = document.querySelector('#chat'); return c.scrollWidth <= c.clientWidth`);

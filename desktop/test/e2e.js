@@ -1624,7 +1624,9 @@ step('a note shows Passed and Failed as status badges, and its screenshot opens 
   await js(`[...document.querySelectorAll('#items .note')].at(-1).scrollIntoView({ block: 'center' })`);
   await shot('passed-failed-badges-and-screenshot');
   await js(`[...document.querySelectorAll('#items .note')].at(-1).querySelector('.thumb').click()`);
-  await until('a click opens it full size in a tab', `document.querySelector('[data-image-tab]')?.naturalWidth > 0 && document.querySelector('[data-image-tab]').getBoundingClientRect().width === document.querySelector('[data-image-tab]').naturalWidth`);
+  await until('a click shows it large over the chat', `document.querySelector('dialog[open] .picture-large')?.naturalWidth > 0`);
+  await js(`document.querySelector('dialog[open] [aria-label="Open in a tab"]').click()`);
+  await until('its tab icon opens it full size in a tab', `document.querySelector('[data-image-tab]')?.naturalWidth > 0 && document.querySelector('[data-image-tab]').getBoundingClientRect().width === document.querySelector('[data-image-tab]').naturalWidth`);
   await shot('screenshot-open-in-a-tab');
   await js(`Tabs.close(document.querySelector('#doc-head [data-key^="image:"]').dataset.key)`);
   await until('the picture tab closed', `!document.querySelector('#doc-head [data-key^="image:"]')`);

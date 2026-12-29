@@ -341,12 +341,13 @@
     target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom + 4 }));
   }, true);
 
-  const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
+  const DIALOG_BOX = 'relative box-border flex flex-col gap-4 rounded-extra-large bg-surface-container-high font-sans shadow-level-3';
+  const DIALOG_PANEL = `${DIALOG_BOX} w-full min-w-70 max-w-md p-6`, DIALOG_FIT = `${DIALOG_BOX} min-w-70 max-w-full p-4`;
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-start gap-3' },
     name && icon(name, { size: 24, cls: 'mt-0.5 shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
-  function dialog({ icon: name, headline, label = headline, body, actions = [], onClose } = {}) {
-    const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
+  function dialog({ icon: name, headline, label = headline, body, actions = [], fit = false, onClose } = {}) {
+    const panel = h('div', { class: `${fit ? DIALOG_FIT : DIALOG_PANEL} outline-none`, tabindex: '-1' },
       (name || headline) && dialogHeader({ icon: name, headline }),
       body && h('div', { class: 'whitespace-pre-line text-body-medium text-on-surface-variant', text: body }),
       actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));

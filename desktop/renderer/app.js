@@ -241,7 +241,7 @@ const readTeam = async () => {
   Panes.said('team', r.error);
   S.teamError = r.error || null;
   if (r.error) { paintTop(); return status(`Could not read the team: ${r.error}`, 'bad'); }
-  S.team = r;
+  S.team = { ...r, chats: holdFreshAsks(r.chats || []) };
   syncChatTab();
   paintTeam();
   paintChats();
@@ -294,18 +294,30 @@ function announceWaiting() {
 }
 
 const itemKey = (it) => (it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'activity' ? `activity|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
+  : ['activity', 'calls'].includes(it.type) ? `${it.type}|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
   return p && p.startsWith(dir) ? `sloth://att/${encodeURIComponent(S.info.issue)}/${encodeURIComponent(p.slice(dir.length))}` : null;
 }
 
+function showPicture(url, name) {
+  const d = M3.dialog({ label: name, fit: true, onClose: () => d.remove() });
+  const openTab = () => { d.closeDialog(); Tabs.open({ kind: 'image', key: `image:${url}`, url, name }); };
+  const picture = h('img', { src: url, alt: name, class: 'picture-large self-center rounded-medium',
+    onerror: () => picture.replaceWith(h('div', { class: 'empty', text: `${name} could not be shown.` })) });
+  d.panel.append(h('div', { class: 'flex items-center gap-2 text-on-surface' }, M3.icon('image', { size: 20, cls: 'shrink-0 text-primary' }),
+    h('span', { class: 'min-w-0 flex-1 truncate text-title-medium-emphasized', text: name }),
+    M3.iconButton({ icon: 'open_in_new', label: 'Open in a tab', size: 36, onClick: openTab }),
+    M3.iconButton({ icon: 'close', label: 'Close', size: 36, onClick: () => d.closeDialog() })), picture);
+  d.openDialog();
+}
+
 function thumbs(files) {
   return h('div', { class: 'thumbs' }, files.map((f) => {
     const still = f.kind === 'image' ? attachmentUrl(f.path) : f.kind === 'video' ? attachmentUrl((f.frames || [])[0]) : null;
-    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to open full size` : `${f.name} · click to open`,
-      onclick: () => (f.kind === 'image' ? still && Tabs.open({ kind: 'image', key: `image:${still}`, url: still, name: f.name }) : api.open(f.path)) },
+    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to see it larger` : `${f.name} · click to open`,
+      onclick: () => (f.kind === 'image' ? still && showPicture(still, f.name) : api.open(f.path)) },
     still ? h('img', { src: still, alt: f.name, loading: 'lazy' }) : h('span', { class: 'file-name', text: f.name }),
     f.kind === 'video' && h('span', { class: 'play', text: '▶ video' })));
   }));
@@ -314,12 +326,34 @@ function thumbs(files) {
 const reportSaid = (it) => `The ${it.who} ${it.did} piece of work ${it.point}${it.summary ? `: ${it.summary}` : ''}`;
 
 const ACTIVITY_GLYPH = { permission: 'terminal', plan: 'assignment', question: 'quiz', cases: 'checklist' };
-function activityLine(it) {
+function activityParts(it) {
   const line = String(it.line || ''), at = line.includes(' requested: ') ? line.indexOf(' requested: ') + 10 : line.lastIndexOf(': ');
-  const [what, outcome] = at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + 2)];
+  return at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + 2)];
+}
+function activityLine(it) {
+  const [what, outcome] = activityParts(it);
   const lint = String(it.points_to || '').startsWith('lint:'), opens = lint ? it.points_to : it.opens;
   return M3.activityLine({ glyph: lint ? 'rule' : ACTIVITY_GLYPH[it.kind] || 'history', what: inline(what).map((n) => dom(n)), outcome, time: hm(it.at), link: opens || null,
     onOpen: opens && (() => (lint ? Settings.open('lint') : openAddress(opens))) });
+}
+
+const toolSource = (it) => { const tool = it.line.split(' ')[0]; return tool.startsWith('mcp__') ? capital(tool.split('__')[1].replaceAll('_', ' ')) : tool; };
+function callsTitle(calls) {
+  const sources = [...new Set(calls.map(toolSource))], count = plural(calls.length, 'tool call');
+  return sources.length === 1 ? `${sources[0]}: ${count}` : `${count}: ${sources.join(', ')}`;
+}
+function buildCallsRow() {
+  const title = h('span', { class: 'flex min-w-0 items-center gap-2' }), list = h('div', { class: 'flex min-w-0 flex-col gap-1' });
+  return { callsRow: { title, list }, el: h('div', { class: 'item calls' }, withId(M3.foldSection({ title, body: list }), null, { class: 'w-fit max-w-full' })) };
+}
+function paintCallsRow({ it: { calls }, callsRow: { title, list } }) {
+  keyed(title, String(calls.length), () => {
+    const outcomes = new Set(calls.map((c) => activityParts(c)[1])), times = [...new Set([hm(calls[0].at), hm(calls.at(-1).at)])];
+    return [h('span', { class: 'min-w-0 truncate', 'data-calls-title': '', text: callsTitle(calls) }),
+      M3.statusBadge({ role: 'success', label: outcomes.size === 1 ? [...outcomes][0] : 'Allowed', small: true }),
+      h('time', { class: 'shrink-0 text-label-medium text-on-surface-variant', text: times.join(' to ') })];
+  });
+  list.append(...calls.slice(list.childElementCount).map(activityLine));
 }
 
 const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/).flatMap((part, i, all) => (i % 3 === 0 ? inline(part, false).map((n) => dom(n))
@@ -356,7 +390,7 @@ function answeredList(answers) {
 }
 const answerTo = (q) => (q ? S.st.items.findLast((x) => x.answers && x.answers_q === q) : null);
 const underItsQuestion = (it) => !!it.answers && S.st.items.some((x) => x.type === 'note' && x.q === it.answers_q);
-const yourAnswers = (it) => h('div', { class: 'relative mt-1 max-w-3xl rounded-large bg-surface-container py-1 pl-4 pr-10 font-sans', 'data-msg': it.msg }, answeredList(it.answers),
+const yourAnswers = (it) => h('div', { class: 'relative ml-auto mt-1 max-w-3xl rounded-large bg-surface-container py-1 pl-4 pr-10 font-sans', 'data-msg': it.msg }, answeredList(it.answers),
   h('span', { class: 'absolute bottom-3 right-4 flex' }, h('span', { class: 'ticks', 'data-at': it.at || '' })));
 
 const bubbleWords = (it, rest) => (it.answers ? [answeredList(it.answers)] : pointers(rest));
@@ -379,6 +413,7 @@ function buildItem(it) {
   if (chatItemTypes[it.type]) return chatItemTypes[it.type](it);
   if (it.type === 'you') return buildYourRow(it);
   if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
+  if (it.type === 'calls') return buildCallsRow();
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
   if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleName), time: hm(it.at), text: `${it.text} msg:${it.reply_to}` })) };
@@ -548,7 +583,7 @@ function paintItems() {
     else paintNewHint(true);
   }
   S.rows.forEach((r, i) => { r.it = items[i]; });
-  S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
+  S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r) : r.callsRow ? paintCallsRow(r)
     : r.what && (r.what.textContent = reportSaid(items[i]))));
   for (const r of S.rows) r.el.classList.toggle('chat-other', !S.chatWith || chatOf(r.it) !== S.chatWith);
   $('#chat-empty').hidden = !!S.chatWith;
@@ -1361,7 +1396,10 @@ async function start() {
   api.onChanged((paths) => { S.router.changed(paths); Island.changed(paths); });
   api.onSaid(drawSaid);
   api.onTasksChanged(() => refreshTasks());
-  api.onTerminalsChanged((t) => S.router.mark(Refresh.forTerminal(t, S.info.issue)));
+  api.onTerminalsChanged((t) => {
+    if (t.status === 'working') forgetAsk(t.name.slice(S.info.issue.length + 1));
+    S.router.mark(Refresh.forTerminal(t, S.info.issue));
+  });
   await refreshState();
   refreshTeam();
   Statusbar.readPulls();
