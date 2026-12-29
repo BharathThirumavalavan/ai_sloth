@@ -10,11 +10,12 @@ FIELDS = ("kind", "title", "state", "note", "slice")
 TOOL = {"name": "progress",
         "description": "Create or update items of the 'where we are' list, and your step's doing-now line. An item with an id is updated "
                        "(only the fields you give); without one it is created and needs kind and title. Say assumed for what you took "
-                       "as given without the user's word, changed for what differs from the plan (note says how and why).",
+                       "as given without the user's word, changed for what is done but differs from the plan (note says how and why).",
         "inputSchema": {"type": "object", "properties": {
             "items": {"type": "array", "items": {"type": "object", "properties": {
                 "id": {"type": "string", "description": "The item's id, as p-3; leave out to create one"},
-                "kind": {"type": "string", "enum": list(KINDS)}, "title": {"type": "string", "description": "In the user's words"},
+                "kind": {"type": "string", "enum": list(KINDS)}, "title": {"type": "string", "description": "One small change, in the user's words, as what now happens: "
+                                                                               "'Says \"took too long to open\" for a slow file, not \"broken\"'. Two changes are two items"},
                 "state": {"type": "string", "enum": list(STATES)}, "note": {"type": "string"},
                 "slice": {"type": "string", "description": "A case's slice: the slice item's id"}}}},
             "doing_now": {"type": "string", "description": "One line: what you are doing now"}}}}

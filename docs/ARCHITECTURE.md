@@ -56,8 +56,8 @@ approves its plan card.
 
 Sessions are grouped Needs you, Ready to review, Working and Done, in the side bar and on the Sessions board. Each
 board card has a Terminal button and a Progress button. Progress opens that session's goal checks with their proof,
-its decisions, its parked items, and where it is. An item the session assumed has an answer field; the answer reaches
-the session at once, or at its next prompt.
+its decisions, its parked items, and its work: one line per change, with notes, approvals and allowed calls folded.
+An item the session assumed has an answer field; the answer reaches the session at once, or at its next prompt.
 
 A session writes its handoff to `docs/handoffs/<session>.md`, with the headings in `skill/schema/handoff.json`. The
 handoff shows in the chat with Open and Send to: a new session of any type, or one already running. Ending a session

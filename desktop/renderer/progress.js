@@ -122,8 +122,8 @@ Tabs.register('sessions', { view: 'sessions', glyph: 'dashboard', name: () => 'S
   icon: () => M3.icon('dashboard', { size: 16 }), paint: (t, { host }) => paintSessions(host) });
 
 const ITEM_LOOK = { done: ['check_circle', 'text-success-icon'], doing: [null, 'text-primary'], todo: ['radio_button_unchecked', 'text-outline'],
-  changed: ['change_circle', 'text-secondary'], dropped: ['cancel', 'text-outline'], assumed: ['help', 'text-secondary'] };
-const itemIcon = (state, words) => { const [glyph, cls] = ITEM_LOOK[state] || ITEM_LOOK.todo; return M3.icon(glyph || M3.runningGlyph(words), { size: 18, cls }); };
+  changed: ['check_circle', 'text-success-icon'], dropped: ['cancel', 'text-outline'], assumed: ['help', 'text-secondary'] };
+const itemIcon = (state, words) => { const [glyph, cls] = ITEM_LOOK[state] || ITEM_LOOK.todo; return M3.icon(glyph || M3.runningGlyph(words), { size: 18, cls: `shrink-0 ${cls}` }); };
 
 const sessionOf = (by) => String(by || '').replace(/^agent:/, '');
 const approvedBy = (c) => `${c.auto ? 'Approved by the window' : 'You'} · ${hm(c.answered_at)}`;
@@ -161,20 +161,59 @@ function doneBadge(who, now) {
   return badge;
 }
 
+const UNFOLDED = new Set();
+function unfolds(key, more, ...parts) {
+  const open = UNFOLDED.has(key), body = h('div', { class: 'flex flex-col gap-1 pb-1 pl-7', hidden: !open }, more);
+  const arrow = M3.icon('chevron_right', { size: 18, cls: `shrink-0 text-on-surface-variant ${open ? 'rotate-90' : ''}` });
+  const line = M3.openRow({ title: 'Show or hide the details', cls: 'flex w-full items-start gap-2 py-1', more: { 'aria-expanded': String(open) }, onClick: () => {
+    body.hidden = !body.hidden;
+    if (body.hidden) UNFOLDED.delete(key); else UNFOLDED.add(key);
+    arrow.classList.toggle('rotate-90', !body.hidden);
+    line.setAttribute('aria-expanded', String(!body.hidden));
+  } }, ...parts, arrow);
+  return [line, body];
+}
+
+const FINISHED = ['done', 'changed'];
+const turnOf = (x) => (x.state === 'assumed' && !x.answer ? 0 : x.state === 'doing' ? 1 : 2);
+function workRow(x) {
+  const parts = [itemIcon(x.state, x.title), h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'text-pretty text-body-medium text-on-surface', text: x.title }),
+    x.state === 'changed' && panelLine('Differs from the plan'))];
+  const more = [x.note && panelLine(x.note), ...(x.evidence || []).map((e) => panelLine([e.kind, e.path, e.passed === 1 ? 'passed' : e.passed === 0 ? 'failed' : null].filter(Boolean).join(' · '), 'break-all font-mono text-label-medium text-on-surface-variant'))].filter(Boolean);
+  const asks = x.state === 'assumed', plain = asks || !more.length;
+  return h('div', { class: 'flex flex-col', 'data-progress-item': x.id },
+    plain ? [h('span', { class: 'flex items-start gap-2 py-1' }, parts), h('div', { class: 'flex flex-col gap-1 pl-7' }, more)] : unfolds(x.id, more, ...parts),
+    asks ? assumedAnswer(x) : x.answer && panelLine(`You answered: ${x.answer}`, 'pl-7 text-body-small text-on-surface-variant'));
+}
+
+const foldedList = (key, title, about, rows) => rows.length > 0 && h('div', { class: 'flex flex-col', 'data-work-fold': key }, unfolds(key, rows.map((r) => h('span', { class: 'break-words text-body-small text-on-surface-variant', title: r.whole, text: r.text })),
+  h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'text-body-medium text-on-surface', text: title }), about && panelLine(about))));
+
+const APPROVED = [['commit', 'commit'], ['push', 'branch push', 'branch pushes'], ['pull-request', 'pull request'], ['', 'other']];
+function approvedList(who) {
+  const cards = (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && sessionOf(c.by) === who);
+  const kindOf = (c) => (APPROVED.some(([kind]) => kind === c.kind) ? c.kind : '');
+  const about = APPROVED.map(([kind, one, many]) => [cards.filter((c) => kindOf(c) === kind).length, one, many]).filter(([n]) => n)
+    .map(([n, one, many]) => (n > 1 && many ? `${n} ${many}` : plural(n, one))).join(', ');
+  return foldedList(`${who}:approved`, `Approved: ${cards.length}`, about, cards.map((c) => ({ text: `${c.title || 'Approval'} · ${approvedBy(c)}` })));
+}
+
+function ranAs({ tool, what }) {
+  if (!tool.startsWith('mcp__')) return `${tool}: ${what}`;
+  const [, server, name] = tool.split('__');
+  return `${capital(server.replaceAll('_', ' '))}: ${name.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').toLowerCase()}`;
+}
+function ranList(who, allowed) {
+  const calls = allowed.filter((a) => sessionOf(a.role) === who), times = Map.groupBy(calls, ranAs);
+  return foldedList(`${who}:ran`, `Ran without asking: ${calls.length}`, 'You had allowed these',
+    [...times].map(([text, same]) => ({ text: same.length > 1 ? `${text} · ${same.length} times` : text, whole: same.map((a) => a.what).join('\n') })));
+}
+
 function workCard(who, mine, allowed) {
   const assumed = mine.filter((x) => x.state === 'assumed').length, row = sessionRow(who), now = row?.state === 'working', held = HELD_ICONS[stateOf(row)];
-  const ran = allowed.filter((a) => sessionOf(a.role) === who);
-  const approvals = (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && sessionOf(c.by) === who);
-  const card = panelCard('work', M3.icon(now ? M3.runningGlyph() : held || 'check_circle', { size: 20, cls: `shrink-0 ${now ? 'text-primary' : held ? 'text-on-surface-variant' : 'text-success-icon'}` }), now || held ? 'Where it is' : 'What was done', [
-    ...approvals.map((c) => panelLine(`${c.title || 'Approval'} · ${approvedBy(c)}`, 'text-body-medium text-on-surface-variant')),
-    ...mine.map((x) => h('div', { class: 'flex flex-col gap-1', 'data-progress-item': x.id },
-      h('span', { class: 'flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon(x.state, x.title), x.title),
-      x.note && panelLine(x.note, 'pl-6 text-body-small text-on-surface-variant'),
-      (x.evidence || []).map((e) => panelLine([e.kind, e.path, e.passed === 1 ? 'passed' : e.passed === 0 ? 'failed' : null].filter(Boolean).join(' · '), 'pl-6 font-mono text-label-medium text-on-surface-variant')),
-      x.state === 'assumed' ? assumedAnswer(x) : x.answer && panelLine(`You answered: ${x.answer}`, 'pl-6 text-body-small text-on-surface-variant'))),
-    ...ran.map((a) => h('span', { class: 'flex items-center gap-2 text-body-small text-on-surface-variant' }, M3.icon('verified_user', { size: 16 }),
-      h('span', { class: 'min-w-0 truncate font-mono', title: a.command, text: a.command }), [a.scope && (a.scope === 'once' ? 'allowed once' : `allowed for this ${a.scope}`), a.grant].filter(Boolean).join(' · ')))],
-  { empty: 'Nothing on its list yet.', variant: 'filled', count: mine.length ? `${mine.filter((x) => x.state === 'done').length} of ${mine.length} done` : '', badges: [
+  const rows = [...mine.toSorted((a, b) => turnOf(a) - turnOf(b)).map(workRow), approvedList(who), ranList(who, allowed)].filter(Boolean);
+  const card = panelCard('work', M3.icon(now ? M3.runningGlyph() : held || 'check_circle', { size: 20, cls: `shrink-0 ${now ? 'text-primary' : held ? 'text-on-surface-variant' : 'text-success-icon'}` }), 'Work', rows,
+  { empty: 'Nothing on its list yet.', variant: 'filled', count: mine.length ? `${mine.filter((x) => FINISHED.includes(x.state)).length} of ${mine.length} done` : '', badges: [
     doneBadge(who, now),
     assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })] });
   card.dataset.progressSession = who;
