@@ -734,6 +734,10 @@ function handlers() {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue), was = ctx.folder;
     return f ? { ok: switchTo(ctx, f), reloads: ctx.folder !== was } : { ok: false, status: 'There is no such task.' };
   });
+  handle('tasks:window', (e, issue) => {
+    const f = taskFolder(ctxOf(e), issue);
+    return f ? { ok: !!openGroup(f) } : { ok: false, status: 'There is no such task.' };
+  });
   handle('tasks:show', (e, issue, on) => {
     const f = taskFolder(ctxOf(e), issue);
     if (f) setShown(f, !!on);
@@ -747,7 +751,7 @@ function handlers() {
   handle('folders:recent', () => recent.list().map(slashes));
   handle('folders:forget', (_e, folder) => recent.forget(path.resolve(String(folder))));
   handle('folders:open', (e, folder) => changeFolder(ctxOf(e), path.resolve(String(folder))));
-  handle('tasks:new', async (e, folder, name, preset, parked) => {
+  handle('tasks:new', async (e, folder, name, preset, { parked, ownWindow } = {}) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
     name = String(name || '').trim();
@@ -760,7 +764,7 @@ function handlers() {
     const made = fs.readdirSync(rootOf(ctx)).filter((n) => !before.has(n)).map((n) => taskFolder(ctx, n)).find(Boolean);
     if (!made) return { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
     if (parked) await ctx.bridge.call('parked_decide', { n: parked.n, text: parked.text, how: 'task' });
-    return { ok: switchTo(ctx, made) };
+    return { ok: ownWindow ? !!openGroup(made) : switchTo(ctx, made) };
   });
   for (const [what, done] of [['stop', 'Stopped. Everything is kept; resume brings it back.'], ['resume', 'Resumed, with its history.']]) {
     handle(`tasks:${what}`, async (e, issue) => {

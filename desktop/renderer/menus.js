@@ -80,6 +80,7 @@ M3.contextMenu(document, '.view-notes [class~="group/row"]', (el) => (el.querySe
 
 M3.contextMenu(document, '#grp-tasks [data-task]', (el) => [
   !el.classList.contains('current') && { label: 'Open this task', icon: 'open_in_new', onClick: () => el.click() },
+  inNewWindow(el.dataset.task),
   typeof openIssue === 'function' && { label: 'Open its progress', icon: 'timeline', onClick: () => openIssue(el.dataset.task) },
   'divider',
   copyItem(el.dataset.task, 'Copy task key'),
@@ -87,6 +88,7 @@ M3.contextMenu(document, '#grp-tasks [data-task]', (el) => [
 
 M3.contextMenu(document, '[data-board-task]', (el) => [
   { label: 'Open this task', icon: 'open_in_new', onClick: () => el.click() },
+  inNewWindow(el.dataset.boardTask),
   'divider',
   ...(taskOf(el.dataset.boardTask) ? taskMenu(taskOf(el.dataset.boardTask)) : []),
   'divider',
@@ -96,6 +98,7 @@ M3.contextMenu(document, '[data-board-task]', (el) => [
 M3.contextMenu(document, '[data-issue]', (el) => [
   { label: 'Open its progress', icon: 'timeline', onClick: () => el.click() },
   !taskOf(el.dataset.issue)?.current && { label: 'Open this task', icon: 'open_in_new', onClick: () => switchTask(el.dataset.issue) },
+  inNewWindow(el.dataset.issue),
   'divider',
   copyItem(el.dataset.issue, 'Copy task key'),
 ]);

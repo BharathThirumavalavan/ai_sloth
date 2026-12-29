@@ -124,7 +124,7 @@ functions.
 | Component | Options | Example |
 |---|---|---|
 | `header` | `title`. `size`: `'small'`, `'medium'`, `'large'` or `'headline'` (the emphasized styles). `actions`: a list of elements. `level` (h1 to h6) | `M3.header({ title: 'Explorer', actions: [refreshButton] })` |
-| `brandTitle` | `title`. `src`: the icon's url from the page (by default `components/brand/icon-original.png`, the app's original square icon) | `M3.brandTitle({ title: 'ai_sloth' })` |
+| `brandTitle` | `title`. `src`: the icon's url from the page (by default `components/brand/icon-original.png`, the app's original square icon). `onClick(button)`: makes it a button with an arrow, for a menu | `M3.brandTitle({ title: 'ai_sloth' })` |
 | `card` | `variant`: `'elevated'`, `'filled'`, `'filled-high'` (one tone lower, so neutral pills show) or `'outlined'`. `title`. `body`. `actions`. `children`. `selected` (a primary ring). `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
 | `foldCard` | `variant` as `card`. `icon`: a name or an icon element. `title`. `count`: the one line shown after the title while folded. `badges`: elements after the title. `action`: an element at the header's end. `children`. `open` (true). `onFold(open)`. A card whose header starts with an arrow that folds it to its header, turning on a spring; `el.setOpen(on)` does it too | `M3.foldCard({ icon: 'gavel', title: 'Decisions', count: '3', children })` |
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Suggested', body, actions: [apply, dismiss] })` |

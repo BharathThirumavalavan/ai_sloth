@@ -4,11 +4,27 @@ from pathlib import Path
 import comments
 import db
 import filetree as FT
+import group_read as R
 import skills
 import task_docs
 
 Find = Callable[[str], list[dict]]
 MOST = 200
+
+
+def in_chats(g: Path, find: Find) -> Iterator[dict]:
+    agents = R.load(g / "group.json", {}).get("agents") or {}
+    names = {n: a.get("label") or "Chat" for n, a in agents.items() if a.get("helper") and not a.get("ended")}
+    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
+    yours = {f"u{i}": x.get("to") for i, x in enumerate(sent, 1)} | {f"n{k}": x.get("to") for k, x in enumerate(notes, 1) if R.chat_comments(x) is not None}
+    asked = {f"n{k}": [q["question"] for q in R.questions(x)] for k, x in enumerate(notes, 1) if x.get("ask")}
+    for m in reversed(R.messages(g)):
+        chat = yours.get(m["id"]) or m["author"]
+        if chat not in names:
+            continue
+        for text in (m["text"], *(q for q in asked.get(m["id"], ()) if q not in m["text"])):
+            for row in find(text):
+                yield {**row, "open": f"msg:{m['id']}", "where": f"{names[chat]} · {'you' if m['id'] in yours else 'reply'}"}
 
 
 def in_docs(g: Path, find: Find, goals: bool) -> Iterator[dict]:
@@ -52,6 +68,7 @@ def in_skill_names(find: Find) -> Iterator[dict]:
 
 
 PLACES = {
+    "chats": in_chats,
     "docs": lambda g, find: in_docs(g, find, goals=False),
     "decisions": in_decisions,
     "dictionary": in_dictionary,

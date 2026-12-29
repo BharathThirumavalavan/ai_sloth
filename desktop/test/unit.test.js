@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { markdown, inline, ansi, onLight, hm, firstChange, refName } = require('../renderer/md.js');
+const { markdown, inline, ansi, onLight, hm, refName } = require('../renderer/md.js');
 
 test('a link chip to a message, comment, chat or record is named in words, never by its id', () => {
   assert.deepEqual(refName('msg', { mine: true, said: 'can you give me the system architecture of the chief of staff' }),
@@ -158,13 +158,6 @@ test('a time shows as HH:MM today and with its date on another day', () => {
   assert.equal(hm(today.toISOString(), now), `${pad(today.getHours())}:05`);
   assert.equal(hm(earlier.toISOString(), now), '3 Nov 15:00');
   assert.equal(hm('not a time', now), 'not a time');
-});
-
-test('only the rows from the first difference on are repainted', () => {
-  assert.equal(firstChange(['a', 'b'], ['a', 'b', 'c']), 2);
-  assert.equal(firstChange(['a', 'c'], ['a', 'b', 'c']), 1);
-  assert.equal(firstChange(['a', 'b'], ['a', 'b']), 2);
-  assert.equal(firstChange(['a', 'b'], []), 0);
 });
 
 const Layout = require('../renderer/layout.js');

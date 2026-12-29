@@ -42,6 +42,27 @@ module.exports = (step, T) => {
     await T.shot('w122-everything');
   });
 
+  step('W122 the chats are searched too; a result goes to its message, in the chat it was said in', async () => {
+    const said = (n, text, to = T.SESSION) => ({ at: new Date(Date.now() + n).toISOString(), text, to });
+    const lines = [said(0, 'Where does the cormorant dive?'), ...Array.from({ length: 30 }, (_, i) => said(i + 1, `A later line ${i}`))];
+    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
+    await T.until('the lines in the chat', `S.st.items.some((x) => x.text === 'A later line 29')`, 15000);
+    await type('cormorant');
+    await T.until('the message', `${groups} === 'Chats 1'`);
+    assert.match(await T.js(`return document.querySelector('${P} .sr-place').textContent`), /cormorant dive\?.+ · you$/);
+    await T.sleep(300);
+    await T.shot('w122-chats');
+    await T.js('S.chatWith = null; paintItems(); return 1');
+    await row('chats');
+    await T.sleep(1500);
+    assert.deepEqual(await T.js(`const el = [...document.querySelectorAll('#items .item.you')].find((e) => e.textContent.includes('cormorant')), r = el.getBoundingClientRect(), c = $('#chat').getBoundingClientRect();
+      return [S.chatWith, r.height > 0 && r.top >= c.top && r.bottom <= c.bottom]`), [T.SESSION, true], 'the message is on screen');
+    await T.shot('w122-chat-message');
+    await T.openTab('search');
+    await type('osprey');
+    await T.until('every place again', `${groups}.includes('Comments 1')`);
+  });
+
   step('W122 a result opens its own thing: a doc and a goal at the line, a decision, a word, a comment; a skill is found by name', async () => {
     const lit = (words) => `[...document.querySelectorAll('.egroup .view-taskdoc [data-lit]')].some((el) => el.textContent.includes('${words}') && el.getBoundingClientRect().height > 0)`;
     await row('docs');

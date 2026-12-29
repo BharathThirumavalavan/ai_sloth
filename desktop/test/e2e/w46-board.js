@@ -35,6 +35,8 @@ module.exports = (step, T) => {
       await T.until('the board columns', `!!document.querySelector('#board-sloth-pla-2215')`);
       assert.deepEqual(await columns(T), [['Chat', ['2298']], ['Plan', []], ['Build', ['2230', '2215']], ['Test', ['2244']], ['Review', []], ['Done', ['2180']]],
         'six columns always; in Build the waiting task comes first');
+      assert.equal(await T.js(`return document.querySelector('#doc-head [data-tab-kind="board"]').dataset.area`), 'task', 'its tab has the task colour');
+      await T.shot('w46-tab-colour');
       assert.equal(await T.js(`return document.querySelector('#board-sloth-pla-2215 [data-step]').textContent`), 'Implement');
       assert.deepEqual(await T.js(`return ['2298', '2180'].map((n) => !!document.querySelector('#board-sloth-pla-' + n + ' [data-step]'))`), [false, false], 'no step bar in Chat or Done');
       assert.deepEqual(await T.js(`return ['2244', '2215'].map((n) => { const c = document.querySelector('#board-sloth-pla-' + n); return [!!c.querySelector('[data-waiting]'), getComputedStyle(c).borderLeftWidth]; })`),

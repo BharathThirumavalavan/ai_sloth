@@ -10,7 +10,7 @@ module.exports = (step, T) => {
   const FOLD = `[...document.querySelectorAll('#items .item.steps details')].at(-1)`;
   const look = () => T.js(`const f = ${FOLD}; return { open: f.open, title: f.querySelector('[data-steps-title]').textContent, lines: [...f.querySelectorAll('[data-step]')].map((l) => l.dataset.step + ' ' + l.lastChild.textContent) }`);
 
-  step('W118 while a session works its steps show live under the message; the answer folds them into one line above it', async () => {
+  step('W118 while a session works its steps show live under the message; the answer folds them into one line in the same place', async () => {
     await T.closeAllTabs();
     await T.openSession();
     terminal('working');
@@ -41,11 +41,12 @@ module.exports = (step, T) => {
     await T.js(`$('#chat').scrollTop = $('#chat').scrollHeight; return 1`);
     await T.sleep(500);
     await T.shot('w118-now');
-    assert.equal(await T.js(`return S.st.items.at(-1).type`), 'steps', 'it stays last while the session works');
+    const order = () => T.js(`return S.st.items.slice(S.st.items.findIndex((x) => x.text === 'can you work on this')).map((x) => x.type)`);
+    assert.deepEqual(await order(), ['you', 'steps', 'note', 'note'], 'it stays at the top of the reply while the session works');
     add('steps.jsonl', did(5, 'command', '', '', 'done', ago(0)));
     add('inbox.jsonl', { at: ago(0), from: S1, kind: 'info', text: 'The handoff to Plan is ready.' });
     await T.until('folded', `${FOLD} && !${FOLD}.open`, 15000);
-    await T.until('the list above the answer', `S.st.items.at(-2).type === 'steps' && S.st.items.at(-1).type === 'note'`, 5000);
+    assert.deepEqual(await order(), ['you', 'steps', 'note', 'note', 'note'], 'and after the answer too');
     assert.equal((await look()).title, 'Read 2 files, ran 1 command, used Linear');
     assert.match(await T.js(`return ${FOLD}.querySelector('summary').textContent`), /1 failed(\d+ min )?\d+ s$/, 'a failed step shows on the folded line');
     await T.js(`$('#chat').scrollTop = $('#chat').scrollHeight; return 1`);

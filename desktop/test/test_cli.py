@@ -93,6 +93,12 @@ def check_start() -> None:
     check("start <folder>: one word that is a folder is the folder", start("frontend"), (0, f"started frontend-2 in {HOME_DIR / 'frontend'}"))
     check("start .: the folder you are in, named after it", start("."), (0, f"started here in {HOME_DIR}"))
     check("start again: the task of the folder opens", start(), (0, f"opening here in {HOME_DIR}"))
+    here = SPACES / "sloth-here/group.json"
+    write(here, json.dumps({**json.loads(here.read_text(encoding="utf-8")), "agents": {"chat1": {"helper": True, "ended": "2026-12-29T00:00:00Z"}, "chat2": {"helper": True}}}))
+    LOG.write_text("", encoding="utf-8")
+    check("start again on a task with an ended chat: only the chat that has not ended comes back, and it says how to start another task",
+          (run("start", ".")[1].splitlines()[:2], LOG.read_text(encoding="utf-8")),
+          ([f"resumed here in {HOME_DIR}", 'To start another task on this folder: ai_sloth . --name "its name"'], "restart sloth-here chat2\n"))
     check("start <id>: one word that is no folder is the id", start("pla-7")[1].split(" in ")[0], "started pla-7")
     check("start <id> <no such folder>: refused in words, nothing is started", (start("pla-8", "nowhere"), (SPACES / "sloth-pla-8").exists()),
           ((1, "ai_sloth: no such folder: nowhere (the id comes first, then the folder: ai_sloth start [id] [folder])"), False))
@@ -118,7 +124,7 @@ def check_start() -> None:
 
 def check_shown() -> None:
     task = make_task("sloth-two", name="Two", sessions={"chat1": "id-1"}, models={"chat1": {"model": "opus", "effort": "high"}},
-                     agents={"chat1": {"helper": True, "label": "Plan"}, "chat2": {"helper": True}, "old": {}})
+                     agents={"chat1": {"helper": True, "label": "Plan"}, "chat2": {"helper": True}, "chat3": {"helper": True, "ended": "2026-12-29T00:00:00Z"}, "old": {}})
     check("ls: each session's state", [line for line in run("ls")[1].splitlines() if line.startswith("Two")],
           [f"{'Two':<16} {'chat1: working, chat2: waiting':<40} {OTHER}"])
     check("status: the sessions in columns", run("status", "two")[1].splitlines()[-3:],

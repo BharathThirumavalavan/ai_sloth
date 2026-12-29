@@ -199,7 +199,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s name are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
-  assert.equal(await text('#brand'), title, 'the icon, then the app\'s name');
+  assert.equal(await text('#brand img + span'), title, 'the icon, then the app\'s name');
   await until('something waits', `waitingItems().length > 0`).catch(() => {});
   assert.deepEqual(await js(`return waitingItems().map((w) => w.key)`), ['Q2'], 'the session\'s question waits');
   assert.deepEqual(await js(`return [document.querySelector('#step-chip'), document.querySelector('#statusbar [data-item="folder"], #folder')?.textContent]`), [null, 'work'], 'no step chip in the status bar: the folder leads it');
@@ -1896,7 +1896,7 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   assert.deepEqual(await more('sloth-e2e'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Hide from the side bar', 'Remove task: open another task first', 'Copy task key'], 'the task that is open says why it cannot be removed from here');
   key('Escape');
   await menuGone();
-  assert.deepEqual(await more('sloth-two'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key'], 'a right click on a card has all its actions');
+  assert.deepEqual(await more('sloth-two'), ['Open this task', 'Open in new window', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key'], 'a right click on a card has all its actions');
   await shot('board-card-actions');
   await pickMenu('Stop this task');
   await menuGone();

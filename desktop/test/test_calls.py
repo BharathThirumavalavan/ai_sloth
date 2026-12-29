@@ -196,7 +196,7 @@ check("doc:<slug>#L<n> and #L<n>-L<m> open those lines of the document; a line p
 P = D / "spaces" / "sloth-p"
 (P / "docs" / "goals").mkdir(parents=True)
 (P / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "agents": {"chat1": {"role": "helper", "helper": True, "label": "Build"}}}))
-EVERY = ["docs", "decisions", "dictionary", "goals", "comments", "skills"]
+EVERY = ["chats", "docs", "decisions", "dictionary", "goals", "comments", "skills"]
 look = lambda query, places=EVERY, **how: bridge.call("sloth-p", P, "places_search", {"query": query, "places": places, **how})
 opens = lambda got: {f["place"]: [r["open"] for r in f["rows"]] for f in got["found"] if f["rows"]}
 check("a task with nothing saved yet has nothing to find", opens(look("osprey")), {})
@@ -216,6 +216,15 @@ check("only the places asked for are searched", [f["place"] for f in look("ospre
 check("Match Case is kept, and a wrong regular expression is said",
       (opens(look("Osprey", case=True)), look("(", regex=True)["error"].startswith("The search is not a valid regular expression")),
       ({"decisions": ["decision:d-1"]}, True))
+group = json.loads((P / "group.json").read_text())
+(P / "group.json").write_text(json.dumps({**group, "agents": {**group["agents"], "chat2": {"helper": True, "label": "Old", "ended": "2026-12-05T10:00:00Z"}}}))
+(P / "talk-sent.jsonl").write_text("".join(json.dumps({"at": f"2026-12-05T10:00:0{n}Z", "text": f"Is the heron back? {to}", "to": to}) + "\n" for n, to in enumerate(("chat1", "chat2"))))
+(P / "inbox.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (
+    {"at": "2026-12-05T10:01:00Z", "from": "chat1", "kind": "info", "text": "Yes.\n\nThe **heron** is back."},
+    {"at": "2026-12-05T10:02:00Z", "from": "chat1", "kind": "question", "text": "One question", "ask": {"question": "Feed the heron?"}})))
+found = look("heron", ["chats"])["found"][0]["rows"]
+check("the open chats are searched, the newest message first, a question's own words too; an ended chat is left out",
+      [(r["open"], r["where"]) for r in found], [("msg:n2", "Build · reply"), ("msg:n1", "Build · reply"), ("msg:u1", "Build · you")])
 import skills
 name = skills.bundled()[0]["skills"][0]
 check("a skill is found by its name, never by its description",

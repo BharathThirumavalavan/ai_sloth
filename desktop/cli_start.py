@@ -190,7 +190,8 @@ def reopen_task(group: Path, folder: str, preset: str) -> None:
     stopped = stopped_sessions(group, sessions_of(group))
     for name in stopped:
         need_group_command("restart", group.name, name, output=subprocess.DEVNULL)
-    print(f"{'resumed' if stopped else 'opening'} {named(group)} in {folder}")
+    print(f"{'resumed' if stopped else 'opening'} {named(group)} in {folder}\n"
+          f'To start another task on this folder: {ME} . --name "its name"')
 
 
 def start(args: list[str], inspecting: bool = False) -> None:

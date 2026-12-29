@@ -161,7 +161,7 @@ const withId = (el, id, attrs = {}) => {
 const pageHead = (title, sub) => M3.h('div', { class: '-mx-4' }, M3.header({ title, size: 'headline', level: 1 }), sub && M3.h('p', { class: 'm-0 px-4 text-body-small text-on-surface-variant', text: sub }));
 
 function buildShell() {
-  $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
+  $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth', onClick: TORN ? null : appMenu }));
   $('#trail').replaceChildren(...Trail.buttons());
   $('#title-center').append(tasksButton());
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: Shortcuts.say('Side bar', 'sideBar') }), 'side-toggle', { 'aria-pressed': 'false' }),

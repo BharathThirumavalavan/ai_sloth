@@ -256,12 +256,6 @@
       : `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${time}`;
   }
 
-  function firstChange(shown, keys) {
-    let i = 0;
-    while (i < shown.length && i < keys.length && shown[i] === keys[i]) i++;
-    return i;
-  }
-
   function firstWords(text, n = 40) {
     const flat = String(text).replace(/\s+/g, ' ').trim();
     const words = flat.slice(0, n + 1).replace(/\s+\S*$/, '');
@@ -273,7 +267,7 @@
     return { label: said ? `${thing}: ${firstWords(said)}` : thing, tip: `Goes to ${mine || who ? thing : `this ${thing}`}` };
   }
 
-  const api = { markdown, inline, ansi, markColour, onLight, hm, firstChange, firstWords, refName, LINK };
+  const api = { markdown, inline, ansi, markColour, onLight, hm, firstWords, refName, LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

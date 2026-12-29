@@ -93,7 +93,8 @@ def session_state(group: Path, session: str) -> str:
 
 
 def sessions_of(group: Path) -> list[str]:
-    return [name for name, agent in (record(group).get("agents") or {}).items() if agent.get("helper") is True]
+    agents = record(group).get("agents") or {}
+    return [name for name, agent in agents.items() if agent.get("helper") is True and not agent.get("ended")]
 
 
 def need_session(group: Path, session: str) -> None:

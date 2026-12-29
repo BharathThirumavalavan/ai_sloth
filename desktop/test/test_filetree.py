@@ -371,10 +371,32 @@ check("search: by file name, an expression inside a folder", found(query=r"\.js$
 check("search: by file name, stops at the limit", found(query="t", names=True, limit=2), (2, 2, True, ["a.txt", "big.txt"]))
 put(S / ".cache/c.txt", "world\n")
 check("search: a .cache folder is skipped", found(query="world", include="c.txt")[0], 0)
+put(S / "app/kept.txt", "heron\n")
+put(S / "app/new.txt", "heron\n")
+put(S / "app/dist/built.js", "heron\n")
+put(S / "app/.gitignore", "dist/\n")
+put(S / "app/inside/own.txt", "heron\n")
+put(S / "loose/dist/mine.txt", "heron\n")
+for made in (S / "app", S / "app/inside"):
+    subprocess.run(["git", "init", "-q", str(made)], check=True)
+subprocess.run(["git", "-C", str(S / "app"), "add", "kept.txt"], check=True)
+HERONS = ["app/inside/own.txt", "app/kept.txt", "app/new.txt", "loose/dist/mine.txt"]
+check("search: what git ignores is skipped; a new file, a repository inside another and a folder with no repository are searched",
+      found(query="heron")[3], HERONS)
+check("search: from inside a repository too", [f["path"] for f in filetree.search(S / "app/inside", "heron")["results"]], ["own.txt"])
+chunks, at = [], 0
+while at is not None:
+    chunks.append(filetree.search(S, "heron", skip=at, seconds=1e-9))
+    at = chunks[-1].get("next")
+check("search: in chunks, each one goes on where the last one stopped, and together they are the whole search",
+      (len(chunks) > 3, [f["path"] for c in chunks for f in c["results"]]), (True, HERONS))
 newest = filetree.Newest()
 first, second = newest.start(), newest.start()
 check("search: a new one stops the one before it, which says it did not finish",
       [filetree.search(S, "world", over=over)["unfinished"] for over in (first, second)], [True, False])
+newer, older = newest.start(8), newest.start(7)
+check("search: one that was asked earlier but starts later does not stop the newer one; its next chunk goes on",
+      (newer(), older(), newest.start(8)()), (False, True, False))
 filetree.SEARCH_SECONDS = 0
 check("search: out of time, it answers and says so", filetree.search(S, "world", over=newest.start())["unfinished"], True)
 filetree.SEARCH_SECONDS = 10

@@ -1,3 +1,5 @@
+const { ipcMain } = require('electron');
+
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const type = (q) => T.js(`const i = document.querySelector('#search-panel .sr-q'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1`);
@@ -51,6 +53,34 @@ module.exports = (step, T) => {
     await T.shot('w113-out-of-time');
     await T.js(`SR.res = { results: [], unfinished: true }; paintResults(); return 1`);
     assert.equal(await T.js(`return ${said}`), 'Nothing found, stopped after 10 seconds');
+    await type('');
+  });
+
+  step('W113 results show as they are found: the first ones while the search goes on, then the rest below them', async () => {
+    const real = ipcMain._invokeHandlers.get('bridge'), asked = [], chunk = (n, next) => ({ count: 1000, files: 10, truncated: false, unfinished: false, next,
+      results: Array.from({ length: 10 }, (_, f) => ({ path: `part${n}/f${f}.js`, matches: Array.from({ length: 100 }, (_x, i) => ({ line: i + 1, text: 'a heron', start: 0, ranges: [[2, 7]] })) })) });
+    let more;
+    T.wc.ipc.handle('bridge', (e, cmd, args) => {
+      if (cmd !== 'search') return real(e, cmd, args);
+      asked.push([args.skip, args.limit]);
+      return args.skip ? new Promise((done) => { more = () => done(chunk(2)); }) : chunk(1, 40);
+    });
+    try {
+      await type('heron');
+      await T.until('the first ones', `${said} === '1000 results in 10 files'`);
+      assert.equal(await T.js(`return SR.field.querySelectorAll('[role=progressbar]').length`), 1, 'still searching');
+      await T.js(`$('#search-panel').scrollTop = 900; return 1`);
+      const row = () => T.js(`return Math.round(document.querySelector('#search-panel .sr-hit[data-path="part1/f0.js"][data-line="50"]').getBoundingClientRect().top)`), before = await row();
+      await T.until('the second part is asked for', () => !!more);
+      more();
+      await T.until('all of them', `${said} === '2000 results in 20 files'`);
+      assert.deepEqual(asked, [[0, 2000], [40, 1000]], 'it goes on where it stopped, with what is left of the limit');
+      assert.ok(Math.abs(await row() - before) <= 1, 'the rows being read do not move');
+      const ms = await T.js(`const t = performance.now(); paintResults(); void $('#search-panel').scrollHeight; return Math.round(performance.now() - t)`);
+      console.log(`     2000 results are drawn in ${ms} ms`);
+    } finally {
+      T.wc.ipc.removeHandler('bridge');
+    }
     await type('');
     await T.closeAllTabs();
     fs.rmSync(dir, { recursive: true });

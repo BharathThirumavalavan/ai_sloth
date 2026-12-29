@@ -17,12 +17,12 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('#doc-head [data-tab-kind="chat"]')?.click()`);
     await T.until('notes are in the chat', `document.querySelectorAll('#chat .item.note').length >= 2`, 15000);
     await T.js(`document.querySelectorAll('#chat .item.show-time').forEach((e) => e.classList.remove('show-time'))`);
-    assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.getClientRects().length).length`), 0, 'no time shows');
+    assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.checkVisibility({ visibilityProperty: true })).length`), 0, 'no time shows');
     assert.ok(await T.js(`return document.querySelectorAll('#chat .item.note .msg-time').length > 0`), 'the times are there, only hidden');
     await T.js(`const i = [...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')); i.scrollIntoView({ block: 'center' }); i.querySelector('.note-body').click()`);
-    await T.until('its time shows', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').getClientRects().length > 0`);
+    await T.until('its time shows', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').checkVisibility({ visibilityProperty: true })`);
     await T.js(`[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.note-body').click()`);
-    await T.until('a second click hides it', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').getClientRects().length === 0`);
+    await T.until('a second click hides it', `![...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').checkVisibility({ visibilityProperty: true })`);
     await T.js(`const y = document.querySelector('#chat .item.you[data-time]'); y.scrollIntoView({ block: 'center' })`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat .item.you[data-time]'), '::after').content`), 'none', 'a line of yours shows no time');
     await T.js(`document.querySelector('#chat .item.you[data-time] .bubble').click()`);

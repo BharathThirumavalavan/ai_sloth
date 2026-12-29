@@ -2,6 +2,7 @@
 
 const SEARCH_PLACES = [
   { id: 'editor', label: 'Editor', icon: 'code', area: 'code' },
+  { id: 'chats', label: 'Chats', icon: 'forum', area: 'chat' },
   { id: 'docs', label: 'Docs', icon: 'description', area: 'notes' },
   { id: 'decisions', label: 'Decisions', icon: 'check_circle', area: 'notes' },
   { id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', area: 'notes' },
@@ -10,7 +11,7 @@ const SEARCH_PLACES = [
   { id: 'skills', label: 'Skills', icon: 'bolt', area: 'skills' }];
 const PLACE_OPENS = {
   doc: (id, how) => openDocAt(id, how), comment: (id, how) => openCommentRef(id, how), decision: (id, how) => openNoteItem('decisions', id, how),
-  word: (id) => openWord(id), skill: (id, how) => openSkill(id, false, how),
+  msg: (id) => openChatMessage(id), word: (id) => openWord(id), skill: (id, how) => openSkill(id, false, how),
 };
 const placeNamed = (id) => SEARCH_PLACES.find((p) => p.id === id);
 const everyPlaceOn = () => SR.places.size === SEARCH_PLACES.length;

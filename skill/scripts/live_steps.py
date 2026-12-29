@@ -114,31 +114,33 @@ def record(g: Path, role: str, event: dict) -> None:
             R.record(g, FILE, row)
 
 
-def opened(role: str, row: dict, start: str) -> dict:
-    return {"type": "steps", "from": role, "at": start, "id": f"{role}|{row['id']}", "live": True, "until": None, "before": None, "last": row["at"], "steps": []}
+def opened(role: str, row: dict, start: str, after: str | None) -> dict:
+    return {"type": "steps", "from": role, "at": start, "id": f"{role}|{row['id']}", "live": True, "until": None, "after": after, "answer": None, "last": row["at"], "steps": []}
 
 
 def close_at_answer(open_list: dict, answers: list, upto: str | None) -> bool:
-    found = next(((at, msg) for at, msg in answers if at >= open_list["last"] and (upto is None or at < upto)), None)
-    if found:
-        open_list.update(live=False, until=found[0], before=found[1])
-    return bool(found)
+    found = next((n for n, (at, _msg) in enumerate(answers) if at >= open_list["last"] and (upto is None or at < upto)), None)
+    if found is None:
+        return False
+    open_list.update(live=False, until=answers[found][0], answer=answers[found][1])
+    del answers[:found + 1]
+    return True
 
 
 def of_session(role: str, rows: list[dict], answers: list) -> list[dict]:
-    out, by_id, current, start = [], {}, None, None
+    out, by_id, current, start, after = [], {}, None, None, None
     for row in rows:
         if row.get("turn"):
             if current and not close_at_answer(current, answers, None if row["turn"] == "end" else row["at"]):
                 current.update(live=False, until=current["last"] if row["turn"] == "start" else row["at"])
-            current, start = None, row["at"]
+            current, start, after = None, row["at"], None
         elif row["id"] in by_id:
             by_id[row["id"]]["state"] = row["state"]
         elif row.get("kind"):
             if current and close_at_answer(current, answers, row["at"]):
-                current, start = None, current["until"]
+                current, start, after = None, current["until"], current["answer"]
             if not current:
-                current = opened(role, row, start or row["at"])
+                current = opened(role, row, start or row["at"], after)
                 out.append(current)
             by_id[row["id"]] = {k: row.get(k) or "" for k in ("kind", "what", "detail", "state")}
             current["steps"].append(by_id[row["id"]])
@@ -194,9 +196,14 @@ def covers(shown: dict, item: dict) -> bool:
     return shown["from"] == item.get("from") and shown["at"] <= item["at"] and (shown["until"] is None or item["at"] <= shown["until"])
 
 
+def comes_before(item: dict, x: dict) -> bool:
+    if x["after"]:
+        return item.get("msg") == x["after"]
+    return item["at"] < x["at"] or (item["at"] == x["at"] and item["type"] == "you")
+
+
 def place(items: list[dict], shown: list[dict]) -> list[dict]:
     out = list(items)
-    for x in [x for x in shown if not x["live"]]:
-        at = next((i for i, item in enumerate(out) if x["before"] and item.get("msg") == x["before"]), None)
-        out.insert(at if at is not None else next((i for i, item in enumerate(out) if item["at"] > x["until"]), len(out)), x)
-    return out + [x for x in shown if x["live"]]
+    for x in shown:
+        out.insert(max((i for i, item in enumerate(out) if comes_before(item, x)), default=-1) + 1, x)
+    return out

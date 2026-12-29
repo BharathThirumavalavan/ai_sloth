@@ -102,8 +102,8 @@
     status('Notifications cleared', '', { action: 'Undo', ms: 10000, onAction: () => { MSG.list = [...MSG.list, ...saved].slice(0, KEEP); paintMessages(); } });
   }
 
-  function remember({ source, icon, title, text, buttons, onClick, onButton }) {
-    const m = { source, icon, title, text, buttons, onClick, onButton, at: Date.now(), unread: !MSG.close };
+  function remember({ key, source, icon, title, text, buttons, onClick, onButton }) {
+    const m = { key, source, icon, title, text, buttons, onClick, onButton, at: Date.now(), unread: !MSG.close };
     MSG.list = [m, ...MSG.list].slice(0, KEEP);
     bellEl();
     paintMessages();
@@ -117,10 +117,17 @@
     POP.n = 0;
   }
 
+  function settled(keys) {
+    if (!keys.length) return;
+    if (POP.el && keys.includes(POP.key)) closePop();
+    for (const m of MSG.list) if (keys.includes(m.key)) m.buttons = [];
+    paintMessages();
+  }
+
   function popUp(m) {
     const n = POP.el ? POP.n + 1 : 1;
     closePop();
-    POP.n = n;
+    Object.assign(POP, { n, key: m.key });
     const off = (fn) => fn && ((...a) => { closePop(); fn(...a); });
     const arm = () => { clearTimeout(POP.timer); POP.timer = setTimeout(closePop, POP_MS); };
     POP.el = M3.h('div', { role: 'status', 'data-notice-pop': '', class: 'fixed bottom-9 right-3 z-50 w-90 rounded-large shadow-level-3',
@@ -135,8 +142,8 @@
   const NOTE = { n: Date.now(), of: new Map() };
   const clip = (text, n) => { const s = String(text || '').trim().replace(/\s+/g, ' '); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 
-  function desktop({ source, icon, title, body, buttons = [], onClick, onButton }) {
-    const m = remember({ source, icon, title, text: body, buttons, onClick, onButton }), seen = source === 'chat' && chatSeen();
+  function desktop({ key, source, icon, title, body, buttons = [], onClick, onButton }) {
+    const m = remember({ key, source, icon, title, text: body, buttons, onClick, onButton }), seen = source === 'chat' && chatSeen();
     if (document.hasFocus() && !document.hidden) { if (!seen && !MSG.close) popUp(m); return; }
     if (prefs.desktopNotices === false || seen) return;
     const id = ++NOTE.n;
@@ -161,7 +168,7 @@
     paintMessages();
   }
 
-  const api = { paintBar, readPulls, kept, restore, remember, toggleMessages, desktop, pin, unpin };
+  const api = { paintBar, readPulls, kept, restore, remember, settled, toggleMessages, desktop, pin, unpin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;

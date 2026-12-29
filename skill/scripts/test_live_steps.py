@@ -74,8 +74,8 @@ hook("Stop", last_assistant_message=answer)
 notes = R.jsonl(G / "inbox.jsonl")
 ok("L4 an answer written only in the terminal reaches the chat, though Understood and a card came first", [n.get("text") for n in notes][-1] == answer and len(notes) == 3)
 done = shown()
-ok("L5 the answer closes the list, which stands above it under a line that says what was done",
-   [(x["live"], x["before"], x["title"]) for x in done] == [(False, "n3", "Read 2 files, ran 2 commands, used Linear, loaded a skill")])
+ok("L5 the answer closes the list under a line that says what was done",
+   [(x["live"], x["answer"], x["title"]) for x in done] == [(False, "n3", "Read 2 files, ran 2 commands, used Linear, loaded a skill")])
 
 hook("UserPromptSubmit", prompt="[from the user, message 1] and now?")
 rows(G / "inbox.jsonl", *notes, {"at": R.now(), "from": "chat1", "kind": "info", "text": "**Understood:** You want more."})
@@ -89,9 +89,16 @@ turn = lambda which, s: {"role": "chat1", "at": at(s), "turn": which}
 note = lambda s, text="Here it is": {"at": at(s), "from": "chat1", "kind": "info", "text": text}
 two = L.lists([turn("start", 0), step(1, 1), step(1, 2, "done"), step(2, 6)], [note(2, "Now: reading"), note(4)])
 ok("L8 work after an answer is a new live list; the one before the answer is closed",
-   [(x["live"], x["at"], x["before"], len(x["steps"])) for x in two] == [(False, at(0), "n2", 1), (True, at(4), None, 1)])
-items = [{"type": "you", "at": at(0)}, {"type": "note", "at": at(2), "msg": "n1"}, {"type": "note", "at": at(4), "msg": "n2"}, {"type": "note", "at": at(9), "msg": "n3"}]
-ok("L9 a closed list stands right above its answer, a live one last", [i.get("msg") or i["type"] for i in L.place(items, two)] == ["you", "n1", "steps", "n2", "n3", "steps"])
+   [(x["live"], x["at"], x["after"], x["answer"], len(x["steps"])) for x in two] == [(False, at(0), None, "n2", 1), (True, at(4), "n2", None, 1)])
+items = [{"type": "you", "at": at(0)}, {"type": "note", "at": at(0), "msg": "n1"}, {"type": "note", "at": at(4), "msg": "n2"}, {"type": "note", "at": at(9), "msg": "n3"}]
+places = lambda shown, upto=4: [i.get("msg") or i["type"] for i in L.place(items[:upto], shown)]
+ok("L9 a list stands at the top of its reply, right under the message; work after an answer stands right under that answer",
+   places(two) == ["you", "steps", "n1", "n2", "steps", "n3"])
+working = L.lists([turn("start", 0), step(1, 1)], [])
+ok("L14 a list keeps its place from its first step to long after the answer",
+   [places(working, n)[:2] for n in (1, 2)] + [places(two)[:2]] == [["you", "steps"]] * 3)
+quick = L.lists([turn("start", 0), step(1, 1), turn("end", 2), turn("start", 2), step(2, 2)], [note(2)])
+ok("L15 work that starts in the same second as an answer is not closed by it: an answer closes one list", [x["live"] for x in quick] == [False, True])
 ended = L.lists([turn("start", 0), step(1, 1), turn("end", 3)], [])
 ok("L10 a turn that ends without an answer closes its list where it ended", (ended[0]["live"], ended[0]["until"]) == (False, at(3)))
 said = lambda *notes: [x["intent"] for x in L.lists([turn("start", 2), step(1, 5)], list(notes))]

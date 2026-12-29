@@ -147,6 +147,11 @@ async function askExists(paths) {
   markRefs();
 }
 
+function openChatMessage(id) {
+  const it = S.st?.items.find((x) => x.msg === id), chat = it && chatOf(it);
+  if (chat && S.chatWith !== chat) pickChat(chat);
+  return goToMessage(id);
+}
 async function openMessage(id) {
   const m = (await readAddress(`message:${id}`))?.message;
   if (!m) return null;
@@ -154,8 +159,7 @@ async function openMessage(id) {
   const near = chat && (S.st?.items || []).filter((it) => it.msg && chatOf(it) === chat && (it.type === 'you') === mine)
     .sort((a, b) => Math.abs(Date.parse(a.at) - t) - Math.abs(Date.parse(b.at) - t))[0];
   if (!near) return status('That message is not in a chat here.', 'bad');
-  if (S.chatWith !== chat) pickChat(chat);
-  return goToMessage(near.msg);
+  return openChatMessage(near.msg);
 }
 async function openDiffAt(id, how) {
   const d = (await readAddress(`diff:${id}`))?.diff;

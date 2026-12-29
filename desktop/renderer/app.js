@@ -1,6 +1,6 @@
 'use strict';
 const api = window.sloth;
-const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.MD;
+const { markdown, inline, ansi, markColour, onLight, hm } = window.MD;
 const $ = (s) => document.querySelector(s);
 const moveInto = (host, el, before = null) => (el.isConnected && host.isConnected && host.moveBefore ? host.moveBefore(el, before) : host.insertBefore(el, before));
 const msg = $('#msg');
@@ -241,7 +241,8 @@ const readTeam = async () => {
   Panes.said('team', r.error);
   S.teamError = r.error || null;
   if (r.error) { paintTop(); return status(`Could not read the team: ${r.error}`, 'bad'); }
-  S.team = { ...r, chats: holdFreshAsks(r.chats || []) };
+  S.team = { ...r, chats: holdShortStops(r.chats || []) };
+  paintTasks();
   syncChatTab();
   paintTeam();
   paintChats();
@@ -285,12 +286,14 @@ function announceWaiting() {
   if (!st || !S.team) return;
   const waits = waitingItems();
   const fresh = S.announced ? waits.filter((w) => !S.announced.has(w.key)) : [];
+  const before = S.announced || new Set();
   S.announced = new Set(waits.map((w) => w.key));
-  for (const w of fresh.slice(0, -1)) Statusbar.remember({ source: 'waiting', icon: w.glyph, title: w.title, text: w.detail, onClick: w.go });
+  Statusbar.settled([...before.difference(S.announced)]);
+  for (const w of fresh.slice(0, -1)) Statusbar.remember({ key: w.key, source: 'waiting', icon: w.glyph, title: w.title, text: w.detail, onClick: w.go });
   const last = fresh.at(-1);
   if (!last) return;
-  if (last.perm) Statusbar.desktop({ source: 'waiting', icon: 'key', title: 'Permission needed', body: last.perm.what || last.perm.tool, buttons: ['Allow', 'Deny'], onClick: last.go, onButton: (i) => answerPerm(last.perm, i === 0 ? 'allow' : 'deny') });
-  else Statusbar.desktop({ source: last.chat && last.chat === S.chatWith ? 'chat' : 'waiting', icon: last.glyph, title: last.title, body: last.detail, onClick: last.go });
+  if (last.perm) Statusbar.desktop({ key: last.key, source: 'waiting', icon: 'key', title: 'Permission needed', body: last.perm.what || last.perm.tool, buttons: ['Allow', 'Deny'], onClick: last.go, onButton: (i) => answerPerm(last.perm, i === 0 ? 'allow' : 'deny') });
+  else Statusbar.desktop({ key: last.key, source: last.chat && last.chat === S.chatWith ? 'chat' : 'waiting', icon: last.glyph, title: last.title, body: last.detail, onClick: last.go });
 }
 
 const itemKey = (it) => (it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
@@ -541,7 +544,9 @@ function openShownFiles() {
 }
 
 function lightUp(el, block = 'center') {
-  el.scrollIntoView({ block, behavior: 'smooth' });
+  const at = el.getBoundingClientRect(), view = $('#chat').getBoundingClientRect(), away = at.top < view.top || at.bottom > view.bottom;
+  if (away) S.stick = false;
+  el.scrollIntoView({ block, behavior: away ? 'instant' : 'smooth' });
   el.classList.remove('lit');
   void el.offsetWidth;
   el.classList.add('lit');
@@ -561,25 +566,35 @@ function answerInBox(q) {
   box.focus();
 }
 
+function placeRows(items, keys) {
+  const host = $('#items'), before = new Set(S.rows), kept = Map.groupBy(S.rows, (r) => r.key);
+  S.rows = items.map((it, i) => kept.get(keys[i])?.shift() || { key: keys[i], it, ...buildItem(it) });
+  const now = new Set(S.rows), gone = [...before].filter((r) => !now.has(r));
+  for (const r of gone) r.el.remove();
+  let next = host.firstElementChild;
+  for (const { el } of S.rows) {
+    if (el === next) next = next.nextElementSibling;
+    else moveInto(host, el, next);
+  }
+  return { fresh: S.rows.filter((r) => !before.has(r)), known: new Set(gone.map((r) => r.it.msg).filter(Boolean)) };
+}
+
 function paintItems() {
   paintBuildPin();
   const items = S.st.items, keys = items.map(itemKey), firstPaint = !S.rows.length;
-  const from = firstChange(S.rows.map((r) => r.key), keys);
-  if (from < S.rows.length || from < keys.length) {
+  if (keys.length !== S.rows.length || keys.some((key, i) => key !== S.rows[i].key)) {
     $('#chat').classList.toggle('jump', firstPaint);
-    const known = new Set(S.rows.splice(from).map((r) => { r.el.remove(); return r.it.msg || r.stepsRow?.id; }).filter(Boolean));
-    const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
-    $('#items').append(...fresh.map((r) => r.el));
+    const { fresh, known } = placeRows(items, keys);
     for (const r of fresh) {
       if (r.it.msg) r.el.dataset.msg = r.it.msg;
-      if (known.has(r.it.msg || r.stepsRow?.id)) r.el.style.animation = 'none';
+      if (known.has(r.it.msg)) r.el.style.animation = 'none';
       const box = r.it.picture && r.el.querySelector('.note-picture');
       if (box) Viz.draw(box, r.it.picture);
       if (r.head) Figure.drawAll(r.el);
     }
-    S.rows.push(...fresh);
     newMessages(fresh.filter((r) => !known.has(r.it.msg) && (!firstPaint || Rest.missed(r.key))).map((r) => r.it));
-    if (firstPaint || S.stick) toBottom();
+    if (firstPaint) toBottom();
+    else if (S.stick) followChat();
     if (firstPaint) Rest.painted();
     else paintNewHint(true);
   }
@@ -588,6 +603,8 @@ function paintItems() {
     : r.what && (r.what.textContent = reportSaid(items[i]))));
   for (const r of S.rows) r.el.classList.toggle('chat-other', !S.chatWith || chatOf(r.it) !== S.chatWith);
   $('#chat-empty').hidden = !!S.chatWith;
+  if (S.paintedChat && S.paintedChat !== S.chatWith) toBottom();
+  S.paintedChat = S.chatWith;
   paintUnanswered();
   openReports(firstPaint);
   openShownFiles();
@@ -620,6 +637,12 @@ function toBottom() {
   S.stick = true;
   chat.scrollTop = chat.scrollHeight;
   paintNewHint(false);
+}
+const selectingInChat = () => { const s = getSelection(); return !s.isCollapsed && $('#chat').contains(s.anchorNode); };
+function followChat() {
+  if (!selectingInChat()) return toBottom();
+  S.stick = atBottom($('#chat'));
+  return paintNewHint(false);
 }
 function paintNewHint(came) {
   const b = $('#new-hint');
@@ -1322,7 +1345,7 @@ function wire() {
     lastTop = chat.scrollTop;
     paintNewHint(false);
   });
-  const pin = new ResizeObserver(() => chatShown() && (S.stick || atBottom($('#chat'))) && toBottom());
+  const pin = new ResizeObserver(() => chatShown() && (S.stick || atBottom($('#chat'))) && followChat());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
@@ -1399,7 +1422,7 @@ async function start() {
   api.onSaid(drawSaid);
   api.onTasksChanged(() => refreshTasks());
   api.onTerminalsChanged((t) => {
-    if (t.status === 'working') forgetAsk(t.name.slice(S.info.issue.length + 1));
+    if (t.status === 'working') forgetStop(t.name.slice(S.info.issue.length + 1));
     S.router.mark(Refresh.forTerminal(t, S.info.issue));
   });
   await refreshState();

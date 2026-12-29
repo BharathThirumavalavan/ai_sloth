@@ -267,10 +267,11 @@ SEARCHES, LOOKUPS = FT.Newest(), FT.Newest()
 
 
 def search(issue: str, g: str | Path, query: str, regex: bool = False, case: bool = False, word: bool = False, include: str = "",
-           exclude: str = "", limit: int = 2000, names: bool = False) -> dict:
-    over = SEARCHES.start()
+           exclude: str = "", limit: int = 2000, names: bool = False, skip: int = 0, seconds: float | None = None,
+           turn: int | None = None) -> dict:
+    over = SEARCHES.start(turn)
     return in_folder(g, lambda folder, wanted: FT.search(folder, wanted, bool(regex), bool(case), bool(word), include, exclude,
-                                                         max(1, min(int(limit), 10000)), bool(names), over), query)
+                                                         max(1, min(int(limit), 10000)), bool(names), over, int(skip), seconds), query)
 
 
 def places_search(issue: str, g: str | Path, query: str, places: list[str], regex: bool = False, case: bool = False, word: bool = False) -> dict:

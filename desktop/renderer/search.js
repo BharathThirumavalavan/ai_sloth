@@ -1,7 +1,7 @@
 'use strict';
 
 const SR = { q: '', rep: '', case: false, word: false, regex: false, names: false, include: '', exclude: '', replacing: false, at: null, res: null, folded: {}, gone: new Set(),
-  timer: 0, asked: 0, editors: new Set(), places: new Set(['editor']), found: [] };
+  timer: 0, asked: Date.now(), editors: new Set(), places: new Set(['editor']), found: [] };
 
 const allowReplace = () => SR.field.canReplace(!SR.names && SR.places.has('editor'));
 const namesChip = (run) => M3.tooltip(withId(M3.filterChip({ label: 'Filter files', size: 'medium', onChange: (on) => {
@@ -85,18 +85,33 @@ function focusSearch() {
   q.select();
 }
 
+const FIRST_CHUNK_S = 0.2, MOST_HITS = 2000;
+async function searchFiles(asked, wanted) {
+  const all = { results: [], count: 0, names: wanted.names };
+  for (let skip = 0, seconds = FIRST_CHUNK_S; skip !== undefined; seconds *= 2) {
+    const r = await api.call('search', { ...wanted, limit: MOST_HITS - all.count, skip, seconds, turn: asked });
+    if (asked !== SR.asked) return;
+    SR.res = { ...all, ...r, results: all.results.concat(r.results || []), count: all.count + (r.count || 0) };
+    Object.assign(all, { results: SR.res.results, count: SR.res.count });
+    skip = r.next;
+    if (skip !== undefined && r.count) paintResults();
+  }
+}
+
 async function runSearch() {
   const asked = ++SR.asked;
   if (!SR.q) { SR.res = null; SR.found = []; return paintResults(); }
   $('#search-panel .sr-said').textContent = '';
   $('#search-panel .sr-open').hidden = true;
   const { names } = SR, wanted = { query: SR.q, regex: SR.regex, case: SR.case, word: SR.word }, places = [...SR.places].filter((p) => p !== 'editor');
-  const answer = Promise.all([SR.places.has('editor') ? api.call('search', { ...wanted, include: SR.include, exclude: SR.exclude, names }) : { results: [] },
-    places.length ? api.call('places_search', { ...wanted, places }) : { found: [] }]);
+  SR.res = { results: [], names };
+  SR.found = [];
+  const answer = Promise.all([SR.places.has('editor') && searchFiles(asked, { ...wanted, include: SR.include, exclude: SR.exclude, names }),
+    places.length ? api.call('places_search', { ...wanted, places }) : {}]);
   SR.field.busyWhile(Promise.all([answer, new Promise((done) => setTimeout(done, 400))]));
-  const [r, more] = await answer;
+  const [, more] = await answer;
   if (asked !== SR.asked) return null;
-  SR.res = { ...r, error: r.error || more.error, names };
+  SR.res.error ||= more.error;
   SR.found = (more.found || []).filter((f) => f.count);
   return paintResults();
 }

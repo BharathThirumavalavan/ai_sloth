@@ -448,8 +448,8 @@ button.row:hover { background: var(--ask); }
 .ft-icon { width: 16px; height: 16px; flex-shrink: 0; }
 .fv-head > .ft-icon { align-self: center; }
 
-.msg-time { display: none; }
-.item.show-time .msg-time { display: inline; }
+.msg-time { visibility: hidden; }
+.item.show-time .msg-time { visibility: visible; }
 .item.lit:not(.you, .card-row) { --lit: color-mix(in srgb, currentColor 10%, transparent); background: var(--lit); box-shadow: 0 0 0 8px var(--lit); border-radius: var(--radius-small);
   animation: item-in .22s var(--ease), lit-row .6s 1.2s var(--ease-effects-fast) forwards; }
 .item.you.lit .bubble, .item.card-row.lit, .answer > [data-q].lit { position: relative; }
@@ -458,7 +458,8 @@ button.row:hover { background: var(--ask); }
 @keyframes lit-row { to { background: transparent; box-shadow: 0 0 0 8px transparent; } }
 @keyframes lit-layer { to { opacity: 0; } }
 #chat { gap: 8px; }
-.item.you.show-time[data-time]::after { content: attr(data-time); align-self: flex-end; font-size: var(--fs-caps); color: var(--dim); }
+.item.you[data-time] { position: relative; padding-bottom: 20px; margin-bottom: -20px; }
+.item.you.show-time[data-time]::after { content: attr(data-time); position: absolute; right: 0; bottom: 0; font-size: var(--fs-caps); line-height: 18px; color: var(--dim); }
 #profile, #profile-edit {
   --color-primary: var(--color-user-primary);
   --color-on-primary: var(--color-on-user-primary);

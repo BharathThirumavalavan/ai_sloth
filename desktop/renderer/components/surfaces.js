@@ -91,9 +91,11 @@
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
   }
 
-  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth.svg' } = {}) {
-    const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' });
-    return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' }, logo, title);
+  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth.svg', onClick } = {}) {
+    const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' }), look = 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface';
+    if (!onClick) return h('span', { class: look }, logo, title);
+    return h('button', { type: 'button', 'aria-haspopup': 'menu', onclick: (e) => onClick(e.currentTarget),
+      class: `state-layer m-0 h-7 shrink-0 cursor-pointer select-none rounded-full border-0 bg-transparent pl-2 pr-1 ${look}` }, logo, h('span', { text: title }), icon('arrow_drop_down', { size: 20 }));
   }
 
   const CARD = {
