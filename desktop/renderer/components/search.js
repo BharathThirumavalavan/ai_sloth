@@ -66,36 +66,45 @@
     };
   }
 
-  function searchField({ placeholder = 'Search', label = placeholder, value = '', icon: glyph = 'search', mono = false, small = false, floating = false, toggles = false,
+  const quiet = (more) => iconButton({ variant: 'quiet', ...more });
+  const keyed = (letter, b) => { b.dataset.key = letter; return b; };
+  const toggleKeys = (options, report) => TOGGLES.map(([key, name, words, letter]) => keyed(letter, quiet({ icon: name, label: words, toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } })));
+  function onFindKeys(el, buttons, onClose) {
+    el.addEventListener('keydown', (e) => {
+      const b = e.altKey && buttons.find((k) => k?.dataset.key === e.key.toLowerCase());
+      if (b) { e.preventDefault(); b.click(); }
+      if (e.key === 'Escape' && onClose) { e.preventDefault(); e.stopPropagation(); onClose(true); }
+    });
+  }
+
+  function addTools(row, { clear, keys, stepping, selection, swap, fold, onClose }) {
+    const tools = [...keys, stepping?.count, ...stepping?.steps || [], selection, swap?.toggle].filter(Boolean);
+    if (fold) row.className += ` ${fold.row}`;
+    row.append(...[clear, tools.length > 0 && h('span', { class: `flex shrink-0 items-center gap-0.5 ${fold?.tools || ''}` }, tools), onClose && quiet({ icon: 'close', label: 'Close (Esc)', onClick: () => onClose() })].filter(Boolean));
+  }
+
+  function searchField({ placeholder = 'Search', label = placeholder, value = '', icon: glyph = 'search', mono, small, floating, toggles,
     onChange, onStep, onSelection, onClose, replace, ...on } = {}) {
-    const find = textRow({ glyph, placeholder, label, mono, small, floating }), { input, row, lead } = find;
-    const options = Object.fromEntries(TOGGLES.map(([key]) => [key, !!on[key]])), quiet = (more) => iconButton({ variant: 'quiet', ...more });
-    const keyed = (letter, b) => { b.dataset.key = letter; return b; };
-    const keys = toggles ? TOGGLES.map(([key, name, words, letter]) => keyed(letter, quiet({ icon: name, label: words, toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } }))) : [];
+    const { input, row, lead } = textRow({ glyph, placeholder, label, mono, small, floating });
+    const options = Object.fromEntries(TOGGLES.map(([key]) => [key, !!on[key]])), report = () => onChange?.({ text: input.value, ...options });
+    const keys = toggles ? toggleKeys(options, report) : [];
     const clear = quiet({ icon: 'close_small', label: 'Clear', onClick: () => { input.value = ''; input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); } });
     const stepping = onStep && stepParts(input, quiet, onStep), second = replace && replaceRow({ ...replace, floating });
     const selection = onSelection && keyed('l', quiet({ icon: 'format_align_left', label: 'Find only in the selected lines (Alt+L)', toggle: true, onClick: () => onSelection() }));
     const swap = replace && replaceToggle(row, second, quiet, replace.onOpen), fold = FOLDS[onStep ? 'steps' : replace && 'replace'];
-    const tools = [...keys, stepping?.count, ...stepping?.steps || [], selection, swap?.toggle].filter(Boolean);
-    if (fold) row.className += ` ${fold.row}`;
-    row.append(...[clear, tools.length > 0 && h('span', { class: `flex shrink-0 items-center gap-0.5 ${fold?.tools || ''}` }, tools), onClose && quiet({ icon: 'close', label: 'Close (Esc)', onClick: () => onClose() })].filter(Boolean));
+    addTools(row, { clear, keys, stepping, selection, swap, fold, onClose });
 
-    const report = () => onChange?.({ text: input.value, ...options });
     const paint = () => { clear.hidden = !input.value; lead.classList.toggle('text-primary', !!input.value); lead.classList.toggle('text-on-surface-variant', !input.value); };
     const el = h('div', { role: glyph === 'search' ? 'search' : null, class: `flex min-w-0 shrink-0 flex-col gap-0.5 ${fold ? '@container' : ''}` }, row, second?.row);
     input.addEventListener('input', () => { paint(); report(); });
-    el.addEventListener('keydown', (e) => {
-      const b = e.altKey && [...keys, selection].find((k) => k?.dataset.key === e.key.toLowerCase());
-      if (b) { e.preventDefault(); b.click(); }
-      if (e.key === 'Escape' && onClose) { e.preventDefault(); e.stopPropagation(); onClose(true); }
-    });
+    onFindKeys(el, [...keys, selection], onClose);
     input.value = value;
     paint();
     return Object.assign(el, { input, replacing: second?.input, openReplace: swap?.open, found: stepping && showsFound({ row, input, ...stepping }, second), busyWhile: showsBusy(lead),
       set({ text = input.value, selected, ...more }) {
         if (text !== input.value) input.value = text;
         selection?.set({ selected });
-        TOGGLES.forEach(([key], i) => { if (more[key] != null) { options[key] = more[key]; keys[i]?.set({ selected: more[key] }); } });
+        TOGGLES.forEach(([key], i) => { if ((more[key] ?? null) !== null) { options[key] = more[key]; keys[i]?.set({ selected: more[key] }); } });
         paint();
       },
       canReplace(can) { swap.toggle.hidden = !can; if (!can) swap.open(false); } });

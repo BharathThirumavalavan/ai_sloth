@@ -71,7 +71,7 @@ const SETUP_PICKS = {
   setup_export: async (win) => (await dialog.showSaveDialog(win, { title: 'Save the setup', defaultPath: 'ai_sloth-setup.zip', filters: SETUP_FILTERS })).filePath,
 };
 const setupFile = (win, cmd) => process.env.AI_SLOTH_PICK || SETUP_PICKS[cmd](win);
-const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'send_again', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'file_commits', 'file_last_changes', 'definitions_find', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'mode_get', 'mode_set', 'yaana_get', 'yaana_set', 'yaana_open', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
+const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'send_again', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'file_commits', 'file_last_changes', 'definitions_find', 'doc_read', 'search', 'places_search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'mode_get', 'mode_set', 'yaana_get', 'yaana_set', 'yaana_open', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
 const READS = new Set(['state', 'team', 'peek', 'tasks', 'comments_list', 'taskdocs_list']), READ_MS = 30000;
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -553,73 +553,7 @@ function entry(ctx, file) {
 }
 
 const CHECK_MAX = 1024 * 1024;
-const CHECK_PY = `import json, sys
-src = sys.stdin.buffer.read().decode("utf-8", "replace")
-if sys.argv[1] == "python":
-    import ast
-    try:
-        ast.parse(src)
-    except SyntaxError as e:
-        print(json.dumps([e.lineno, e.offset, e.end_lineno, e.end_offset, e.msg]))
-else:
-    try:
-        import yaml
-    except ImportError:
-        sys.exit(3)
-    try:
-        for _ in yaml.compose_all(src, Loader=yaml.SafeLoader):
-            pass
-    except yaml.MarkedYAMLError as e:
-        m = e.problem_mark or e.context_mark
-        print(json.dumps([m.line + 1 if m else 1, m.column + 1 if m else 1, None, None, e.problem or e.context]))
-`;
-function piped(file, args, text, env) {
-  return new Promise((resolve) => {
-    const p = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...systems.systemVars(), ...env }, cwd: os.tmpdir() }), out = [], err = [];
-    const stop = setTimeout(() => p.kill('SIGKILL'), 2000);
-    p.stdout.on('data', (d) => out.push(d));
-    p.stderr.on('data', (d) => err.push(d));
-    p.on('error', () => { clearTimeout(stop); resolve(null); });
-    p.on('close', (code, signal) => { clearTimeout(stop); resolve(signal ? null : { code, out: Buffer.concat(out).toString(), err: Buffer.concat(err).toString() }); });
-    p.stdin.on('error', () => {});
-    p.stdin.end(text);
-  });
-}
-async function pyCheck(kind, text, source) {
-  const r = await piped(PYTHON, ['-I', '-c', CHECK_PY, kind], text, { PATH: process.env.PATH });
-  if (r?.code === 3) return { markers: [], skipped: 'YAML is not checked: the app\'s python has no PyYAML.' };
-  try {
-    const [line, col, endLine, endCol, message] = JSON.parse(r.out);
-    return { markers: [{ line, col, endLine, endCol, message, source }] };
-  } catch { return { markers: [] }; }
-}
-function v8Error(err) {
-  const at = /^\[stdin\]:(\d+)\n.*\n( *)(\^*)/m.exec(err), said = /^SyntaxError: (.*)$/m.exec(err);
-  return at && said && { line: +at[1], col: at[2].length + 1, endLine: +at[1], endCol: at[3] ? at[2].length + 1 + at[3].length : null, message: said[1], source: 'javascript' };
-}
-const CHECKS = {
-  python: (text) => pyCheck('python', text, 'python'),
-  yaml: (text) => pyCheck('yaml', text, 'yaml'),
-  shell: async (text) => {
-    const bash = systems.bashProgram();
-    if (!bash) return { markers: [], skipped: 'Shell files are not checked: Git for Windows is not installed.' };
-    const r = await piped(bash, ['--norc', '--noprofile', '-n'], text, { PATH: process.env.PATH, LC_ALL: 'C' });
-    const m = /^(?:\S.*?)?bash(?:\.exe)?: line (\d+): (.*)$/m.exec(r?.err || '');
-    if (!m) return { markers: [] };
-    const opened = / command on line (\d+)$/.exec(m[2]);
-    return { markers: [{ line: +(opened?.[1] || m[1]), message: m[2], source: 'bash -n' }] };
-  },
-  javascript: async (text) => {
-    const errs = [];
-    for (const type of ['module', 'commonjs']) {
-      const r = await piped(process.execPath, ['--check', `--input-type=${type}`], text, { ELECTRON_RUN_AS_NODE: '1' });
-      if (!r || r.code === 0) return { markers: [] };
-      errs.push(v8Error(WINDOWS ? r.err.replaceAll('\r\n', '\n') : r.err));
-    }
-    const far = errs.filter(Boolean).sort((a, b) => b.line - a.line || b.col - a.col)[0];
-    return { markers: far ? [far] : [] };
-  },
-};
+const CHECKS = require('./code_checks')(PYTHON);
 
 let serial = 0;
 function target(ctx, name) {
@@ -800,6 +734,10 @@ function handlers() {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue), was = ctx.folder;
     return f ? { ok: switchTo(ctx, f), reloads: ctx.folder !== was } : { ok: false, status: 'There is no such task.' };
   });
+  handle('tasks:window', (e, issue) => {
+    const f = taskFolder(ctxOf(e), issue);
+    return f ? { ok: !!openGroup(f) } : { ok: false, status: 'There is no such task.' };
+  });
   handle('tasks:show', (e, issue, on) => {
     const f = taskFolder(ctxOf(e), issue);
     if (f) setShown(f, !!on);
@@ -813,7 +751,7 @@ function handlers() {
   handle('folders:recent', () => recent.list().map(slashes));
   handle('folders:forget', (_e, folder) => recent.forget(path.resolve(String(folder))));
   handle('folders:open', (e, folder) => changeFolder(ctxOf(e), path.resolve(String(folder))));
-  handle('tasks:new', async (e, folder, name, preset, parked) => {
+  handle('tasks:new', async (e, folder, name, preset, { parked, ownWindow } = {}) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
     name = String(name || '').trim();
@@ -826,7 +764,7 @@ function handlers() {
     const made = fs.readdirSync(rootOf(ctx)).filter((n) => !before.has(n)).map((n) => taskFolder(ctx, n)).find(Boolean);
     if (!made) return { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
     if (parked) await ctx.bridge.call('parked_decide', { n: parked.n, text: parked.text, how: 'task' });
-    return { ok: switchTo(ctx, made) };
+    return { ok: ownWindow ? !!openGroup(made) : switchTo(ctx, made) };
   });
   for (const [what, done] of [['stop', 'Stopped. Everything is kept; resume brings it back.'], ['resume', 'Resumed, with its history.']]) {
     handle(`tasks:${what}`, async (e, issue) => {

@@ -31,8 +31,16 @@ def block_kind(line: str) -> str:
 
 
 def blocks(text: str) -> str:
-    kind, out = block_kind, []
-    for line in filter(str.strip, text.splitlines()):
+    kind, out, in_code = block_kind, [], False
+    for line in text.splitlines():
+        fence = line.lstrip().startswith("```")
+        if in_code:
+            in_code = not fence
+            out.append(line)
+            continue
+        if not line.strip():
+            continue
+        in_code = fence
         if out and not (kind(line) in ("-", "1", "|") and kind(line) == kind(out[-1])):
             out.append("")
         out.append(line)

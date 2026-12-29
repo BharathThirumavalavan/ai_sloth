@@ -73,7 +73,7 @@ module.exports = (step, T) => {
       await shot('w89-needs-you');
     } finally {
       T.states({ [T.SESSION]: 'idle' });
-      if (kept == null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, kept);
+      if (kept === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, kept);
       fs.rmSync(output, { force: true });
       await T.js(`await setPane(false); return closeTab(${JSON.stringify(`doc:${output}`)})`);
     }
@@ -170,7 +170,7 @@ module.exports = (step, T) => {
     } finally {
       await T.js('return setPane(false)');
       if (decision) py(`c = db.task_db(g)\nc.execute("DELETE FROM decisions WHERE id = '${decision}'")\nc.commit()`);
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       await T.js('return readTeam()');
     }
   });

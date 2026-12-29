@@ -69,7 +69,8 @@ for a yes is refused.
   `--replaces c<n>` for a changed card). One exact action per card; a push always has its own card.
 - A pull request is never opened or changed without a card. After the push is done, write a pull-request card (the
   pushed branch into the base branch, with the exact title and description); to change an open pull request's title
-  or description, a pull-request-edit card. `group.sh do` opens or changes it, as the user's own GitHub account.
+  or description, a pull-request-edit card. `group.sh do` opens or changes it, as the user's own GitHub account: with
+  their saved GITHUB_TOKEN, or else through the `gh` they are signed in to, so never ask for a token when `gh` works.
 - The user's answer arrives as "[from the user, card c<n> version <v> (<kind>)] Approve", "... Change: <their
   words>" or "... Reject: <their words>".
   - Approve: run `{helper} do {issue} c<n>`, typed exactly so, as a command of its own. It makes the

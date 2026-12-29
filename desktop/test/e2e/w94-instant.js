@@ -62,7 +62,8 @@ module.exports = (step, T) => {
     held.answers = { helper_new: { ok: true, name: 'chat1' } };
     const bridge = heldBridge(T, held);
     try {
-      await T.sleep(1000); // a read of the sessions already on its way would drop the made-up chat
+      // A read of the sessions already on its way would drop the made-up chat.
+      await T.sleep(1000);
       await T.js(`const chats = S.team.chats; if (chats.length < 2) S.team = { ...S.team, chats: [...chats, { ...chats[0], name: 'chat2', label: 'Review' }] }; paintChats(); return 1`);
       const words = await T.js(`window.__start = startChat('Plan', { model: 'opus', type: 'plan' }); return [${VEIL}?.textContent, document.querySelector('#grp-chats [data-opening]')?.textContent]`);
       assert.deepEqual(words, ['Opening Plan, a new Claude session…', 'Opening Plan…']);

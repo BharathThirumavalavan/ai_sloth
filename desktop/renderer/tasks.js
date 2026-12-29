@@ -27,7 +27,7 @@ function announceTasks(now) {
 
 function paintTasks() {
   const listed = S.tasks.filter((t) => t.shown);
-  keyed($('#grp-tasks'), listed.map((t) => [t.issue, taskName(t), t.state, t.waiting, t.current]), () => listed.map((t) => {
+  keyed($('#grp-tasks'), listed.map((t) => [t.issue, taskName(t), taskLook(t), t.current]), () => listed.map((t) => {
     const [mark, word, cls] = taskState(t);
     return M3.pressMorph(h('button', { class: `${QUICK_ROW} task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [taskName(t), t.cwd].filter(Boolean).join('\n') },
       h('span', { class: `dot-only ${cls}`, text: mark, title: word, 'aria-label': word }), h('span', { class: 'task-id min-w-0 flex-1 truncate text-label-large-emphasized', text: taskName(t) }),
@@ -58,7 +58,7 @@ function taskMenu(t) {
     'divider', t.current ? { icon: 'delete', label: 'Remove task: open another task first', disabled: true } : item('remove', 'delete', 'Remove task…')];
 }
 
-const NEW = { folder: null, parked: null };
+const NEW = { folder: null, parked: null, ownWindow: false };
 const newSaid = (text, cls = '') => { const el = $('#new-task-said'); if (el) { el.className = `text-body-medium ${cls}`; el.replaceChildren(text); } };
 
 function paintNewTask(host) {
@@ -77,7 +77,7 @@ function paintNewTask(host) {
   });
   host.replaceChildren(taskPage(
     h('div', {}, withId(M3.button({ label: 'Tasks', icon: 'arrow_back', variant: 'text', onClick: () => Board.toggle(true) }), 'new-task-back')),
-    h('h1', { class: 'm-0 text-headline-small text-on-surface', text: 'New task' }),
+    h('h1', { class: 'm-0 text-headline-small text-on-surface', text: NEW.ownWindow ? 'New task in a new window' : 'New task' }),
     h('div', { class: 'flex max-w-3xl flex-col gap-3' }, label('1. Where is the code?'),
       h('div', { class: 'flex items-center gap-3' }, withId(folder, null, { class: 'flex-1' }),
         withId(M3.button({ label: 'Choose folder…', icon: 'folder_open', variant: 'outlined', onClick: async () => { const f = await api.tasks.pick(); if (f) pick(f); } }), 'task-pick')),
@@ -85,8 +85,8 @@ function paintNewTask(host) {
     h('div', { class: 'flex max-w-3xl items-end gap-4' },
       h('div', { class: 'flex flex-1 flex-col gap-2' }, label('2. Name', NEW.parked ? '(from the parked list)' : '(optional)'), name),
       h('div', { class: 'flex w-64 flex-col gap-2' }, label('Setup'), h('span', { id: 'task-preset', 'aria-label': 'Preset the new task starts with' }))),
-    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Start task', icon: 'play_arrow', onClick: () => startTask() }), 'task-start'),
-      withId(M3.button({ label: 'Cancel', variant: 'text', onClick: () => { const g = Layout.groupOf(S.layout, 'newtask'); if (g) Tabs.close('newtask', g.id); } }), 'new-task-cancel')),
+    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: NEW.ownWindow ? 'Start in a new window' : 'Start task', icon: 'play_arrow', onClick: () => startTask() }), 'task-start'),
+      withId(M3.button({ label: 'Cancel', variant: 'text', onClick: closeNewTask }), 'new-task-cancel')),
     h('div', { id: 'new-task-said', role: 'status', class: 'text-body-medium' })));
   Settings.presetChoices($('#task-preset'));
 }
@@ -102,15 +102,47 @@ async function startTask(anyway = false) {
         withId(M3.button({ label: 'Start without them', onClick: () => startTask(true) }), null, { 'data-start': 'anyway' }))));
   }
   newSaid('Starting the sessions there… this takes a few seconds.');
-  const r = await api.tasks.new(NEW.folder, $('#task-name').value, preset, NEW.parked);
-  return r.ok ? null : newSaid(r.status || 'Not started.', 'text-error');
+  const r = await api.tasks.new(NEW.folder, $('#task-name').value, preset, { parked: NEW.parked, ownWindow: NEW.ownWindow });
+  if (!r.ok) return newSaid(r.status || 'Not started.', 'text-error');
+  return NEW.ownWindow ? closeNewTask() : null;
 }
 
-function openTaskForm(parked) {
-  Object.assign(NEW, { folder: null, parked });
+const closeNewTask = () => { const g = Layout.groupOf(S.layout, 'newtask'); if (g) Tabs.close('newtask', g.id); };
+function openTaskForm(parked, ownWindow = false) {
+  Object.assign(NEW, { folder: null, parked, ownWindow });
   Tabs.open({ kind: 'newtask', key: 'newtask' });
+  Tabs.repaint('newtask');
 }
 const openNewTask = () => openTaskForm(null);
+const openTaskWindow = (issue) => api.tasks.window(issue).then((r) => { if (!r.ok) say(r); });
+const inNewWindow = (issue) => !taskOf(issue)?.current && { label: 'Open in new window', icon: 'select_window', onClick: () => openTaskWindow(issue) };
+
+function pickTaskIn(folder, list) {
+  const row = (t) => ({ id: t.issue, label: taskName(t), words: taskName(t), icon: 'view_kanban', run: () => (t.current ? null : switchTask(t.issue)),
+    trailing: t.current && h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Open here' }) });
+  Palette.pick({ id: 'folder-tasks', label: `Tasks in ${folder}`, fieldLabel: 'Search the tasks of this folder', view: (text) => (
+    { placeholder: 'Which task?', query: text.trim(), rows: list.map(row), listLabel: `Tasks in ${Files.shortPath(folder, S.info.home)}`, quiet: 'No task matches.' }) });
+}
+async function openFolderTask(folder) {
+  if (!folder) return null;
+  const there = S.tasks.filter((t) => t.cwd === folder);
+  if (there.length > 1) return pickTaskIn(folder, there);
+  if (there[0]?.current) return status('This task already works in that folder. New task… starts another one there.');
+  if (there.length) return switchTask(there[0].issue);
+  if (!await Docs.leaveOk()) return null;
+  const r = await M3.loadingOver($('#groups'), api.tasks.new(folder, '', null), `Opening ${Files.shortPath(folder, S.info.home)}…`);
+  return r.ok ? null : say(r);
+}
+async function appMenu(anchor) {
+  const recent = (await api.folders.recent()).filter((f) => f !== S.st.cwd).slice(0, 4);
+  M3.menu({ label: S.info?.app || 'ai_sloth', items: [
+    { label: 'New task…', icon: 'add', onClick: openNewTask },
+    { label: 'New task in new window…', icon: 'select_window', onClick: () => openTaskForm(null, true) },
+    'divider',
+    { label: 'Open folder…', icon: 'folder_open', onClick: () => api.tasks.pick().then(openFolderTask) },
+    ...(recent.length ? [{ heading: 'Recent folders' }, ...recent.map((f) => ({ label: f.split('/').at(-1), icon: 'folder', detail: Files.shortPath(f, S.info.home), onClick: () => openFolderTask(f) }))] : []),
+  ] }).open(anchor);
+}
 
 const taskOf = (issue) => S.tasks.find((t) => t.issue === issue);
 const issueName = (issue) => (taskOf(issue) ? taskName(taskOf(issue)) : issue);

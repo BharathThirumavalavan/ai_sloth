@@ -204,7 +204,7 @@ def delete_task(words: list[str]) -> None:
         print("nothing deleted")
         return
     group_command("stop", group.name, output=subprocess.DEVNULL, errors=subprocess.DEVNULL)
-    for terminal in [*(f"{group.name}-{name}" for name in sessions_of(group)), *plain_terminals(group)]:
+    for terminal in [*(f"{group.name}-{name}" for name in record(group).get("agents") or {}), *plain_terminals(group)]:
         tell_terminal("rm", terminal)
     if group.parent != SPACES or group.name == "..":
         die(f"refusing to delete {group}: not under {SPACES}")

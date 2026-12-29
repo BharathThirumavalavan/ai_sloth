@@ -199,7 +199,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s name are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
-  assert.equal(await text('#brand'), title, 'the icon, then the app\'s name');
+  assert.equal(await text('#brand img + span'), title, 'the icon, then the app\'s name');
   await until('something waits', `waitingItems().length > 0`).catch(() => {});
   assert.deepEqual(await js(`return waitingItems().map((w) => w.key)`), ['Q2'], 'the session\'s question waits');
   assert.deepEqual(await js(`return [document.querySelector('#step-chip'), document.querySelector('#statusbar [data-item="folder"], #folder')?.textContent]`), [null, 'work'], 'no step chip in the status bar: the folder leads it');
@@ -946,13 +946,13 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   await until('Enter folds the card', `[...document.querySelectorAll('#items .card-row .ap-details')].at(-1).hidden`);
 });
 
-step('what leaves this machine asks once more before it is approved, and a card\'s text is shown as text', async () => {
+step('one click approves a card that leaves this machine, and a card\'s text is shown as text', async () => {
   const before = fx.rows('card-answers.jsonl').length;
   const markup = '<img src=x onerror=alert(1)> Name the booked technician', origin = path.join(fx.root, 'origin.git'), git = (...a) => execFileSync('git', ['-C', fx.repo, ...a]);
   execFileSync('git', ['init', '-q', '--bare', origin]);
   git('remote', 'add', 'origin', origin);
   git('push', '-q', 'origin', 'HEAD:refs/heads/fix-names');
-  newCard({ type: 'approval', kind: 'pull-request', title: 'Open the pull request for the reminders', why: 'The work is checked and pushed', scope: 'main issue',
+  const made = newCard({ type: 'approval', kind: 'pull-request', title: 'Open the pull request for the reminders', why: 'The work is checked and pushed', scope: 'main issue',
     what_will_happen: ['Open the pull request below on GitHub'], what_else_changes: [],
     exact: { repo: fx.repo, base: 'main', head: 'fix-names', title: markup, body: 'Reminders name the booked technician.' } });
   git('remote', 'remove', 'origin');
@@ -960,24 +960,20 @@ step('what leaves this machine asks once more before it is approved, and a card\
   await until('the card', `document.querySelector('#card .title')?.textContent === 'Open the pull request for the reminders'`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#card pre')].map((x) => x.textContent)`), [markup, 'Reminders name the booked technician.']);
   assert.equal(await js(`return document.querySelectorAll('#card img, #card script').length`), 0, 'markup in a card is never built into the page');
-  await sleep(SETTLE);
-  await click('#card [data-step="approve"]');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-exact .kv')].map((x) => x.textContent)`),
     [`Repository${fx.repo}`, 'From the branchfix-names', 'Into the branchmain']);
   const PR = { repo: '/w/api', base: 'main', head: 'fix-names', title: 'Name the booked technician', body: 'Line one\n\n- a case', draft: true };
   const shown = (kind, e) => `exactBlock({ kind: '${kind}', exact: ${JSON.stringify(e)} }).flat().filter(Boolean).map((x) => x.textContent)`;
-  assert.deepEqual(await js(`return [${shown('pull-request', PR)}, CONFIRM['pull-request'](${JSON.stringify(PR)}), ${shown('pull-request-edit', { repo: PR.repo, number: 188, title: 'T', body: 'B' })}, CONFIRM['pull-request-edit']({ number: 188 })]`), [
+  assert.deepEqual(await js(`return [${shown('pull-request', PR)}, ${shown('pull-request-edit', { repo: PR.repo, number: 188, title: 'T', body: 'B' })}, ${shown('push', { repo: PR.repo, remote: 'origin', branch: 'fix-names', commit: 'abc123' })}]`), [
     ['Repository/w/api', 'From the branchfix-names', 'Into the branchmain', 'Opened asa draft', 'The title, exactly', PR.title, 'The description, exactly', PR.body],
-    'Open this pull request on GitHub, from fix-names into main, as a draft, from your own account?',
     ['Repository/w/api', 'Pull request#188', 'The new title, exactly', 'T', 'The new description, exactly', 'B'],
-    'Replace the title and description of pull request #188 on GitHub with these, from your own account?']);
-  await until('the second look', `document.querySelector('#card .ap-confirm')?.textContent === 'Open this pull request on GitHub, from fix-names into main, from your own account?'`);
-  assert.equal(fx.rows('card-answers.jsonl').length, before, 'nothing is approved by the first click');
-  await shot('15-confirm-step');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])`), [['Back', false], ['Confirm', false]], 'two word buttons: no icon beside a word');
-  await click('#card [data-answer="approve"]');
+    ['Repository/w/api', 'Pushed toorigin / fix-names', 'Commitabc123']]);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])`), [['Reject', false], ['Change', false], ['Approve', false]], 'word buttons: no icon beside a word');
+  await sleep(SETTLE);
+  await click('#card [data-step="approve"]');
   await statusIs('approved', 'Approved: Open the pull request for the reminders.');
-  assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'pull-request', 'approve']);
+  assert.equal(fx.rows('card-answers.jsonl').length, before + 1, 'the one click is the whole answer');
+  assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), [made.id, 'pull-request', 'approve']);
 });
 
 step('a note in the chat is kept as a doc with its pin: listed in Docs, opened, the pin then on', async () => {
@@ -1488,6 +1484,7 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   const toggle = (opt) => click(`#search-panel [data-opt="${opt}"]`);
   const details = `[document.querySelector('#search-panel .sr-inc').getClientRects().length > 0, document.querySelector('#search-panel .sr-exc').getClientRects().length > 0, document.querySelector('#search-panel .sr-more').getAttribute('aria-expanded'), JSON.parse(localStorage.getItem('sloth-prefs')).searchDetails ?? null]`;
   assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind Include or exclude at first');
+  await click('#search-panel [data-fold="filters"] summary');
   await click('#search-panel .sr-more');
   assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], 'Include or exclude shows them, and the window remembers');
   await click('#search-panel .sr-more');
@@ -1624,7 +1621,9 @@ step('a note shows Passed and Failed as status badges, and its screenshot opens 
   await js(`[...document.querySelectorAll('#items .note')].at(-1).scrollIntoView({ block: 'center' })`);
   await shot('passed-failed-badges-and-screenshot');
   await js(`[...document.querySelectorAll('#items .note')].at(-1).querySelector('.thumb').click()`);
-  await until('a click opens it full size in a tab', `document.querySelector('[data-image-tab]')?.naturalWidth > 0 && document.querySelector('[data-image-tab]').getBoundingClientRect().width === document.querySelector('[data-image-tab]').naturalWidth`);
+  await until('a click shows it large over the chat', `document.querySelector('dialog[open] .picture-large')?.naturalWidth > 0`);
+  await js(`document.querySelector('dialog[open] [aria-label="Open in a tab"]').click()`);
+  await until('its tab icon opens it full size in a tab', `document.querySelector('[data-image-tab]')?.naturalWidth > 0 && document.querySelector('[data-image-tab]').getBoundingClientRect().width === document.querySelector('[data-image-tab]').naturalWidth`);
   await shot('screenshot-open-in-a-tab');
   await js(`Tabs.close(document.querySelector('#doc-head [data-key^="image:"]').dataset.key)`);
   await until('the picture tab closed', `!document.querySelector('#doc-head [data-key^="image:"]')`);
@@ -1894,10 +1893,10 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   const pickMenu = (label) => js(`[...${lastMenu}.querySelectorAll('[role=menuitem]')].find((r) => r.textContent.includes(${JSON.stringify(label)})).click(); return 1`);
   await click('#tasks-open');
   await until('the board shows both tasks', `!!${card('sloth-e2e')} && !!${card('sloth-two')}`, 10000);
-  assert.deepEqual(await more('sloth-e2e'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Hide from the side bar', 'Remove task: open another task first', 'Copy task key'], 'the task that is open says why it cannot be removed from here');
+  assert.deepEqual(await more('sloth-e2e'), ['Open its progress', 'Show its sessions', 'Stop this task. Everything is kept', 'Hide from the side bar', 'Remove task: open another task first', 'Copy task key'], 'the task that is open says why it cannot be removed from here');
   key('Escape');
   await menuGone();
-  assert.deepEqual(await more('sloth-two'), ['Open this task', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key'], 'a right click on a card has all its actions');
+  assert.deepEqual(await more('sloth-two'), ['Open this task', 'Open in new window', 'Show its sessions', 'Stop this task. Everything is kept', 'Show in the side bar', 'Remove task…', 'Copy task key'], 'a right click on a card has all its actions');
   await shot('board-card-actions');
   await pickMenu('Stop this task');
   await menuGone();

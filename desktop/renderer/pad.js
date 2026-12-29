@@ -201,12 +201,38 @@ function pageSource(text) {
   const v = cssHex;
   return `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="${new URL('tailwind.css', location.href)}"><style>html{color-scheme:dark}body{margin:0;color:${v('text')};font:500 15px/24px ${getComputedStyle(document.body).fontFamily}}`
     + `h1,h2,h3,h4{font-size:16px;font-weight:700}h1,h2,h3,h4,b,strong,th{color:${v('text')}}a{color:${v('accent-text')}}table{border-collapse:collapse}th,td{border:1px solid ${v('edge')};padding:4px 10px;text-align:left}`
-    + `::highlight(cm-quote){text-decoration:underline 2px ${v('accent-text')};text-underline-offset:3px}.cm-qmark{display:inline-block;margin-left:2px;padding:0 4px;border-radius:4px;background:${v('band')};color:${v('accent-text')};font-size:12px;font-weight:600;line-height:16px;cursor:pointer;user-select:none}.cm-qmark::after{content:attr(data-n)}</style>${text}`;
+    + `::highlight(cm-quote){text-decoration:underline 2px ${v('accent-text')};text-underline-offset:3px}.cm-qmark{display:inline-block;margin-left:2px;padding:0 4px;border-radius:4px;background:${v('band')};color:${v('accent-text')};font-size:12px;font-weight:600;line-height:16px;cursor:pointer;user-select:none}.cm-qmark::after{content:attr(data-n)}`
+    + `::highlight(fv-hit){background-color:${v('color-primary')}4d}::highlight(fv-cur){background-color:${v('color-primary')};color:${v('color-on-primary')}}[data-lit]{background-color:${v('color-primary')}38;box-shadow:-3px 0 0 ${v('color-primary')}}</style>${text}`;
+}
+function findInFrame(frame) {
+  const group = () => G.get(frame.closest('.egroup')?.dataset.group);
+  frame.addEventListener('load', () => {
+    S.finds?.pad.run();
+    group()?.pageFind?.run();
+    frame.contentDocument?.addEventListener('keydown', (e) => {
+      if (commandOf(e)?.[2] !== 'find') return;
+      if (group() && group().id !== S.layout.focus) setLayout({ ...S.layout, focus: group().id });
+      onKey(e);
+    });
+  });
 }
 function htmlFrame(text) {
-  const frame = h('iframe', { class: 'pad-html', sandbox: '', title: 'The guideline as HTML: shown only, nothing in it runs' });
+  const frame = h('iframe', { class: 'pad-html', sandbox: 'allow-same-origin', title: 'The guideline as HTML: shown only, nothing in it runs' });
+  findInFrame(frame);
   frame.srcdoc = pageSource(text);
   return frame;
+}
+function scrollToHash(doc, id) {
+  if (!doc) return;
+  const to = id && (doc.getElementById(id) || doc.getElementsByName(id)[0]);
+  if (to) to.scrollIntoView();
+  else doc.scrollingElement?.scrollTo(0, 0);
+}
+function pickWords(frame, onPick) {
+  const sel = frame.contentDocument.getSelection(), words = String(sel).trim();
+  if (!words || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0).getBoundingClientRect(), f = frame.getBoundingClientRect();
+  return onPick(words, { left: f.left + r.left, top: f.top + r.top, right: f.left + r.right, bottom: f.top + r.bottom, width: r.width, height: r.height });
 }
 function htmlPage(nav, onPick = null) {
   const page = () => nav.pages[nav.at];
@@ -216,13 +242,7 @@ function htmlPage(nav, onPick = null) {
   const ahead = M3.iconButton({ icon: 'arrow_forward', label: 'Forward (alt+right)', onClick: () => step(1) });
   const where = h('span', { class: 'min-w-0 truncate font-mono text-label-medium text-on-surface-variant' });
   const bar = h('div', { class: 'flex shrink-0 items-center gap-1 pb-1', role: 'toolbar', 'aria-label': 'Page history' }, back, ahead, where);
-  const scroll = () => {
-    const doc = frame.contentDocument, id = page().hash;
-    if (!doc) return;
-    const to = id && (doc.getElementById(id) || doc.getElementsByName(id)[0]);
-    if (to) to.scrollIntoView();
-    else doc.scrollingElement?.scrollTo(0, 0);
-  };
+  const scroll = () => scrollToHash(frame.contentDocument, page().hash);
   const show = (was) => {
     bar.hidden = nav.pages.length < 2;
     back.disabled = nav.at === 0;
@@ -252,8 +272,9 @@ function htmlPage(nav, onPick = null) {
     const path = pageAt(page().path.slice(0, Math.max(0, page().path.lastIndexOf('/'))), file);
     if (!/\.html?$/i.test(path)) return openLink(path);
     const r = await nav.read(path);
-    return r?.text != null ? go({ path, text: r.text, hash }) : status(r?.error || `${path} could not be read.`, 'bad');
+    return (r?.text ?? null) !== null ? go({ path, text: r.text, hash }) : status(r?.error || `${path} could not be read.`, 'bad');
   }
+  findInFrame(frame);
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
     scroll();
@@ -266,10 +287,7 @@ function htmlPage(nav, onPick = null) {
     doc.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); } });
     doc.addEventListener('mouseup', (e) => {
       if (e.button === 3 || e.button === 4) return step(e.button === 3 ? -1 : 1);
-      const sel = doc.getSelection(), words = String(sel).trim();
-      if (!onPick || !home() || !words || !sel.rangeCount) return null;
-      const r = sel.getRangeAt(0).getBoundingClientRect(), f = frame.getBoundingClientRect();
-      return onPick(words, { left: f.left + r.left, top: f.top + r.top, right: f.left + r.right, bottom: f.top + r.bottom, width: r.width, height: r.height });
+      return onPick && home() ? pickWords(frame, onPick) : null;
     });
   });
   show();
@@ -357,7 +375,7 @@ Tabs.action({ id: 'note-new-spot', kind: PAD_NEW, place: 'edit',
 const editPad = (id) => openTab({ kind: 'note-edit', key: `note-edit:${id}`, id });
 async function readPadEdit(t) {
   const name = globalName(t.id), r = name ? await api.call('notepad_read', { name }) : { text: S.st?.pad?.find((e) => e.id === t.id)?.text };
-  if (r.text == null) return { r: { error: r.error || 'This is not there any more.' } };
+  if ((r.text ?? null) === null) return { r: { error: r.error || 'This is not there any more.' } };
   return { editable: true, r: { name: padName(t.id), path: name || `${t.id}.md`, text: r.text, size: new Blob([r.text]).size, lines: r.text.split('\n').length, prose: !name?.endsWith('.html') } };
 }
 async function writePad(t, text) {

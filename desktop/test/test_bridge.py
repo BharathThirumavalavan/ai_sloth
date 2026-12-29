@@ -343,6 +343,8 @@ check("only a first line written as a heading (#, or bold as a whole), or a mess
       [False, False, False, False, True, True, True, True])
 check("a numbered list stays one list, so it counts 1, 2, 3 and not 1, 1, 1",
       bridge.chat_line.blocks("Three questions:\n1. One?\n2. Two?\n3) Three?\nThe end."), "Three questions:\n\n1. One?\n2. Two?\n3) Three?\n\nThe end.")
+check("code in a message keeps its lines as written: no blank line added, none taken away",
+      bridge.chat_line.blocks("Run it:\n```js\na;\n  b;\n\n- c\n```\nDone.\nBye."), "Run it:\n\n```js\na;\n  b;\n\n- c\n```\n\nDone.\n\nBye.")
 (D / "calls.jsonl").unlink(missing_ok=True)
 check("answering the asked question names it from its card fields",
       (bridge.answer_question("sloth-q", Q, 3, pick("Emails only"))["ok"], bridge.DB.list_activity(Q)[-1]["what"]),

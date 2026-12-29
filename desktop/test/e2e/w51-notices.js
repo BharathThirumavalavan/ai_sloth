@@ -66,7 +66,7 @@ module.exports = (step, T) => {
       git('checkout', '-qb', 'w51-side'); T.fs.writeFileSync(file, 'side\n'); git('commit', '-qam', 'Side takes its own line');
       git('checkout', '-q', base); T.fs.writeFileSync(file, 'base\n'); git('commit', '-qam', 'base line');
       git('checkout', '-q', 'w51-side');
-      try { git('rebase', base); } catch { /* stops on the conflict */ }
+      assert.throws(() => git('rebase', base), 'the rebase stops on the conflict');
       await T.openTab('scm');
       await T.js('return Scm.refresh()');
       const group = `[...document.querySelectorAll('#grp-changes .scm-part')].map((s) => s.textContent).join('|')`;
@@ -74,7 +74,7 @@ module.exports = (step, T) => {
       assert.deepEqual(await T.js(`return [document.querySelector('#scm-message').value, document.querySelector('#scm-commit-button').getAttribute('aria-label')]`), ['Side takes its own line', 'Continue']);
       await T.shot('w51-rebase');
     } finally {
-      try { git('rebase', '--abort'); } catch { /* none left */ }
+      if (T.fs.existsSync(git('rev-parse', '--path-format=absolute', '--git-path', 'rebase-merge'))) git('rebase', '--abort');
       git('checkout', '-q', base); git('branch', '-D', 'w51-side'); git('reset', '-q', '--hard', 'HEAD~2'); git('stash', 'pop');
       await T.js('return Scm.refresh()');
     }

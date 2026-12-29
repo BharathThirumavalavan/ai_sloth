@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { markdown, inline, ansi, onLight, hm, firstChange, refName } = require('../renderer/md.js');
+const { markdown, inline, ansi, onLight, hm, refName } = require('../renderer/md.js');
 
 test('a link chip to a message, comment, chat or record is named in words, never by its id', () => {
   assert.deepEqual(refName('msg', { mine: true, said: 'can you give me the system architecture of the chief of staff' }),
@@ -30,6 +30,12 @@ test('a status line, a stage strip and a not-checked line each get their own col
     ['span', { class: 'stage done' }, 'Plan'], ['span', { class: 'stage-arrow' }, '→'], ['span', { class: 'stage done' }, 'Build'],
     ['span', { class: 'stage-arrow' }, '→'], ['span', { class: 'stage now' }, 'Test'], ['span', { class: 'stage-arrow' }, '→'], ['span', { class: 'stage later' }, 'Merge']]);
   assert.deepEqual(markdown('Not checked: which reason is the real one.')[0][1], { class: 'unchecked' });
+  for (const line of ['Not done: the Mac build', '**Not tested:** on a phone']) assert.deepEqual(markdown(line)[0][1], { class: 'unchecked' });
+  assert.deepEqual(markdown('Not done yet, still building')[0], ['p', {}, 'Not done yet, still building'], 'Not done without a colon is prose');
+  assert.deepEqual(markdown('Understood: you want the cause only.')[0], ['p', { class: 'state understood' }, ['strong', { class: 'state-label understood' }, 'Understood'], ' ', 'you want the cause only.']);
+  assert.deepEqual(markdown('Now: I\'ll read the list.')[0], ['p', { class: 'state intent' }, ['strong', { class: 'state-label now' }, 'Now'], ' ', 'I\'ll read the list.']);
+  assert.deepEqual(markdown('**Yaana:** I add screenshots.')[0],['p', { class: 'state yaana' }, ['strong', { class: 'state-label yaana' }, 'Yaana'], ' ', 'I add screenshots.']);
+  assert.deepEqual(markdown('Yaana is on')[0], ['p', {}, 'Yaana is on'], 'its name without a colon is prose');
   assert.deepEqual(markdown('Read a → b → c in the logs')[0], ['p', {}, 'Read a → b → c in the logs'], 'arrows with no stage mark are prose');
   assert.deepEqual(markdown('Done and dusted, nothing more')[0], ['p', {}, 'Done and dusted, nothing more'], 'Done without a colon is prose');
 });
@@ -154,13 +160,6 @@ test('a time shows as HH:MM today and with its date on another day', () => {
   assert.equal(hm('not a time', now), 'not a time');
 });
 
-test('only the rows from the first difference on are repainted', () => {
-  assert.equal(firstChange(['a', 'b'], ['a', 'b', 'c']), 2);
-  assert.equal(firstChange(['a', 'c'], ['a', 'b', 'c']), 1);
-  assert.equal(firstChange(['a', 'b'], ['a', 'b']), 2);
-  assert.equal(firstChange(['a', 'b'], []), 0);
-});
-
 const Layout = require('../renderer/layout.js');
 
 const keys = (l, id) => Layout.group(l, id).tabs.map((t) => t.key).join();
@@ -279,7 +278,6 @@ test('a first layout has no chat tab: the window opens it only while a session r
 
 const shape = (l) => [l.groups.map((g) => `${g.id}:${g.tabs.map((t) => t.key + (t.temporary ? '~' : '')).join()}>${g.active}`), l.focus];
 const LINK = { from: 'link' }, SIDE = { from: 'side' }, CTRL = { from: 'link', ctrl: true };
-const kept = (l) => l.groups.reduce((acc, g) => g.tabs.reduce((x, t) => Layout.keepOpen(x, g.id, t.key), acc), l);
 
 test('a temporary tab is a mark on the tab: kept with the swap icon, made temporary again, pinned kept; never the chat or a terminal; a restart keeps it', () => {
   let l = Layout.place(withChat(), f('a'), SIDE);
@@ -580,10 +578,12 @@ test('a change in the group folder reaches the window as one event naming the ch
 
 test('writes that never stop (a dev server log) still reach the window, within the wait', async () => {
   const sent = [], cb = require('../changes.js').gather('/g', (paths) => sent.push(paths), 75);
-  const tick = setInterval(() => cb(null, [{ path: '/g/server.log' }]), 20);
   cb(null, [{ path: '/g/stage.json' }]);
-  await new Promise((r) => setTimeout(r, 400));
-  clearInterval(tick); cb.stop();
+  for (const end = Date.now() + 400; Date.now() < end;) {
+    await new Promise((r) => setTimeout(r, 20));
+    cb(null, [{ path: '/g/server.log' }]);
+  }
+  cb.stop();
   assert.ok(sent.length >= 3, `sent ${sent.length} times in 400 ms of steady writes`);
   assert.ok(sent[0].includes('stage.json'));
 });
@@ -678,6 +678,7 @@ test('a changed path picks its refresh: comments, docs and notes, questions; any
   assert.deepEqual([...Refresh.routesOf(['comments.jsonl'])], ['comments']);
   assert.deepEqual([...Refresh.routesOf(['docs/plan.md', 'notes.jsonl'])], ['taskdocs']);
   assert.deepEqual([...Refresh.routesOf(['permissions/a.json', 'inbox.jsonl', 'permissions'])], ['asking']);
+  assert.deepEqual([...Refresh.routesOf(['steps.jsonl', 'steps-read.json'])], ['steps'], 'a step of a session reads only the chat again');
   assert.deepEqual([...Refresh.routesOf(['progress.jsonl', 'group.json'])], ['group']);
   assert.deepEqual([...Refresh.routesOf(['ai_sloth.db', 'ai_sloth.db-wal'])], ['db'], 'the task database holds notes, docs and steps');
 });

@@ -46,7 +46,8 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 NOISE = re.compile(r"^\s*([─━│┌┐└┘├┤╭╮╰╯]|❯|⏵|\? for shortcuts)|ctx │|shift\+tab")
 STATUS_WORDS = {"pass": "✅", "passed": "✅", "fail": "❌", "failed": "❌", "waiting": "⏳", "done": "✔️",
                 "blocked": "⛔", "skipped": "➖", "running": "🔄"}
-STATUS_RE = re.compile(r"(^|\|\s*|^\s*[-*]\s+|:\s+)(" + "|".join(STATUS_WORDS) + r")\b", re.I | re.M)
+# "Done: …" and "Blocked: …" are lines the window labels itself (md.js)
+STATUS_RE = re.compile(r"(^|\|\s*|^\s*[-*]\s+|:\s+)(?!(?:done|blocked):\s)(" + "|".join(STATUS_WORDS) + r")\b", re.I | re.M)
 
 
 _bad = set()
@@ -106,7 +107,7 @@ def files_stamp(g):
             out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "decisions.md", "inbox.jsonl", "talk-sent.jsonl", "group.json", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl",
-              "progress.jsonl", "window-events.jsonl", DELIVERIES, "ai_sloth.db", "ai_sloth.db-wal"):
+              "progress.jsonl", "window-events.jsonl", "steps.jsonl", DELIVERIES, "ai_sloth.db", "ai_sloth.db-wal"):
         try:
             st = (g / n).stat()
             out.append([st.st_mtime_ns, st.st_size])
@@ -344,6 +345,14 @@ def receipt(n: int, sent_row: dict, deliveries: list[dict], answered: set) -> di
         return {"received": True}
     typed_at = max([str(sent_row["at"]), *(str(d["at"]) for d in mine)])
     return {"received": False, "flag_at": utc(epoch(typed_at) + RECEIPT_LIMIT)}
+
+
+OPENING = re.compile(r"^[\s*_#>]*(Understood|Now)[\s*_]*:", re.I)
+
+
+def is_answer(row: dict) -> bool:
+    text = str(row.get("text") or "")
+    return row.get("kind") in KINDS and row.get("by") != "script" and bool(text.strip()) and (bool(row.get("ask")) or not OPENING.match(text))
 
 
 def answered_numbers(notes: list, updates: list) -> set:

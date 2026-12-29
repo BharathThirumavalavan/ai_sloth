@@ -21,37 +21,51 @@
     return true;
   }
 
+  function listRow(it, { on, tabStop, tree, roomy }) {
+    const [layer, pill] = indicator('bg-primary-container', on);
+    const chevron = tree && it.folder ? icon('arrow_drop_down', { size: 18, cls: 'ml-auto shrink-0 text-on-surface-variant' }) : null;
+    if (chevron && it.expanded) chevron.style.transform = 'rotate(180deg)';
+    const glyph = it.icon ? icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }) : null;
+    const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
+      'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
+      class: `state-layer relative mr-2 flex ${roomy ? 'h-10' : 'h-7'} shrink-0 cursor-pointer select-none items-center gap-2 rounded-full px-3 text-label-large text-on-surface-variant aria-expanded:bg-surface-container-high aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container`,
+      style: { marginLeft: `calc(var(--list-pad, 12px) + ${(it.depth || 0) * 16 - 4}px)` } },
+    layer, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing, chevron);
+    return { row, pill, chevron, it, glyph };
+  }
+  function lightRow(r, on) {
+    r.row.setAttribute('aria-selected', String(on));
+    Object.assign(r.pill.style, { width: on ? '100%' : '0%', opacity: on ? '1' : '0' });
+  }
+  function tickRow(r, on) {
+    r.row.toggleAttribute('data-picked', on);
+    if (!r.glyph) return;
+    const next = icon(on ? 'check' : r.it.icon, { size: 18, cls: `shrink-0 ${on ? '' : r.it.iconClass || ''}` });
+    r.glyph.replaceWith(next);
+    r.glyph = next;
+  }
+  function foldRow(r) {
+    const open = r.row.getAttribute('aria-expanded') !== 'true';
+    r.row.setAttribute('aria-expanded', String(open));
+    animate(r.chevron, { transform: open ? 'rotate(180deg)' : 'rotate(0deg)' });
+    return open;
+  }
+
   function list({ items = [], selected = null, tree = false, multi = false, roomy = false, label, onSelect, onToggle, onPick, onOpen } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, 'aria-multiselectable': multi ? 'true' : null, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map(), picks = new Set(), pickable = (r) => !r.it.folder;
     let anchor = null;
     for (const it of items) {
-      const on = it.id === selected;
-      const tabStop = on || (selected == null && it === items[0]);
-      const [layer, pill] = indicator('bg-primary-container', on);
-      const chevron = tree && it.folder ? icon('arrow_drop_down', { size: 18, cls: 'ml-auto shrink-0 text-on-surface-variant' }) : null;
-      if (chevron && it.expanded) chevron.style.transform = 'rotate(180deg)';
-      const glyph = it.icon ? icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }) : null;
-      const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
-        'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
-        class: `state-layer relative mr-2 flex ${roomy ? 'h-10' : 'h-7'} shrink-0 cursor-pointer select-none items-center gap-2 rounded-full px-3 text-label-large text-on-surface-variant aria-expanded:bg-surface-container-high aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container`,
-        style: { marginLeft: `calc(var(--list-pad, 12px) + ${(it.depth || 0) * 16 - 4}px)` } },
-      layer, glyph, h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing, chevron);
-      rows.set(it.id, { row, pill, chevron, it, glyph });
-      row.addEventListener('click', (e) => {
+      const on = it.id === selected, r = listRow(it, { on, tabStop: on || (selected === null && it === items[0]), tree, roomy });
+      rows.set(it.id, r);
+      r.row.addEventListener('click', (e) => {
         if (multi && !it.folder && e.shiftKey) pickRange(it.id);
         else if (multi && !it.folder && (e.ctrlKey || e.metaKey)) { if (flip(it.id) && picks.size === 1) onSelect?.(it.id, it, e); }
-        else { pickNone(); select(it.id, e); if (chevron) toggle(it.id); }
+        else { pickNone(); select(it.id, e); if (r.chevron) toggle(it.id); }
       });
-      el.append(row);
+      el.append(r.row);
     }
-    function paintPick(id, on) {
-      const r = rows.get(id), lit = on || id === selected;
-      r.row.toggleAttribute('data-picked', on);
-      r.row.setAttribute('aria-selected', String(lit));
-      Object.assign(r.pill.style, { width: lit ? '100%' : '0%', opacity: lit ? '1' : '0' });
-      if (r.glyph) { const next = icon(on ? 'check' : r.it.icon, { size: 18, cls: `shrink-0 ${on ? '' : r.it.iconClass || ''}` }); r.glyph.replaceWith(next); r.glyph = next; }
-    }
+    const paintPick = (id, on) => { lightRow(rows.get(id), on || id === selected); tickRow(rows.get(id), on); };
     function setPicks(ids) {
       for (const k of rows.keys()) if (ids.has(k) !== picks.has(k)) { if (ids.has(k)) picks.add(k); else picks.delete(k); paintPick(k, ids.has(k)); }
       onPick?.([...picks], el);
@@ -72,10 +86,9 @@
     function select(id, e) {
       if (id === selected) { onSelect?.(id, rows.get(id).it, e); return; }
       const was = rows.get(selected), now = rows.get(id), from = was?.pill.getBoundingClientRect();
-      if (was) { was.row.setAttribute('aria-selected', 'false'); was.row.tabIndex = -1; Object.assign(was.pill.style, { width: '0%', opacity: '0' }); }
-      now.row.setAttribute('aria-selected', 'true');
+      if (was) { lightRow(was, false); was.row.tabIndex = -1; }
+      lightRow(now, true);
       now.row.tabIndex = 0;
-      Object.assign(now.pill.style, { width: '100%', opacity: '1' });
       motion.highlight(from, now.row, now.pill);
       selected = id;
       onSelect?.(id, now.it, e);
@@ -83,9 +96,7 @@
     function toggle(id) {
       const r = rows.get(id);
       if (!r.chevron) return;
-      const open = r.row.getAttribute('aria-expanded') !== 'true';
-      r.row.setAttribute('aria-expanded', String(open));
-      animate(r.chevron, { transform: open ? 'rotate(180deg)' : 'rotate(0deg)' });
+      const open = foldRow(r);
       onToggle?.(id, open);
     }
     el.addEventListener('keydown', (e) => {
@@ -241,7 +252,7 @@
     const el = h('div', { role: 'listbox', 'aria-label': label, class: 'flex flex-col font-sans' }, groups.map((g) => h('div', { role: 'group', 'aria-label': g.label, 'data-group-id': g.id, class: 'flex flex-col' },
       h('div', { class: 'px-3.5 pt-2.5 pb-1 text-label-small-emphasized text-primary', 'aria-hidden': 'true', text: g.label }), g.items.map(row))));
     const rows = [...el.querySelectorAll('[role=option]')];
-    if (rows.length && selected == null) rows[0].tabIndex = 0;
+    if (rows.length && selected === null) rows[0].tabIndex = 0;
     el.addEventListener('keydown', (e) => {
       const i = rows.indexOf(e.target);
       if (i < 0) return;

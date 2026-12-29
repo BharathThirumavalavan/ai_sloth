@@ -48,4 +48,8 @@ export default [
       'max-lines': ['error', { max: 1000 }],
     },
   },
+  {
+    files: ['test/**/*.js'],
+    rules: { 'no-restricted-syntax': ['error', 'DebuggerStatement'], 'max-params': 'off', 'max-lines-per-function': 'off' },
+  },
 ];

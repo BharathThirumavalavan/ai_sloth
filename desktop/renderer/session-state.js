@@ -6,7 +6,32 @@ const RESUME = { going: new Set(), failed: new Map() };
 const stateOf = (c) => (RESUME.going.has(c?.name) ? 'resuming' : c?.state);
 const sessionLook = (c) => SESSION_STATES[stateOf(c)] || SESSION_STATES.unknown;
 
-const taskLook = (t) => (t.waiting > 0 ? 'waiting' : { running: 'working', asks: 'waiting' }[t.state] || t.state);
+const STOP_SETTLES_MS = 1500;
+const SHORT_STOPS = { since: new Map(), timer: null };
+const forgetStop = (name) => SHORT_STOPS.since.delete(name);
+const liveSteps = (name) => S.st?.items.findLast((it) => it.type === 'steps' && it.live && it.from === name)?.steps;
+
+function mayBeShort({ name, state }) {
+  const shown = sessionRow(name)?.state;
+  return state === 'waiting' ? !!shown && shown !== 'waiting' : state === 'idle' && shown === 'working' && !!liveSteps(name);
+}
+
+// A call that is already allowed shows the terminal's question for a moment, and several in a row look like one long wait: each new step starts the wait again.
+function holdShortStops(chats) {
+  const now = Date.now(), { since } = SHORT_STOPS;
+  const held = chats.filter((c) => {
+    if (!mayBeShort(c)) { forgetStop(c.name); return false; }
+    const steps = JSON.stringify(liveSteps(c.name));
+    if (since.get(c.name)?.steps !== steps || !since.has(c.name)) since.set(c.name, { at: now, steps });
+    return now - since.get(c.name).at < STOP_SETTLES_MS;
+  });
+  clearTimeout(SHORT_STOPS.timer);
+  if (held.length) SHORT_STOPS.timer = setTimeout(() => refreshTeam(true), Math.min(...held.map(({ name }) => since.get(name).at + STOP_SETTLES_MS - now)));
+  return chats.map((c) => (held.includes(c) ? { ...c, state: 'working', group: 'working' } : c));
+}
+
+const asksHere = (t) => t.state === 'asks' && !(t.current && S.team && !rolesAtPrompt().length);
+const taskLook = (t) => (t.waiting > 0 || asksHere(t) ? 'waiting' : { running: 'working', asks: 'working' }[t.state] || t.state);
 
 function awaitsStart(c) {
   if (S.sendingTo === c.name) return true;

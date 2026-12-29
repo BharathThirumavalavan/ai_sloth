@@ -91,9 +91,11 @@
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
   }
 
-  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth.svg' } = {}) {
-    const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' });
-    return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' }, logo, title);
+  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth.svg', onClick } = {}) {
+    const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' }), look = 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface';
+    if (!onClick) return h('span', { class: look }, logo, title);
+    return h('button', { type: 'button', 'aria-haspopup': 'menu', onclick: (e) => onClick(e.currentTarget),
+      class: `state-layer m-0 h-7 shrink-0 cursor-pointer select-none rounded-full border-0 bg-transparent pl-2 pr-1 ${look}` }, logo, h('span', { text: title }), icon('expand_more', { size: 18, cls: 'text-on-surface-variant' }));
   }
 
   const CARD = {
@@ -116,11 +118,12 @@
   }
 
   function segmentedList({ label, items = [] } = {}) {
-    return h('ul', { 'aria-label': label, class: 'm-0 flex list-none flex-col gap-0.5 overflow-hidden rounded-large p-0 font-sans' }, items.map((it) =>
-      h('li', { class: 'box-border flex min-h-14 items-center gap-3 rounded-extra-small bg-surface-container-high px-4 py-2.5' },
+    const row = 'm-0 box-border flex min-h-14 w-full items-center gap-3 rounded-extra-small border-0 bg-surface-container-high px-4 py-2.5 text-left font-sans';
+    return h('ul', { 'aria-label': label, class: 'm-0 flex list-none flex-col gap-0.5 overflow-hidden rounded-large p-0 font-sans' }, items.map((it) => h('li', { class: 'flex' },
+      h(it.onClick ? 'button' : 'div', { type: it.onClick ? 'button' : null, 'data-id': it.id, onclick: it.onClick, class: it.onClick ? `state-layer cursor-pointer ${row}` : row },
         it.icon && icon(it.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }),
         h('div', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'break-words text-body-large text-on-surface', text: it.title }),
-          it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge)));
+          it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge))));
   }
 
   const TILE = { primary: 'bg-primary-container text-on-primary-container', secondary: 'bg-secondary-container text-on-secondary-container', tertiary: 'bg-tertiary-container text-on-tertiary-container', warn: 'bg-warn-container text-on-warn-container' };
@@ -240,6 +243,15 @@
     detail && h('span', { class: 'ml-auto min-w-0 truncate text-label-medium text-on-surface-variant', title: detail, text: detail }),
     shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: shortcut })];
 
+  function menuRow(it) {
+    const radio = (it.selected ?? null) !== null;
+    return h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
+      class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
+    it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), ...rowWords(it),
+    it.selected && icon('check', { size: 18 }),
+    it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
+  }
+
   // choices: a list to pick from, which gets a search past five; a list of actions never does.
   function menu({ items = [], label, header, choices = false, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
@@ -261,12 +273,7 @@
     for (const it of items) {
       if (it === 'divider' && searched) continue;
       if (it === 'divider' || it.heading) { el.append(betweenRows(it.heading)); continue; }
-      const radio = it.selected != null;
-      const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
-        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
-      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), ...rowWords(it),
-      it.selected && icon('check', { size: 18 }),
-      it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
+      const row = menuRow(it);
       if (it.items) {
         row.addEventListener('click', () => { openSub(row, it); sub?.querySelector('[role^=menuitem]:not(:disabled)')?.focus(); });
         row.addEventListener('pointerenter', () => openSub(row, it));
@@ -337,12 +344,13 @@
     target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom + 4 }));
   }, true);
 
-  const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
+  const DIALOG_BOX = 'relative box-border flex flex-col gap-4 rounded-extra-large bg-surface-container-high font-sans shadow-level-3';
+  const DIALOG_PANEL = `${DIALOG_BOX} w-full min-w-70 max-w-md p-6`, DIALOG_FIT = `${DIALOG_BOX} min-w-70 max-w-full p-4`;
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-start gap-3' },
     name && icon(name, { size: 24, cls: 'mt-0.5 shrink-0 text-primary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
-  function dialog({ icon: name, headline, label = headline, body, actions = [], onClose } = {}) {
-    const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
+  function dialog({ icon: name, headline, label = headline, body, actions = [], fit = false, onClose } = {}) {
+    const panel = h('div', { class: `${fit ? DIALOG_FIT : DIALOG_PANEL} outline-none`, tabindex: '-1' },
       (name || headline) && dialogHeader({ icon: name, headline }),
       body && h('div', { class: 'whitespace-pre-line text-body-medium text-on-surface-variant', text: body }),
       actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));

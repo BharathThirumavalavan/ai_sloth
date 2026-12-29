@@ -290,7 +290,7 @@ module.exports = (step, T) => {
     await T.until('the open file in the editor', `D.code?.getModel()?.uri.path === '/${open}'`, 10000);
     const [sx, sy, bx, by] = await T.js(`const r = document.querySelector('#grp-files .ft-file[data-path="${dragged}"]').getBoundingClientRect(), b = document.querySelector('.egroup.focus .view-file .view-line').getBoundingClientRect();
       return [r.left + 30, r.top + r.height / 2, b.left + 40, b.top + b.height / 2].map(Math.round)`);
-    try { dbg.attach('1.3'); } catch {}
+    if (!dbg.isAttached()) dbg.attach('1.3');
     let data = null;
     const got = (_e, m, p) => { if (m === 'Input.dragIntercepted') data = p.data; };
     dbg.on('message', got);

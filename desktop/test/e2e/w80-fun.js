@@ -154,7 +154,7 @@ module.exports = (step, T) => {
     await T.js(`SC.committed = null; scmRefresh(); document.querySelector('.e2e-scratch').remove()`);
   });
 
-  step('W80 the Tasks board: New task is an extended FAB at its lower right', async () => {
+  step('W80 the Tasks board: New task sits in its header', async () => {
     await T.sleep(6500);
     await T.js(`Board.toggle(true)`);
     await T.until('the board', `!!document.querySelector('#board-new')`);

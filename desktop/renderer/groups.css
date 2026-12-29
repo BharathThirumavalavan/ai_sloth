@@ -1,9 +1,9 @@
 #title-center { -webkit-app-region: no-drag; z-index: 1; }
-#command-center { max-width: min(40vw, 560px); white-space: nowrap; }
+#command-center { max-width: min(40vw, 100vw - 520px, 560px); white-space: nowrap; }
 #command-center > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #folder { flex-shrink: 0; max-width: 10em; }
 #issue-key, .cc-dot { flex-shrink: 0; }
-#layout-ctl, #title-tools, #trail { -webkit-app-region: no-drag; }
+#layout-ctl, #title-tools, #trail, #brand > button { -webkit-app-region: no-drag; }
 #layout-ctl { display: flex; gap: 4px; }
 
 #side-head > [data-part] { display: none; }

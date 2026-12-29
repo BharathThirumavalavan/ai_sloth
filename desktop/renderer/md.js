@@ -10,38 +10,46 @@
   const statusNode = (word) => ['status', { role: STATUS_ROLE[word.toLowerCase()] }, word];
   const fileNode = ([, path, line, end], text) => ['span', { class: 'fileref', 'data-path': path, 'data-line': line, ...(end && Number(end) >= Number(line) ? { 'data-end': end } : {}) }, text];
 
+  const refNode = (to, text) => ['span', { class: 'ref', 'data-ref': to }, text];
+  const addressOf = (m) => (m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12]);
+  function codeNode(text) {
+    const file = FILE_ONLY.exec(text);
+    return file ? fileNode(file, text) : ['code', {}, text];
+  }
+  function linkNode(text, to) {
+    const file = FILE_ONLY.exec(to);
+    if (file) return fileNode(file, text);
+    if (to.startsWith('term:')) return ['span', { class: 'term', 'data-term': to.slice(5) }, text];
+    return ADDRESS.test(to) ? refNode(to, text) : ['a', { href: to }, ...inline(text)];
+  }
+  function webNodes(said) {
+    const url = said.replace(/[.,;:!?]+$/, '');
+    return [['a', { href: url }, url], said.slice(url.length)];
+  }
+  function footnoteNode(label, text) {
+    if (!notes?.text.has(label)) return text;
+    if (!notes.n.has(label)) notes.n.set(label, notes.n.size + 1);
+    return ['sup', { class: 'fn-ref px-px text-label-small leading-none', 'data-fn-id': `ref-${label}` }, ['fn', { to: `def-${label}` }, String(notes.n.get(label))]];
+  }
+
+  function inlineNodes(m, statuses) {
+    if (m[1] !== undefined) return [['strong', {}, ...inline(m[1])]];
+    if (m[2] !== undefined) return [codeNode(m[2])];
+    if (m[3] !== undefined) return [linkNode(m[3], m[4])];
+    if (m[5] !== undefined) return webNodes(m[5]);
+    if (m[6] !== undefined) return [fileNode([m[0], m[6], m[7], m[8]], m[0])];
+    if (m[13] !== undefined) return [statuses ? statusNode(m[13]) : m[0]];
+    if (m[14] !== undefined) return [footnoteNode(m[14], m[0])];
+    if (m[15] !== undefined) return [['em', {}, ...inline(m[15])]];
+    return [refNode(addressOf(m), m[0])];
+  }
+
   function inline(text, statuses = true) {
     const out = [];
     let pos = 0;
     for (const m of text.matchAll(INLINE)) {
       if (m.index > pos) out.push(text.slice(pos, m.index));
-      if (m[1] !== undefined) out.push(['strong', {}, ...inline(m[1])]);
-      else if (m[2] !== undefined) {
-        const file = FILE_ONLY.exec(m[2]);
-        out.push(file ? fileNode(file, m[2]) : ['code', {}, m[2]]);
-      }
-      else if (m[3] !== undefined) {
-        const file = FILE_ONLY.exec(m[4]);
-        out.push(file ? fileNode(file, m[3])
-          : m[4].startsWith('term:') ? ['span', { class: 'term', 'data-term': m[4].slice(5) }, m[3]]
-          : ADDRESS.test(m[4]) ? ['span', { class: 'ref', 'data-ref': m[4] }, m[3]] : ['a', { href: m[4] }, ...inline(m[3])]);
-      } else if (m[5] !== undefined) {
-        const url = m[5].replace(/[.,;:!?]+$/, '');
-        out.push(['a', { href: url }, url], m[5].slice(url.length));
-      } else if (m[6] !== undefined) {
-        out.push(fileNode([m[0], m[6], m[7], m[8]], m[0]));
-      } else if (m[13] !== undefined) out.push(statuses ? statusNode(m[13]) : m[0]);
-      else if (m[14] !== undefined) {
-        if (!notes?.text.has(m[14])) out.push(m[0]);
-        else {
-          if (!notes.n.has(m[14])) notes.n.set(m[14], notes.n.size + 1);
-          out.push(['sup', { class: 'fn-ref px-px text-label-small leading-none', 'data-fn-id': `ref-${m[14]}` }, ['fn', { to: `def-${m[14]}` }, String(notes.n.get(m[14]))]]);
-        }
-      }
-      else if (m[15] !== undefined) out.push(['em', {}, ...inline(m[15])]);
-      else {
-        out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12] }, m[0]]);
-      }
+      out.push(...inlineNodes(m, statuses));
       pos = m.index + m[0].length;
     }
     if (pos < text.length) out.push(text.slice(pos));
@@ -72,10 +80,11 @@
       ['tbody', {}, ...grid.map((row) => ['tr', {}, ...row.map((c, i) => ['td', align(i), ...cellNodes(c)])])]]];
   }
 
-  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then)(?::\*\*|\*\*:|:)\s+(.+)$/;
+  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then|Understood|Yaana)(?::\*\*|\*\*:|:)\s+(.+)$/;
   const QUIET = /^-#\s+(.+)$/;
   const STAGE_MARK = /\s*(✅|⏳)️?\s*/;
-  const UNCHECKED = /^(?:\*\*)?Not checked\b/i;
+  const UNCHECKED = /^(?:\*\*)?(?:Not checked\b|Not (?:done|tested)(?:\*\*)?:)/i;
+  const LINE_LOOK = { When: 'state cue', Then: 'state cue', Now: 'state intent', Understood: 'state understood', Yaana: 'state yaana' };
 
   function stages(line) {
     const parts = line.split('→').map((part) => part.trim());
@@ -92,7 +101,7 @@
     const state = STATE.exec(text);
     const quiet = QUIET.exec(text);
     if (quiet) return ['p', { class: 'quiet-line' }, ...inline(quiet[1])];
-    if (state) return ['p', { class: /^(When|Then)$/.test(state[1]) ? 'state cue' : 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
+    if (state) return ['p', { class: LINE_LOOK[state[1]] || 'state' }, ['strong', { class: `state-label ${state[1].toLowerCase()}` }, state[1]], ' ', ...inline(state[2])];
     if (UNCHECKED.test(text)) return ['p', { class: 'unchecked' }, ...inline(text)];
     return stages(text) || ['p', {}, ...inline(text)];
   }
@@ -118,40 +127,55 @@
     } finally { notes = null; }
   }
 
+  const isFence = (line) => line.trim().startsWith('```');
+  const isTableRow = (line) => line.trim().startsWith('|');
+  function linesWhile(lines, from, fits) {
+    let end = from;
+    while (end < lines.length && fits(lines[end])) end++;
+    return lines.slice(from, end);
+  }
+
+  function codeBlock(fence, code) {
+    const lang = /^```\s*([\w+#.-]{1,20})/.exec(fence)?.[1].toLowerCase();
+    return lang === 'mermaid' ? ['figure', { class: 'mermaid' }, code.join('\n')] : ['pre', lang ? { lang } : {}, code.join('\n')];
+  }
+  const listBlock = (rows) => [/\d/.test(bullet(rows[0])[1]) ? 'ol' : 'ul', {}, ...rows.map((row) => listItem(row.replace(bullet(row)[0], '')))];
+  const quoteBlock = (rows) => ['blockquote', {}, ...rows.map((row) => row.replace(QUOTE, '').trim()).filter(Boolean).map((said) => ['p', {}, ...inline(said)])];
+  function lineBlock(line) {
+    const h = /^(#{1,4})\s+(.*)$/.exec(line) || /^(\*\*)([^*]+)\*\*$/.exec(line);
+    return h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : paragraph(line);
+  }
+
+  function blockAt(lines, i) {
+    const line = lines[i];
+    if (isFence(line)) {
+      const code = linesWhile(lines, i + 1, (l) => !isFence(l));
+      return [codeBlock(line.trim(), code), code.length + 2];
+    }
+    for (const [fits, make] of [[isTableRow, table], [bullet, listBlock], [(l) => QUOTE.test(l), quoteBlock]]) {
+      if (!fits(line)) continue;
+      const rows = linesWhile(lines, i, fits);
+      return [make(rows), rows.length];
+    }
+    return [lineBlock(line.trim()), 1];
+  }
+
   function blocksOf(lines) {
     const blocks = [], open = [blocks];
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i], out = open[open.length - 1];
-      if (!line.trim()) continue;
-      const fold = FOLD.exec(line.trim());
+    let used = 1;
+    for (let i = 0; i < lines.length; i += used) {
+      const line = lines[i].trim(), fold = FOLD.exec(line), out = open.at(-1);
+      used = 1;
+      if (!line) continue;
       if (fold?.[1]) {
         const box = ['fold', {}, ['summary', {}, ...inline(fold[1])]];
         out.push(box);
         open.push(box);
       } else if (fold && open.length > 1) open.pop();
-      else if (line.trim().startsWith('```')) {
-        const code = [], lang = /^```\s*([\w+#.-]{1,20})/.exec(line.trim())?.[1].toLowerCase();
-        for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) code.push(lines[i]);
-        out.push(lang === 'mermaid' ? ['figure', { class: 'mermaid' }, code.join('\n')] : ['pre', lang ? { lang } : {}, code.join('\n')]);
-      } else if (line.trim().startsWith('|')) {
-        const rows = [];
-        for (; i < lines.length && lines[i].trim().startsWith('|'); i++) rows.push(lines[i]);
-        i--;
-        out.push(table(rows));
-      } else if (bullet(line)) {
-        const numbered = /\d/.test(bullet(line)[1]);
-        const items = [];
-        for (; i < lines.length && bullet(lines[i]); i++) items.push(listItem(lines[i].replace(bullet(lines[i])[0], '')));
-        i--;
-        out.push([numbered ? 'ol' : 'ul', {}, ...items]);
-      } else if (QUOTE.test(line)) {
-        const quoted = [];
-        for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(lines[i].replace(QUOTE, '').trim());
-        i--;
-        out.push(['blockquote', {}, ...quoted.filter(Boolean).map((said) => ['p', {}, ...inline(said)])]);
-      } else {
-        const h = /^(#{1,4})\s+(.*)$/.exec(line.trim()) || /^(\*\*)([^*]+)\*\*$/.exec(line.trim());
-        out.push(h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : paragraph(line.trim()));
+      else {
+        const [block, lineCount] = blockAt(lines, i);
+        out.push(block);
+        used = lineCount;
       }
     }
     return blocks;
@@ -168,6 +192,31 @@
     return `rgb(${level(Math.floor(c / 36))},${level(Math.floor(c / 6) % 6)},${level(c % 6)})`;
   }
 
+  const MARKS_ON = { 1: 'bold', 2: 'dim', 3: 'italic', 4: 'underline', 7: 'inverse' };
+  const MARKS_OFF = { 22: ['bold', 'dim'], 23: ['italic'], 24: ['underline'], 27: ['inverse'], 39: ['fg'], 49: ['bg'] };
+  const COLOUR_CODES = [[30, 'fg', 0], [90, 'fg', 8], [40, 'bg', 0], [100, 'bg', 8]];
+  function longColour(codes, at) {
+    if (codes[at] === 5) return [colour256(codes[at + 1] || 0), 2];
+    if (codes[at] === 2) return [`rgb(${codes[at + 1] || 0},${codes[at + 2] || 0},${codes[at + 3] || 0})`, 4];
+    return [null, 0];
+  }
+  function styleAfter(style, codes) {
+    let s = { ...style };
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i], short = COLOUR_CODES.find(([first]) => c >= first && c <= first + 7);
+      if (c === 0) s = {};
+      else if (MARKS_ON[c]) s[MARKS_ON[c]] = true;
+      else if (MARKS_OFF[c]) for (const mark of MARKS_OFF[c]) delete s[mark];
+      else if (short) s[short[1]] = BASE[c - short[0] + short[2]];
+      else if (c === 38 || c === 48) {
+        const [colour, used] = longColour(codes, i + 1);
+        if (used) s[c === 38 ? 'fg' : 'bg'] = colour;
+        i += used;
+      }
+    }
+    return s;
+  }
+
   function ansi(line, style = {}) {
     const out = [];
     let s = { ...style };
@@ -178,31 +227,7 @@
       push(line.slice(pos, m.index));
       pos = m.index + m[0].length;
       if (m[2] !== 'm') continue;
-      const p = (m[1] || '0').split(';').map((x) => parseInt(x || '0', 10));
-      for (let i = 0; i < p.length; i++) {
-        const c = p[i];
-        if (c === 0) s = {};
-        else if (c === 1) s.bold = true;
-        else if (c === 2) s.dim = true;
-        else if (c === 3) s.italic = true;
-        else if (c === 4) s.underline = true;
-        else if (c === 7) s.inverse = true;
-        else if (c === 22) { delete s.bold; delete s.dim; }
-        else if (c === 23) delete s.italic;
-        else if (c === 24) delete s.underline;
-        else if (c === 27) delete s.inverse;
-        else if (c === 39) delete s.fg;
-        else if (c === 49) delete s.bg;
-        else if (c >= 30 && c <= 37) s.fg = BASE[c - 30];
-        else if (c >= 90 && c <= 97) s.fg = BASE[c - 82];
-        else if (c >= 40 && c <= 47) s.bg = BASE[c - 40];
-        else if (c >= 100 && c <= 107) s.bg = BASE[c - 92];
-        else if (c === 38 || c === 48) {
-          const key = c === 38 ? 'fg' : 'bg';
-          if (p[i + 1] === 5) { s[key] = colour256(p[i + 2] || 0); i += 2; }
-          else if (p[i + 1] === 2) { s[key] = `rgb(${p[i + 2] || 0},${p[i + 3] || 0},${p[i + 4] || 0})`; i += 4; }
-        }
-      }
+      s = styleAfter(s, (m[1] || '0').split(';').map((x) => parseInt(x || '0', 10)));
     }
     push(line.slice(pos));
     return { spans: out, style: s };
@@ -231,12 +256,6 @@
       : `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${time}`;
   }
 
-  function firstChange(shown, keys) {
-    let i = 0;
-    while (i < shown.length && i < keys.length && shown[i] === keys[i]) i++;
-    return i;
-  }
-
   function firstWords(text, n = 40) {
     const flat = String(text).replace(/\s+/g, ' ').trim();
     const words = flat.slice(0, n + 1).replace(/\s+\S*$/, '');
@@ -248,7 +267,7 @@
     return { label: said ? `${thing}: ${firstWords(said)}` : thing, tip: `Goes to ${mine || who ? thing : `this ${thing}`}` };
   }
 
-  const api = { markdown, inline, ansi, markColour, onLight, hm, firstChange, firstWords, refName, LINK };
+  const api = { markdown, inline, ansi, markColour, onLight, hm, firstWords, refName, LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

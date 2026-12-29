@@ -74,7 +74,7 @@ module.exports = (step, T) => {
       fs.rmSync(found, { force: true });
       fs.rmSync(path.join(fx.g, 'pull-requests-found.json'), { force: true });
       await T.js(`return window.sloth.removeSecret('GITHUB_TOKEN', false)`);
-      try { git('remote', 'remove', 'origin'); } catch {}
+      if (String(git('remote')).split('\n').includes('origin')) git('remote', 'remove', 'origin');
       await T.js('return Statusbar.readPulls()');
     }
     await wait('none left: no item', async () => (await text('sb-pulls')) === null);

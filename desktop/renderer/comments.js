@@ -89,7 +89,7 @@ function paintScmComments() {
 }
 
 async function canSubmitReview() {
-  if (CM.canSubmit == null) CM.canSubmit = !String((await api.call('review_submit', { verdict: null }))?.error || '').startsWith('unknown request');
+  if (CM.canSubmit === undefined || CM.canSubmit === null) CM.canSubmit = !String((await api.call('review_submit', { verdict: null }))?.error || '').startsWith('unknown request');
   return CM.canSubmit;
 }
 async function resolveComments(list) {

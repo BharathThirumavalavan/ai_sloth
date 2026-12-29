@@ -189,7 +189,7 @@ module.exports = (step, T) => {
   });
 
   step('w-inputs right click on a secret row offers only Copy name: replace and delete live in the form a click opens', async () => {
-    assert.ok((await T.js(`return api.saveSecret('MENU_TOKEN', 'abc123', false)`))?.error == null, 'saved');
+    assert.ok(!(await T.js(`return api.saveSecret('MENU_TOKEN', 'abc123', false)`))?.error, 'saved');
     await T.openTab('notes');
     await T.js(`paintSecrets()`);
     const ROW = '#grp-secrets .row.secret';

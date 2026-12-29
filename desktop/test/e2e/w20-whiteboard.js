@@ -69,6 +69,57 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('${BOX}').remove()`);
   });
 
+  const WORDS = 'flowchart TD\n  a[Goal card skipped] --> c[Waiting for your need]\n  b[Session restarted] --> c\n  c --> d{Need clear?}';
+  const OPEN = `document.querySelector('${BOX} .fig-bar button').click()`, ONE = `document.querySelector('${BOX} figure.mermaid')`;
+  const cutOff = () => T.js(`const pen = document.createElement('canvas').getContext('2d');
+    return ${ONE}.board.api.getSceneElements().filter((e) => e.type === 'text').flatMap((e) => {
+      pen.font = e.fontSize + 'px Virgil';
+      const need = Math.max(...e.text.split('\\n').map((l) => pen.measureText(l).width));
+      return need > e.width + 1 ? [e.text + ': needs ' + Math.round(need) + ', has ' + Math.round(e.width)] : [];
+    })`);
+  const boardUp = () => T.until('the whiteboard is up', `${ONE}?.board?.api?.getSceneElements().length > 1 && !!${ONE}.querySelector('[aria-label="Close whiteboard"]')`, 30000);
+
+  step('w20 the × closes a whiteboard back to its picture, keeps what was just drawn, and leaves full screen', async () => {
+    await put([WORDS]);
+    await T.until('the picture shows', `!!${ONE}?.querySelector('img.on')`, 20000);
+    await T.js(OPEN);
+    await boardUp();
+    await T.sleep(500);
+    assert.deepEqual(await cutOff(), [], 'every word fits its text');
+    const close = `${ONE}.querySelector('[aria-label="Close whiteboard"]')`;
+    await T.js(`${close}.scrollIntoView({ block: 'nearest' })`);
+    assert.ok(await T.js(`const b = ${close}.getBoundingClientRect(); return ${close}.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))`), 'the × is on screen');
+    await T.shot('w20-whiteboard-close');
+    await T.js(`const api = ${ONE}.board.api, els = api.getSceneElements();
+      api.updateScene({ elements: [...els, { ...els.find((e) => e.type === 'rectangle'), id: 'w20last', x: -200, boundElements: null }] });`);
+    await T.js(`await new Promise(requestAnimationFrame); ${close}.click()`);
+    await T.until('the picture is back with its button', `!!${ONE}.querySelector('img.on') && !${ONE}.querySelector('.fig-board') && ${ONE}.textContent.includes('Open as whiteboard')`, 8000);
+    await T.js(OPEN);
+    await boardUp();
+    assert.ok(await T.js(`return ${ONE}.board.api.getSceneElements().some((e) => e.id === 'w20last')`), 'the last drawing was kept');
+    await T.js(`${ONE}.querySelector('[data-full-screen]').click()`);
+    await T.until('full screen', `document.fullscreenElement === ${ONE}`, 8000);
+    await T.js(`${close}.click()`);
+    await T.until('out of full screen, on the picture', `!document.fullscreenElement && !!${ONE}.querySelector('img.on')`, 8000);
+  });
+
+  step('w20 a whiteboard kept earlier with cut-off words opens with them whole', async () => {
+    await T.js(OPEN);
+    await boardUp();
+    const key = await T.js(`return ${ONE}.dataset.board`);
+    await T.js(`${ONE}.querySelector('[aria-label="Close whiteboard"]').click()`);
+    await T.until('closed', `!!${ONE}.querySelector('img.on')`, 8000);
+    const file = path.join(WB(), `${key}.json`), scene = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const e of scene.elements) if (e.type === 'text') Object.assign(e, { x: e.x + e.width * 0.1, width: e.width * 0.8 });
+    fs.writeFileSync(file, JSON.stringify(scene));
+    await T.js(OPEN);
+    await boardUp();
+    await T.sleep(500);
+    assert.deepEqual(await cutOff(), [], 'the words are measured again');
+    await T.shot('w20-whiteboard-measured-again');
+    await T.js(`document.querySelector('${BOX}').remove()`);
+  });
+
   step('w20 a session\'s diagram, edited on its whiteboard, goes back to that session as a message with Send to session', async () => {
     const r = T.tool(T.SESSION, 'send_diagram', { mermaid: 'flowchart LR\n  ask[Ask] --> ship[Ship]',
       caption: '**Plan: the ask goes to shipping**\n**What happened:**\n- The ask goes straight to shipping.\n**Nothing needed**' });
@@ -89,9 +140,11 @@ module.exports = (step, T) => {
     await T.js(`${send}.scrollIntoView({ block: 'center' })`);
     assert.ok(await T.js(`const b = ${send}.getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth`), 'Send to session sits on screen');
     await T.shot('w20-whiteboard-send');
-    await T.js(`${send}.click()`);
+    await T.js(`const b = ${send}; b.click(); b.click(); b.click()`);
     await T.until('Sent to the session', `document.querySelector('#status').title === 'Sent to ' + roleName('${T.SESSION}')`, 15000);
-    const row = fx.rows('talk-sent.jsonl').slice(before).at(-1);
+    await T.until('the whiteboard closes back to the picture', `!!${fig}.querySelector('img.on') && !${fig}.querySelector('.fig-board')`, 8000);
+    const sent = fx.rows('talk-sent.jsonl').slice(before), row = sent.at(-1);
+    assert.equal(sent.length, 1, 'three quick clicks send one message');
     assert.equal(row?.to, T.SESSION, 'the edit goes to the session whose chat holds the diagram');
     assert.match(row.text, /^My version of your diagram:\nBoxes:\n- Ask\n- Ship\n- Review first\nArrows:\n- Ask -> Ship/, `the message: ${JSON.stringify(row.text)}`);
   });

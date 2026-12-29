@@ -59,7 +59,9 @@ Every word in the window is easy to read: in the chat, on doc and report pages, 
 6. Levels come from weight, colour and space, never a smaller size: a title and its detail are at most one size step
    apart, the detail in `on-surface-variant`, list items 12 px apart. The code font is for code, never sentences.
 7. Text formats an agent may pick (`md.js`, listed for agents in `skill/roles/writing.md`): italic `*words*`, side line
-   `> `, quiet line `-# ` (secondary grey), `When:` / `Then:` (teal label, grey text), `**Title**` then detail. Each
+   `> `, quiet line `-# ` (secondary grey), `When:` / `Then:` (teal label, grey text), `**Title**` then detail,
+   `Understood:` (the one filled box, `primary-container`), `Yaana:` (a `tertiary-container` badge), `Done:`,
+   `Blocked:` and `Not done:` / `Not tested:` / `Not checked:` (label in the success, fail or warn role, with an icon). Each
    keeps the reading size; the window, never the agent, sets size and colour.
 
 ## Rules

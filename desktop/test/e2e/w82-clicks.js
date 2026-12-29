@@ -144,14 +144,28 @@ module.exports = (step, T) => {
     await T.until('the comment closed and off the list', `!document.querySelector('${row}')`, 10000);
   });
 
-  step('w82 the Tasks board stays open when a card is clicked', async () => {
+  step('w82 the Tasks board stays open when a task\'s progress is opened from it', async () => {
     await T.closeAllTabs();
     await T.js('Board.toggle(true); return 1');
     await T.until('this task\'s card', `!!document.querySelector('#board [data-board-task="${fx.g.split('/').pop()}"]')`, 10000);
     await press(`#board [data-board-task="${fx.g.split('/').pop()}"]`);
+    await press('#board-open');
     await T.until('its page opens', `S.layout.groups.some((g) => g.tabs.some((t) => t.kind === 'issue'))`);
     assert.equal(await T.js('return Board.isOpen() && !!document.querySelector("#board").getClientRects().length'), true, 'the board is still open and on screen');
     await T.shot('w82-4-board-stays');
+    await T.closeAllTabs();
+  });
+
+  step('w82 a click on a chat in the open task\'s details goes to that chat', async () => {
+    await T.closeAllTabs();
+    await T.js('Board.toggle(true); return 1');
+    const row = `#board [data-board-task="${fx.g.split('/').pop()}"]`, CHAT = '#board-details ul[aria-label="Chats"] button';
+    await T.until('this task\'s row', `!!document.querySelector('${row}')`, 10000);
+    await press(row);
+    const name = await T.js(`const was = S.chatWith; S.chatWith = null; window.__chatWas = was; return document.querySelector('${CHAT}').dataset.id`);
+    await press(`${CHAT}[data-id="${name}"]`);
+    await T.until('that chat', `activeTab()?.key === 'chat' && S.chatWith === ${JSON.stringify(name)}`);
+    await T.js('pickChat(window.__chatWas); return 1');
     await T.closeAllTabs();
   });
 

@@ -11,7 +11,7 @@ const DRAG_ROWS = [
   [':is(#grp-comments, #grp-notes-comments) [data-id]', (d) => ({ open: (how) => openRef(`comment:${d.id}`, how) })],
   ['.group[data-group^="taskdocs"] [data-id]:not([data-id^="dir:"])', (d) => ({ open: (how) => openDoc(d.id, false, how), copy: docFile(d.id) })],
   ['#grp-notes-words [data-id]', () => ({ open: (how) => openClicked(DICTIONARY, how) })],
-  ['#grp-notes-decisions [data-id]', (d) => ({ open: (how) => openNoteItem('decisions', d.id, how) })],
+  ['#grp-notes-decisions [data-id]:not([data-id^="by:"])', (d) => ({ open: (how) => openNoteItem('decisions', d.id, how) })],
   ['#grp-notepads [data-id]', (d) => ({ open: (how) => (d.id === 'lint' ? openClicked({ kind: 'rules', key: 'rules' }, how) : showPad(d.id, how)) })],
   ['.group:is([data-group^="skills:"], [data-group="bundled"]) [data-id]:not([data-id^="source:"])', (d) => ({ open: (how) => openSkill(d.id, false, how) })],
   ['#side-settings [data-id]', (d) => ({ open: async (how) => { await Settings.open(d.id); openClicked({ kind: 'settings', key: 'settings' }, how); } })],

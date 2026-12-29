@@ -17,6 +17,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
@@ -281,10 +282,15 @@ def _folders_to_walk(top: str, dirs: list[str]) -> list[str]:
 class Newest:
     def __init__(self) -> None:
         self.asked: object = None
+        self.turn = 0
+        self.lock = threading.Lock()
 
-    def start(self) -> Callable[[], bool]:
+    def start(self, turn: int | None = None) -> Callable[[], bool]:
         mine, until = object(), time.monotonic() + SEARCH_SECONDS
-        self.asked = mine
+        with self.lock:
+            if turn is not None and turn < self.turn:
+                return lambda: True
+            self.asked, self.turn = mine, turn or self.turn
         return lambda: self.asked is not mine or time.monotonic() > until
 
 
@@ -302,6 +308,38 @@ def _files(root: Path, over: Callable[[], bool]) -> Iterator[str]:
             if over():
                 return
             yield _child(inside, name)
+
+
+def _reading_order(rel: str) -> list[tuple[bool, bool, str]]:
+    *folders, name = rel.split("/")
+    return [*((True, f.startswith("."), f) for f in folders), (False, False, name)]
+
+
+def _kept_by_git(root: Path, inside: str) -> list[str]:
+    here = root / inside
+    in_repository = (here / ".git").exists() if inside else prefix_in_repository(here) is not None
+    listed = group_read.git(here, "ls-files", "-z", "--cached", "--others", "--exclude-standard") if in_repository else None
+    names = {n.rstrip("/") for n in (listed or "").split("\0") if n}
+    return sorted((n for n in names if not (NOT_WALKED | NOT_SEARCHED) & set(n.split("/"))), key=_reading_order)
+
+
+def _files_to_search(root: Path, over: Callable[[], bool], inside: str = "") -> Iterator[str]:
+    here, kept = root / inside, _kept_by_git(root, inside)
+    if not kept:
+        try:
+            level = list(os.scandir(here))
+        except OSError:
+            return
+        folders = [e.name for e in level if e.is_dir(follow_symlinks=False)]
+        kept = [*sorted(e.name for e in level if e.name not in folders), *_folders_to_walk(str(here), folders)]
+    for name in kept:
+        if over():
+            return
+        rel, at = _child(inside, name), here / name
+        if at.is_dir() and not at.is_symlink():
+            yield from _files_to_search(root, over, rel)
+        else:
+            yield rel
 
 
 def paths(folder: str | Path, limit: int = 20000, over: Callable[[], bool] = never) -> list[str]:
@@ -534,6 +572,11 @@ def _spans(pat: re.Pattern[str], text: str) -> list[tuple[int, int]]:
     return [m.span() for m in pat.finditer(text) if m.end() > m.start()]
 
 
+def line_finder(query: str, regex: bool, case: bool, word: bool) -> Callable[[str], list[dict]]:
+    pat = _pattern(query, regex, case, word)
+    return lambda text: [_row(n, line, spans) for n, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1) if (spans := _spans(pat, line))]
+
+
 def _name_found(folder: str | Path, rel: str, pat: re.Pattern[str]) -> tuple[list[dict], int]:
     name = PurePosixPath(rel).name
     spans = _spans(pat, name)
@@ -543,13 +586,16 @@ def _name_found(folder: str | Path, rel: str, pat: re.Pattern[str]) -> tuple[lis
     return [_row(1, name, spans)], 1
 
 
-def _lines_found(folder: str | Path, rel: str, pat: re.Pattern[str], most: int, over: Callable[[], bool]) -> tuple[list[dict], int]:
+def _lines_found(folder: str | Path, rel: str, pat: re.Pattern[str], literal: bool, most: int, over: Callable[[], bool]) -> tuple[list[dict], int]:
     real = searchable(folder, rel)
     data = b"" if real.stat().st_size > LIMIT else real.read_bytes()
     found, count = [], 0
     if b"\0" in data:
         return found, count
-    for n, line in enumerate(data.decode("utf-8", "replace").replace("\r\n", "\n").split("\n"), 1):
+    text = data.decode("utf-8", "replace")
+    if literal and not pat.search(text):
+        return found, count
+    for n, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
         spans = _spans(pat, line)[:most - count]
         if spans:
             count += len(spans)
@@ -560,14 +606,19 @@ def _lines_found(folder: str | Path, rel: str, pat: re.Pattern[str], most: int, 
 
 
 def search(folder: str | Path, query: str, regex: bool = False, case: bool = False, word: bool = False, include: str = "", exclude: str = "",
-           limit: int = 2000, names: bool = False, over: Callable[[], bool] = never) -> dict:
+           limit: int = 2000, names: bool = False, over: Callable[[], bool] = never, skip: int = 0, seconds: float | None = None) -> dict:
     pat, inc, exc = _pattern(query, regex, case, word), _globs(include), _globs(exclude)
-    results, count = [], 0
-    for rel in _files(Path(folder).resolve(), over) if str(query) else ():
+    results, count, until = [], 0, None
+    for n, rel in enumerate(_files_to_search(Path(folder).resolve(), over) if str(query) else ()):
+        if n < skip:
+            continue
+        until = until or (seconds and time.monotonic() + seconds)
+        if until and n > skip and time.monotonic() > until:
+            return {"results": results, "count": count, "files": len(results), "truncated": False, "unfinished": False, "next": n}
         if (inc and not _matches(rel, inc)) or _matches(rel, exc):
             continue
         try:
-            found, more = _name_found(folder, rel, pat) if names else _lines_found(folder, rel, pat, limit - count, over)
+            found, more = _name_found(folder, rel, pat) if names else _lines_found(folder, rel, pat, not regex, limit - count, over)
         except (ValueError, OSError):
             continue
         if found:

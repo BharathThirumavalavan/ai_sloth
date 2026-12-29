@@ -42,7 +42,7 @@ const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.sl
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
 const AREAS = { chat: 'chat', sessions: 'chat', image: 'chat', session: 'chat', file: 'code', doc: 'code', shell: 'code', diff: 'scm', comments: 'scm', results: 'search',
   notes: 'notes', noteitem: 'notes', dictionary: 'notes', note: 'notes', 'note-edit': 'notes', 'note-new': 'notes', taskdoc: 'notes', rules: 'rules', skill: 'skills', settings: 'settings',
-  issue: 'task', issues: 'task', newtask: 'task' };
+  issue: 'task', issues: 'task', newtask: 'task', board: 'task' };
 const setupChat = (name) => (S.team?.chats || []).some((c) => c.name === name && c.type === 'setup');
 const areaOf = (tab) => (tab?.kind === 'chat' && setupChat(S.chatWith) ? 'setup' : AREAS[tab?.kind]);
 const paintArea = (g, tab) => { if (areaOf(tab)) g.el.dataset.area = areaOf(tab); else delete g.el.dataset.area; };
@@ -293,11 +293,12 @@ function showPage(g, tab, owner) {
   }
   for (const el of g.body.children) if (el !== g.overlay && el !== g.over && !el.classList.contains('m3-float')) el.hidden = el !== host;
   if (g.shownKey !== undefined && g.shownKey !== tab?.key) M3.motion.fadeIn(host);
+  if (g.shownKey !== tab?.key) g.pageFind?.close();
   g.shownKey = tab?.key;
   if (host === g.none || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
   host._tab = tab.key;
   host._group = g.id;
-  T.paint(tab, { group: g.id, host });
+  Promise.resolve(T.paint(tab, { group: g.id, host })).then(() => g.pageFind?.run());
 }
 
 function paintTabs() {
@@ -640,70 +641,6 @@ async function refreshDiffs() {
   }
 }
 
-const newIn = (at, folder = false) => S.filesTree.create(at, folder, async (path) => {
-  const r = await api.call('files_new', { path, folder });
-  if (r.error) return r;
-  S.filesTree.refresh();
-  if (!folder) {
-    const key = `file:${r.path}`;
-    drop(key);
-    D.open.set(key, { r, editable: true, hash: r.hash });
-    D.reveal = { key, line: 1 };
-    setLayout(Layout.open(S.layout, { kind: 'file', key, path: r.path }, { group: S.layout.focus }));
-  }
-  return r;
-});
-const focusedFolder = () => { const r = $('#grp-files .ft-row:focus') || $('#grp-files .ft-row.current'); return !r ? '' : r.classList.contains('ft-dir') ? r.dataset.path : folderOf(r.dataset.path).replace(/\/$/, ''); };
-
-const filesUnder = (path) => S.layout.groups.flatMap((g) => g.tabs.filter((t) => t.key === `file:${path}` || t.key.startsWith(`file:${path}/`)).map((t) => [g.id, t.key]));
-const unsaved = (path) => filesUnder(path).some(([, key]) => isDirty(key)) && `${path} has edits that are not saved. Save or close it first.`;
-function closeUnder(path) {
-  const shut = filesUnder(path);
-  if (shut.length) setLayout(shut.reduce((l, [gid, key]) => Layout.close(l, gid, key), S.layout));
-}
-const cancelButton = (dialog) => M3.button({ label: 'Cancel', variant: 'text', onClick: () => dialog().closeDialog() });
-
-async function moveFile(path, to) {
-  await Promise.all(filesUnder(path).map(([, key]) => D.open.get(key)?.saving));
-  const r = await api.call('files_move', { path, to });
-  if (r.error) return r;
-  for (const key of new Set(filesUnder(path).map(([, k]) => k))) {
-    const rt = D.open.get(key), next = `${r.path}${key.slice(5 + path.length)}`;
-    D.open.delete(key);
-    if (rt) D.open.set(`file:${next}`, Object.assign(rt, { key: `file:${next}` }, rt.r && { r: { ...rt.r, path: next } }));
-  }
-  setLayout(Layout.renamed(S.layout, path, r.path));
-  S.filesTree.refresh();
-  return r;
-}
-const renameFile = (path) => S.filesTree.rename(path, (to) => moveFile(path, to));
-const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
-
-const HEADLINE_NAME_MAX = 40;
-function confirmDelete(name, body, run, kind = 'file') {
-  const long = name.length > HEADLINE_NAME_MAX;
-  const d = M3.dialog({ icon: 'delete', headline: `Delete ${long ? `this ${kind}` : name}?`, body: long ? `"${name}"\n\n${body}` : body, onClose: () => d.remove(),
-    actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: () => { d.closeDialog(); return run(); } })] });
-  d.openDialog();
-}
-function deleteFile(path, folder) {
-  const busy = unsaved(path);
-  if (busy) return status(`Not deleted: ${busy}`, 'bad');
-  return confirmDelete(base(path), `${folder ? 'The folder and all it holds go' : 'It goes'} to ai_sloth's backups folder, out of the task's folder; nothing is erased.`, async () => {
-    const r = await api.call('files_delete', { path });
-    if (r.error) return status(`Not deleted: ${r.error}`, 'bad');
-    closeUnder(path);
-    S.filesTree.refresh();
-    return status(`Deleted ${path}. Kept in ${r.kept}.`, 'ok');
-  });
-}
-const rowMenu = (e, row, label, items) => { e.preventDefault(); M3.menu({ label, items: pickedIds(row).length > 1 ? items : [...rowItems(row), ...items] }).open(row, M3.atPointer(e)); };
-const pickedIds = (row) => { const all = row.closest('[aria-multiselectable]')?.picked() || []; return all.includes(row.dataset.id) ? all : [row.dataset.id]; };
-const manyItems = (ids, { noun, link, copy = link, remove }) => [
-  { value: 'open', label: `Open ${ids.length} in one tab`, icon: 'stacks', onClick: () => openStack(ids.map(link)) },
-  { value: 'copy', label: `Copy ${ids.length} links`, icon: 'content_copy', onClick: () => api.copy(ids.map(copy).join('\n')) },
-  remove && 'divider', remove && { value: 'delete', label: `Delete ${ids.length} ${noun}`, icon: 'delete', onClick: () => remove(ids) }].filter(Boolean);
-
 function titleLine(title, rename, inset = true) {
   const f = M3.textField({ label: 'Title', value: title, variant: 'heading' }), input = f.input;
   f.classList.add('title-line', 'shrink-0', 'pt-4', 'pb-2', ...(inset ? ['px-6'] : []));
@@ -717,26 +654,6 @@ function titleLine(title, rename, inset = true) {
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') input.value = title; if (e.key === 'Enter' || e.key === 'Escape') input.blur(); });
   input.addEventListener('blur', () => { naming(false); const to = input.value.trim(); if (to && to !== title) rename(to); else input.value = title; });
   return f;
-}
-
-const openFiles = (paths) => openStack(paths.map((p) => `file:${p}`));
-function fileMenu(path, folder, row, e) {
-  const many = S.filesTree.picked();
-  if (many.length > 1 && many.includes(path)) { M3.menu({ label: `Actions on ${many.length} files`, items: manyItems(many, { link: (p) => `file:${p}`, copy: (p) => p }) }).open(row, M3.atPointer(e)); return; }
-  const copy = (text) => api.copy(text), at = folder ? path : folderOf(path).replace(/\/$/, '');
-  M3.menu({ label: path ? `Actions on ${path}` : 'Actions on the task folder', items: [
-    { label: 'New File', icon: 'note_add', onClick: () => setTimeout(() => newIn(at)) },
-    { label: 'New Folder', icon: 'create_new_folder', onClick: () => setTimeout(() => newIn(at, true)) },
-    'divider',
-    { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(path ? `${S.st?.cwd || ''}/${path}` : S.st?.cwd || '') },
-    ...(path ? [
-      { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
-      'divider',
-      { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
-      { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
-    ] : []),
-    ...(path && !folder ? ['divider', ...FileHistory.items(path), 'divider', ...rowItems(row)] : []),
-  ] }).open(row, M3.atPointer(e));
 }
 
 async function pinFile(f, picked) {
@@ -1011,7 +928,17 @@ const shownEditor = () => {
   const g = G.get(S.layout.focus);
   return S.view === 'diff' && D.diffEl?.isConnected ? D.diff.getModifiedEditor() : S.view === 'file' && g?.codeEl?.isConnected ? g.code : null;
 };
+function pageFind() {
+  const g = activeTab() && G.get(S.layout.focus), shown = () => [...g.body.children].find((el) => el.classList.contains('view') && !el.hidden);
+  if (!g || shown()?.querySelector('.monaco-editor, iframe[data-term]')) return null;
+  if (!g.pageFind) {
+    g.pageFind = Files.finder(shown);
+    g.over.append(h('div', { class: 'fv-float' }, g.pageFind.bar));
+  }
+  return g.pageFind;
+}
 const Docs = {
+  pageFind,
   page(way) { const ed = shownEditor(); if (ed) ed.setScrollTop(ed.getScrollTop() + way * ed.getLayoutInfo().height * 0.9); return !!ed; },
   find() { const ed = shownEditor(); return ed && { focus: () => { ed.focus(); ed.getAction('actions.find').run(); } }; },
   focus() { shownEditor()?.focus(); },

@@ -111,12 +111,30 @@ check("every answered permission is saved as activity; a call already allowed is
        ("permission", "chat2", "Bash `npm test`", "Already allowed for this step", None),
        ("permission", "chat3", "WebFetch `https://example.com`", "Allowed for this task", None),
        ("permission", "chat4", "WebFetch `https://x.org`", "Already allowed for this task", None)])
+shown = call("state")["items"]
+lines = [i for item in shown for i in item.get("calls", [item]) if i["type"] == "activity"]
 check("the chat shows answered permissions and calls already allowed as plain lines, not cards",
-      ([(i["line"], i["opens"]) for i in call("state")["items"] if i["type"] == "activity"],
-       {p["state"] for p in C.permission_cards(G) if p["id"] in {i.get("id") for i in call("state")["items"] if i["type"] == "permission"}}),
+      ([(i["line"], i["opens"]) for i in lines],
+       {p["state"] for p in C.permission_cards(G) if p["id"] in {i.get("id") for i in shown if i["type"] == "permission"}}),
       ([("Bash `npm install date-fns` requested: Approved", None), ("Bash `npm install date-fns` requested: Allowed for this step", None),
         ("Bash `npm test`: Allowed for this step", None), ("WebFetch `https://example.com` requested: Allowed for this task", None),
         ("WebFetch `https://x.org`: Allowed for this task", None)], {"timeout"}))
+
+
+def act(n, session, answer="Allowed for this task", kind="permission"):
+    return {"type": "activity", "at": f"2026-12-29T05:00:0{n}Z", "id": f"a-{n}", "kind": kind, "from": session, "line": f"Read `{n}`: {answer}"}
+
+
+def folded(*items):
+    return [[c["id"] for c in i["calls"]] if i["type"] == "calls" else i.get("id", i["type"]) for i in bridge.fold_calls(items)]
+
+
+check("allowed calls in a row become one item, another session's calls between them do not split it, and a lone call stays a line",
+      folded(act(1, "chat1"), act(2, "chat2"), act(3, "chat1")), [["a-1", "a-3"], "a-2"])
+check("a denied call keeps its own line and splits the calls around it",
+      folded(act(1, "chat1"), act(2, "chat1"), act(3, "chat1", "Denied"), act(4, "chat1")), [["a-1", "a-2"], "a-3", "a-4"])
+check("a message of the user's splits the calls around it, and an approved plan is not a tool call",
+      folded(act(1, "chat1"), {"type": "you", "to": "chat1"}, act(2, "chat1"), act(3, "chat1", "Approved", "plan")), ["a-1", "you", "a-2", "a-3"])
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

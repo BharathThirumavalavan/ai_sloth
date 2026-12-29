@@ -50,7 +50,7 @@ module.exports = (step, T) => {
       assert.ok(asked.includes('POST https://api.github.com/repos/acme/app/pulls'), 'GitHub asked to open the pull request');
 
       await T.js('Board.toggle(true); return 1');
-      await T.until('the task in Done with its pull request', `[...document.querySelectorAll('#board [data-board-task] [data-pull-request="21"]')].some((c) => c.closest('section[aria-label="Done"]'))`, 10000);
+      await T.until('the pull request in the task\'s details', `!!document.querySelector('#board-details ul[aria-label="Pull requests"] [data-id="21"]')`, 10000);
       await T.js('Board.toggle(false); return 1');
 
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
@@ -71,25 +71,24 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W72b a pull request opened from Source control is a link chip on the task\'s card in Tasks, not in the Sessions board header; a click opens it in the browser, not the task', async () => {
+  step('W72b a pull request opened from Source control is a row in the task\'s details in Tasks, not in the Sessions board header; a click opens it in the browser, not the task', async () => {
     const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), file = path.join(fx.g, 'published.json');
     const { shell } = require('electron'), real = shell.openExternal, opened = [], url = 'https://github.com/acme/app/pull/9';
-    const CHIP = '[data-pull-request="9"]';
+    const ROW = '#board-details ul[aria-label="Pull requests"] [data-id="9"]';
     shell.openExternal = async (u) => { opened.push(u); };
     try {
       fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(was), front: 'ai_sloth' }));
       fs.writeFileSync(file, JSON.stringify({ at: '2026-12-16T09:00:00Z', pull_requests: [url] }));
       await T.js('Board.toggle(true); return 1');
-      await T.until('the chip on the task\'s card in Done', `[...document.querySelectorAll('#board [data-board-task] ${CHIP}')].some((c) => c.closest('section[aria-label="Done"]'))`, 10000);
-      assert.deepEqual(await T.js(`const c = document.querySelector('#board ${CHIP}'), s = c.querySelector('span'); c.scrollIntoView({ inline: 'center' }); return [c.textContent.trim(), s.scrollWidth <= s.clientWidth, ${onScreen(`#board ${CHIP}`)}]`),
-        ['open_in_newPull request #9', true, true], 'it says Pull request #9 in full and sits on screen');
+      await T.until('its row in the details', `!!document.querySelector('${ROW}')`, 10000);
+      assert.deepEqual(await T.js(`return [document.querySelector('${ROW}').textContent.trim(), ${onScreen(ROW)}]`), ['mergeappPull request #9open_in_new', true], 'it names the repository and the number and sits on screen');
       await T.shot('w72b-tasks-card');
-      await T.js(`document.querySelector('#board ${CHIP}').click(); return 1`);
+      await T.js(`document.querySelector('${ROW}').click(); return 1`);
       for (let i = 0; i < 40 && !opened.length; i++) await T.sleep(50);
       assert.deepEqual([opened, await T.js('return Board.isOpen()')], [[url], true], 'the link opens in the browser and the board stays as it was');
       await T.js('Board.toggle(false); openSessions(); Tabs.repaint("sessions"); return 1');
       await T.until('the Sessions board', `!!document.querySelector('#sessions-refresh')`, 10000);
-      assert.equal(await T.js(`return document.querySelectorAll('div:has(> #sessions-refresh) ${CHIP}').length`), 0, 'no pull request chip in the Sessions board header: the status bar has it');
+      assert.equal(await T.js(`return document.querySelector('div:has(> #sessions-refresh)').textContent.includes('ull request')`), false, 'no pull request in the Sessions board header: the status bar has it');
     } finally {
       shell.openExternal = real;
       fs.writeFileSync(gj, was);
@@ -140,7 +139,7 @@ module.exports = (step, T) => {
       await T.js(`${card('chat2')}.click()`);
       await T.until('the card opens the Build chat', `S.chatWith === 'chat2'`, 10000);
     } finally {
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       fs.writeFileSync(statesFile, statesWere);
       fs.rmSync(goal, { force: true });
       await T.js('return readTeam()');
@@ -167,7 +166,7 @@ module.exports = (step, T) => {
       await T.js(`pickChat('chat3')`);
       await T.until('and not in the Plan session\'s chat', `S.chatWith === 'chat3' && ${seen} === false`, 10000);
     } finally {
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       await T.js('return readTeam()');
     }
   });

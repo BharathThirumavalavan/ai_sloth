@@ -33,7 +33,7 @@ print(json.dumps({'decision': d, 'items': [a, b, c]}))`));
     } finally {
       if (rows) py(`c = db.task_db(g)\nc.execute("DELETE FROM progress WHERE id IN (${rows.items.map((i) => `'${i}'`).join(', ')})")\nc.execute("DELETE FROM decisions WHERE id = '${rows.decision}'")\nc.commit()`);
       await T.js(`await setPane(false); if (Layout.groupOf(S.layout, 'sessions')) await closeTab('sessions', Layout.groupOf(S.layout, 'sessions').id); return 1`);
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       fs.writeFileSync(statesFile, statesWere);
       fs.rmSync(goal, { force: true });
       await T.js('return readTeam()');
@@ -78,6 +78,32 @@ print(json.dumps({'decision': d, 'items': [a, b, c]}))`));
     await T.shot('w75-pane');
     await pick('goal');
     assert.equal(rows.items.length, 3);
+  }));
+
+  step('W75 the Work card lists each change on one line, unfinished first; its note, what you approved and what ran without asking open on a click', async () => withTask(async () => {
+    await T.js(`openProgress('chat1'); return 1`);
+    await T.until('the work card', `!!document.querySelector('${PANEL} [data-progress-session]')`, 10000);
+    const linear = (what) => ({ role: 'chat1', tool: 'mcp__linear__RetrieveEntities', what, scope: 'task', grant: 'p17-chat1' });
+    const mine = [{ id: 't-1', title: 'Reads files up to 40 MB, and the upload box takes them', state: 'changed', note: 'Plan said in parts, I send the whole file' },
+      { id: 't-2', title: 'Says "took too long to open" for a slow file, not "broken"', state: 'done' }, { id: 't-3', title: 'Names an email attachment it did not open', state: 'doing' }];
+    const cards = [['commit', 'Commit the 40 MB limit'], ['commit', 'Commit the deploy block'], ['push', 'Push the web app branch'], ['implement', 'Code change approval']].map(([kind, title], i) => ({ id: `w${i}`, kind, title, by: 'agent:chat1', state: 'used', answered_at: '2026-12-29T15:14:00Z' }));
+    await T.js(`const was = S.st.cards; S.st.cards = ${JSON.stringify(cards)};
+      const made = workCard('chat1', ${JSON.stringify(mine)}, ${JSON.stringify([linear('{"id":"A"}'), linear('{"id":"B"}'), { role: 'chat1', tool: 'Bash', what: 'npm test', scope: 'task' }])}); S.st.cards = was;
+      made.dataset.testWork = '';
+      Object.assign(made.style, { position: 'fixed', right: '36px', top: '144px', width: document.querySelector('${PANEL}').offsetWidth + 'px', zIndex: 99 }); document.body.append(made); return 1`);
+    const WORK = '[data-test-work]', lines = () => T.js(`const seen = (e) => e.getClientRects().length > 0; return [...document.querySelectorAll('${WORK} [data-progress-item], ${WORK} [data-work-fold]')].map((r) => [...r.querySelectorAll('span')].filter((s) => seen(s) && !s.children.length && !s.classList.contains('icon')).map((s) => s.textContent))`);
+    const folded = [['Names an email attachment it did not open'], [mine[0].title, 'Differs from the plan'], [mine[1].title], ['Approved: 4', '2 commits, 1 branch push, 1 other'], ['Ran without asking: 3', 'You had allowed these']];
+    assert.deepEqual(await lines(), folded, 'one line per change; the work comes before the approvals');
+    await T.shot('w75-work-folded');
+    for (const row of ['[data-progress-item="t-1"]', '[data-work-fold="chat1:approved"]', '[data-work-fold="chat1:ran"]']) await T.click(`${WORK} ${row} button`);
+    const open = await lines();
+    assert.ok(open[1].includes(mine[0].note) && open[3].some((t) => t.startsWith('Commit the 40 MB limit · You')), 'the note and the approvals');
+    assert.deepEqual(open[4].slice(2), ['Linear: retrieve entities · 2 times', 'Bash: npm test'], 'what ran is named, the same call once with its count, no internal id');
+    assert.ok(await T.js(`const c = document.querySelector('${WORK}'); return c.scrollWidth <= c.clientWidth && c.getBoundingClientRect().right <= innerWidth`), 'nothing is cut off on the right');
+    await T.shot('w75-work-open');
+    await T.click(`${WORK} [data-progress-item="t-1"] button`);
+    assert.deepEqual((await lines())[1], folded[1], 'a second click folds it');
+    await T.js(`UNFOLDED.clear(); document.querySelector('${WORK}').remove(); return 1`);
   }));
 
   step('W75 an assumed item in the panel takes an answer: Send gives it to the session, the item keeps it and says "You answered"', async () => withTask(async (rows, py) => {

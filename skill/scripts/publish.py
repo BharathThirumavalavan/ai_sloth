@@ -4,9 +4,13 @@ HELP = """Pull requests, opened by the app from Source control with no session, 
   publish.py run <task-folder> <choices.json>   {"repos": [{"repo", "push", "pull_request", "title", "body"}]}; held while
                                                 review comments on the code are open
 The task folder is the one with group.json. Push runs git; a pull request goes through GitHub's REST API with the secret
-GITHUB_TOKEN the user saved in ai_sloth (never printed). The base branch is never pushed to."""
+GITHUB_TOKEN the user saved in ai_sloth (never printed), or else through the gh command the user signed in to. The base
+branch is never pushed to."""
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -95,14 +99,39 @@ def push(repo, r):
     return ok, f"pushed {r['branch']}." if ok else "not pushed: " + LOGIN_IN_LINK.sub(r"\1", said)
 
 
-def github_headers(g):
+def gh_program():
+    return shutil.which("gh")
+
+
+def gh_request(method, path, body=None):
+    sent = ["--input", "-"] if body is not None else []
+    try:
+        r = subprocess.run([gh_program(), "api", "--hostname", "github.com", "--include", "--method", method, path.lstrip("/"), *sent],
+                           input=json.dumps(body) if sent else "", capture_output=True, encoding="utf-8", errors="replace", timeout=30,
+                           env={**os.environ, "GH_PROMPT_DISABLED": "1"})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, {"message": f"gh did not answer: {e}"}
+    head, _, answer = r.stdout.replace("\r\n", "\n").partition("\n\n")
+    status = re.match(r"HTTP/\S+ (\d+)", head)
+    if not status:
+        return None, {"message": f"gh: {r.stderr.strip() or 'no answer'}"}
+    try:
+        return int(status[1]), json.loads(answer or "{}")
+    except ValueError:
+        return int(status[1]), {}
+
+
+def github_access(g):
     off = R.SET.outside_refusal("github")
     if off:
         return None, off
     token = secret(g, "GITHUB_TOKEN")
-    if not token:
-        return None, "save your GitHub token in ai_sloth's Secrets as GITHUB_TOKEN, then try again."
-    return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}, None
+    if token:
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+        return lambda method, path, body=None: request(method, f"{GITHUB}{path}", headers, body), None
+    if gh_program():
+        return gh_request, None
+    return None, "sign in to GitHub's gh command (`gh auth login`), or save your token in ai_sloth's Secrets as GITHUB_TOKEN, then try again."
 
 
 def pull_request(g, r, title, body):
@@ -110,15 +139,15 @@ def pull_request(g, r, title, body):
         return False, f"no pull request: {r['push_blocked'][0]}"
     if not r["remote"]:
         return False, "no pull request: the remote origin is not a GitHub repository."
-    h, why = github_headers(g)
-    if not h:
+    ask, why = github_access(g)
+    if not ask:
         return False, f"no pull request: {why}"
-    code, out = request("POST", f"{GITHUB}/repos/{r['remote']}/pulls", h, {"title": title or clean(git(r["repo"], "log", "-1", "--format=%s")[1]) or r["branch"], "body": body, "head": r["branch"], "base": r["base"]})
+    code, out = ask("POST", f"/repos/{r['remote']}/pulls", {"title": title or clean(git(r["repo"], "log", "-1", "--format=%s")[1]) or r["branch"], "body": body, "head": r["branch"], "base": r["base"]})
     if code == 201:
         return True, f"pull request opened: {out.get('html_url')}"
     if code == 422 and "already exists" in json.dumps(out):
         owner = r["remote"].split("/")[0]
-        c2, found = request("GET", f"{GITHUB}/repos/{r['remote']}/pulls?head={owner}:{r['branch']}&state=open", h)
+        c2, found = ask("GET", f"/repos/{r['remote']}/pulls?head={owner}:{r['branch']}&state=open")
         url = found[0].get("html_url") if c2 == 200 and isinstance(found, list) and found else ""
         return True, f"a pull request for {r['branch']} is open already{': ' + url if url else ''}."
     return False, f"no pull request: GitHub said {code or 'nothing (not reached)'}: {out.get('message', '') if isinstance(out, dict) else ''}".rstrip(": ")
@@ -145,12 +174,12 @@ def pull_requests(g):
     return [{"url": p["url"], "number": p["number"]} for p in known_pull_requests(g)]
 
 
-def branch_pull_requests(repo, h):
+def branch_pull_requests(repo, ask):
     remote, (ok, branch) = remote_of(repo), git(repo, "branch", "--show-current")
     if not (remote and ok and branch):
         return []
     head = urllib.parse.quote(f"{remote.split('/')[0]}:{branch}")
-    code, listed = request("GET", f"{GITHUB}/repos/{remote}/pulls?head={head}&state=all&per_page=100", h)
+    code, listed = ask("GET", f"/repos/{remote}/pulls?head={head}&state=all&per_page=100")
     if code != 200 or not isinstance(listed, list):
         return []
     return [pull_row(p["html_url"], p.get("title"), "merged" if p.get("merged_at") else p.get("state"))
@@ -158,8 +187,8 @@ def branch_pull_requests(repo, h):
 
 
 def task_pull_requests(g):
-    h = github_headers(g)[0]
-    found = [p for repo in (repos_of(g) if h else []) for p in branch_pull_requests(repo, h)]
+    ask = github_access(g)[0]
+    found = [p for repo in (repos_of(g) if ask else []) for p in branch_pull_requests(repo, ask)]
     if found:
         R.save_json(Path(g) / FOUND, {"at": R.now(), "pull_requests": list({p["url"]: p for p in [*found_pull_requests(g), *found]}.values())})
     return known_pull_requests(g)

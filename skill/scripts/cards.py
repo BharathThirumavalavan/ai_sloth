@@ -65,7 +65,6 @@ NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use", "risky-command")
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
-NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit")
 PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "comments.jsonl", ".comments.lock")
 
 
@@ -92,11 +91,11 @@ def git(repo, *args):
 
 def github(g, repo, method, path, body=None):
     import publish
-    h, why = publish.github_headers(g)
+    ask, why = publish.github_access(g)
     remote = publish.remote_of(repo)
-    if not (h and remote):
+    if not (ask and remote):
         return None, {"message": why or "the remote origin is not a GitHub repository."}
-    return publish.request(method, f"{publish.GITHUB}/repos/{remote}/pulls{path}", h, body)
+    return ask(method, f"/repos/{remote}/pulls{path}", body)
 
 
 def problems(spec):
@@ -286,7 +285,6 @@ def listing(g):
                      else {"approve": "approved", "change": "change", "reject": "rejected"}[a["choice"]] if ok
                      else "replaced" if card is not vs[-1] else "waiting")
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "said": a.get("text") if ok else None, "newest": card is vs[-1],
-                        "confirm": card.get("kind") in NEEDS_CONFIRM,
                         "auto": bool(ok and a.get("by") == "always")})
     return out
 
@@ -1118,12 +1116,11 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False, cleared=False):
                 return (risky(f"`git {act}` can create a commit, move a branch or change a remote") + " Reading, changes to the working files and "
                         "the staging area (add, restore, stash, checkout -- <file>, reset with no commit named), cherry-pick, rebase and pull --rebase "
                         "need no card" + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
-            if tool == "gh" and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
+            if tool == "gh" and not cleared and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
                 if [a for a in after if not a.startswith("-")][:2] in (["pr", "create"], ["pr", "edit"]):
                     return ("Opening a pull request, or changing its title and description, runs only for a card the user approved "
                             f"(kind pull-request or pull-request-edit): {how}{quoted}")
-                if not cleared:
-                    return risky("it changes something on GitHub: a merge, a close, a comment, a review or the like") + quoted
+                return risky("it changes something on GitHub: a merge, a close, a comment, a review or the like") + quoted
     if not cleared and re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
         return risky("it may post to GitHub, Slack or Linear")
     return None

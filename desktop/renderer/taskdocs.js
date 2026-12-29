@@ -236,9 +236,31 @@ async function paintDocTab(t, host) {
   if (open) { markDoc(page); page.querySelector('iframe')?.addEventListener('load', () => markDoc(page)); }
   if (s.line) { showDocLine(page, side, s); s.line = null; }
 }
-function showDocLine(page, side, { line, text }) {
-  const said = flat((text.split('\n')[line - 1] || '').replace(/^\s*(?:[-+]|\d+[.)])\s+/, ''));
-  if (said) [...page.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, tr, pre')].find((x) => flat(x.textContent).includes(said))?.scrollIntoView({ block: 'center' });
+const DOC_PARTS = 'h1, h2, h3, h4, h5, h6, p, li, tr, pre, dt, dd, blockquote, summary, figcaption, div';
+const joined = (x) => flat(x).replace(/ /g, '');
+const lineWords = (x) => joined(x.replace(/^\s*(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, ''));
+function partOfLine(parts, lines, at) {
+  const said = lineWords(lines[at]);
+  if (!said) return null;
+  const same = parts.filter((p) => p.said === said), whole = same.filter((p) => !same.some((q) => q !== p && q.el.contains(p.el)));
+  if (whole.length) return whole[Math.min(lines.slice(0, at).filter((l) => lineWords(l) === said).length, whole.length - 1)].el;
+  for (const some of [said, lines[at].split(/<[^>]*>/).map(lineWords).find(Boolean), said.slice(0, 24)].filter(Boolean)) {
+    const has = parts.filter((p) => p.said.includes(some)).sort((a, b) => a.said.length - b.said.length)[0];
+    if (has) return has.el;
+  }
+  return null;
+}
+function lightDocLines(root, text, line, end) {
+  const lines = text.split('\n'), parts = [...root.querySelectorAll(DOC_PARTS)].map((el) => ({ el, said: joined(el.textContent) })), lit = new Set();
+  for (let i = Math.min(end, lines.length) - 1; i >= 0 && (i >= line - 1 || !lit.size); i--) lit.add(partOfLine(parts, lines, i)).delete(null);
+  for (const el of lit) el.setAttribute('data-lit', '');
+  [...lit].at(-1)?.scrollIntoView({ block: 'center' });
+  root.addEventListener('pointerdown', () => lit.forEach((el) => el.removeAttribute('data-lit')), { once: true });
+}
+function showDocLine(page, side, { line, end, text }) {
+  const frame = page.querySelector('iframe');
+  if (frame) frame.addEventListener('load', () => lightDocLines(frame.contentDocument.body, text, line, end), { once: true });
+  else lightDocLines(page, text, line, end);
   if (side) side.querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 function pageComments(file, key, what) {
@@ -333,8 +355,9 @@ Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
 function openDocAt(address, how) {
-  const [slug, line] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);
-  if (line && tdDoc(slug)?.indexed) TD.open.get(slug).line = parseInt(line, 10);
+  const [slug, lines] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);
+  const [line, end = line] = (lines || '').split(/-L?/).map(Number);
+  if (line && tdDoc(slug)) Object.assign(TD.open.get(slug), { line, end });
   return opened;
 }
 

@@ -6,7 +6,8 @@ module.exports = (step, T) => {
   };
   const twoTabs = async () => {
     await T.until('the running sessions are known', `S.sessionsRan`);
-    await T.js(`return Settings.open('part')`); // waits for its go('settings'), so the chat tab click below is the last word
+    // Waits for its go('settings'), so the chat tab click below is the last word.
+    await T.js(`return Settings.open('part')`);
     await T.until('the settings page', `!document.querySelector('#view-settings').hidden`);
     await T.js(`showChat()`);
     await T.click('#doc-head .doc-tabs [data-key="chat"]');

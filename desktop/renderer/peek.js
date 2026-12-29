@@ -126,16 +126,27 @@ const shellOp = async (p) => {
     if (!shellsBusy && shellsAgain) { shellsAgain = false; syncShells(); }
   }
 };
-async function syncShells() {
-  if (S.layout) await (shellsBack ||= bringShellsBack());
+async function readShells() {
   let at, list;
   do { at = shellsChanged; list = await api.shells.list(); } while (list && !shellsBusy && at !== shellsChanged);
+  return list;
+}
+function forgetGoneShells(live) {
+  const mine = shellKey('');
+  for (const k of Object.keys(prefs.shellNames || {})) if (k.startsWith(mine) && !live.includes(k.slice(mine.length))) forgetShell(k.slice(mine.length));
+}
+function withoutGoneShells(layout, names) {
+  let l = layout;
+  for (const g of l.groups) for (const t of g.tabs) if (t.kind === 'shell' && !names.includes(t.name)) l = Layout.close(l, g.id, t.key);
+  return l;
+}
+async function syncShells() {
+  if (S.layout) await (shellsBack ||= bringShellsBack());
+  const list = await readShells();
   if (!list || !S.layout) return;
   if (shellsBusy) { shellsAgain = true; return; }
-  const mine = shellKey(''), names = list.here;
-  for (const k of Object.keys(prefs.shellNames || {})) if (k.startsWith(mine) && !list.live.includes(k.slice(mine.length))) forgetShell(k.slice(mine.length));
-  let l = S.layout;
-  for (const g of l.groups) for (const t of g.tabs) if (t.kind === 'shell' && !names.includes(t.name)) l = Layout.close(l, g.id, t.key);
+  forgetGoneShells(list.live);
+  const names = list.here, l = withoutGoneShells(S.layout, names);
   const inEditor = shellsIn(l), panel = names.filter((n) => !inEditor.includes(n));
   const fresh = shellsSynced ? panel.filter((n) => n.startsWith(RUN_PREFIX) && !Panel.has(shellId(n))) : [];
   shellsSynced = true;
@@ -203,19 +214,25 @@ function syncPeekTabs() {
 }
 
 const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape(name)}"]`);
+function dropTerms(want) {
+  for (const [name, t] of S.terms) if (t.over && isSession(name) && sessionRow(name).state !== 'stopped' && Date.now() - t.over > 2000) S.terms.delete(name);
+  for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
+}
+function focusNewTerms(shown) {
+  for (const name of shown) {
+    if (S.termsShown.includes(name) || name === S.termQuiet) continue;
+    if (S.terms.get(name)?.live) frameOf(name)?.contentWindow?.termFocus?.(); else S.termFocus = name;
+  }
+  S.termsShown = shown;
+}
 function syncTerms() {
   if (!S.layout) return;
   shellsClosed();
   const session = watchingSession() && isSession(S.role) ? S.role : null, shown = [session, shellShown(), ...shownShells()].filter(Boolean);
   if (session && !frameOf(session)) sayBox.before(...termFrame(session));
   const want = [...new Set([...shown, ...termsKept()])];
-  for (const [name, t] of S.terms) if (t.over && isSession(name) && sessionRow(name).state !== 'stopped' && Date.now() - t.over > 2000) S.terms.delete(name);
-  for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
-  for (const name of shown) {
-    if (S.termsShown.includes(name) || name === S.termQuiet) continue;
-    if (S.terms.get(name)?.live) frameOf(name)?.contentWindow?.termFocus?.(); else S.termFocus = name;
-  }
-  S.termsShown = shown;
+  dropTerms(want);
+  focusNewTerms(shown);
   for (const name of want) if (!S.terms.has(name)) attachTerm(name);
   paintTerms();
 }

@@ -52,6 +52,7 @@ import steps as S
 import calls as CL
 import chat_line
 import lists as LS
+import live_steps
 import parked as PK
 import progress_items as PI
 import system
@@ -95,7 +96,7 @@ def helpers_of(j, ended=False):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "confirm", "invalid", "at", "auto", "by")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "invalid", "at", "auto", "by")
 
 
 def cards_of(g):
@@ -140,6 +141,28 @@ def activity_item(row):
             "opens": None if row["kind"] == "permission" else f"activity:{row['id']}", "points_to": row["points_to"]}
 
 
+def is_allowed_call(item):
+    return item["type"] == "activity" and item["kind"] == "permission" and not item["line"].endswith(": Denied")
+
+
+def with_steps(items, shown):
+    return live_steps.place([i for i in items if not (is_allowed_call(i) and any(live_steps.covers(x, i) for x in shown))], shown)
+
+
+def fold_calls(items):
+    out, last = [], {}
+    for item in items:
+        chat = item.get("to") if item["type"] in ("you", "comment") else item.get("from")
+        if is_allowed_call(item):
+            if last.get(chat, {}).get("type") == "calls":
+                last[chat]["calls"].append(item)
+                continue
+            item = {"type": "calls", "at": item["at"], "id": item["id"], "from": chat, "calls": [item]}
+        out.append(item)
+        last[chat] = item
+    return [item["calls"][0] if item["type"] == "calls" and len(item["calls"]) == 1 else item for item in out]
+
+
 def named_question(text, asks):
     m = re.match(r"Q(\d+):\s*", text)
     return (int(m[1]), text[m.end():]) if m and 0 < int(m[1]) <= len(asks) else (0, text)
@@ -159,7 +182,7 @@ def answers_in(text, asks):
     return [{"question": row, "answer": None if a == LEFT_OUT else a} for row, a in zip(rows, parts.groups() if parts else [said])]
 
 
-def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=(), deliveries=()):
+def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=(), deliveries=(), steps=()):
     items, last_line = [], None
     named = {named_question(str(s.get("text", "")), asks)[0] for s in sent}
     answered = R.answered_numbers(notes, updates)
@@ -194,7 +217,7 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
         items.append({**item, "q": q, **({"questions": [r["question"] for r in R.questions(x)]} if q and q not in named else {}), "heading": bool(q) or item["heading"], "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
-    return items
+    return fold_calls(with_steps(items, live_steps.lists(steps, notes)))
 
 
 def waiting_questions(notes, sent, asks):
@@ -229,7 +252,7 @@ def state(issue, g, since=None):
     decorate = task_words if sloth else team_words
     perms = C.permission_cards(g) if sloth else []
     lines = DB.list_activity(g) if sloth and (g / "ai_sloth.db").exists() else []
-    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines, R.jsonl(g / R.DELIVERIES))
+    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines, R.jsonl(g / R.DELIVERIES), R.jsonl(g / live_steps.FILE))
     pinned = waiting_questions(notes, sent, asks)
     brand, name = next(((b, issue[len(p):]) for p, b in (("sloth-", "ai_sloth"), ("ai-plier-", "ai-plier")) if issue.startswith(p)),
                        ("claude-group", issue))
@@ -1577,7 +1600,7 @@ def call(issue, g, cmd, args):
 PANEL_COMMANDS = {
     "models", "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
     "secrets_status", "files_list", "files_paths", "files_exist", "words_list", "decisions_list", "parked_list",
-    "search", "definitions_find", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
+    "search", "places_search", "definitions_find", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
 
 
 def hand_out(requests: Iterable[str], run: Callable[[dict], None]) -> None:

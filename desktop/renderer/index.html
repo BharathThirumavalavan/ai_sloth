@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
-<div id="titlebar"><span id="brand"></span><span id="trail" class="flex gap-1"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
+<div id="titlebar"><span id="brand"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><span id="trail" class="flex gap-1"></span><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
 <div id="app" class="side-hidden">
 
   <nav id="activity" aria-label="Side bar parts"></nav>
@@ -201,6 +201,7 @@
 <script defer src="paneview.js"></script>
 <script defer src="shell.js"></script>
 <script defer src="saving.js"></script>
+<script defer src="fileactions.js"></script>
 <script defer src="docs.js"></script>
 <script defer src="codenav.js"></script>
 <script defer src="trail.js"></script>
@@ -211,6 +212,7 @@
 <script defer src="taskdocs.js"></script>
 <script defer src="reply.js"></script>
 <script defer src="statusbar.js"></script>
+<script defer src="searchplaces.js"></script>
 <script defer src="search.js"></script>
 <script defer src="palette.js"></script>
 <script defer src="folders.js"></script>
@@ -229,6 +231,7 @@
 <script defer src="progress.js"></script>
 <script defer src="models.js"></script>
 <script defer src="session-state.js"></script>
+<script defer src="live-steps.js"></script>
 <script defer src="session-status.js"></script>
 <script defer src="island.js"></script>
 <script defer src="notes.js"></script>

@@ -41,6 +41,7 @@ def fake_request(method, url, headers, body=None):
 P.request = fake_request
 SECRETS = {"GITHUB_TOKEN": TOKEN}
 P.secret = lambda g, name: SECRETS.get(name)
+P.gh_program = lambda: None
 
 bare, task, g = T / "remote.git", T / "task", T / "sloth-pla-7"
 subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
@@ -100,13 +101,38 @@ ANSWERS.append((None, {"message": "offline"}))
 ok("task pull requests: the found ones are kept in the task folder, so the board card and a later offline lookup show them",
    P.pull_requests(g) == [{"url": p["url"], "number": p["number"]} for p in BOTH] and P.task_pull_requests(g) == BOTH)
 SECRETS.clear()
-ok("task pull requests: with no saved token GitHub is not asked", P.task_pull_requests(g) == BOTH and len(CALLS) == 3)
+ok("task pull requests: with no saved token and no gh GitHub is not asked", P.task_pull_requests(g) == BOTH and len(CALLS) == 3)
 SECRETS["GITHUB_TOKEN"] = TOKEN
 (g / P.FOUND).unlink()
 
 SECRETS.clear()
 res = P.run(g, {"repos": [{"repo": str(repo), "pull_request": True}]})
-ok("run: no saved GitHub token says how to add one", not res["ok"] and "GITHUB_TOKEN" in res["status"])
+ok("run: no saved GitHub token and no gh says how to sign in or add one", not res["ok"] and "GITHUB_TOKEN" in res["status"] and "gh auth login" in res["status"])
+
+GH = {}
+
+
+def fake_gh(args, **more):
+    GH.update(args=args, sent=more["input"])
+    return subprocess.CompletedProcess(args, GH["code"], GH["out"], GH["err"])
+
+
+real_run, P.gh_program = subprocess.run, lambda: "gh"
+over_gh = lambda method, path, body=None: (setattr(subprocess, "run", fake_gh), P.github_access(g)[0](method, path, body), setattr(subprocess, "run", real_run))[1]
+GH.update(code=0, out='HTTP/2.0 201 Created\r\nContent-Type: application/json\r\n\r\n{"html_url": "https://github.com/acme/app/pull/20"}', err="")
+asked = len(CALLS)
+ok("gh: with no saved token the signed-in gh is asked, the words sent as its input and never as a command",
+   over_gh("POST", "/repos/acme/app/pulls", {"title": "x; rm -rf ~"}) == (201, {"html_url": "https://github.com/acme/app/pull/20"})
+   and GH["args"][-3:] == ["repos/acme/app/pulls", "--input", "-"] and json.loads(GH["sent"]) == {"title": "x; rm -rf ~"} and len(CALLS) == asked)
+GH.update(code=1, out='HTTP/2.0 422 Unprocessable Entity\r\n\r\n{"message": "Validation Failed"}', err="gh: Validation Failed (HTTP 422)")
+ok("gh: what GitHub refuses comes back with its status and reason", over_gh("POST", "/repos/acme/app/pulls", {}) == (422, {"message": "Validation Failed"}))
+GH.update(code=4, out="", err="To get started with GitHub CLI, please run:  gh auth login")
+ok("gh: when it is not signed in, its own words say so", "gh auth login" in over_gh("GET", "/repos/acme/app/pulls")[1]["message"])
+SECRETS["GITHUB_TOKEN"] = TOKEN
+ANSWERS.append((200, []))
+ok("gh: a saved token is used first", over_gh("GET", "/x") == (200, []) and len(CALLS) == asked + 1)
+SECRETS.clear()
+P.gh_program = lambda: None
 
 sh(repo, "checkout", "-q", "main")
 before = sh(bare, "rev-parse", "main")

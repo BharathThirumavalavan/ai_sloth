@@ -23,6 +23,7 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 | `viz.py` | Checks the flow and chart pictures a chat note may carry. |
 | `ptyhost.js` | The terminal host: keeps every session's terminal and the panel's plain terminals alive. |
 | `secret_store.js`, `keyring_helper.py` | Save secrets in the desktop keyring and with GPG. |
+| `code_checks.js` | Finds syntax errors in Python, YAML, shell and JavaScript files open in the editor. |
 | `systems.js` | What differs between Linux, macOS and Windows. |
 | `browser.js` | The window's own browser, which a session's browser tool can drive. |
 | `renderer/app.js` | Builds the chat and task views, sends user actions through the preload API, refreshes changed data. |
@@ -31,6 +32,7 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 | `renderer/progress.js` | The Sessions board and each session's Progress panel. |
 | `renderer/whiteboard.src.js` | The whiteboard: a session's diagram to edit, and Send to session. |
 | `renderer/taskdocs.js`, `renderer/docs.js` | Docs, and the file and diff views beside the chat. |
+| `renderer/fileactions.js` | New, move, rename and delete in the files list, and its menus. |
 | `renderer/pad.js` | Guidelines. |
 | `renderer/comments.js` | Review, lint and info comments on lines. |
 | `renderer/scm.js` | The Source control view. |

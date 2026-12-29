@@ -22,7 +22,7 @@ async function stackBody(ref) {
   }
   if (kind === 'skill') {
     const s = await api.call('skill_read', { skill: id });
-    return s.text == null ? h('div', { class: 'empty', text: (s.problems || ['That skill could not be read.']).join(' ') }) : skillPreview(id, s.text);
+    return (s.text ?? null) === null ? h('div', { class: 'empty', text: (s.problems || ['That skill could not be read.']).join(' ') }) : skillPreview(id, s.text);
   }
   if (kind === 'file' && Files.mediaKind(id)) return mediaView(mediaUrl(id), base(id), Files.mediaKind(id));
   const r = kind === 'doc' ?await api.call('taskdoc_read', { slug: id }) : await api.call('files_read', { path: id });

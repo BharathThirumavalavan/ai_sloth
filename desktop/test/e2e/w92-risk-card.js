@@ -1,3 +1,5 @@
+const { execFileSync } = require('node:child_process');
+
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const onScreen = (sel) => `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`;
@@ -30,5 +32,19 @@ module.exports = (step, T) => {
     await T.click('#card [data-step="approve"]');
     for (let i = 0; i < 100 && fx.rows('card-answers.jsonl').at(-1)?.id !== made.id; i++) await T.sleep(100);
     assert.deepEqual((({ id, choice }) => [id, choice])(fx.rows('card-answers.jsonl').at(-1)), [made.id, 'approve']);
+  });
+
+  step('W92 a push card shows where it goes, and one click on Approve is the whole answer', async () => {
+    const git = (...a) => execFileSync('git', ['-C', fx.repo, ...a], { encoding: 'utf8' }).trim();
+    const commit = git('rev-parse', 'HEAD'), branch = git('rev-parse', '--abbrev-ref', 'HEAD');
+    const made = T.newCard({ type: 'approval', kind: 'push', title: 'Push the reminder fix', why: 'The work is committed and checked', scope: 'main issue',
+      what_will_happen: ['The commit goes to GitHub'], what_else_changes: [], exact: { repo: fx.repo, remote: 'origin', commit, branch } });
+    await T.until('the push card is pinned', `document.querySelector('#card .title')?.textContent === 'Push the reminder fix'`, 10000);
+    await T.js(`document.querySelector('#card [aria-expanded="false"]')?.click()`);
+    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#card .ap-exact .kv')].map((k) => k.lastChild.textContent),
+      [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)]`), [[fx.repo, `origin / ${branch}`, commit], ['Reject', 'Change', 'Approve']]);
+    await T.sleep(800);
+    await T.click('#card [data-step="approve"]');
+    await T.until('approved by the one click', `S.st.cards.find((c) => c.id === '${made.id}')?.state === 'approved'`, 10000);
   });
 };

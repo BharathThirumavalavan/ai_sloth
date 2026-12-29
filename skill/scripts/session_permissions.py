@@ -13,7 +13,8 @@ from task_record import TaskRecord, die, skill_folder, stop_with
 
 TOOLS = ("Bash", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Skill", "Agent", "TodoWrite", "ToolSearch",
          "ListAgents", "SendMessage")
-NEEDS_A_CARD = ("Bash(git commit*)", "Bash(git push*)", "Bash(gh pr create*)", "Bash(gh pr merge*)")
+NEEDS_A_CARD = ("Bash(git commit*)", "Bash(git push*)")
+REFUSED_WITHOUT_THE_GUARD = ("Bash(gh pr create*)", "Bash(gh pr merge*)")
 SECRET_FILES = ("**/.env", "**/.env.*", "**/*.env", "**/env.yml", "**/env.yaml", "**/env.json", "**/env.toml",
                 "**/env.ini", "**/credentials/**", "**/*.pem", "**/*.key", "**/id_rsa*", "**/id_dsa*",
                 "**/id_ecdsa*", "**/id_ed25519*", "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore", "**/.npmrc",
@@ -54,7 +55,7 @@ def our_hooks(task: TaskRecord, name: str) -> dict:
     activity = our_hook("activity.py", "hook", group, name)
     gate = our_hook("cards.py", "gate", group, task.issue, str(skill_folder() / "scripts/group.sh"),
                     "build" if may_change_code(task, name) else "view")
-    return {"PreToolUse": [{"matcher": GUARDED_TOOLS, "hooks": gate}, {"matcher": "Agent|Task", "hooks": activity}],
+    return {"PreToolUse": [{"matcher": GUARDED_TOOLS, "hooks": gate}, {"hooks": activity}],
             **{event: [{"hooks": activity}] for event in ACTIVITY_EVENTS},
             "PermissionRequest": [{"hooks": our_hook("cards.py", "permission", group, name, timeout=60)}]}
 
@@ -77,7 +78,8 @@ def denied(task: TaskRecord, parts: dict, user: dict) -> list[str]:
     with stop_with("the rules under Never allow could not be read (said above); nothing was started"):
         never = additions.never(task.folder) if task.is_ai_sloth() else []
     secrets = [f"{tool}({path})" for path in SECRET_FILES for tool in ("Read", "Edit")] if task.is_ai_sloth() else []
-    return list(dict.fromkeys([*NEEDS_A_CARD, *secrets, *ANSWERS_IN_CHAT_ONLY, *never, *parts["deny"],
+    unguarded = () if task.is_ai_sloth() else REFUSED_WITHOUT_THE_GUARD
+    return list(dict.fromkeys([*NEEDS_A_CARD, *unguarded, *secrets, *ANSWERS_IN_CHAT_ONLY, *never, *parts["deny"],
                                *((user.get("permissions") or {}).get("deny") or [])]))
 
 

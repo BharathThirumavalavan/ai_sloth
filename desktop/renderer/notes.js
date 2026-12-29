@@ -12,6 +12,7 @@ const noteItem = (t) => NOTES.lists[t.note]?.find((x) => noteKeyOf(t.note, x) ==
 const noteSub = (...kids) => h('div', { class: 'flex min-h-7 flex-wrap items-center gap-1.5 text-label-medium text-on-surface-variant' }, ...kids);
 const DICTIONARY = { kind: 'dictionary', key: 'dictionary' };
 const DECISION_DRAFTS = new Map();
+const DECIDERS_SHUT = new Set();
 const decisionKey = (id) => `noteitem:decisions:${id}`;
 
 function openNoteItem(kind, id, how = {}) {
@@ -20,7 +21,7 @@ function openNoteItem(kind, id, how = {}) {
 }
 const openDecisions = (ids) => openStack(ids.map((id) => `decision:${id}`));
 function decisionMenu(e) {
-  const row = e.target.closest('[data-id]'), ids = row ? pickedIds(row) : [];
+  const row = e.target.closest('[data-id]'), ids = row && !row.dataset.id.startsWith('by:') ? pickedIds(row) : [];
   if (ids.length > 1) rowMenu(e, row, `Actions on ${ids.length} decisions`, manyItems(ids, { link: (id) => `decision:${id}` }));
   else if (ids.length) rowMenu(e, row, 'Actions on this decision', [{ value: 'change', label: 'Change', icon: 'edit', onClick: () => { openNoteItem('decisions', ids[0]); editDecision(ids[0], true); } },
     { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => askDeleteDecision(ids[0]) }]);
@@ -309,10 +310,22 @@ function paintNoteKinds() {
   const on = Tabs.active(), words = NOTES.lists.words?.length || 0, decisions = NOTES.lists.decisions || [], picked = on?.kind === 'dictionary';
   keyed($('#grp-notes-words'), ['dictionary', words, picked], () => M3.list({ label: 'Dictionary', selected: picked ? 'dictionary' : null, onSelect: () => Tabs.open(DICTIONARY),
     items: [{ id: 'dictionary', label: 'Dictionary', icon: 'spellcheck', trailing: words ? M3.countBadge({ count: words, role: 'neutral', label: `${words} words` }) : null }] }));
+  paintDecisions(decisions, on?.kind === 'noteitem' ? on.id : null);
+}
+function decisionTree(decisions) {
+  return [...Map.groupBy(decisions, (x) => x.by)].flatMap(([by, made]) => {
+    const open = !DECIDERS_SHUT.has(by), name = byName(by);
+    return [{ id: `by:${by}`, label: name, title: name, icon: by === 'user' ? 'person' : 'forum', folder: true, expanded: open,
+      trailing: M3.countBadge({ count: made.length, role: 'neutral', label: plural(made.length, 'decision') }) },
+    ...(open ? made.map((x) => ({ id: noteKeyOf('decisions', x), label: noteName('decisions', x), icon: 'check_circle', depth: 1 })) : [])];
+  });
+}
+function paintDecisions(decisions, selected) {
   foldSum('notes:decisions', decisions.length ? `${decisions.length}` : '', true, decisions.length);
-  sideList($('#grp-notes-decisions'), { label: 'Decisions', multi: true, selected: on?.kind === 'noteitem' ? on.id : null, onOpen: openDecisions,
-    onPick: (id, it, e) => openNoteItem('decisions', id, howOpened(e, 'side')),
-    items: decisions.map((x) => ({ id: noteKeyOf('decisions', x), label: noteName('decisions', x), icon: 'check_circle' })) });
+  keyed($('#grp-notes-decisions'), [decisions, decisions.map((x) => byName(x.by)), [...DECIDERS_SHUT], selected], () => decisions.length > 0 && M3.list({
+    label: 'Decisions', tree: true, multi: true, selected, items: decisionTree(decisions), onPick: pickedSum, onOpen: openDecisions,
+    onSelect: (id, it, e) => { if (!it.folder) openNoteItem('decisions', id, howOpened(e, 'side')); },
+    onToggle: (id, open) => { DECIDERS_SHUT[open ? 'delete' : 'add'](id.slice(3)); paintNoteKinds(); } }));
 }
 paintNoteKinds();
 paintCommentList();

@@ -6,7 +6,7 @@ module.exports = (step, T) => {
   // a fresh comments file restarts at k1, so the index lets go of the old k-handles too
   const forget = () => { fs.rmSync(FILE, { force: true }); fx.taskDb(`UPDATE entities SET handle = 'gone' || id || '-' || handle WHERE kind = 'comment' AND handle GLOB 'k[0-9]*'`); };
   const wait = async (what, f) => { for (let i = 0; i < 150; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
-  const { commentCard: CARD, pressOnComment: press } = T;
+  const { commentCard: CARD } = T;
   const FINDING = (id) => `[data-finding="${id}"]`;
   const pressFinding = async (id, label) => {
     await T.js(`openFindings()`);

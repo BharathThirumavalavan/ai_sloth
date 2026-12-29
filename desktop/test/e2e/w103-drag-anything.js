@@ -36,7 +36,7 @@ module.exports = (step, T) => {
       ['scm', '.scm-file', 'diff'],
       ['notes', '.group[data-group^="taskdocs"] [data-id]:not([data-id^="dir:"])', 'taskdoc'],
       ['notes', '#grp-notes-words [data-id]', 'dictionary'],
-      ['notes', '#grp-notes-decisions [data-id]', 'noteitem'],
+      ['notes', '#grp-notes-decisions [data-id]:not([data-id^="by:"])', 'noteitem'],
       ['rules', '#grp-notepads [data-id="lint"]', 'rules'],
       ['rules', '#grp-notepads [data-id]:not([data-id="lint"])', 'note'],
       ['skills', '.group[data-group^="skills:"] [data-id]', 'skill'],
@@ -66,7 +66,7 @@ module.exports = (step, T) => {
     let data = null;
     const got = (_e, m, p) => { if (m === 'Input.dragIntercepted') data = p.data; };
     const mouse = (type, x, y, buttons = 1) => dbg.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
-    try { dbg.attach('1.3'); } catch {}
+    if (!dbg.isAttached()) dbg.attach('1.3');
     dbg.on('message', got);
     try {
       await dbg.sendCommand('Input.setInterceptDrags', { enabled: true });

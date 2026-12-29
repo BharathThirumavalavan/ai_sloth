@@ -17,7 +17,7 @@ module.exports = (step, T) => {
       await T.openSession('chat2');
       await run(goal);
     } finally {
-      for (const [f, v] of Object.entries(keep)) if (v == null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
+      for (const [f, v] of Object.entries(keep)) if (v === null) fs.rmSync(path.join(fx.g, f), { force: true }); else fs.writeFileSync(path.join(fx.g, f), v);
       fs.writeFileSync(statesFile, statesWere);
       fs.rmSync(goal, { force: true });
       await T.js('GOAL_DRAFTS.clear(); return readTeam()');
