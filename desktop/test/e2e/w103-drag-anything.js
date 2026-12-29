@@ -36,7 +36,7 @@ module.exports = (step, T) => {
       ['scm', '.scm-file', 'diff'],
       ['notes', '.group[data-group^="taskdocs"] [data-id]:not([data-id^="dir:"])', 'taskdoc'],
       ['notes', '#grp-notes-words [data-id]', 'dictionary'],
-      ['notes', '#grp-notes-decisions [data-id]', 'noteitem'],
+      ['notes', '#grp-notes-decisions [data-id]:not([data-id^="by:"])', 'noteitem'],
       ['rules', '#grp-notepads [data-id="lint"]', 'rules'],
       ['rules', '#grp-notepads [data-id]:not([data-id="lint"])', 'note'],
       ['skills', '.group[data-group^="skills:"] [data-id]', 'skill'],
