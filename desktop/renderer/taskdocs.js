@@ -357,7 +357,7 @@ Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc
 function openDocAt(address, how) {
   const [slug, lines] = address.split('#L'), opened = openDoc(slug.split('#')[0], false, how);
   const [line, end = line] = (lines || '').split(/-L?/).map(Number);
-  if (line && tdDoc(slug)?.indexed) Object.assign(TD.open.get(slug), { line, end });
+  if (line && tdDoc(slug)) Object.assign(TD.open.get(slug), { line, end });
   return opened;
 }
 

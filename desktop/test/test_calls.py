@@ -193,5 +193,33 @@ check("doc:<slug>#L<n> and #L<n>-L<m> open those lines of the document; a line p
       [read(a)["doc"]["text"] for a in ("doc:line-doc#L2", "doc:line-doc#L2-L3")] + [read("doc:line-doc#L9")["status"]],
       ["two", "two\nthree", "Not opened: line-doc has lines 1 to 3."])
 
+P = D / "spaces" / "sloth-p"
+(P / "docs" / "goals").mkdir(parents=True)
+(P / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "agents": {"chat1": {"role": "helper", "helper": True, "label": "Build"}}}))
+EVERY = ["docs", "decisions", "dictionary", "goals", "comments", "skills"]
+look = lambda query, places=EVERY, **how: bridge.call("sloth-p", P, "places_search", {"query": query, "places": places, **how})
+opens = lambda got: {f["place"]: [r["open"] for r in f["rows"]] for f in got["found"] if f["rows"]}
+check("a task with nothing saved yet has nothing to find", opens(look("osprey")), {})
+bridge.CL.db.add_decision(P, what="Feed the Osprey", reason="The osprey is hungry", by="agent:chat1")
+bridge.CL.NM.add_word(P, "chat1", {"words": [{"word": "osprey", "meaning": "a bird that fishes"}]})
+bridge.TD.add(P, "user", "Bird notes", "one\nan osprey here\n")
+(P / "docs" / "goals" / "chat1.md").write_text("# Goal\n\nSee an osprey today\n")
+import comments
+comments.write(P, {"id": "c1", "file": "app/a.js", "line": 4, "body": "why an osprey?", "status": "open", "replies": [{"by": "chat1", "body": "The osprey fishes"}]})
+comments.write(P, {"id": "c2", "file": "app/a.js", "line": 5, "body": "osprey", "status": "deleted"})
+got = opens(look("osprey"))
+check("a word is found in each place, with the address that opens it; a deleted comment is not",
+      {k: v for k, v in got.items() if k != "goals"},
+      {"docs": ["doc:bird-notes#L2"], "decisions": ["decision:d-1", "decision:d-1"], "dictionary": ["word:osprey"], "comments": ["comment:c1", "comment:c1"]})
+check("a goal is found apart from the docs, at its line", [a.split("#")[1] for a in got["goals"]], ["L3"])
+check("only the places asked for are searched", [f["place"] for f in look("osprey", ["decisions"])["found"]], ["decisions"])
+check("Match Case is kept, and a wrong regular expression is said",
+      (opens(look("Osprey", case=True)), look("(", regex=True)["error"].startswith("The search is not a valid regular expression")),
+      ({"decisions": ["decision:d-1"]}, True))
+import skills
+name = skills.bundled()[0]["skills"][0]
+check("a skill is found by its name, never by its description",
+      (f"skill:{name['full']}" in opens(look(name["name"], ["skills"]))["skills"], opens(look(name["description"][:60], ["skills"]))), (True, {}))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

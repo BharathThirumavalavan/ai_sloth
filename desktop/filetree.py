@@ -534,6 +534,11 @@ def _spans(pat: re.Pattern[str], text: str) -> list[tuple[int, int]]:
     return [m.span() for m in pat.finditer(text) if m.end() > m.start()]
 
 
+def line_finder(query: str, regex: bool, case: bool, word: bool) -> Callable[[str], list[dict]]:
+    pat = _pattern(query, regex, case, word)
+    return lambda text: [_row(n, line, spans) for n, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1) if (spans := _spans(pat, line))]
+
+
 def _name_found(folder: str | Path, rel: str, pat: re.Pattern[str]) -> tuple[list[dict], int]:
     name = PurePosixPath(rel).name
     spans = _spans(pat, name)

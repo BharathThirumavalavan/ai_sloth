@@ -16,6 +16,7 @@ import filetree as FT
 import group_read as R
 import ids
 import parked
+import search_places
 import settings as SET
 import notepad_mcp as NM
 import system
@@ -272,5 +273,12 @@ def search(issue: str, g: str | Path, query: str, regex: bool = False, case: boo
                                                          max(1, min(int(limit), 10000)), bool(names), over), query)
 
 
-COMMANDS = {"search": search, "file_commits": file_commits, "file_last_changes": file_last_changes, "definitions_find": definitions_find, "folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
+def places_search(issue: str, g: str | Path, query: str, places: list[str], regex: bool = False, case: bool = False, word: bool = False) -> dict:
+    try:
+        return {"found": search_places.search(Path(g), query, places, bool(regex), bool(case), bool(word))}
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+COMMANDS = {"search": search, "places_search": places_search, "file_commits": file_commits, "file_last_changes": file_last_changes, "definitions_find": definitions_find, "folder_change": folder_change, "ask_cards": ask_cards, "ask_answer": ask_answer, "address_read": address_read, "words_list": words_list, "word_do": word_do,
             "parked_list": parked_list, "parked_decide": parked_decide}

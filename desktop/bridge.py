@@ -1600,7 +1600,7 @@ def call(issue, g, cmd, args):
 PANEL_COMMANDS = {
     "models", "rules_show", "notepads_list", "skills_list", "settings_get", "lint_repo", "steps_catalog", "pull_requests",
     "secrets_status", "files_list", "files_paths", "files_exist", "words_list", "decisions_list", "parked_list",
-    "search", "definitions_find", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
+    "search", "places_search", "definitions_find", "taskdocs_list", "scm", "mode_get", "yaana_get", "yaana_set", "yaana_open"}
 
 
 def hand_out(requests: Iterable[str], run: Callable[[dict], None]) -> None:

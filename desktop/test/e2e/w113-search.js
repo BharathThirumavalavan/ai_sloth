@@ -13,6 +13,7 @@ module.exports = (step, T) => {
     await type('kestrel');
     await T.until('the text found', `${said} === '1 result in 1 file' && document.querySelector('#search-panel .sr-name').textContent === 'other.txt'`);
     await T.click('#search-panel .sr-twist');
+    await T.click('#search-panel [data-fold="filters"] summary');
     await T.js(`document.querySelector('#search-panel .sr-names').click(); return 1`);
     await T.until('the name found', `${said} === '1 file' && document.querySelector('#search-panel .sr-name').textContent === 'kestrel-list.txt'`);
     assert.deepEqual(await T.js(`return [${chip}.getAttribute('aria-pressed'), document.querySelector('#search-panel .sr-match').textContent, document.querySelectorAll('#search-panel .sr-hit').length,
@@ -21,7 +22,7 @@ module.exports = (step, T) => {
       [true, true], 'the two chips whole in the side bar');
     await T.sleep(300);
     await T.shot('w113-names');
-    await T.js('sideWidth(378); return 1');
+    await T.js('sideWidth(400); return 1');
     await T.sleep(300);
     assert.equal(await T.js(`return new Set(['.sr-more', '.sr-names'].map((s) => Math.round(document.querySelector('#search-panel ' + s).getBoundingClientRect().top))).size`), 1, 'in one row in a wider side bar');
     await T.shot('w113-names-wide');
@@ -30,6 +31,7 @@ module.exports = (step, T) => {
     await T.until('it opens', `D.code?.getModel()?.uri.path === '/w113/kestrel-list.txt'`, 10000);
     await T.js(`document.querySelector('#search-panel .sr-names').click(); return 1`);
     await T.until('the text again', `${said} === '1 result in 1 file' && !document.querySelector('#search-panel .sr-twist').hidden`);
+    await T.click('#search-panel [data-fold="filters"] summary');
   });
 
   step('W113 the loader in the search bar shows while a search runs, and a search that ran out of time says so', async () => {

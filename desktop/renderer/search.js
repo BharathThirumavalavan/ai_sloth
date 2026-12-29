@@ -1,18 +1,28 @@
 'use strict';
 
 const SR = { q: '', rep: '', case: false, word: false, regex: false, names: false, include: '', exclude: '', replacing: false, at: null, res: null, folded: {}, gone: new Set(),
-  timer: 0, asked: 0, editors: new Set() };
+  timer: 0, asked: 0, editors: new Set(), places: new Set(['editor']), found: [] };
 
-const namesChip = (field, run) => M3.tooltip(withId(M3.filterChip({ label: 'Filter files', size: 'medium', onChange: (on) => {
+const allowReplace = () => SR.field.canReplace(!SR.names && SR.places.has('editor'));
+const namesChip = (run) => M3.tooltip(withId(M3.filterChip({ label: 'Filter files', size: 'medium', onChange: (on) => {
   SR.names = on;
-  field.canReplace(!on);
+  allowReplace();
   run(true);
 } }), null, { class: 'sr-names' }), 'Search the names of files instead of the text in them');
 
+function filtersFold(run) {
+  const box = (icon, words, cls) => { const f = M3.searchField({ icon, placeholder: words, mono: true }); f.input.classList.add('sr-in', cls); return f; };
+  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('folder', 'Files to include', 'sr-inc'), box('folder_off', 'Files to exclude', 'sr-exc'));
+  const more = withId(M3.filterChip({ label: 'Include or exclude', selected: !!prefs.searchDetails, size: 'medium',
+    onChange: (on) => { more.setAttribute('aria-expanded', String(on)); details.hidden = !on; prefs.searchDetails = on; savePrefs(); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
+  const el = searchFold('File filters', 'filters', [h('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' }, more, namesChip(run)), details]);
+  el.says(filtersSaid());
+  return el;
+}
+
 function searchPanel() {
   const panel = $('#search-panel');
-  const box = (icon, words, cls) => { const f = M3.searchField({ icon, placeholder: words, mono: true }); f.input.classList.add('sr-in', cls); return f; };
-  const run = (now) => { SR.gone.clear(); clearTimeout(SR.timer); SR.timer = setTimeout(runSearch, now ? 0 : 300); };
+  const run = (now) => { SR.gone.clear(); filters.says(filtersSaid()); clearTimeout(SR.timer); SR.timer = setTimeout(runSearch, now ? 0 : 300); };
   const field = SR.field = M3.searchField({ toggles: true, onChange: ({ text, matchCase, wholeWord, regex }) => {
     const typed = text !== SR.q;
     Object.assign(SR, { q: text, case: matchCase, word: wholeWord, regex });
@@ -25,10 +35,9 @@ function searchPanel() {
   field.querySelector('[aria-label="Replace"]').classList.add('sr-twist');
   ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('[aria-pressed]')[i].dataset.opt = opt; });
   const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
-  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('folder', 'Files to include', 'sr-inc'), box('folder_off', 'Files to exclude', 'sr-exc'));
-  const more = withId(M3.filterChip({ label: 'Include or exclude', selected: !!prefs.searchDetails, size: 'medium',
-    onChange: (on) => { more.setAttribute('aria-expanded', String(on)); details.hidden = !on; prefs.searchDetails = on; savePrefs(); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
-  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, h('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1 px-1' }, more, namesChip(field, run)), details,
+  const filters = filtersFold(run);
+  const places = placesFold(() => { filters.hidden = !SR.places.has('editor'); allowReplace(); run(true); });
+  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, places, filters,
     h('div', { class: 'sr-message flex min-h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
       h('span', { class: 'sr-said min-w-0 whitespace-normal', role: 'status' }), h('span', { class: 'flex-1' }), open));
   const results = h('div', { class: 'sr-results m-0', 'data-loads': 'results' });
@@ -48,6 +57,8 @@ function searchPanel() {
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b === open) return openResults();
+    const place = e.target.closest('.sr-place');
+    if (place) return openPlace(place.dataset.open, howOpened(e, 'side'));
     const act = e.target.closest('[data-act]');
     if (act) {
       e.stopPropagation();
@@ -76,15 +87,17 @@ function focusSearch() {
 
 async function runSearch() {
   const asked = ++SR.asked;
-  if (!SR.q) { SR.res = null; return paintResults(); }
+  if (!SR.q) { SR.res = null; SR.found = []; return paintResults(); }
   $('#search-panel .sr-said').textContent = '';
   $('#search-panel .sr-open').hidden = true;
-  const { names } = SR;
-  const answer = api.call('search', { query: SR.q, regex: SR.regex, case: SR.case, word: SR.word, include: SR.include, exclude: SR.exclude, names });
+  const { names } = SR, wanted = { query: SR.q, regex: SR.regex, case: SR.case, word: SR.word }, places = [...SR.places].filter((p) => p !== 'editor');
+  const answer = Promise.all([SR.places.has('editor') ? api.call('search', { ...wanted, include: SR.include, exclude: SR.exclude, names }) : { results: [] },
+    places.length ? api.call('places_search', { ...wanted, places }) : { found: [] }]);
   SR.field.busyWhile(Promise.all([answer, new Promise((done) => setTimeout(done, 400))]));
-  const r = await answer;
+  const [r, more] = await answer;
   if (asked !== SR.asked) return null;
-  SR.res = { ...r, names };
+  SR.res = { ...r, error: r.error || more.error, names };
+  SR.found = (more.found || []).filter((f) => f.count);
   return paintResults();
 }
 
@@ -107,7 +120,13 @@ function shown() {
 function resultsSaid(r, { files, count }) {
   if (!count) return r.unfinished ? 'Nothing found, stopped after 10 seconds' : 'No results found.';
   const found = r.names ? plural(files.length, 'file') : `${plural(count, 'result')} in ${plural(files.length, 'file')}`;
-  return `${found}${r.truncated ? ' (the first ones only)' : r.unfinished ? ', stopped after 10 seconds' : ''}`;
+  return `${found}${cutShort(r)}`;
+}
+const cutShort = (r) => (r.truncated ? ' (the first ones only)' : r.unfinished ? ', stopped after 10 seconds' : '');
+function panelSaid(r, now) {
+  if (!SR.found.length) return resultsSaid(r, now);
+  const total = SR.found.reduce((n, f) => n + f.count, now.count), places = SR.found.length + (now.count ? 1 : 0);
+  return `${plural(total, 'result')} in ${plural(places, 'place')}${cutShort(r)}`;
 }
 
 const WORD_SEPARATORS = '`~!@#$%^&*()-=+[{]}\\|;:\'",.<>/?';
@@ -134,22 +153,24 @@ function paintResults() {
   $('#search-panel .sr-open').hidden = !now.count || r.names;
   Panes.said('results', r?.error);
   if (!r || r.error) { said.textContent = ''; list.replaceChildren(); return; }
-  said.textContent = resultsSaid(r, now);
+  said.textContent = panelSaid(r, now);
+  list.replaceChildren(...now.count ? [placeHead('editor', now.count)] : [], ...now.files.map((f) => fileGroup(f, r)), ...SR.found.map(placeGroup));
+}
+
+function fileGroup(f, r) {
   const acts = (...kids) => h('span', { class: 'sr-acts hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, kids);
-  list.replaceChildren(...now.files.map((f) => {
-    const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), open = r.names ? null : !SR.folded[f.path];
-    return h('div', { class: 'sr-group' },
-      Tree.row(h('div', { class: 'sr-file group/row text-on-surface', role: 'button', tabindex: 0, 'data-path': f.path, title: f.path },
-        Files.iconFor(name), h('span', { class: 'sr-name whitespace-nowrap text-label-large-emphasized' }, r.names ? hitLine(f.matches[0]) : name), h('span', { class: 'sr-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
-        acts(SR.replacing && tool('find_replace', 'Replace All in this file', { 'data-act': 'file', 'data-path': f.path }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path })),
-        !r.names && withId(M3.countBadge({ count: hits(f), role: 'neutral', label: plural(hits(f), 'result') }), null, { class: 'sr-count' })), 0, open, !r.names),
-      open && Tree.kids(h('div', {}, f.matches.map((m) => {
-        const start = (m.start || 0) + m.ranges[0][0], current = SR.at === `${f.path}:${m.line}`;
-        return Tree.row(h('div', { class: `sr-hit group/row text-on-surface-variant current:bg-primary-container current:text-on-primary-container${current ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },
-          h('span', { class: 'sr-n w-6 shrink-0 text-right text-label-small', text: String(m.line) }), h('span', { class: 'sr-text min-w-0 flex-1 truncate whitespace-pre font-mono text-code text-on-surface' }, hitLine(m)),
-          acts(SR.replacing && tool('find_replace', 'Replace', { 'data-act': 'one', 'data-path': f.path, 'data-line': m.line, 'data-start': start }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path, 'data-line': m.line, 'data-start': start }))), 1);
-      })), 1));
-  }));
+  const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), open = r.names ? null : !SR.folded[f.path];
+  return h('div', { class: 'sr-group' },
+    Tree.row(h('div', { class: 'sr-file group/row text-on-surface', role: 'button', tabindex: 0, 'data-path': f.path, title: f.path },
+      Files.iconFor(name), h('span', { class: 'sr-name whitespace-nowrap text-label-large-emphasized' }, r.names ? hitLine(f.matches[0]) : name), h('span', { class: 'sr-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
+      acts(SR.replacing && tool('find_replace', 'Replace All in this file', { 'data-act': 'file', 'data-path': f.path }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path })),
+      !r.names && withId(M3.countBadge({ count: hits(f), role: 'neutral', label: plural(hits(f), 'result') }), null, { class: 'sr-count' })), 0, open, !r.names),
+    open && Tree.kids(h('div', {}, f.matches.map((m) => {
+      const start = (m.start || 0) + m.ranges[0][0], current = SR.at === `${f.path}:${m.line}`;
+      return Tree.row(h('div', { class: `sr-hit group/row text-on-surface-variant current:bg-primary-container current:text-on-primary-container${current ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },
+        h('span', { class: 'sr-n w-6 shrink-0 text-right text-label-small', text: String(m.line) }), h('span', { class: 'sr-text min-w-0 flex-1 truncate whitespace-pre font-mono text-code text-on-surface' }, hitLine(m)),
+        acts(SR.replacing && tool('find_replace', 'Replace', { 'data-act': 'one', 'data-path': f.path, 'data-line': m.line, 'data-start': start }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path, 'data-line': m.line, 'data-start': start }))), 1);
+    })), 1));
 }
 
 function paintEditor(el) {
