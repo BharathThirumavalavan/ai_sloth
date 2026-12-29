@@ -22,3 +22,6 @@ Rules that bind every session of every task. Sessions do not read your own Claud
 - A pull request title is an order that stands alone; the body gives the problem, the approach, risky behaviour changes,
   known shortcomings and how it was tested (quoting the Build and Test evidence from the handoff), readable in under a
   minute. One pull request holds one self-contained change with its tests.
+- When explaining several issues or findings, or when the user doesn't get the premise: first the one idea behind them
+  all, then one real example walked through in numbered steps, then a table (step, what was assumed, what really
+  happens, which issue).
