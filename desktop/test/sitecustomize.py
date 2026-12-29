@@ -1,5 +1,6 @@
 import io
 import os
+import shutil
 import urllib.error
 import urllib.request
 
@@ -21,3 +22,5 @@ if os.environ.get("FAKE_GITHUB_PULLS"):
         return r
 
     urllib.request.urlopen = urlopen
+    real_which = shutil.which
+    shutil.which = lambda name, *a, **k: None if name == "gh" else real_which(name, *a, **k)

@@ -92,11 +92,11 @@ def git(repo, *args):
 
 def github(g, repo, method, path, body=None):
     import publish
-    h, why = publish.github_headers(g)
+    ask, why = publish.github_access(g)
     remote = publish.remote_of(repo)
-    if not (h and remote):
+    if not (ask and remote):
         return None, {"message": why or "the remote origin is not a GitHub repository."}
-    return publish.request(method, f"{publish.GITHUB}/repos/{remote}/pulls{path}", h, body)
+    return ask(method, f"/repos/{remote}/pulls{path}", body)
 
 
 def problems(spec):
@@ -1118,12 +1118,11 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False, cleared=False):
                 return (risky(f"`git {act}` can create a commit, move a branch or change a remote") + " Reading, changes to the working files and "
                         "the staging area (add, restore, stash, checkout -- <file>, reset with no commit named), cherry-pick, rebase and pull --rebase "
                         "need no card" + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
-            if tool == "gh" and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
+            if tool == "gh" and not cleared and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
                 if [a for a in after if not a.startswith("-")][:2] in (["pr", "create"], ["pr", "edit"]):
                     return ("Opening a pull request, or changing its title and description, runs only for a card the user approved "
                             f"(kind pull-request or pull-request-edit): {how}{quoted}")
-                if not cleared:
-                    return risky("it changes something on GitHub: a merge, a close, a comment, a review or the like") + quoted
+                return risky("it changes something on GitHub: a merge, a close, a comment, a review or the like") + quoted
     if not cleared and re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
         return risky("it may post to GitHub, Slack or Linear")
     return None

@@ -36,6 +36,7 @@ from app_test_kit import (
     missing,
     note,
     prompt_of,
+    put_on_path,
     read,
     read_json,
     rows,
@@ -401,6 +402,38 @@ def check_pull_request() -> None:
             "title": title, "body": body, "base": "main", "head": "fix-names", "draft": False}]]
 
 
+GH = """import os, pathlib, sys
+pathlib.Path(os.environ["GH_LOG"]).write_text(" ".join(sys.argv[1:]) + "\\n" + sys.stdin.read(), encoding="utf-8")
+print('HTTP/2.0 201 Created\\n\\n{"html_url": "https://github.com/o/r/pull/8"}')
+"""
+
+
+def check_approved_gh() -> None:
+    with case("do: with no saved token an approved pull request opens through the gh the user signed in to"):
+        put_on_path(T / "path", "gh", GH)
+        with_gh = {"GH_LOG": str(T / "gh.log")}
+        shown = put_card("pr-gh.json", {**read_json(SLOTH_GROUP / "pr.json"), "title": "Open the second pull request"}, "by:chat2")
+        card = re.search("card (c[0-9]+) version", shown)[1]
+        approve(card)
+        assert "https://github.com/o/r/pull/8" in said(group("do", SLOTH, card, env=with_gh))
+        assert "--method POST repos/o/r/pulls --input -" in read(T / "gh.log")
+    with case("guard: a gh pr create the user approved word for word runs once; before the yes, in other words and a "
+              "second time it is refused, and no fixed rule of the session refuses it"):
+        command = "gh pr create -R o/r --base main --head fix-names --title 'fix: names' --body-file /tmp/body.md"
+        shown = put_card("gh.json", {
+            "type": "approval", "kind": "risky-command", "title": "Open the pull request with gh", "why": "You asked for gh",
+            "scope": "main issue", "what_will_happen": ["The pull request opens"], "what_else_changes": [],
+            "exact": {"command": command, "cwd": str(SLOTH_WORK), "risk": "Others see it", "why": "The user asked",
+                      "undo": "Close it"}}, "by:chat2")
+        assert "card the user approved" in gate(shell_call(command))
+        approve(re.search("card (c[0-9]+) version", shown)[1])
+        assert "card the user approved" in gate(shell_call(command.replace("names'", "others'")))
+        assert gate(shell_call(command)) == ""
+        assert "card the user approved" in gate(shell_call(command))
+        assert not [rule for rule in settings_of(f"{SLOTH}-chat2")["permissions"]["deny"] if "gh pr" in rule]
+        assert "Bash(gh pr create*)" in settings_of("tdemo-chat2")["permissions"]["deny"]
+
+
 def check_with_nested_tests() -> None:
     with ThreadPoolExecutor() as pool:
         nested = [(name, pool.submit(run, system.script_command(SCRIPTS / file))) for name, file in (
@@ -417,7 +450,7 @@ def check_with_nested_tests() -> None:
 
 PARTS = (start_tasks, check_guarded_sessions, check_skills_and_guidelines, check_outside_actions, check_git_commands,
          check_environment_files, check_secret_files, check_engine_files, check_plan_cards, check_commit_card,
-         check_pull_request)
+         check_pull_request, check_approved_gh)
 
 if __name__ == "__main__":
     sys.exit(run_cases(check_with_nested_tests))
