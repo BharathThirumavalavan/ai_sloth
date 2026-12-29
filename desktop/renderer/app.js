@@ -294,7 +294,7 @@ function announceWaiting() {
 }
 
 const itemKey = (it) => (it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : ['activity', 'calls'].includes(it.type) ? `${it.type}|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
+  : ['activity', 'calls', 'steps'].includes(it.type) ? `${it.type}|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -414,6 +414,7 @@ function buildItem(it) {
   if (it.type === 'you') return buildYourRow(it);
   if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
   if (it.type === 'calls') return buildCallsRow();
+  if (it.type === 'steps') return buildStepsRow(it);
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
   if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleName), time: hm(it.at), text: `${it.text} msg:${it.reply_to}` })) };
@@ -566,12 +567,12 @@ function paintItems() {
   const from = firstChange(S.rows.map((r) => r.key), keys);
   if (from < S.rows.length || from < keys.length) {
     $('#chat').classList.toggle('jump', firstPaint);
-    const known = new Set(S.rows.splice(from).map((r) => { r.el.remove(); return r.it.msg; }).filter(Boolean));
+    const known = new Set(S.rows.splice(from).map((r) => { r.el.remove(); return r.it.msg || r.stepsRow?.id; }).filter(Boolean));
     const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
     $('#items').append(...fresh.map((r) => r.el));
     for (const r of fresh) {
       if (r.it.msg) r.el.dataset.msg = r.it.msg;
-      if (known.has(r.it.msg)) r.el.style.animation = 'none';
+      if (known.has(r.it.msg || r.stepsRow?.id)) r.el.style.animation = 'none';
       const box = r.it.picture && r.el.querySelector('.note-picture');
       if (box) Viz.draw(box, r.it.picture);
       if (r.head) Figure.drawAll(r.el);
@@ -583,7 +584,7 @@ function paintItems() {
     else paintNewHint(true);
   }
   S.rows.forEach((r, i) => { r.it = items[i]; });
-  S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r) : r.callsRow ? paintCallsRow(r)
+  S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r) : r.callsRow ? paintCallsRow(r) : r.stepsRow ? paintStepsRow(r)
     : r.what && (r.what.textContent = reportSaid(items[i]))));
   for (const r of S.rows) r.el.classList.toggle('chat-other', !S.chatWith || chatOf(r.it) !== S.chatWith);
   $('#chat-empty').hidden = !!S.chatWith;
@@ -987,6 +988,7 @@ async function sessionToSend() {
 
 function paintTeam() {
   paintNow();
+  S.rows.forEach((r) => r.stepsRow && paintStepsRow(r));
   Statusbar.paintBar();
   paintUnanswered();
   const names = JSON.stringify(S.team?.names ?? null);
@@ -1423,6 +1425,7 @@ const ROUTE_RUNS = {
   tasks: () => refreshTasks(),
   team: () => refreshTeam(),
   terminals: () => { syncShells(); refreshTeam(); },
+  steps: () => refreshState(),
   working: refreshWorking,
   stopped: refreshWorking,
   comments: () => once('comments', refreshComments),

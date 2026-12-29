@@ -5,6 +5,7 @@ const Refresh = (() => {
     [/^(permissions(\/|$)|inbox\.jsonl$)/, 'asking'],
     [/^ask-cards(\/|$)/, 'cards'],
     [/^ai_sloth\.db/, 'db'],
+    [/^steps/, 'steps'],
     [/^comments\.jsonl$/, 'comments'],
     [/^(docs\/|notes\.jsonl$)/, 'taskdocs'],
   ];

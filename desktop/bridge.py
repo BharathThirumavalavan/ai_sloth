@@ -52,6 +52,7 @@ import steps as S
 import calls as CL
 import chat_line
 import lists as LS
+import live_steps
 import parked as PK
 import progress_items as PI
 import system
@@ -144,6 +145,10 @@ def is_allowed_call(item):
     return item["type"] == "activity" and item["kind"] == "permission" and not item["line"].endswith(": Denied")
 
 
+def with_steps(items, shown):
+    return live_steps.place([i for i in items if not (is_allowed_call(i) and any(live_steps.covers(x, i) for x in shown))], shown)
+
+
 def fold_calls(items):
     out, last = [], {}
     for item in items:
@@ -177,7 +182,7 @@ def answers_in(text, asks):
     return [{"question": row, "answer": None if a == LEFT_OUT else a} for row, a in zip(rows, parts.groups() if parts else [said])]
 
 
-def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=(), deliveries=()):
+def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=(), activity=(), deliveries=(), steps=()):
     items, last_line = [], None
     named = {named_question(str(s.get("text", "")), asks)[0] for s in sent}
     answered = R.answered_numbers(notes, updates)
@@ -212,7 +217,7 @@ def chat_items(notes, sent, asks, task, decorate, perms=(), now=None, updates=()
         items.append({**item, "q": q, **({"questions": [r["question"] for r in R.questions(x)]} if q and q not in named else {}), "heading": bool(q) or item["heading"], "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
-    return fold_calls(items)
+    return fold_calls(with_steps(items, live_steps.lists(steps, notes)))
 
 
 def waiting_questions(notes, sent, asks):
@@ -247,7 +252,7 @@ def state(issue, g, since=None):
     decorate = task_words if sloth else team_words
     perms = C.permission_cards(g) if sloth else []
     lines = DB.list_activity(g) if sloth and (g / "ai_sloth.db").exists() else []
-    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines, R.jsonl(g / R.DELIVERIES))
+    items = chat_items(notes, sent, asks, task, decorate, perms, datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"), lines, R.jsonl(g / R.DELIVERIES), R.jsonl(g / live_steps.FILE))
     pinned = waiting_questions(notes, sent, asks)
     brand, name = next(((b, issue[len(p):]) for p, b in (("sloth-", "ai_sloth"), ("ai-plier-", "ai-plier")) if issue.startswith(p)),
                        ("claude-group", issue))

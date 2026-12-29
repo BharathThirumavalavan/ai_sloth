@@ -13,6 +13,7 @@ import disk
 import group_read as R
 import ids
 import lint_run
+import live_steps
 import progress_items
 import step_files
 
@@ -231,12 +232,19 @@ def record_receipts(g: Path, role: str, prompt) -> None:
         R.record(g, R.DELIVERIES, {"at": R.now(), "n": int(n), "to": role, "what": "received"})
 
 
+CLOSING, SHORT = re.compile(r"\b(?:re)?sent\b[^.\n]{0,30}\bmessage n\d+", re.I), 160
+
+
+def only_says_sent(text: str) -> bool:
+    return len(text) <= SHORT and bool(CLOSING.search(text))
+
+
 def answer_to_chat(g: Path, role: str, text) -> None:
     text, asked = str(text or "").strip(), R.load(g / ASKED_AT, {}).get(role) or {}
     sent, since, n = R.jsonl(g / "talk-sent.jsonl"), str(asked.get("at") or ""), asked.get("re")
     n = n if isinstance(n, int) and 0 < n <= len(sent) else None
     with disk.locked(g / ".inbox.lock"):
-        if not text or any(x.get("from") == role and str(x.get("at") or "") >= since for x in R.jsonl(g / "inbox.jsonl")):
+        if not text or only_says_sent(text) or any(x.get("from") == role and R.is_answer(x) and str(x.get("at") or "") >= since for x in R.jsonl(g / "inbox.jsonl")):
             return
         row = {"at": R.now(), "from": role, "kind": "info", "text": text, "report": None,
                **({"re": n, "asked": str(sent[n - 1].get("text") or "")} if n else {})}
@@ -295,6 +303,8 @@ def word_news(g: Path, role: str) -> str:
 
 
 def hook(g, role, event):
+    if ids.CHAT_ROLE.fullmatch(role):
+        live_steps.record(Path(g), role, event)
     if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "UserPromptSubmit":
         record_receipts(g, role, event.get("prompt"))
     track_jobs(g, role, event)

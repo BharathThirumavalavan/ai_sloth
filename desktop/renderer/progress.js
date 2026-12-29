@@ -352,19 +352,25 @@ function recordCard({ module, address, ...r }) {
 }
 
 const OPENED_GLYPH = { plan: 'assignment', question: 'quiz', cases: 'checklist' };
+const cardLabel = (text) => h('span', { class: 'mt-2 text-label-large-emphasized text-on-surface', text });
+function cardBody(body) {
+  if (!body || typeof body !== 'object') return body && md(String(body));
+  if (Array.isArray(body.cases)) return caseList(body.cases, body.show || 4);
+  const words = (x) => (x && typeof x === 'object' ? Object.values(x).join(' · ') : String(x));
+  const value = (v) => (Array.isArray(v) ? h('ul', {}, v.map((x) => h('li', {}, inline(words(x)).map((n) => dom(n))))) : md(typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')));
+  return Object.entries(body).map(([k, v]) => [cardLabel(k), value(v)]);
+}
 function openedCard(o) {
   const { module, decision, activity, card } = o;
   if (!decision && !activity) return recordCard(o);
   const row = decision || activity, said = decision ? 'decided' : row.answer;
-  const label = (text) => h('span', { class: 'mt-2 text-label-large-emphasized text-on-surface', text });
-  const value = (v) => (Array.isArray(v) ? h('ul', {}, v.map((x) => h('li', {}, inline(String(x)).map((n) => dom(n))))) : md(typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')));
-  const body = card?.body && (typeof card.body === 'object' ? Object.entries(card.body).map(([k, v]) => [label(k), value(v)]) : md(String(card.body)));
+  const body = cardBody(card?.body);
   return M3.card({ variant: 'filled', children: [h('div', { 'data-opened': `${module}:${row.id}`, class: 'flex flex-col gap-1' },
     h('div', { class: 'flex items-center gap-2' }, M3.icon(decision ? 'gavel' : OPENED_GLYPH[row.kind] || 'history', { size: 20, cls: 'text-task' }),
       h('h3', { class: 'm-0 min-w-0 flex-1 text-title-medium-emphasized text-on-surface' }, inline(decision ? row.what : card?.title || row.what).map((n) => dom(n))),
       M3.statusBadge({ role: M3.outcomeRole(said), label: said, icon: null, small: true })),
     h('span', { class: 'text-body-small text-on-surface-variant', text: [byName(row.by || row.session), hm(row.at)].filter(Boolean).join(' · ') }),
-    decision && [label('Why'), md(row.reason), row.advice && [label('Your choice over the advice'), md(row.advice)]],
+    decision && [cardLabel('Why'), md(row.reason), row.advice && [cardLabel('Your choice over the advice'), md(row.advice)]],
     card?.text && h('div', { class: 'md text-body-medium' }, md(card.text)),
     body && h('div', { class: 'md text-body-medium' }, body))] });
 }

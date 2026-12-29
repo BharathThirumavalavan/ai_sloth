@@ -684,6 +684,7 @@ test('a changed path picks its refresh: comments, docs and notes, questions; any
   assert.deepEqual([...Refresh.routesOf(['comments.jsonl'])], ['comments']);
   assert.deepEqual([...Refresh.routesOf(['docs/plan.md', 'notes.jsonl'])], ['taskdocs']);
   assert.deepEqual([...Refresh.routesOf(['permissions/a.json', 'inbox.jsonl', 'permissions'])], ['asking']);
+  assert.deepEqual([...Refresh.routesOf(['steps.jsonl', 'steps-read.json'])], ['steps'], 'a step of a session reads only the chat again');
   assert.deepEqual([...Refresh.routesOf(['progress.jsonl', 'group.json'])], ['group']);
   assert.deepEqual([...Refresh.routesOf(['ai_sloth.db', 'ai_sloth.db-wal'])], ['db'], 'the task database holds notes, docs and steps');
 });
