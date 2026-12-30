@@ -63,6 +63,12 @@ def builtin_saved() -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def save_builtin(repo: Path, on: bool) -> None:
+    saved = {**builtin_saved(), repo_key(repo): on}
+    LINT_HOME.mkdir(parents=True, exist_ok=True)
+    (LINT_HOME / "builtin.json").write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
 def ignores_file() -> Path:
     return LINT_HOME / "ignores.json"
 

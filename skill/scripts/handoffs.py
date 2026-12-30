@@ -74,8 +74,9 @@ def write_problems(h: dict, parts: object) -> list:
     heads = [x["heading"] for x in h["file_sections"]]
     if not isinstance(parts, dict) or not all(isinstance(v, str) for v in parts.values()):
         return [f"sections is an object of heading -> markdown text, with these headings: {', '.join(heads)}."]
-    bad = [f"sections needs {', '.join(x for x in heads if x not in parts)}; a section with nothing in it says None."] if set(heads) - set(parts) else []
-    return bad + ([f"{', '.join(x for x in parts if x not in heads)} is not a handoff heading."] if set(parts) - set(heads) else [])
+    gone = [x["heading"] for x in h["file_sections"] if x.get("required") and not parts.get(x["heading"], "").strip()]
+    bad = [f"sections needs {', '.join(gone)}; when nothing is left unproved, Not verified says None."] if gone else []
+    return bad +([f"{', '.join(x for x in parts if x not in heads)} is not a handoff heading."] if set(parts) - set(heads) else [])
 
 
 def session_handoff(g: Path, role: str, mine: dict, text: str) -> tuple:
@@ -103,5 +104,5 @@ def write(g: Path, role: str, a: dict) -> tuple:
     if bad:
         return False, " ".join(bad)
     parts = a["sections"]
-    text = "\n\n".join(f"## {x['heading']}\n\n{parts[x['heading']].strip() or 'None'}" for x in h["file_sections"]) + "\n"
+    text = "\n\n".join(f"## {x['heading']}\n\n{parts[x['heading']].strip()}" for x in h["file_sections"] if parts.get(x["heading"], "").strip()) + "\n"
     return session_handoff(Path(g), role, mine, text)

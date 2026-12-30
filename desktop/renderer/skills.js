@@ -161,7 +161,6 @@ async function readSkill(full, s) {
 function skillPreview(full, text) {
   const b = bundledSkill(full), s = b || SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
   const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n[\s\S]*?\n---\n?/, '')).map((n) => Files.dom(n)));
-  colourPreview(el);
   return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description), b ? skillFacts(b) : null), el);
 }
 

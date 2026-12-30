@@ -29,7 +29,7 @@ module.exports = (step, T) => {
       await T.shot('w101-failed');
       cli(`import json; p = ${JSON.stringify(sf)}; s = json.load(open(p)); s["${T.SESSION}"] = "idle"; json.dump(s, open(p, "w"))\n`);
       await T.js(`${button}.click()`);
-      await T.until('back: idle, no words left', `${said} === '' && !${button} && ${word} === 'Idle'`, 10000);
+      await T.until('back: no words left, its open question named', `${said} === '' && !${button} && ${word}.startsWith('Waiting for your answer: ')`, 10000);
     } finally {
       delete process.env.AI_SLOTH_CLI;
       fs.writeFileSync(sf, was);

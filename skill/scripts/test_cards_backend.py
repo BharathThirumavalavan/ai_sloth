@@ -46,11 +46,9 @@ ok("a card with 5 options is refused", notepad_mcp.card_problems(list("abcde"), 
 ok("a card with 1 option is refused", notepad_mcp.card_problems(["a"], None) != [])
 ok("a recommendation that is not an option is refused", notepad_mcp.card_problems(["a", "b"], "c") != [])
 ok("2 to 4 options with no recommendation pass", notepad_mcp.card_problems(["a", "b", "c", "d"], None) == [])
-ok("a question card with no context is refused, naming all three things to add",
+ok("a question card that does not say what each answer changes is refused",
    notepad_mcp.put_card(G, "builder", "cases", "Are these the cases?", {}, ["Yes", "No"]) == (False, (
-       'A question card says what it is about, why it is asked and what each answer changes. Add about: what the question is about and where the user sees it, '
-       'as "The 5 cases for the retry bug, listed on this card"; why: why you ask it now, as "Testing checks only the cases you approve"; '
-       "changes: one line per option, in the options' order, saying what that answer changes. Then send the card again.")))
+       "Add changes: one line per option, in the options' order, saying what that answer changes. Then send the card again.")))
 ok("changes must give one line per option", "Add changes:" in notepad_mcp.put_card(G, "builder", "cases", "Q?", {}, ["Yes", "No"],
                                                                                   context={"about": "a", "why": "b", "changes": ["only one"]})[1])
 ok("a refused card leaves nothing behind", not list((G / "ask-cards").glob("a*.json")))
@@ -199,6 +197,154 @@ risky_card("git commit -m x")
 ok("a commit still needs its own commit card", "A commit or a push runs only for a card" in (gate("git commit -m x") or ""))
 risky_card(RESET, by="always")
 ok("Approve always never answers a risky-command card", "risky-command" in cards.NEVER_ALWAYS and gate(RESET) is not None)
+
+run = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
+API, WEB = T / "work" / "api", T / "work" / "web"
+
+
+def staged(repo, text):
+    (repo / "a.txt").write_text(text)
+    run(repo, "add", "a.txt")
+    return {"repo": str(repo), "branch": "main", "tree": run(repo, "write-tree"), "message": f"Change {repo.name}", "files": [{"path": "a.txt", "add": 1, "del": 0}]}
+
+
+def steps(*each, replaces=None):
+    return cards.new(RG, {"type": "approval", "kind": "several-steps", "title": "The next steps", "why": "It is tested", "scope": "main issue",
+                          "what_will_happen": ["Each step below"], "exact": {"steps": [{"kind": kind, "repositories": list(of)} for kind, *of in each]}}, replaces)
+
+
+def approve(made, *on):
+    with (RG / "card-answers.jsonl").open("a") as f:
+        f.write(json.dumps({"id": made["id"], "version": made["version"], "hash": made["hash"], "choice": "approve", "by": "window", "at": "now", **({"steps": on} if on else {})}) + "\n")
+
+
+def state(made):
+    return next(c["state"] for c in cards.listing(RG) if c["id"] == made["id"] and c["newest"])
+
+
+for repo in (API, WEB):
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+        run(repo, "config", key, value)
+    run(repo, "commit", "-q", "--allow-empty", "-m", "start")
+api, web = staged(API, "one\n"), staged(WEB, "one\n")
+for repo in (API, WEB):
+    run(T, "init", "-q", "--bare", str(T / f"{repo.name}.git"))
+    run(repo, "remote", "add", "origin", str(T / f"{repo.name}.git"))
+push = lambda repo, **more: {"repo": str(repo), "remote": "origin", "branch": "main", **more}
+pull = lambda repo: {"repo": str(repo), "base": "release", "head": "main", "title": f"Change {repo.name}", "body": "The whole description"}
+on_origin = lambda repo: subprocess.run(["git", "-C", str(T / f"{repo.name}.git"), "log", "-1", "--format=%s", "main"], capture_output=True, text=True).stdout.strip()
+opened = []
+cards.github = lambda g, repo, method, path, body=None: opened.append((repo, body["head"])) or (201, {"html_url": "https://github.example/1"})
+no = lambda *each: " ".join(steps(*each)["problems"])
+ok("a card of several steps names each repository once, in full", "each repository once" in no(("commit", api, api))
+   and f'commit in {WEB}: "exact" for a commit card needs "branch"' in no(("commit", api, {**web, "branch": ""})) and "the tree differs" in no(("commit", api, {**web, "tree": "other"})))
+ok("the steps keep their order, and no other kind joins them", "in this order" in no(("push", push(API)), ("commit", api)) and "has its own card" in no(("commit", api), ("risky-command", api)))
+ok("a push beside its commit sends only that commit, and the pull request only that branch",
+   'leave "commit" out' in no(("commit", api), ("push", push(API, commit="f" * 40))) and "the branch the commit step commits on" in no(("commit", api), ("push", push(API, branch="other")))
+   and "the branch the push step sends" in no(("commit", api), ("push", push(API)), ("pull-request", {**pull(API), "head": "other"}))
+   and "needs a push step" in no(("commit", api), ("pull-request", pull(API))))
+made = steps(("commit", api, web), ("push", push(API), push(WEB)), ("pull-request", pull(API)))
+waits = no(("commit", web), ("push", push(WEB)))
+ok("while it waits, the same step elsewhere is told to join it", f"--replaces {made['id']}" in waits and "as a several-steps card" in waits)
+ok("nothing runs before the answer, on an answer that names no steps, or by an automatic yes", cards.do(RG, made["id"])[0] is False
+   and (approve(made), state(made))[1] == "waiting" and "several-steps" in cards.NEVER_ALWAYS)
+approve(made, "push", "pull-request")
+ok("an answer that keeps a push without its commit runs nothing", state(made) == "waiting" and cards.do(RG, made["id"])[0] is False)
+approve(made, "commit", "push")
+hook = WEB / ".git/hooks/pre-commit"
+hook.parent.mkdir(exist_ok=True)
+hook.write_text("#!/bin/sh\nexit 1\n")
+hook.chmod(0o755)
+went, said = cards.do(RG, made["id"])
+ok("it stops at the first failure and says which were done", not went and run(API, "log", "-1", "--format=%s") == "Change api" and on_origin(API) == "" and state(made) == "approved"
+   and f"Done: commit in {API}. Not done: commit in {WEB}, push in {API}, push in {WEB}." in said)
+hook.unlink()
+went, said = cards.do(RG, made["id"])
+ok("run again it does only what is left, then it is used up", went and said.startswith(f"{WEB}: committed") and run(API, "rev-list", "--count", "HEAD") == "2"
+   and state(made) == "used" and "already acted on" in cards.do(RG, made["id"])[1])
+ok("each repository's own commit is pushed, and the step turned off is not done", [on_origin(API), on_origin(WEB), opened] == ["Change api", "Change web", []])
+api, web = staged(API, "one\ntwo\n"), staged(WEB, "one\ntwo\n")
+made = steps(("commit", api, web))
+approve(made, "commit")
+staged(WEB, "one\nthree\n")
+went, said = cards.do(RG, made["id"])
+ok("when one repository no longer matches the card, none is touched", not went and "the tree differs" in said and f"Done: none. Not done: commit in {API}, commit in {WEB}." in said
+   and run(API, "rev-list", "--count", "HEAD") == "2")
+
+every = lambda one: (("commit", one), ("push", push(API)), ("pull-request", pull(API)))
+made = steps(*every(api), replaces=made["id"])
+approve(made, "commit", "push", "pull-request")
+went, said = cards.do(RG, made["id"])
+ok("commit, push and pull request run in order from one yes", went and on_origin(API) == "Change api" and opened == [(str(API), "main")] and state(made) == "used")
+made = steps(*every(staged(API, "one\ntwo\nthree\n")))
+approve(made, "commit", "push", "pull-request")
+real, there = cards.act, run(T / "api.git", "rev-parse", "main")
+
+
+def add_after_commit(g, card, kind, e):
+    went = real(g, card, kind, e)
+    if kind == "commit":
+        run(API, "commit", "-q", "--allow-empty", "-m", "someone else")
+    return went
+
+
+cards.act = add_after_commit
+went, said = cards.do(RG, made["id"])
+cards.act = real
+again, still = cards.do(RG, made["id"])
+ok("a commit that moved before the push stops there, and stays stopped", not went and not again and "The branch main moved" in still and len(opened) == 1
+   and run(T / "api.git", "rev-parse", "main") == there)
+run(API, "reset", "-q", "--soft", "HEAD~2")
+made = steps(*every(staged(API, "one\ntwo\nthree\n")), replaces=made["id"])
+approve(made, "commit", "push", "pull-request")
+
+
+def push_over(g, card, kind, e):
+    went = real(g, card, kind, e)
+    if kind == "push":
+        run(T / "api.git", "update-ref", "refs/heads/main", there)
+    return went
+
+
+cards.act = push_over
+went, said = cards.do(RG, made["id"])
+cards.act = real
+ok("a branch that moved on origin before the pull request stops there", not went and "on origin moved" in said and len(opened) == 1 and f"Not done: pull-request in {API}." in said)
+made = steps(("commit", staged(API, "one\ntwo\nthree\nfour\n")), ("push", push(API)))
+approve(made, "commit", "push")
+run(API, "commit", "-q", "--allow-empty", "-m", "in between", "--only")
+ok("a commit on top of something the card did not show is not made", "The branch moved since this card" in cards.do(RG, made["id"])[1])
+
+OLD = T / "work" / "old"
+subprocess.run(["git", "init", "-q", "-b", "main", str(OLD)], check=True)
+for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+    run(OLD, "config", key, value)
+run(T, "init", "-q", "--bare", str(T / "old.git"))
+run(OLD, "remote", "add", "origin", str(T / "old.git"))
+run(OLD, "commit", "-q", "--allow-empty", "-m", "start")
+run(OLD, "push", "-q", "origin", "main")
+run(OLD, "commit", "-q", "--allow-empty", "-m", "Older one\n\nIts second paragraph")
+older = {"commit": run(OLD, "rev-parse", "HEAD"), "message": "Older one\n\nIts second paragraph"}
+unpushed_on = lambda made: next(c for c in cards.listing(RG) if c["id"] == made["id"] and c["newest"])["exact"]["steps"][1]["repositories"][0]["unpushed"]
+made = steps(("commit", staged(OLD, "one\n")), ("push", push(OLD, unpushed={"count": 0, "commits": []})), replaces=made["id"])
+ok("a push card lists the older commits origin does not have, whatever the session wrote there", unpushed_on(made) == {"count": 1, "commits": [older]})
+approve(made, "commit", "push")
+run(OLD, "push", "-q", "origin", "main")
+went, said = cards.do(RG, made["id"])
+ok("when that list changed since the card, nothing runs and it says so", not went and "not the ones the card lists any more" in said and run(OLD, "rev-parse", "HEAD") == older["commit"])
+made = steps(("commit", staged(OLD, "one\n")), ("push", push(OLD)), replaces=made["id"])
+approve(made, "commit", "push")
+went, said = cards.do(RG, made["id"])
+ok("the card names the commit that was made, so the window can show it",
+   next(c for c in cards.listing(RG) if c["id"] == made["id"] and c["newest"])["commits_made"] == {str(OLD): run(OLD, "rev-parse", "HEAD")})
+ok("with no older commit the card lists none, and the push goes out", went and unpushed_on(made) == {"count": 0, "commits": []}
+   and run(T / "old.git", "rev-parse", "main") == run(OLD, "rev-parse", "HEAD"))
+run(OLD, "commit", "-q", "--allow-empty", "-m", "Newest")
+newest = {"commit": run(OLD, "rev-parse", "HEAD"), "message": "Newest"}
+made = cards.new(RG, {"type": "approval", "kind": "push", "title": "Push it", "why": "It is tested", "scope": "main issue", "what_will_happen": ["The push"],
+                      "exact": push(OLD, commit=newest["commit"])})
+ok("a push card of its own lists the commit it sends", next(c for c in cards.listing(RG) if c["id"] == made["id"])["exact"]["unpushed"] == {"count": 1, "commits": [newest]})
 
 print(f"\n{passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

@@ -16,13 +16,14 @@
     if (waiting) return h('span', { role: 'img', 'aria-label': 'Waiting for you', title: 'Waiting for you', 'data-waiting': '', class: 'flex text-warn-icon' }, icon('front_hand', { size: 18 }));
     return running && h('span', { role: 'img', 'aria-label': 'Working', title: 'Working', class: 'flex text-primary' }, icon(runningGlyph(''), { size: 18 }));
   }
-  function taskRow({ title, path, about, at, waiting = false, running = false, archived = false, selected = false, onClick } = {}) {
+  function taskRow({ title, path, about, at, daysLeft, oneTime = false, waiting = false, running = false, archived = false, selected = false, onClick } = {}) {
     return h('button', { type: 'button', 'aria-current': selected ? 'true' : null, onclick: onClick,
-      class: 'state-layer m-0 box-border flex min-h-14 w-full shrink-0 cursor-pointer items-center gap-2 rounded-large border-0 bg-transparent px-4 py-2 text-left font-sans text-on-surface aria-current:bg-primary-container aria-current:text-on-primary-container' },
-    h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'line-clamp-2 text-pretty text-body-large', text: title }), path && pathLine(path),
+      class: `state-layer m-0 box-border flex min-h-14 w-full shrink-0 cursor-pointer items-center rounded-large bg-transparent px-4 py-2 text-left font-sans text-on-surface aria-current:bg-primary-container aria-current:text-on-primary-container ${oneTime ? 'gap-3 border border-dashed border-outline' : 'gap-2 border-0'}` },
+    oneTime && icon('timer', { size: 20, cls: 'shrink-0' }), h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'line-clamp-2 text-pretty text-body-large', text: title }), path && pathLine(path),
       about && h('span', { 'data-about': '', class: 'truncate text-body-small', text: about })),
     archived && statusBadge({ role: 'neutral', label: 'Archived', icon: null, small: true }), taskMark({ waiting, running }),
-    at && h('span', { class: 'shrink-0 text-label-medium', text: ago(at) }));
+    at && h('span', { class: 'shrink-0 text-label-medium', text: ago(at) }),
+    Number.isFinite(daysLeft) && h('span', { class: 'shrink-0 text-label-medium', text: `${count(daysLeft, 'day')} left` }));
   }
 
   const SESSION_MARKS = {
@@ -207,5 +208,5 @@
       body, clear);
   }
 
-  Object.assign(root.M3, { taskRow, sessionMark, unreadDot, statusBar, pullWords, barItem, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
+  Object.assign(root.M3, { ago, taskRow,sessionMark, unreadDot, statusBar, pullWords, barItem, ruleRow, ruleProposalCard, infoComment, connectedGroup, dockCard, noticeCard, noticeList, runningGlyph });
 })(window);

@@ -8,7 +8,7 @@ const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'activity-line', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab-menu', 'button-group',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'radio-list', 'slider', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'composer-box', 'avatar', 'elevation', 'index-list', 'board', 'status-bar', 'search-field', 'rules', 'review-comment', 'status-line',
-  'dock-card', 'segmented-list', 'notice-list'];
+  'dock-card', 'segmented-list', 'notice-list', 'blocks', 'answer-pages'];
 const SETTLE = 900;
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);
 

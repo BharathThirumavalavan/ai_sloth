@@ -22,14 +22,14 @@ module.exports = (step, T) => {
     put(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), REVIEW);
     put(path.join(SKD, 'acme/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lints.\n---\n');
     await openSkillsPart();
-    await T.until('the folders are listed', `!!document.querySelector(${JSON.stringify(ROW('acme:lint'))}) && !!document.querySelector('#grp-builtin .side-empty')`, 8000);
+    await T.until('the folders are listed', `!!document.querySelector(${JSON.stringify(ROW('acme:lint'))}) && !!document.querySelector('#grp-builtin [data-builtin]')`, 8000);
     assert.deepEqual(await shownGroups(), ['skills:aisloth', 'skills:acme', 'skills:ponytail', 'bundled', 'builtin'], 'the user\'s own first, though acme comes before it A to Z');
     assert.deepEqual([await rows('skills:aisloth'), await rows('skills:acme'), await rows('skills:ponytail'), await rows('builtin')],
-      [['review-notes'], ['lint'], ['ponytail'], []], 'one row per skill; none of Claude Code\'s own, as no session type names one');
+      [['review-notes'], ['lint'], ['ponytail'], ['claude-in-chrome']], 'one row per skill; of Claude Code\'s own only Chrome, which every session has');
     assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group[data-group^="skills:"] .fold-name, #side-scroll .group[data-group="builtin"] .fold-name')].map((n) => n.textContent),
-      [...document.querySelectorAll('#side-scroll [data-skill-new]')].map((b) => b.closest('.group').dataset.group), document.querySelector('#grp-builtin .side-empty').textContent, document.querySelector('#skills-import-open').hidden]`),
-    ['Skills', ['aisloth', 'acme', 'ponytail', 'Built into Claude Code'], ['skills:aisloth'], 'None is on: a session type turns one on by naming it.', false],
-    'only the user\'s own section has a +; the built-in section says how one is turned on; Import shows at the side bar\'s title');
+      [...document.querySelectorAll('#side-scroll [data-skill-new]')].map((b) => b.closest('.group').dataset.group), !!document.querySelector('#grp-builtin .side-empty'), document.querySelector('#skills-import-open').hidden]`),
+    ['Skills', ['aisloth', 'acme', 'ponytail', 'Built into Claude Code'], ['skills:aisloth'], false, false],
+    'only the user\'s own section has a +; the built-in section has no empty line; Import shows at the side bar\'s title');
     await shots('w19-skills');
     await T.openTab('rules');
     assert.equal(await T.js(`return document.querySelector('#skills-import-open').getClientRects().length`), 0, 'Import belongs to the Skills part only');

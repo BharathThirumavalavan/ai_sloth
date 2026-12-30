@@ -37,7 +37,8 @@ const Jobs = (() => {
 
 const Island = (() => {
   const WATCHED = /^(progress\.jsonl$|docs\/parked\.md$|docs\/goals\/|ai_sloth\.db)/;
-  let el = null, was = null, shown = '', asked = 0, drawnState = null;
+  const TILE_OF = { decided: 'decisions', parked: 'parked', checked: 'goal' };
+  let el = null, was = null, shown = '', asked = 0, drawn = null;
 
   async function read(who) {
     const [team, dec, park, board] = await Promise.all([bridgeGot('sessions'), bridgeGot('decisions_list'), bridgeGot('parked_list'), bridgeGot('agents_board', { role: who })]);
@@ -62,12 +63,16 @@ const Island = (() => {
       .filter(([, texts]) => texts.length).map(([kind, texts, more]) => ({ kind, count: texts.length, text: texts.at(-1), ...more }));
   }
 
+  function saysOf(who) {
+    const state = stateOf(openChat()), asks = ['waiting', 'idle'].includes(state) ? SessionStatus.waitsFor(who) : '';
+    return { state, asks, doing: state === 'working' ? liveList(who)?.doing : '' };
+  }
+
   function draw(now) {
-    const state = drawnState = stateOf(openChat()), behind = state === 'stopped' ? [] : agentsIn(now, 'working');
-    const working = ['working', 'resuming'].includes(state), waiting = state !== 'waiting' && !working && behind.length > 0;
-    const named = now.s?.goal?.by_end || taskOf(S.info?.issue)?.title || roleName(now.who);
-    const word = state === 'waiting' ? 'Needs you' : waiting ? `Waiting for ${behind.length > 1 ? `${behind.length} things` : behind[0].working_on}` : state === 'working' ? named : sessionLook(openChat())[1];
-    el.set({ word, working, waiting, needsYou: state === 'waiting', unseen: now.whole ? ProgressSeen.unseen(now).length : 0,
+    const { state, asks, doing } = drawn = saysOf(now.who), behind = state === 'stopped' ? [] : agentsIn(now, 'working');
+    const working = ['working', 'resuming'].includes(state), waiting = !asks && !working && behind.length > 0;
+    const word = asks || (waiting ? `Waiting for ${behind.length > 1 ? `${behind.length} things` : behind[0].working_on}` : doing || sessionLook(openChat())[1]);
+    el.set({ word, working, waiting, needsYou: !!asks, unseen: now.whole ? ProgressSeen.unseen(now).length : 0,
       since: waiting ? hm(behind.map(Jobs.start).sort()[0]) : '', more: waiting ? 0 : behind.length });
   }
 
@@ -76,7 +81,7 @@ const Island = (() => {
   async function paint() {
     const who = S.chatWith, on = chipShown(), mine = ++asked;
     shown = `${who}|${on}`;
-    if (!el) $('#chat-col').append(el = M3.liveIsland({ onClick: () => setPane(true) }));
+    if (!el) $('#chat-col').append(el = M3.liveIsland({ onClick: (kind) => { paneTile = TILE_OF[kind] || paneTile; setPane(true); } }));
     el.hidden = !on || was?.who !== who;
     if (el.hidden) el.hush();
     if (!on) { was = null; return; }
@@ -91,7 +96,7 @@ const Island = (() => {
 
   function follow() {
     if (shown !== `${S.chatWith}|${chipShown()}`) paint();
-    else if (was && drawnState !== stateOf(openChat())) draw(was);
+    else if (was && JSON.stringify(drawn) !== JSON.stringify(saysOf(was.who))) draw(was);
   }
 
   return {

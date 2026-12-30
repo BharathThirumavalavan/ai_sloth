@@ -124,6 +124,10 @@ ok("S15e a typed session keeps only its type's skills; every other skill is off"
    "ai-sloth:thermos" not in off and "ai-sloth:handoff" not in off and "ai-sloth:tdd" in off and "aisloth:coding-discipline" in off and "dataviz" in off)
 off2 = run("overrides", str(T / "g"), "chat2")[1]
 ok("S15c a session with no type keeps no skill", "aisloth:coding-discipline" in off2 and "dataviz" in off2 and "ai-sloth:handoff" in off2)
+rows = {s["name"]: s for group in run("list")[1]["bundled"] for s in group["skills"]}
+every_type = {t["name"] for s in rows.values() for t in s["types"]}
+ok("S15f plain-read and post are on in every session, and their pages name every session type", "Normal" in every_type and all(
+   f"ai-sloth:{n}" not in off and f"ai-sloth:{n}" not in off2 and {t["name"] for t in rows[n]["types"]} == every_type for n in ("plain-read", "post")))
 
 code, rm = run("remove", "aisloth:coding-discipline")
 ok("S16 remove takes a skill out of what sessions load and keeps it in .prev",

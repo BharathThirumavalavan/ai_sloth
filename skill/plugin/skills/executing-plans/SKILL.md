@@ -179,7 +179,7 @@ complete. Then take the next task.
 
 When every task is done, ask your human partner to start a Review session.
 Do not review your own diff in place of it: same author, same blind spots.
-Pass on the plan's Review Focus section and point at your `Ruling:`
+Pass on the plan's Review Focus section, if it has one, and point at your `Ruling:`
 decisions so the reviewer can weigh the calls you made.
 
 Findings come back as the user's "Send comments" message or a Review

@@ -31,7 +31,7 @@ const pythonNow = () => process.env.AI_SLOTH_PY || systems.pythonOf(ROOT);
 if (app.isPackaged) process.env.AI_SLOTH_ELECTRON ||= process.env.APPIMAGE || process.execPath;
 if (app.isPackaged) Object.assign(process.env, systems.ownFolders(app.getName(), process.env.LOCALAPPDATA || path.join(os.homedir(), '.local/share')));
 const cliArgs = process.argv.slice(1).filter((a) => !/^--(no-sandbox|remote-debugging-port=\d+|ozone-platform=[a-z]+)$/.test(a));
-if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--group='))) {
+if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => /^--(group|folder)=/.test(a))) {
   const [program, ...args] = systems.scriptCommand(pythonNow(), path.join(__dirname, 'cli.py'), ...cliArgs);
   process.exit(require('node:child_process').spawnSync(program, args, { stdio: 'inherit' }).status ?? 1);
 }
@@ -71,7 +71,7 @@ const SETUP_PICKS = {
   setup_export: async (win) => (await dialog.showSaveDialog(win, { title: 'Save the setup', defaultPath: 'ai_sloth-setup.zip', filters: SETUP_FILTERS })).filePath,
 };
 const setupFile = (win, cmd) => process.env.AI_SLOTH_PICK || SETUP_PICKS[cmd](win);
-const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'send_again', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'file_commits', 'file_last_changes', 'definitions_find', 'doc_read', 'search', 'places_search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'mode_get', 'mode_set', 'yaana_get', 'yaana_set', 'yaana_open', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
+const COMMANDS = new Set(['models', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'send_again', 'interrupt', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_rename', 'guideline_steps_set', 'taskdoc_rename', 'taskdoc_remove', 'notepad_check', 'rules_show', 'rule_level', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'import_list', 'import_run', 'skill_import_folder', 'restart_all', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'file_commits', 'file_last_changes', 'definitions_find', 'doc_read', 'search', 'places_search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_merge_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'scm_stage_block', 'account_get', 'account_do', 'setup_rows', 'setup_do', 'setup_export', 'setup_file_list', 'setup_file_run', 'settings_get', 'settings_check', 'settings_do', 'mode_get', 'mode_set', 'yaana_get', 'yaana_set', 'yaana_open', 'progress_list', 'steps_catalog', 'step_save', 'step_remove', 'step_reset', 'publish_run', 'pull_requests', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'parked_list', 'parked_decide', 'decisions_list', 'decision_do', 'secrets_status', 'board', 'helper_new', 'session_name', 'helper_end', 'helper_rename', 'helper_handoff', 'handoff_give', 'sessions', 'agents_board', 'progress_answer', 'goal_send', 'goal_skip']);
 const READS = new Set(['state', 'team', 'peek', 'tasks', 'comments_list', 'taskdocs_list']), READ_MS = 30000;
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -99,22 +99,16 @@ const repositories = (folder) => {
   try { return fs.readdirSync(folder).map((n) => path.join(folder, n)).filter((d) => fs.existsSync(path.join(d, '.git'))); } catch { return []; }
 };
 const SHELL_PREFIX = 'terminal-', SHELL = new RegExp(`^(${SHELL_PREFIX}([1-9][0-9]{0,3}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})|run-[A-Za-z0-9-]{1,32})$`);
-const groupOf = (argv) => {
-  const a = argv.find((x) => x.startsWith('--group='));
-  return a ? path.resolve(a.slice(8)) : null;
+const pathIn = (argv, flag) => {
+  const a = argv.find((x) => x.startsWith(flag));
+  return a ? path.resolve(a.slice(flag.length)) : null;
 };
 const SPACES = process.env.SHARED_SPACE_ROOT || path.join(HOME, '.claude/shared-spaces');
 function lastTask() {
   const tasks = (fs.existsSync(SPACES) ? fs.readdirSync(SPACES) : []).filter((d) => d.startsWith('sloth-')).map((d) => path.join(SPACES, d, 'group.json')).filter((f) => {
-    try { return JSON.parse(fs.readFileSync(f, 'utf8')).front === 'ai_sloth'; } catch { return false; }
+    try { const task = JSON.parse(fs.readFileSync(f, 'utf8')); return task.front === 'ai_sloth' && !task.draft; } catch { return false; }
   });
   return tasks.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).map(path.dirname)[0] ?? null;
-}
-function startIn(folder) {
-  if (!folder) return null;
-  const [program, ...args] = systems.scriptCommand(PYTHON, path.join(__dirname, 'cli.py'), 'start', folder);
-  require('node:child_process').spawnSync(program, args, { stdio: 'inherit', windowsHide: true, env: { ...process.env, AI_SLOTH_NO_WINDOW: '1' } });
-  return lastTask();
 }
 
 class Bridge {
@@ -228,9 +222,17 @@ function setShown(folder, on) {
 const codeFolderOf = (task) => { try { return JSON.parse(fs.readFileSync(path.join(task, 'group.json'), 'utf8')).cwd?.coordinator || null; } catch { return null; } };
 const recent = recentFolders(() => path.join(app.getPath('userData'), 'recent-folders.json'),
   () => (fs.existsSync(SPACES) ? fs.readdirSync(SPACES) : []).filter((d) => d.startsWith('sloth-')).map((d) => codeFolderOf(path.join(SPACES, d))).filter(Boolean));
+const startPages = require('./start_pages')({ codeFolderOf, openTasks: () => [...windows.values()].map((w) => w.issue),
+  make: (root, folder) => new Promise((resolve, reject) => {
+    const [program, ...args] = systems.scriptCommand(PYTHON, path.join(SKILL, 'scripts/one_time.py'), folder);
+    // The first run has no shared folder yet: the engine makes it, as a link to its real place.
+    const env = { ...process.env, ...(fs.existsSync(root) && { SHARED_SPACE_ROOT: root }) };
+    execFile(program, args, { windowsHide: true, env }, (err, out, said) => (err ? reject(new Error(String(said || err.message).trim().split('\n').pop())) : resolve(String(out).trim())));
+  }) });
+const openStartPage = (folder, show = makeWindow, root = SPACES) => startPages.open(root, folder, show);
 const dropped = droppedFiles(() => path.join(app.getPath('userData'), 'dropped-files.json'));
 function openedTask(task) {
-  setShown(task, true);
+  if (!startPages.isDraft(task)) setShown(task, true);
   const folder = codeFolderOf(task);
   if (folder) recent.add(folder);
 }
@@ -432,9 +434,9 @@ function openGroup(folder) {
   return makeWindow(folder);
 }
 
-function openToInspect(folder) {
-  const win = openGroup(folder);
-  if (win) inspector.turnOn(win, 'inspect');
+async function openAsked({ group, folder, inspecting }) {
+  const win = group ? openGroup(group) : await openStartPage(folder).catch((error) => dialog.showErrorBox(APP_NAME, `${folder} did not open.\n${error.message}`));
+  if (win && inspecting) inspector.turnOn(win, 'inspect');
   return win;
 }
 
@@ -566,7 +568,7 @@ function handlers() {
   const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => (windows.has(e.sender.id) ? fn(e, ...args) : { ok: false, status: 'This window is no longer open.' }));
   handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
-    return { folder: slashes(folder), issue, home: slashes(HOME), app: APP_TITLE, id: e.sender.id, restAfter: REST_AFTER };
+    return { folder: slashes(folder), issue, home: slashes(HOME), app: APP_TITLE, id: e.sender.id, restAfter: REST_AFTER, draft: startPages.isDraft(folder) };
   });
   ipcMain.on('rest', (e) => { const ctx = ctxOf(e); if (ctx) rest(ctx); });
   ipcMain.on('wake', (e) => { const ctx = ctxOf(e); if (ctx) wake(ctx); });
@@ -596,7 +598,10 @@ function handlers() {
       args = { ...args, files: (args.files || []).map(({ path: p, name, kind, frames }) => ({ path: p, name, kind, frames: frames || [] })) };
     }
     // The first session starts the terminal host, which was not there to listen to when the window opened.
-    return ctx.bridge.call(cmd, args).finally(() => READS.has(cmd) || watchTerminals());
+    return ctx.bridge.call(cmd, args).finally(() => {
+      if (!READS.has(cmd)) watchTerminals();
+      if (cmd === 'helper_new') openedTask(ctx.folder);
+    });
   });
   ipcMain.on('renderer:error', (_e, detail) => errors.record('window', detail));
   handle('tab:window', (e, tab, at) => !!(tab && typeof tab === 'object' && typeof tab.key === 'string' && makeWindow(ctxOf(e).folder, { tab, at })));
@@ -751,7 +756,22 @@ function handlers() {
   handle('folders:recent', () => recent.list().map(slashes));
   handle('folders:forget', (_e, folder) => recent.forget(path.resolve(String(folder))));
   handle('folders:open', (e, folder) => changeFolder(ctxOf(e), path.resolve(String(folder))));
-  handle('tasks:new', async (e, folder, name, preset, { parked, ownWindow } = {}) => {
+  handle('folders:start', async (e, folder, ownWindow) => {
+    const ctx = ctxOf(e), was = ctx.folder;
+    try {
+      await openStartPage(path.resolve(String(folder)), ownWindow ? (task) => makeWindow(task) : (task) => switchTo(ctx, task), rootOf(ctx));
+      return { ok: true, reloads: ctx.folder !== was };
+    } catch (err) { return { ok: false, status: `Not opened: ${err.message}` }; }
+  });
+  handle('tasks:name', async (e, issue, name) => {
+    const f = taskFolder(ctxOf(e), issue);
+    if (!f) return { ok: false, status: 'There is no such task.' };
+    const [program, ...args] = systems.scriptCommand(PYTHON, path.join(SKILL, 'scripts/group.py'), 'name', path.basename(f), String(name));
+    const r = await run(program, args, { SHARED_SPACE_ROOT: path.dirname(f) });
+    if (r.ok) tellWindows('tasks:changed');
+    return { ok: r.ok, status: r.ok ? '' : `Not named: ${r.said}` };
+  });
+  handle('tasks:new', async (e, folder, name, preset, { parked } = {}) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
     name = String(name || '').trim();
@@ -764,7 +784,7 @@ function handlers() {
     const made = fs.readdirSync(rootOf(ctx)).filter((n) => !before.has(n)).map((n) => taskFolder(ctx, n)).find(Boolean);
     if (!made) return { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
     if (parked) await ctx.bridge.call('parked_decide', { n: parked.n, text: parked.text, how: 'task' });
-    return { ok: ownWindow ? !!openGroup(made) : switchTo(ctx, made) };
+    return { ok: switchTo(ctx, made) };
   });
   for (const [what, done] of [['stop', 'Stopped. Everything is kept; resume brings it back.'], ['resume', 'Resumed, with its history.']]) {
     handle(`tasks:${what}`, async (e, issue) => {
@@ -779,6 +799,9 @@ function handlers() {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue);
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
+    return removeTask(ctx, f);
+  });
+  const removeTask = async (ctx, f) => {
     await cli(ctx, ['stop', path.basename(f)]);
     for (const role of sessionsIn(f)) await hc('rm', `${path.basename(f)}-${role}`);
     for (const t of await shellsOf(path.basename(f)) || []) await hc('rm', t.name);
@@ -787,7 +810,13 @@ function handlers() {
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
     return { ok: true, status: `Removed ${name}. The folder ${cwd} is as it was.` };
-  });
+  };
+  const removeOldOneTime = async (ctx) => {
+    for (const issue of (await ctx.bridge.call('one_time_over')).over || []) {
+      const f = taskFolder(ctx, issue);
+      if (f && groupOf(f).one_time && ![...windows.values()].some((w) => w.issue === issue)) await removeTask(ctx, f);
+    }
+  };
   const shellsOf = async (issue) => {
     let list = null;
     try { list = JSON.parse((await hc('ls', '--all', '--label', `shell=${issue}`)).out).terminals; } catch {}
@@ -908,12 +937,13 @@ function handlers() {
     n.on('action', (_e, index) => pick(index));
     n.show();
   });
+  return { removeOldOneTime };
 }
 
-const first = groupOf(process.argv), inspecting = process.argv.includes(inspector.FLAG);
-if (!app.requestSingleInstanceLock({ group: first, inspecting })) app.quit();
+const asked = { group: pathIn(process.argv, '--group='), folder: pathIn(process.argv, '--folder='), inspecting: process.argv.includes(inspector.FLAG) };
+if (!app.requestSingleInstanceLock(asked)) app.quit();
 else {
-  app.on('second-instance', (e, argv, cwd, data) => data?.group && (data.inspecting ? openToInspect : openGroup)(data.group));
+  app.on('second-instance', (e, argv, cwd, data) => (data?.group || data?.folder) && openAsked(data));
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => { if (!MACOS || quitting) app.quit(); });
   let watchesEnded = false;
@@ -925,19 +955,23 @@ else {
     if (!HC_ARGS.length) return;
     try { require('node:child_process').execFileSync(HC, [...HC_ARGS, 'shutdown'], { timeout: 5000, stdio: 'ignore', windowsHide: true }); } catch {}
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     protocol.handle('sloth', serve);
-    handlers();
+    const { removeOldOneTime } = handlers();
     desktopEntry();
     if (MACOS) macMenu();
     watchTasksList();
-    const group = first || lastTask() || startIn(dialog.showOpenDialogSync({ title: `${APP_TITLE}: choose the folder to work in`, properties: ['openDirectory'] })?.[0]);
-    if (!group) {
-      dialog.showErrorBox(APP_NAME, `No task started. Start one with the folder to work in:\n\n  ${APP_NAME} <folder>     (or: cd <folder>, then ${APP_NAME})`);
+    if (!asked.group && !asked.folder) {
+      asked.group = lastTask();
+      asked.folder = asked.group ? null : dialog.showOpenDialogSync({ title: `${APP_TITLE}: choose the folder to work in`, properties: ['openDirectory'] })?.[0];
+    }
+    if (!asked.group && !asked.folder) {
+      dialog.showErrorBox(APP_NAME, `No folder opened. Open the folder to work in:\n\n  ${APP_NAME} <folder>     (or: cd <folder>, then ${APP_NAME} .)`);
       return app.quit();
     }
-    if (!(inspecting ? openToInspect : openGroup)(group)) return app.quit();
-    app.on('activate', () => { if (!windows.size) openGroup(lastTask() || group); });
+    if (!await openAsked(asked)) return app.quit();
+    app.on('activate', () => { if (!windows.size) openAsked({ ...asked, group: lastTask() || asked.group }); });
+    removeOldOneTime([...windows.values()][0]).catch((error) => errors.record('one-time clean-up', error));
   });
 }
 

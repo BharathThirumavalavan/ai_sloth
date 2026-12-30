@@ -173,7 +173,7 @@ def write(step):
     disk.save(user_dir() / f"{step['id']}.json", json.dumps(step, indent=2, ensure_ascii=False) + "\n")
 
 
-def save(step, new=False):
+def problems(step: dict, new: bool = False) -> list:
     if not isinstance(step, dict) or not ID.fullmatch(str(step.get("id"))):
         return ["A step's id is lowercase letters and dashes, as write-up."]
     schema, why = read(ROOT / "schema" / "step.schema.json")
@@ -187,6 +187,11 @@ def save(step, new=False):
     skills, tools = skill_names(), app_tool_names()
     bad += [f"There is no installed skill called {x}." for x in step.get("skills") or [] if x not in skills]
     bad += [f"There is no ai_sloth tool called {x}." for x in step.get("app_tools") or [] if x not in tools]
+    return bad
+
+
+def save(step, new=False):
+    bad = problems(step, new)
     if not bad:
         write(step)
     return bad

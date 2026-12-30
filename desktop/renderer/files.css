@@ -106,7 +106,6 @@
 .fv-md h4[data-level="3"] { line-height: var(--text-title-medium--line-height); }
 .fv-md h4[data-level="4"] { font-size: var(--fs); }
 .fv-md .link { color: var(--color-primary); }
-.fv-md pre { color: var(--color-on-surface); line-height: 1.5; tab-size: 4; }
 .md.fv-md table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--edge); border-radius: var(--radius-extra-small); overflow: hidden; }
 .md.fv-md :is(th, td) { border-width: 0 1px 1px 0; }
 .md.fv-md tr > :last-child { border-right-width: 0; }

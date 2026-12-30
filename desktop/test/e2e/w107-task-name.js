@@ -25,9 +25,13 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W107 the task shows by its name, not its id, in the title bar and the task switcher', async () => {
-    const shown = await T.js(`paintCommandCenter(); return [document.querySelector('#issue-key').getClientRects().length, document.querySelector('#task').textContent, document.querySelector('#grp-tasks .task-row.current').textContent.includes('e2e')]`);
-    assert.deepEqual(shown, [0, S_TASK, false]);
+  step('W107 the task shows by its name, not its id, in the title bar and the title menu', async () => {
+    await T.click('#command-center');
+    await T.until('the title menu', `!!document.querySelector('#title-menu')`);
+    const shown = await T.js(`return [document.querySelector('#issue-key').getClientRects().length, document.querySelector('#task').textContent, document.querySelector('#title-menu [aria-checked="true"] .flex-1').textContent]`);
+    assert.deepEqual(shown, [0, S_TASK, S_TASK]);
+    T.key('Escape');
+    await T.until('closed', `!document.querySelector('#title-menu')`);
   });
 };
 const S_TASK = 'Reminder emails name the wrong technician';

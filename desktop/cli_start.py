@@ -69,6 +69,10 @@ def sandbox_flags() -> list[str]:
 
 
 def open_window(group: Path, inspecting: bool = False) -> None:
+    start_window(f"--group={group}", inspecting)
+
+
+def start_window(place: str, inspecting: bool) -> None:
     if no_window():
         print("window not opened (AI_SLOTH_NO_WINDOW)")
         return
@@ -76,7 +80,7 @@ def open_window(group: Path, inspecting: bool = False) -> None:
     # A terminal inside VS Code passes on its own desktop name, and the window would show VS Code's icon.
     env = {**os.environ, "CHROME_DESKTOP": "ai_sloth.desktop"}
     with LOG.open("ab") as log:
-        subprocess.Popen([os.environ["AI_SLOTH_ELECTRON"], *sandbox_flags(), str(HERE), f"--group={group}", *([INSPECT_FLAG] if inspecting else [])], env=env,
+        subprocess.Popen([os.environ["AI_SLOTH_ELECTRON"], *sandbox_flags(), str(HERE), place, *([INSPECT_FLAG] if inspecting else [])], env=env,
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, **system.detached())
 
 
@@ -203,6 +207,9 @@ def start(args: list[str], inspecting: bool = False) -> None:
         if chosen:
             die(f"no such folder: {chosen} (with --name the id is made for you: {ME} start [folder] --name <text>)")
         open_window(make_named_task(name, folder, preset), inspecting)
+        return
+    if not chosen and not preset:
+        start_window(f"--folder={folder}", inspecting)
         return
     full = slug(chosen)
     group = group_for_id(full, folder) if chosen else group_for_folder(folder)

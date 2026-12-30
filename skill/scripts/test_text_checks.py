@@ -21,6 +21,12 @@ BULLETS = "- a: b\n- c: d\n- e: f\n"
 ok("three bullets of one shape belong in a table, where tables are asked for",
    text_checks.readable(BULLETS, tables=True) != [] and text_checks.readable(BULLETS) == [])
 ok("a yes is asked with a card", text_checks.asks_yes(task, "Shall I push?") != [] and text_checks.asks_yes(task, "Approve the card.") == [])
+MENTIONS = ("Understood: You want me to test both changes.", "Understood: You want me to push the branch.", "What did they approve?",
+            "It goes out when you press Approve in the Agent Smith chat", "They want me to start with the emails.", "A manager can approve the request.")
+ok("words that only mention a yes are let through", [t for t in MENTIONS if text_checks.asks_yes(task, t)] == [])
+REQUESTS = ("Do you want me to commit?", "Done. Want me to push app.py now?", "Would you still want me to start?", "Approve this and I start",
+            "**Approve the plan** and I build it", "Please approve", "Can you approve it?", "Reply approve", "Once you approve, I'll push.")
+ok("a request for a typed yes is still refused", [t for t in REQUESTS if not text_checks.asks_yes(task, t)] == [])
 ok("older tasks may ask in words", text_checks.asks_yes(old, "Shall I push?") == [])
 ok("filler is found", text_checks.filler("Happy to help") != [] and text_checks.filler("Done") == [])
 ok("one_line joins lines and trims", text_checks.one_line(" a\t b\r\n c ") == "a b c")

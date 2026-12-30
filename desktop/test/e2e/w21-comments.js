@@ -6,8 +6,9 @@ module.exports = (step, T) => {
   const now = (id) => rows().filter((r) => r.id === id).at(-1);
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const { commentCard: CARD, pressOnComment: press } = T;
-  const cards = () => T.js(`return [...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).map((c) => c.dataset.comment).sort()`);
-  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button:not([data-origin] *, [data-fold])')].map(${T.buttonWords})`);
+  const DRAWN = `[...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.closest('.monaco-editor').getClientRects().length)`;
+  const cards = () => T.js(`return ${DRAWN}.map((c) => c.dataset.comment).sort()`);
+  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button:not([data-origin] *, [data-fold], [aria-haspopup])')].map(${T.buttonWords})`);
   const target = path.join(fx.repo, 'review/target.js');
 
   step('w21 comments written by a reviewer, lint, an agent show under their lines with a mark, and each kind has its own buttons', async () => {
@@ -26,13 +27,17 @@ module.exports = (step, T) => {
     await T.click('#grp-files .ft-dir[data-path="review"]');
     await T.until('the file is listed', `!!document.querySelector('#grp-files .ft-file[data-path="review/target.js"]')`);
     await T.click('#grp-files .ft-file[data-path="review/target.js"]');
-    await T.until('the comments show under their lines', `[...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).length >= 4`, 15000);
+    await T.until('the comments show under their lines', `${DRAWN}.length >= 4`, 15000);
     assert.deepEqual(await cards(), ['k1', 'k2', 'k3', 'k4'], 'the open and AI-fixed ones, not the closed one');
     assert.equal(await T.js(`return document.querySelector('${CARD('k1')} .md').textContent`), 'Why is line5 not awaited?', 'the words, formatted, never as markup');
-    assert.deepEqual(await buttons('k1'), [], 'a review comment in the editor has no buttons: they are in Review comments');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} [data-role], ${CARD('k3')} [data-role]')].map((b) => b.textContent)`), ['open', 'resolved'], 'its status chip');
+    assert.deepEqual(await buttons('k1'), ['Fix', 'Resolve comment'], 'a review comment in the editor can be fixed and resolved there');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} [data-role], ${CARD('k3')} [data-role]')].map((b) => b.textContent)`), ['open', 'Major', 'resolved', 'Minor'], 'its status chip, then its severity');
     assert.deepEqual(await buttons('k4'), ['Delete'], 'an information comment: delete only');
-    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.cm-mark')].map((m) => m.classList.contains('text-fail-icon')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
+    const foldAll = () => T.js(`['k1', 'k2', 'k3', 'k4'].forEach(toggleFold); return 1`);
+    await foldAll();
+    await T.until('folded, a mark per comment, red for the two that block', `[...document.querySelectorAll('.monaco-editor .cgmr.cm-mark')].map((m) => m.classList.contains('text-fail-icon')).sort().join() === 'false,false,true,true' && !${DRAWN}.length`);
+    await foldAll();
+    await T.until('opened again', `${DRAWN}.length === 4 && !!document.querySelector('${CARD('k1')}').getClientRects().length`);
     assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('.monaco-editor .cgmr.cm-mark'), '::before'); return [s.content, s.fontSize]`), ['"chat_bubble"', '14px'], 'a comment icon beside the line number');
     assert.equal(await T.js(`const c = document.querySelector('${CARD('k1')}'), code = c.closest('.monaco-editor').querySelector('.view-lines'); return Math.round(c.getBoundingClientRect().left - code.getBoundingClientRect().left)`), 0, 'the card starts at the code\'s left edge (E06)');
     assert.equal(await T.text(`${CARD('k3')} .border-l-2`), 'Builder: Renamed to total.', 'a reply');
@@ -40,17 +45,17 @@ module.exports = (step, T) => {
   });
 
   const FINDING = (id) => `[data-finding="${id}"]`;
-  const pressFinding = async (id, label) => {
+  const showFinding = async (id) => {
     await T.js(`openFindings()`);
     await T.until(`finding ${id} in Review comments`, `!!document.querySelector('${FINDING(id)}')`, 10000);
-    await T.js(`[...document.querySelectorAll('${FINDING(id)} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
   };
+  const closeFinding = async (id) => { await showFinding(id); await T.fromMore(FINDING(id), 'Close without fixing'); };
   const backToFile = () => T.js(`const k = 'file:review/target.js'; Tabs.show(k, Layout.groupOf(S.layout, k).id)`);
 
-  step('w21 Close comment in Review comments and Delete on an info comment write back and take the comment off its line', async () => {
-    await pressFinding('k1', 'Close comment');
+  step('w21 Close without fixing in Review comments and Delete on an info comment write back and take the comment off its line', async () => {
+    await closeFinding('k1');
     await wait('k1 closed', () => now('k1').status === 'closed');
-    await pressFinding('k3', 'Close comment');
+    await closeFinding('k3');
     await wait('k3 closed', () => now('k3').status === 'closed');
     await backToFile();
     await press('k4', 'Delete');
@@ -61,7 +66,8 @@ module.exports = (step, T) => {
   });
 
   step('w21 Reply in Review comments saves a draft until Submit review; Save reply is off until something is typed', async () => {
-    await pressFinding('k2', 'Reply');
+    await showFinding('k2');
+    await T.js(`document.querySelector('${FINDING('k2')} [data-reply] input').focus()`);
     await T.until('the reply box', `!!document.querySelector('${FINDING('k2')} textarea')`);
     assert.equal(await T.js(`return document.querySelector('${FINDING('k2')} .rv-ok').disabled`), true);
     await T.js(`const t = document.querySelector('${FINDING('k2')} textarea'); t.value = 'Fixed in the next commit'; t.dispatchEvent(new Event('input')); document.querySelector('${FINDING('k2')} .rv-ok').click()`);

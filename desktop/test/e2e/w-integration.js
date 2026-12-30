@@ -13,8 +13,8 @@ module.exports = (step, T) => {
   const resolveInList = async (id) => {
     await T.js(`openFindings()`);
     const button = (label) => `[...document.querySelectorAll('[data-finding="${id}"] button')].find((b) => b.textContent === '${label}')`;
-    await T.until(`finding ${id} in Review comments`, `!!${button('Resolve with comment')}`, 15000);
-    await T.js(`${button('Resolve with comment')}.click()`);
+    await T.until(`finding ${id} in Review comments`, `!!${button('Resolve comment')}`, 15000);
+    await T.fromMore(`[data-finding="${id}"]`, 'Resolve with comment');
     await T.until('the box for how to fix it', `!!document.querySelector('[data-finding="${id}"] textarea')`);
     await T.js(`const t = document.querySelector('[data-finding="${id}"] textarea'); t.value = 'Keep it as it is.'; t.dispatchEvent(new Event('input', { bubbles: true })); ${button('Resolve')}.click()`);
   };

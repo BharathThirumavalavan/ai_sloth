@@ -112,7 +112,7 @@ module.exports = (step, T) => {
     await T.until('Forward twice: page two again', `${FRAME}.contentDocument.querySelector('h1')?.textContent === 'Nav two'`, 10000);
   });
 
-  step('W76 footnotes: [^n] in a doc and in a chat message are superscript links to a list at the end, each with a link back', async () => {
+  step('W76 footnotes: [^n] in a doc is a superscript link to a list at the end, each with a link back; in a chat message it is a label that names its source', async () => {
     const TEXT = '# Retry plan\n\nThe first retry waits a minute[^wait], the third five minutes[^cap].\n\nMore text.\n\n[^wait]: Measured on the **staging** queue.\n[^cap]: The cap the API allows.\n';
     assert.ok(!tool(T.SESSION, 'add_doc', { title: 'Footnote plan', text: TEXT }).error);
     await T.until('listed', `!!document.querySelector('#grp-taskdocs [data-id="footnote-plan"]')`, 10000);
@@ -130,6 +130,7 @@ module.exports = (step, T) => {
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: T.SESSION, kind: 'info', by: 'test', text: 'Log check\n\nChecked the logs[^1].\n\n[^1]: From the staging run.' })}\n`);
     await T.openSession();
     await T.js(`showTab('chat'); return 1`);
-    await T.until('the chat message has its note', `[...document.querySelectorAll('#items .footnotes li')].some((l) => l.textContent.startsWith('From the staging run.'))`, 10000);
+    await T.until('the chat message names its source', `[...document.querySelectorAll('#items [data-cites]')].some((l) => l.textContent === 'From the staging run.')`, 10000);
+    assert.equal(await T.js(`return document.querySelectorAll('#items .footnotes').length`), 0);
   });
 };

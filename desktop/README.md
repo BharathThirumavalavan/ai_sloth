@@ -13,6 +13,7 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 |---|---|
 | `cli.py`, `cli_*.py` | The command; `ai_sloth` and `ai_sloth.cmd` only start it. Picks a task ID, working folder and preset, asks `group.sh` to set up the task, then opens Electron. Sessions start from the + in the window. |
 | `main.js` | Electron main process. One window and one Python bridge per task; IPC, attachments, secrets, terminals, folder watching. |
+| `start_pages.js` | A folder's start page: finds an unused one or makes it, so two windows never share one. |
 | `preload.js` | Exposes the small `window.sloth` API to the renderer. The page has no Node.js access. |
 | `bridge.py` | Answers the window's requests as JSON lines: chat, cards, Docs, Guidelines, comments, files, Git. |
 | `calls.py` | Bridge requests for card answers, addresses, the Dictionary's words and parked items. |
@@ -27,6 +28,10 @@ For the runtime and storage map, see [Architecture](../docs/ARCHITECTURE.md) and
 | `systems.js` | What differs between Linux, macOS and Windows. |
 | `browser.js` | The window's own browser, which a session's browser tool can drive. |
 | `renderer/app.js` | Builds the chat and task views, sends user actions through the preload API, refreshes changed data. |
+| `renderer/start-page.js` | The folder's start page: message box, the folder's tasks and its one-time sessions. |
+| `renderer/messageblocks.js` | Draws the building blocks a session put in a message, and sends the button you press as your answer. |
+| `renderer/gitcard.js` | What a commit, push or pull request card shows, and the switches of a card that holds several of them. |
+| `renderer/plancard.js` | The pages of the plan's approval card, one for each change, and your answer on each. |
 | `renderer/composer.js` | The message box, with @ mentions for Docs, files and comments. |
 | `renderer/reply.js` | The selection toolbar: Ask sends the selection and a question to a session. |
 | `renderer/progress.js` | The Sessions board and each session's Progress panel. |

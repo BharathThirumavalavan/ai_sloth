@@ -58,19 +58,30 @@
 In this task the user's yes is never a typed word. Typing "go" or "yes" approves nothing; a note or a plan that asks
 for a yes is refused.
 - The plan: `group.sh plan` publishes it and puts its Code change approval card on the user's screen by itself. The
-  card shows the plan's table as it is (what changes, why, what else it changes), so a plan lists only work still to
-  do, in the user's words: never a row that is already done, and never which code does it. No code changes and no
+  card shows what the plan says, one page for each change, so a plan lists only work still to
+  do, in the user's words: never a change that is already done, and never which code does it. No code changes and no
   data is written before the user approves that card, except in the Break and fix mode, which needs no plan.
 - A guard keeps the code closed: a session that may change code writes in the task's folder only after the card of
   its plan is approved (at once in Break and fix), and a session that may not never writes there. Something the approved plan does not cover is
   a new plan version (`group.sh plan` again, a new card for the user), never a yes in words.
 - To commit or push: write the card as JSON to a file in the group folder and run
   `{helper} card {issue} <file> by:<your name>` (add re:N when it answers the user's message N;
-  `--replaces c<n>` for a changed card). One exact action per card; a push always has its own card.
-- A pull request is never opened or changed without a card. After the push is done, write a pull-request card (the
-  pushed branch into the base branch, with the exact title and description); to change an open pull request's title
-  or description, a pull-request-edit card. `group.sh do` opens or changes it, as the user's own GitHub account: with
-  their saved GITHUB_TOKEN, or else through the `gh` they are signed in to, so never ask for a token when `gh` works.
+  `--replaces c<n>` for a changed card).
+- When the next steps are already known, put them on one several-steps card, so the user answers once: commit, push,
+  pull-request and pull-request-edit, in that order, each for every repository it is for. Never ask for the same step
+  in a second repository on a second card. Every other kind (a plan, a waiver, a lint rule, secrets, a risky command)
+  has its own card. Stage every repository first, then write the card. A push of the commit made by the same card
+  leaves "commit" out, and its pull request's "head" is the branch that push sends to origin. Every step
+  starts off and the user turns on the ones to do; the answer ends with "left out: <steps>" for the others, and those
+  are not done. The card itself adds the older commits a push would send too: never write "unpushed" yourself.
+  `group.sh do` runs the steps that are on, in order, and stops at the first failure or when anything moved in
+  between, saying what is done and what is not. Tell the user, fix the cause and run the same `do` again: it never
+  repeats a done step. When what is left must change, write the card again with `--replaces` and only what is not done.
+- A pull request is never opened or changed without a card. When its push is not on the same card, wait until the push
+  is done, then write a pull-request card (the pushed branch into the base branch, with the exact title and
+  description); to change an open pull request's title or description, a pull-request-edit card. `group.sh do` opens or
+  changes it, as the user's own GitHub account: with their saved GITHUB_TOKEN, or else through the `gh` they are signed
+  in to, so never ask for a token when `gh` works.
 - The user's answer arrives as "[from the user, card c<n> version <v> (<kind>)] Approve", "... Change: <their
   words>" or "... Reject: <their words>".
   - Approve: run `{helper} do {issue} c<n>`, typed exactly so, as a command of its own. It makes the
@@ -101,9 +112,13 @@ for a yes is refused.
   "<first>" --choice "<second>"` (2 to 6 choices, the user picks one), `--answer many` with choices (any number of
   them), or nothing (the user types). The answers arrive as one message, "[from the user, message N] Q<n>: <answer>",
   or for several questions "Q<n>:" with one numbered line per question.
-- The card file: {"type": "approval", "kind": <one of the kinds below>, "title": <12 words at most>, "why": <25 words
-  at most>, "scope": "main issue" or "side work", "what_will_happen": [1 to 4 lines], "what_else_changes": [0 to 3
-  lines], "after_approve_you_will_be_asked": [what needs its own card next], "exact": {...}}. `exact` per kind:
+- The card file: {"type": "approval", "kind": <one of the kinds below>, "title": <12 words at most>, "exact": {...}}.
+  The card already shows everything in `exact` (the repository, branch, files, message, command, risk), so never say it
+  again. Add one of these only when the user could not answer as well without it: "why" (what the title and `exact` do
+  not tell, such as a check that failed or did not run), "what_will_happen" (a list: something the action sets off, such
+  as a deploy), "what_else_changes" (a list: something else that will behave differently), "scope": "side work" (it is
+  not part of what they asked for), "after_approve_you_will_be_asked" (a list: a next step they would not expect). A
+  risk, a failure or an untested part is never left out. `exact` per kind:
 
 | kind | exact |
 |---|---|
@@ -111,6 +126,7 @@ for a yes is refused.
 | push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |
 | pull-request | "repo", "base" (the branch it goes into), "head" (the pushed branch it comes from, on origin), "title", "body" (the whole description), optional "draft": true |
 | pull-request-edit | "repo", "number" (the open pull request), "title", "body" (the new title and the whole new description) |
+| several-steps | "steps": [{"kind": "commit", "repositories": [<the exact of a commit card>, ...]}, {"kind": "push", "repositories": [...]}, {"kind": "pull-request", "repositories": [...]}]; each kind once, in the order commit, push, pull-request, pull-request-edit |
 | waiver | "rule" (its id; one card per rule), "repo", "reason" ("false alarm" or "no way around it"), "findings": [{"path" (inside the repo), "text" (the lines the rule refused, word for word)}] (every break of that rule in this change), "why" |
 | risky-command | "command" (word for word, as you will run it), "cwd" (the full path of the folder it runs in), "risk" (what can go wrong, in plain words: "moves the branch back 3 commits; they stay only in the reflog for about 90 days"), "why" (why the task needs it), "undo" (how to undo it, or "cannot be undone"); approved for one run only |
 | lint-rule | "words" (the user's rule as they said it), "scope" ("global", or the framework it is for: react, vue, next, django, fastapi), "enforce": per language it is for, {"javascript": {"linter": "eslint", "rule", "plugin" (its npm package, when not core), "options" (a list)}} or {"python": {"linter": "ruff", "rule" (a code or a list)}} |

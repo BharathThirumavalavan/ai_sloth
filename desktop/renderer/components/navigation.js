@@ -51,7 +51,7 @@
     return open;
   }
 
-  function list({ items = [], selected = null, tree = false, multi = false, roomy = false, label, onSelect, onToggle, onPick, onOpen } = {}) {
+  function list({ items = [], selected = null, tree = false, multi = false, roomy = false, picked = [], label, onSelect, onToggle, onPick, onOpen } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, 'aria-multiselectable': multi ? 'true' : null, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map(), picks = new Set(), pickable = (r) => !r.it.folder;
     let anchor = null;
@@ -107,7 +107,7 @@
     });
     el.select = select;
     el.picked = () => [...picks];
-    if (multi) queueMicrotask(() => onPick?.([], el));
+    if (multi) queueMicrotask(() => setPicks(new Set([...picks, ...picked.filter((id) => rows.has(id))])));
     return el;
   }
 

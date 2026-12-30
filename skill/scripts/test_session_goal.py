@@ -15,8 +15,8 @@ def goal(*args: str) -> tuple[int, str, str]:
 
 ok("no goal, nothing to tick", "has no goal yet" in goal("tick", "1")[2])
 ok("a missing file is asked for", "give the goal's file" in goal("no.md")[2])
-ok("every missing part is named", goal(write("g.md", "x"))[2].count(";it needs") == 3)
-ok("ten lines at most", "ten lines at most" in goal(write("g.md", GOAL + "a\n" * 9))[2] and not saved.exists())
+ok("both needed parts are named", goal(write("g.md", "x"))[2].count("it needs") == 2 and not saved.exists())
+ok("a long goal that names nothing to leave alone is fine", goal("propose", write("g.md", GOAL.replace("**Not touching:** the email\n", "- [ ] more\n" * 9)))[0] == 0)
 ok("a proposed goal waits for the user", goal("propose", write("g.md", GOAL))[0] == 0 and not saved.exists()
    and (task.folder / "notes/goal-proposed-chat1.md").read_text(encoding="utf-8") == GOAL.removeprefix("# Goal\n"))
 ok("a goal is saved without its title", goal(write("g.md", GOAL))[0] == 0 and saved.read_text(encoding="utf-8") == GOAL.removeprefix("# Goal\n"))

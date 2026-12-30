@@ -23,7 +23,7 @@ if (WINDOWS) {
 }
 endOnCrash();
 const fx = makeFixture();
-Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
+Object.assign(process.env, { SHARED_SPACE_ROOT: fx.root, HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
   AI_SLOTH_PTY_SOCK: fakePtyHost(fx),
   AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data'),
   CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json'),
@@ -67,6 +67,8 @@ const loadedSecret = (name) => fx.python(['-c', 'import sys; from pathlib import
 const commentCard = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
 const buttonWords = `(b) => b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')`;
 const pressOnComment = (id, label) => js(`[...document.querySelectorAll('${commentCard(id)} button')].filter((b) => (${buttonWords})(b) === ${JSON.stringify(label)}).at(-1).click()`);
+const fromMore = (scope, label) => js(`document.querySelector('${scope} [aria-label="More actions"]').click();
+  [...document.querySelectorAll('[role=menu][aria-label="More actions"] [role=menuitem]')].find((b) => (${buttonWords})(b) === ${JSON.stringify(label)}).click()`);
 const CARDS_PY = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../skill'), 'scripts/cards.py');
 function newCard(spec, replaces) {
   const file = path.join(fx.root, 'spec.json');
@@ -195,7 +197,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
   const title = appTitle(appName());
   assert.equal(await js(`return document.title`), `${title} · Reminder emails name the wrong technician`);
   await until('the command center names the task', `document.querySelector('#issue-key').textContent === 'e2e'`);
-  assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`), 'work·e2e·Reminder emails name the wrong technician');
+  assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon):not(#one-time)')].map((s) => s.textContent).join('')`), 'work·e2e·Reminder emails name the wrong technician');
+  assert.equal(await js(`return document.querySelector('#one-time').getClientRects().length`), 0, 'a named task has no One-time label');
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s name are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
@@ -892,6 +895,7 @@ step('the app refuses what the user did not see, and what is not this group\'s',
   assert.equal(fx.calls().length, n, 'none of these reached a session');
 });
 
+const FIX_IT = `[...document.querySelectorAll('#card [data-blocks] button')].find((b) => b.textContent.endsWith('Fix it')).click()`;
 step('an approval card shows the action word for word; Change sends your words back', async () => {
   fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
   await until('the task reads as an ai_sloth one', `S.st?.sloth === true`, 8000);
@@ -899,12 +903,12 @@ step('an approval card shows the action word for word; Change sends your words b
   const n = fx.calls().length, c1 = newCard(IMPLEMENT);
   assert.deepEqual([c1.id, c1.version], ['c1', 1]);
   await until('the card is pinned above the input', `!document.querySelector('#card').hidden && document.querySelector('#card .title')?.textContent === 'Build plan version 2: 1 change'`);
-  await click('#card [data-step="approve"]');
+  await js(FIX_IT);
   await sleep(150);
   assert.equal(fx.rows('card-answers.jsonl').length, 0, 'a click in the card\'s first moment approves nothing');
-  assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1 · main issue(expand_more)?Nothing is built before you approve the plan.*What will happen.*on this machine only.*Asked next.*#What changesWhyWhat else it changes1Reminder reads the current technicianThe saved copy goes stale on reassignmentLonger emails for crewsPlan version 2\. A changed plan asks again\.(Rule notesRead against your notepads\. They do not stop the card\..*)?RejectChangeApprove/s);
+  assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1(expand_more)?Nothing is built before you approve the plan.*What will happen.*on this machine only.*Asked next.*Reminder reads the current technicianThe saved copy goes stale on reassignmentinfoLonger emails for crewsLeave itbuildFix itMade on this machine only\. Committing asks you again\..*(Rule notesRead against your notepads\. They do not stop the card\..*)?Change the whole plan/s);
   await until('the card waits', `waitingItems().map((w) => w.key).join().startsWith('card:c1.')`);
-  assert.deepEqual(await js(`return [document.querySelector('#card .ap-head > span').textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.dataset.step)]`), ['Approval', ['reject', 'change', 'approve']], 'docked: its kind first, the filled Approve last');
+  assert.deepEqual(await js(`return [document.querySelector('#card .ap-head > span').textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.dataset.step)]`), ['Approval', ['change']], 'docked: its kind first; a plan is answered on its page');
   await shot('14-approval-card');
   assert.equal(fx.calls().length, n);
   await sleep(SETTLE);
@@ -929,7 +933,7 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   const forged = await call('card_answer', { id: 'c1', version: 2, hash: first.hash, choice: 'approve' });
   assert.equal(forged.ok, false, 'an answer that carries the fingerprint of other content (version 1\'s) is refused');
   await sleep(SETTLE);
-  await click('#card [data-step="approve"]');
+  await js(FIX_IT);
   await statusIs('approved', 'Approved: Build plan version 2: the email only.');
   assert.deepEqual(lastCall(), ['send', `sloth-e2e-${SESSION}`, '[from the user, card c1 version 2 (implement)] Approve']);
   assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]).at(-1), [2, 'approved card c1 version 2']);
@@ -940,7 +944,7 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   assert.deepEqual(await js(`const s = getComputedStyle([...document.querySelectorAll('#items .card-row')].at(-1)); return [s.borderRadius, s.borderColor, s.backgroundColor]`), ['8px', 'rgb(44, 63, 49)', 'rgb(28, 35, 30)']);
   await shot('card-approved');
   await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).click()`);
-  assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*Plan version 2/s, 'what was approved can be read again');
+  assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*The saved copy goes stale/s, 'what was approved can be read again');
   await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).focus()`);
   key('Enter');
   await until('Enter folds the card', `[...document.querySelectorAll('#items .card-row .ap-details')].at(-1).hidden`);
@@ -958,16 +962,16 @@ step('one click approves a card that leaves this machine, and a card\'s text is 
   git('remote', 'remove', 'origin');
   fs.rmSync(origin, { recursive: true });
   await until('the card', `document.querySelector('#card .title')?.textContent === 'Open the pull request for the reminders'`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#card pre')].map((x) => x.textContent)`), [markup, 'Reminders name the booked technician.']);
+  assert.equal(await js(`return document.querySelector('#card [data-description]').textContent`), 'Reminders name the booked technician.');
   assert.equal(await js(`return document.querySelectorAll('#card img, #card script').length`), 0, 'markup in a card is never built into the page');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-exact .kv')].map((x) => x.textContent)`),
-    [`Repository${fx.repo}`, 'From the branchfix-names', 'Into the branchmain']);
+    [`Repository${fx.repo}`, `Title${markup}`, 'Branchesfix-names → main', 'Opened asready for review']);
   const PR = { repo: '/w/api', base: 'main', head: 'fix-names', title: 'Name the booked technician', body: 'Line one\n\n- a case', draft: true };
-  const shown = (kind, e) => `exactBlock({ kind: '${kind}', exact: ${JSON.stringify(e)} }).flat().filter(Boolean).map((x) => x.textContent)`;
+  const shown = (kind, e) => `exactBlock({ kind: '${kind}', exact: ${JSON.stringify(e)} }).flat(2).filter(Boolean).map((x) => x.textContent)`;
   assert.deepEqual(await js(`return [${shown('pull-request', PR)}, ${shown('pull-request-edit', { repo: PR.repo, number: 188, title: 'T', body: 'B' })}, ${shown('push', { repo: PR.repo, remote: 'origin', branch: 'fix-names', commit: 'abc123' })}]`), [
-    ['Repository/w/api', 'From the branchfix-names', 'Into the branchmain', 'Opened asa draft', 'The title, exactly', PR.title, 'The description, exactly', PR.body],
-    ['Repository/w/api', 'Pull request#188', 'The new title, exactly', 'T', 'The new description, exactly', 'B'],
-    ['Repository/w/api', 'Pushed toorigin / fix-names', 'Commitabc123']]);
+    ['Repository/w/api', `Title${PR.title}`, 'Branchesfix-names → main', 'Opened asa draft', 'Description', 'Line onea case'],
+    ['Repository/w/api', 'Pull request#188', 'New titleT', 'New description', 'B'],
+    ['Repository/w/api', 'Pushfix-names → origin/fix-names', 'What goes out', 'abc123']]);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])`), [['Reject', false], ['Change', false], ['Approve', false]], 'word buttons: no icon beside a word');
   await sleep(SETTLE);
   await click('#card [data-step="approve"]');
@@ -1882,7 +1886,8 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   fs.writeFileSync(path.join(two, 'group.json'), JSON.stringify({ front: 'ai_sloth', task_title: 'Second task', cwd: { coordinator: twoCwd }, sessions: {} }));
   process.env.AI_SLOTH_CLI = fx.fakeCommand('fake-cli.py', log, 'f"{args} no_window={env(\'AI_SLOTH_NO_WINDOW\')}"');
   await js(`dispatchEvent(new Event('focus'))`);
-  await until('only the task opened here is in the side bar', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e' && document.querySelector('#grp-tasks .task-row.current') !== null`);
+  const shownTasks = `S.tasks.filter((t) => t.shown).map((t) => t.issue).sort().join()`;
+  await until('only the task opened here is shown', `S.tasks.length > 1 && ${shownTasks} === 'sloth-e2e' && tasksHere()[0].current`);
   const card = (issue) => `document.querySelector('#board-${issue}')`;
   const menuGone = () => until('no menu open', `!document.querySelector('[role=menu]')`);
   const more = async (issue) => {
@@ -1906,7 +1911,7 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   await more('sloth-two');
   await shot('board-card-menu');
   await pickMenu('Show in the side bar');
-  await until('now in the side bar too', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e,sloth-two'`);
+  await until('now shown too, but not among the tasks of this folder', `${shownTasks} === 'sloth-e2e,sloth-two' && tasksHere().length === 1`);
   await markPreset();
   await click('#board-new');
   await until('New task opens its page beside the board, with the preset dropdown', `Board.isOpen() && !!document.querySelector('#new-task-said') && ${freshPreset}`);
@@ -1929,10 +1934,14 @@ step('tasks: the side bar lists the tasks opened in this app; the task board lis
   assert.equal((await call('settings_do', { action: 'default', data: { name: 'default' } })).ok, true);
   await click('#new-task-cancel');
   await until('the page closes', `!Layout.groupOf(S.layout, 'newtask')`);
-  await click('#grp-tasks .task-row[data-task="sloth-two"]');
-  await until('the same window is on the other task', `document.querySelector('#issue-key')?.textContent === 'two' && document.querySelector('#task')?.textContent === 'Second task' &&document.querySelector('#grp-tasks .task-row.current')?.dataset.task === 'sloth-two'`, 15000);
+  await more('sloth-two');
+  await pickMenu('Open this task');
+  await until('the same window is on the other task', `document.querySelector('#issue-key')?.textContent === 'two' && document.querySelector('#task')?.textContent === 'Second task' && S.tasks.find((t) => t.current)?.issue === 'sloth-two'`, 15000);
   assert.equal(windows.size, 1, 'no second window was opened');
-  await click('#grp-tasks .task-row[data-task="sloth-e2e"]');
+  await click('#tasks-open');
+  await until('the board in the other task', `!!${card('sloth-e2e')}`, 10000);
+  await more('sloth-e2e');
+  await pickMenu('Open this task');
   await until('and back', `document.querySelector('#issue-key')?.textContent === 'e2e' && document.querySelector('#task')?.textContent === 'Reminder emails name the wrong technician' && document.querySelectorAll('#items .item').length > 3`, 15000);
   await click('#tasks-open');
   await until('the board again', `!!${card('sloth-two')}`, 10000);
@@ -2167,7 +2176,7 @@ step('a session\'s message while another part is shown: the Chats icon has a dot
 });
 
 const writer = (sel) => `(window.monaco?.editor.getEditors() || []).find((e) => document.querySelector(${JSON.stringify(sel)})?.contains(e.getDomNode()))`;
-const T ={ writer, fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, newInContext, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds, closeAllTabs, SESSION, openSession };
+const T ={ writer, fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, fromMore, states, screen, boxes, near, steady, openTab, newInContext, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds, closeAllTabs, SESSION, openSession };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only && !only.includes('e2e')) steps.length = 0;
 const PARTS = path.join(__dirname, 'e2e');

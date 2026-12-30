@@ -96,18 +96,10 @@ function changing(step, T, kitOf) {
 function listing(step, T, kitOf) {
   const { assert, fs, fx } = T;
 
-  step('W111 the task name at the top has Change folder, which opens the same menu; the folder left behind is first in it', async () => {
+  step('W111 the folder left behind is first in the folder menu', async () => {
     const kit = kitOf();
-    await T.click('#command-center');
-    await T.until('the task list', `!document.querySelector('#task-quick').hidden`);
-    await T.sleep(300);
-    assert.equal(await kit.onScreen('#task-folder'), true);
-    await T.shot('w111-task-name-list');
-    await T.click('#task-folder');
-    await T.until('the folder menu', `!!document.querySelector('${MENU}')`);
+    await kit.open();
     assert.deepEqual((await kit.rows()).slice(0, 2), [kit.other, fx.repo]);
-    await T.sleep(300);
-    await T.shot('w111-menu-from-the-task-name');
     T.key('Escape');
     await T.until('closed', `!document.querySelector('${MENU}')`);
   });

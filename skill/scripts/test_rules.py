@@ -45,7 +45,7 @@ REPO = W / "app"
 (REPO / "api").mkdir(parents=True)
 G.mkdir()
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W), "builder": str(W)}}))
-(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Change a | asked | none |\n")
+(G / "plan.md").write_text("version: 1\n---\n## Change a\nAsked for.\n\nDiffers from what was agreed: None\n")
 LONG = "def long():\n" + "".join(f"    x{i} = {i}\n" for i in range(90)) + "    return x0\n"
 (REPO / "api" / "a.py").write_text("import os\n\n# one note\n# two note\n# three note\nOTHER = 0\nVALUE = 1\n")
 (REPO / "api" / "long.py").write_text(LONG)
@@ -236,7 +236,7 @@ ok("P20 a plan rule that Warns names the field as a warning and holds nothing", 
 
 
 def plan_card(change, *extra):
-    (G / "plan.md").write_text(f"version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| {change} | asked | none |\n")
+    (G / "plan.md").write_text(f"version: 1\n---\n## {change}\nThey go out too late today.\n\nDiffers from what was agreed: None\n")
     (G / "plan.json").write_text(subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True).stdout)
     return subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json"), *extra], capture_output=True, text=True)
 

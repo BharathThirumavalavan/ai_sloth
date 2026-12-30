@@ -9,6 +9,7 @@ import settings
 import skills
 
 RECORD_KEY = "claude_folder"
+WELCOME_SCREENS = ("hasCompletedOnboarding", "hasCompletedClaudeInChromeOnboarding")
 SIGN_IN = ("auth", "login")
 SIGN_OUT = ("auth", "logout")
 SIGNED_OUT = ("ai_sloth is not signed in to Claude, so no session was started. ai_sloth has its own account, separate "
@@ -74,9 +75,10 @@ def prepare(folder: Path, working_folder: str) -> None:
         project = projects.get(Path(working_folder).as_posix()) or {}
         # A session can add these with "claude mcp add"; only what the user added in ai_sloth may load.
         unasked = [known.pop("mcpServers") for known in projects.values() if known.get("mcpServers")]
-        if state.get("hasCompletedOnboarding") and (project.get("hasTrustDialogAccepted") or not trusted) and not unasked:
+        welcomed = all(state.get(screen) for screen in WELCOME_SCREENS)
+        if welcomed and (project.get("hasTrustDialogAccepted") or not trusted) and not unasked:
             return
-        state["hasCompletedOnboarding"] = True
+        state.update(dict.fromkeys(WELCOME_SCREENS, True))
         if trusted:
             state.setdefault("projects", {})[Path(working_folder).as_posix()] = {**project, "hasTrustDialogAccepted": True}
         disk.save(state_file, json.dumps(state, indent=2, ensure_ascii=False) + "\n")

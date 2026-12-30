@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,6 +13,8 @@ from pathlib import Path
 import ask_kind
 import chat_line
 import disk
+import group_read
+import message_blocks
 import model_checks
 import service_claims
 import system
@@ -25,7 +28,7 @@ PICTURE_BYTES = 10485760
 FORMS = ("how", "fix", "again", "detail", "status", "plain")
 PER_QUESTION = {"--question": "question", "--answer": "type", "--why": "why", "--changes": "changes",
                 "--if-no-answer": "if_no_answer", "--default": "if_no_answer"}
-SINGLE = {"--with": "picture", "--mermaid": "mermaid"}
+SINGLE = {"--with": "picture", "--mermaid": "mermaid", "--blocks": "blocks"}
 LISTS = {"--term": "terms", "--image": "images"}
 INSIDE_IDS = re.compile(r"\b(card|msg|message|note|comment)s? [a-z][0-9]+\b|\bstep[0-9]+\b", ANY_CASE)
 NEEDS_THE_USER = re.compile(
@@ -62,6 +65,7 @@ class Note:
     form_why: str = ""
     picture: str = ""
     mermaid: str = ""
+    blocks: str = ""
     terms: list[str] = field(default_factory=list)
     images: list[str] = field(default_factory=list)
     questions: list[Question] = field(default_factory=list)
@@ -96,9 +100,9 @@ def read_note(args: list[str]) -> Note:
     return note
 
 
-def check_images(images: list[str]) -> None:
-    if len(images) > 4:
-        die("note: 4 pictures at most with one note")
+def check_images(images: list[str], most: int = 4) -> None:
+    if len(images) > most:
+        die(f"note: {most} pictures at most with one note")
     for image in images:
         if not image or not Path(image).is_file():
             die(f"note: picture file {image} not found")
@@ -110,7 +114,8 @@ def check_images(images: list[str]) -> None:
 
 def check_ai_sloth_only(note: Note) -> None:
     named = {"--term is": note.terms, "--with (a picture) is": note.picture, "--mermaid (a diagram) is": note.mermaid,
-             "--image is": note.images, "--answer and --choice are": any(q.type or q.choices for q in note.questions)}
+             "--blocks is": note.blocks, "--image is": note.images,
+             "--answer and --choice are": any(q.type or q.choices for q in note.questions)}
     if flag := next((flag for flag, given in named.items() if given), None):
         die(f"note: {flag} for tasks started with ai_sloth")
 
@@ -262,6 +267,36 @@ def read_diagram(path: str) -> tuple[str | None, list[str]]:
     return diagram, text_checks.diagram_problems("The diagram", diagram)
 
 
+def chart_problems(tree: list) -> list[str]:
+    said = []
+    for place, block in message_blocks.of_kind(tree, "chart"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "chart.json"
+            path.write_text(json.dumps(block["picture"]), encoding="utf-8")
+            said += [f"{place}: {line}" for line in picture_problems(path)]
+    return said
+
+
+def read_blocks(note: Note) -> tuple[dict, list[str]]:
+    if not note.blocks:
+        return {}, []
+    try:
+        tree = json.loads(Path(note.blocks).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        die(f"note: the blocks file could not be read: {e}")
+    if problems := message_blocks.problems(tree) or chart_problems(tree):
+        return {}, problems
+    check_images([picture["path"] for picture in message_blocks.pictures(tree)])
+    held: dict = {"blocks": {"tree": tree, "from": len(note.text)}}
+    asked = message_blocks.questions(tree, group_read.note_title(note.text, None)[0])
+    if asked and note.kind == "question":
+        return {}, ["It asks twice: on the question card (ask) and with buttons in blocks. Keep one of them."]
+    if asked:
+        held["ask"] = asked
+    note.text += f"\n\n{message_blocks.plain(tree)}"
+    return held, []
+
+
 def keep_images(task: TaskRecord, images: list[str]) -> list[dict]:
     kept = []
     for image in images:
@@ -325,7 +360,7 @@ def word_checks(task: TaskRecord, note: Note, hints: list[str]) -> tuple[dict, l
 def message_row(note: Note, extra: dict, words: str) -> dict:
     row = {"at": disk.now(), "from": note.sender, "kind": note.kind,
            "text": note.text + (f"\n{words}" if words else ""), "report": note.report or None}
-    row |= {key: extra[key] for key in ("ask", "picture", "mermaid") if extra.get(key) is not None}
+    row |= {key: extra[key] for key in ("ask", "picture", "mermaid", "blocks") if extra.get(key) is not None}
     row |= {"form": note.form} if note.form and note.kind == "info" else {}
     row |= {"files": extra["files"]} if extra["files"] else {}
     row |= {"re": int(note.answers), "asked": note.asked} if note.asked else {}
@@ -334,6 +369,8 @@ def message_row(note: Note, extra: dict, words: str) -> dict:
 
 def deliver(task: TaskRecord, note: Note, extra: dict, hints: list[str]) -> None:
     extra["files"] = keep_images(task, note.images)
+    for picture in message_blocks.pictures(extra.get("blocks", {}).get("tree")):
+        picture["path"] = keep_images(task, [picture["path"]])[0]["path"]
     row = message_row(note, extra, extra.get("words", ""))
     task.append_line("inbox.jsonl", row)
     chat_line.tell_window(task.folder, row)
@@ -359,10 +396,11 @@ def run(task: TaskRecord, args: list[str]) -> int:
     asked = question_words(note)
     if note.kind != "question" and asked.strip():
         die("note: --question, --why, --changes and --if-no-answer belong to a question note")
+    held, broken = read_blocks(note)
     everything = f"{note.text}\n{asked}"
     check = text_checks.wording if task.is_ai_sloth() else text_checks.readable
     extra, hints, check_after = word_checks(task, note, check(everything) + id_hints(everything))
-    problems = text_checks.asks_yes(task, note.text)
+    problems = broken + text_checks.asks_yes(task, note.text)
     if note.kind == "question":
         extra["ask"], found = question_card(note)
         problems += found
@@ -373,6 +411,8 @@ def run(task: TaskRecord, args: list[str]) -> int:
     problems += found
     if problems:
         return refuse(task, note, problems)
+    extra |= held
+    note.kind = "question" if "ask" in extra else note.kind
     deliver(task, note, extra, hints)
     if check_after:
         model_checks.check_later(task, note.sender, check_after)

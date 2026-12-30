@@ -11,3 +11,4 @@ Task helper: makes an ai_sloth task, starts, restarts and stops its sessions, an
   group.sh plan    <issue> [file by:<session>]                     publish the plan (new version, waiting for the user's yes); no file: is it agreed?
   group.sh card    <issue> <file> by:<session> [re:N] [--replaces c<n>]   put an approval card on the user's screen
   group.sh title   <issue> "<plain task name>"                     the task name shown above every note
+  group.sh name    <issue> "<name>"                                the user's own name for the task; a one-time session becomes a task

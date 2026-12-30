@@ -8,10 +8,10 @@ module.exports = (step, T) => {
   const wait = async (what, f) => { for (let i = 0; i < 150; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const { commentCard: CARD } = T;
   const FINDING = (id) => `[data-finding="${id}"]`;
-  const pressFinding = async (id, label) => {
+  const closeFinding = async (id) => {
     await T.js(`openFindings()`);
     await T.until(`finding ${id} in Review comments`, `!!CM.host?.querySelector('${FINDING(id)}')`, 10000);
-    await T.js(`[...CM.host.querySelectorAll('${FINDING(id)} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+    await T.fromMore(FINDING(id), 'Close without fixing');
   };
   const json = (r) => { assert.ok(!r.error, r.text); return JSON.parse(r.text); };
   const inDiff = (id) => `[...document.querySelectorAll('.monaco-diff-editor .cm-card')].some((c) => c.dataset.comment === '${id}' && c.getClientRects().length)`;
@@ -44,10 +44,10 @@ module.exports = (step, T) => {
     assert.deepEqual([review.review, review.not_placed], ['r1', []]);
     await openChange();
     await T.until('both findings show in the change', `${inDiff(k1)} && ${inDiff(k2)}`, 15000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD(k1)} button:not([data-origin] *, [data-fold]), ${CARD(k2)} button:not([data-origin] *, [data-fold])')].map(${T.buttonWords})`),
-      ['Delete'], 'a review finding in the diff has no buttons (they are in Review comments), an info one Delete');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD(k1)} button:not([data-origin] *, [data-fold], [aria-haspopup]), ${CARD(k2)} button:not([data-origin] *, [data-fold])')].map(${T.buttonWords})`),
+      ['Fix', 'Resolve comment', 'Delete'], 'a review finding in the diff has Fix and Resolve comment, an info one Delete');
     const said = await T.text(CARD(k1));
-    assert.match(said, /Chat2 · .*open.*Name the list of technicians\./s, `who wrote it, when, its status and its words: ${said}`);
+    assert.match(said, /Comment on line 2.*open.*Chat2 · .*Major.*Name the list of technicians\./s, `its line, its status, who wrote it, when, its severity and its words: ${said}`);
     await T.shot('w31-review-in-diff');
   });
 
@@ -61,8 +61,8 @@ module.exports = (step, T) => {
     assert.equal(now(k2).status, 'deleted');
   });
 
-  step('w31 Review comments opens beside the diff; Close comment there closes the finding; the agent reads it', async () => {
-    await pressFinding(k1, 'Close comment');
+  step('w31 Review comments opens beside the diff; Close without fixing there closes the finding; the agent reads it', async () => {
+    await closeFinding(k1);
     await wait('closed', () => now(k1).status === 'closed');
     await T.until('it leaves its line, its chip says closed', `!${inDiff(k1)} && CM.host?.querySelector('${FINDING(k1)} [data-role]')?.textContent === 'closed'`, 15000);
     assert.equal(await T.js(`return !!document.querySelector('#diff-body .monaco-diff-editor') && document.querySelector('#diff-body').getClientRects().length > 0`), true, 'the diff stays on screen beside the list');
@@ -71,12 +71,12 @@ module.exports = (step, T) => {
     assert.equal(read.find((c) => c.id === k1).status, 'closed');
   });
 
-  step('w31 Add comment in the change\'s menu keeps a review comment on the new side; Close comment in Review comments closes it', async () => {
+  step('w31 Add comment in the change\'s menu keeps a review comment on the new side; Close without fixing in Review comments closes it', async () => {
     await fromMenu('sloth.comment-add', 4, 'Is an empty crew possible here?');
     await wait('kept by the user on the new side', () => rows().some((r) => r.by === 'user' && r.line === 4 && r.side === 'new' && r.kind === 'review' && r.body === 'Is an empty crew possible here?'));
     const id = rows().find((r) => r.body === 'Is an empty crew possible here?').id;
     await T.until('it shows in the change', inDiff(id), 15000);
-    await pressFinding(id, 'Close comment');
+    await closeFinding(id);
     await wait('closed', () => now(id).status === 'closed');
     await T.until('it leaves its line', `!${inDiff(id)}`, 15000);
   });

@@ -8,7 +8,8 @@ answers. The commands are the ones herdr had, so the engine's calls stay as they
   hc ls [--all] [--label k=v] [--json]   the live terminals (--all: ended ones too) as JSON
   hc read [--lines N] [--drawn SECONDS] <t>   its screen and history as text (--drawn: wait that long for a first screen)
   hc send <t> <text>         paste the text and press Enter
-  hc keys <t> <key>...       press keys: enter, esc, up, down, left, right, tab, ctrl+c, or a character
+  hc keys [--stop] <t> <key>...   press keys: enter, esc, up, down, left, right, tab, ctrl+c, or a character (--stop: only
+                             while its session works, and wait until it no longer does)
   hc attach [--history N] <t>   put this terminal on it (ctrl+\\ detaches)
   hc kill <t>                end its program (its screen stays until rm)
   hc rm <t>                  remove it (ending it first if it runs)
@@ -267,7 +268,7 @@ def call(argv, timeout=None):
         return 0, json.dumps({"terminals": (r or {}).get("terminals", [])}) + "\n", ""
     if cmd in ("ping", "shutdown"):
         return done(ask({"cmd": cmd}, timeout=timeout))
-    o, rest = opts(args, {"lines", "drawn"})
+    o, rest = opts(args, {"lines", "drawn"}, {"stop"})
     if not rest:
         return 1, "", f"hc: {cmd} needs a terminal name"
     name = rest[0]
@@ -277,7 +278,7 @@ def call(argv, timeout=None):
         return (0, r["text"], "") if r and r.get("ok") else done(r)
     if cmd == "get":
         return done(ask({"cmd": "get", "name": name}, timeout=timeout))
-    req = {"send": {"text": " ".join(rest[1:])}, "keys": {"keys": rest[1:]}, "kill": {}, "rm": {}}.get(cmd)
+    req = {"send": {"text": " ".join(rest[1:])}, "keys": {"keys": rest[1:], "stop": bool(o.get("stop"))}, "kill": {}, "rm": {}}.get(cmd)
     if req is None:
         return 1, "", f"hc: unknown command {cmd} (hc help lists them)"
     return done(ask({"cmd": cmd, "name": name, **req}, timeout=timeout), quiet=True)

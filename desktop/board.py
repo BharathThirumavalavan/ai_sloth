@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import calls
 import cards
 import group_read
+import one_time
 import publish
 import steps
 import system
@@ -35,16 +37,27 @@ def changed_at(d: Path) -> float:
     return max((f.stat().st_mtime for f in d.iterdir() if f.is_file()), default=0)
 
 
+def is_task(j: object) -> bool:
+    return isinstance(j, dict) and j.get("front") == "ai_sloth" and not j.get("draft")
+
+
+def first_messages(d: Path) -> dict:
+    return {row.get("to"): str(row.get("text") or "") for row in reversed(group_read.jsonl(d / "talk-sent.jsonl"))}
+
+
 def chats(d: Path, j: dict) -> list:
     reached, live = group_read.live_terminals(d.name)
     names, icons = steps.load()[0], steps.icons()
-    return [{"name": n, "label": a.get("label") or "Chat", "type": step_name(names, a["step"]) if a.get("step") else None, "icon": icons[a.get("step")],
+    first = first_messages(d) if j.get("one_time") else {}
+    return [{"name": n, "label": a.get("label") or "Chat", "first": first.get(n, ""), "type": step_name(names, a["step"]) if a.get("step") else None, "icon": icons[a.get("step")],
              "state": live.get(f"{d.name}-{n}", "stopped") if reached else "unknown"}
             for n, a in reversed((j.get("agents") or {}).items()) if isinstance(a, dict) and a.get("helper") and not a.get("ended")]
 
 
 def card(d: Path, j: dict) -> dict:
-    return {"id": j.get("name") or d.name[len("sloth-"):], "issue": d.name, "title": j.get("task_title") or j.get("name") or d.name,
+    end = one_time.deleted_at(d) if j.get("one_time") else None
+    return {"one_time": bool(j.get("one_time")), "deleted_at": end and end.timestamp() * 1000,
+            "id": j.get("name") or d.name[len("sloth-"):], "issue": d.name, "title": j.get("task_title") or j.get("name") or d.name,
             "folder": str(d), "archived": bool(j.get("archived_at")), "waiting_for_you": waiting(d), "at": changed_at(d) * 1000,
             "cwd": system.shell_path((j.get("cwd") or {}).get("coordinator") or ""), "chats": chats(d, j), "pull_requests": publish.pull_requests(d)}
 
@@ -57,9 +70,13 @@ def board(issue: str, g: Path) -> dict:
     tasks = []
     for d in sorted(Path(g).parent.glob("sloth-*")):
         j = group_read.load(d / "group.json", {})
-        if isinstance(j, dict) and j.get("front") == "ai_sloth":
+        if is_task(j):
             tasks.append(card(d, j))
     return {"ok": True, "tasks": tasks, "archived_count": sum(1 for t in tasks if t["archived"])}
 
 
-COMMANDS = {"board": board}
+def one_time_over(issue: str, g: Path) -> dict:
+    return {"over": one_time.over(Path(g).parent, datetime.now(UTC))}
+
+
+COMMANDS = {"board": board, "one_time_over": one_time_over}

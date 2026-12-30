@@ -33,8 +33,8 @@ CODE = W / "app" / "a.py"
 
 
 def plan(version):
-    (G / "plan.md").write_text(f"version: {version}\n---\n**What I understood:** fix the reminder\n"
-                               "| What changes | Why | Side effect |\n|---|---|---|\n| The reminder goes out once | asked | none |\n")
+    (G / "plan.md").write_text(f"version: {version}\n---\n## The reminder goes out twice\nIt is sent once more on a retry. I will send it once.\n\n"
+                               "Differs from what was agreed: None\n")
 
 
 plan(1)

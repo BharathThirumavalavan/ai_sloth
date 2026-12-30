@@ -166,12 +166,12 @@ ok("handoff_read with no handoff before says so", call("handoff_read", role="cha
 ok("handoff_write from a session with no type is refused", call("handoff_write", role="chat3", sections=parts)
    == (False, "Only a step's session writes a handoff; this session runs no step."))
 ok("handoff_write with a heading missing names it", call("handoff_write", role="chat1", sections={**parts, "Next": None} | {"Extra": "x"})[0] is False)
-short = {h: t for h, t in parts.items() if h != "Learnings"}
-ok("handoff_write says which heading is missing", "sections needs Learnings" in call("handoff_write", role="chat1", sections=short)[1])
-done, said = call("handoff_write", role="chat1", sections=parts)
+unsure = {**{h: t for h, t in parts.items() if h != "Next"}, "Not verified": " "}
+ok("handoff_write says which of the needed headings is missing or empty", "sections needs Not verified, Next;" in call("handoff_write", role="chat1", sections=unsure)[1])
+done, said = call("handoff_write", role="chat1", sections={h: t for h, t in parts.items() if h != "Learnings"})
 entry = json.loads((G / "inbox.jsonl").read_text().splitlines()[-1])
-ok("handoff_write saves every heading in order, an empty one as None, and shows the user a handoff card",
-   done and [l[3:] for l in H1.read_text().splitlines() if l.startswith("## ")] == HEADS and "## Agreed\n\nNone" in H1.read_text()
+ok("handoff_write saves the headings in order, leaves out the ones with nothing in them, and shows the user a handoff card",
+   done and [l[3:] for l in H1.read_text().splitlines() if l.startswith("## ")] == [h for h in HEADS if h not in ("Agreed", "Learnings")]
    and (entry["kind"], entry["from"], entry["label"]) == ("handoff", "chat1", "Plan"))
 done, said = call("handoff_read", role="chat2")
 ok("handoff_read gives the previous handoff, and git matches it", done and json.loads(said)["file"] == str(H1)
@@ -194,12 +194,8 @@ def progress(kind: str) -> list:
 cases = [{"title": f"case {i}", "input": f"in {i}", "expected": f"out {i}"} for i in range(1, 6)]
 ASK = {"about": "The 5 cases for the retry bug, listed on this card", "why": "Testing checks only the cases you approve"}
 ok("cases_card refuses a case with a field missing", not call("cases_card", cases=[{"title": "x", "input": "y"}], **ASK)[0])
-before_cards = len(list((G / "ask-cards").glob("a*.json")))
 done, said = call("cases_card", cases=cases, about=" ")
-ok("cases_card with no about or why is refused, saying what to add, and puts up no card",
-   not done and said.startswith("A question card says what it is about, why it is asked and what each answer changes. Add about: ")
-   and "; why: why you ask it now" in said and "changes:" not in said and said.endswith("Then send the card again.")
-   and len(list((G / "ask-cards").glob("a*.json"))) == before_cards)
+ok("cases_card needs only its cases", done and (newest_card()[1]["about"], newest_card()[1]["why"]) == ("", ""))
 done, said = call("cases_card", cases=cases, **ASK)
 cid, c = newest_card()
 ok("cases_card keeps every case and shows the first 4 (the rest behind Show N more), nothing picked, no recommendation",
@@ -220,7 +216,6 @@ plan = {"ways": ways, "files": [{"address": "file:app/a.py#L2", "why": "the call
         "about": "Two ways to retry the upload, listed on this card", "why": "Building starts only on the way you pick"}
 ok("plan_card refuses a recommendation that is not a way", not call("plan_card", **plan, recommended="Other")[0])
 ok("plan_card refuses 5 ways: each way is an answer", "4 answers at most" in call("plan_card", **{**plan, "ways": ways * 3})[1])
-ok("plan_card with no why is refused, naming why", "Add why: " in call("plan_card", **{**plan, "why": ""})[1])
 call("plan_card", **plan)
 c = newest_card()[1]
 ok("plan_card with no recommendation recommends nothing; each way is an option, then Change it",

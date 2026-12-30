@@ -31,7 +31,7 @@
   }
   function linearProgress({ value = 0, max = 1, label } = {}) {
     return h('span', { role: 'progressbar', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': max, 'aria-valuenow': value, class: 'flex h-1 w-full gap-1' },
-      value > 0 && h('span', { class: 'rounded-full bg-primary', style: { flexGrow: value } }), value < max && h('span', { class: 'rounded-full bg-secondary-container', style: { flexGrow: max - value } }));
+      value > 0 && h('span', { class: 'rounded-full bg-primary', style: { flexGrow: value } }), value < max && h('span', { class: 'flex justify-end rounded-full bg-secondary-container', style: { flexGrow: max - value } }, h('span', { class: 'size-1 rounded-full bg-primary' })));
   }
   function waveWhile(el, work) {
     const wave = wavyProgress({ label: 'Running', cls: 'pointer-events-none absolute inset-x-1.5 -bottom-1 text-primary' });
@@ -101,6 +101,7 @@
   const CARD = {
     elevated: 'bg-surface-container-low shadow-level-1',
     filled: 'bg-surface-container-highest',
+    'filled-low': 'bg-surface-container',
     'filled-high': 'bg-surface-container-high',
     outlined: 'border border-outline-variant bg-surface',
   };
@@ -121,7 +122,7 @@
     const row = 'm-0 box-border flex min-h-14 w-full items-center gap-3 rounded-extra-small border-0 bg-surface-container-high px-4 py-2.5 text-left font-sans';
     return h('ul', { 'aria-label': label, class: 'm-0 flex list-none flex-col gap-0.5 overflow-hidden rounded-large p-0 font-sans' }, items.map((it) => h('li', { class: 'flex' },
       h(it.onClick ? 'button' : 'div', { type: it.onClick ? 'button' : null, 'data-id': it.id, onclick: it.onClick, class: it.onClick ? `state-layer cursor-pointer ${row}` : row },
-        it.icon && icon(it.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }),
+        it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 20, cls: 'shrink-0 text-on-surface-variant' }),
         h('div', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'break-words text-body-large text-on-surface', text: it.title }),
           it.text && h('span', { class: 'whitespace-pre-line break-words text-body-medium text-on-surface-variant', text: it.text })), it.badge))));
   }

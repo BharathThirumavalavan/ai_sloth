@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { markdown, inline, ansi, onLight, hm, refName } = require('../renderer/md.js');
+const { markdown, withSources, inline, ansi, onLight, hm, refName } = require('../renderer/md.js');
 
 test('a link chip to a message, comment, chat or record is named in words, never by its id', () => {
   assert.deepEqual(refName('msg', { mine: true, said: 'can you give me the system architecture of the chief of staff' }),
@@ -34,6 +34,7 @@ test('a status line, a stage strip and a not-checked line each get their own col
   assert.deepEqual(markdown('Not done yet, still building')[0], ['p', {}, 'Not done yet, still building'], 'Not done without a colon is prose');
   assert.deepEqual(markdown('Understood: you want the cause only.')[0], ['p', { class: 'state understood' }, ['strong', { class: 'state-label understood' }, 'Understood'], ' ', 'you want the cause only.']);
   assert.deepEqual(markdown('Now: I\'ll read the list.')[0], ['p', { class: 'state intent' }, ['strong', { class: 'state-label now' }, 'Now'], ' ', 'I\'ll read the list.']);
+  assert.deepEqual(markdown('Gap: You think it was slow.')[0], ['p', { class: 'state gap' }, ['strong', { class: 'state-label gap' }, 'Gap'], ' ', 'You think it was slow.']);
   assert.deepEqual(markdown('**Yaana:** I add screenshots.')[0],['p', { class: 'state yaana' }, ['strong', { class: 'state-label yaana' }, 'Yaana'], ' ', 'I add screenshots.']);
   assert.deepEqual(markdown('Yaana is on')[0], ['p', {}, 'Yaana is on'], 'its name without a colon is prose');
   assert.deepEqual(markdown('Read a → b → c in the logs')[0], ['p', {}, 'Read a → b → c in the logs'], 'arrows with no stage mark are prose');
@@ -106,6 +107,35 @@ test('footnotes: a reference with no note, a note nobody cites and a note inside
   assert.deepEqual(markdown('Plain text.\n[^y]: unused'), [['p', {}, 'Plain text.']], 'a note nobody cites is not listed');
   assert.deepEqual(markdown('```\n[^z]: code\n```\nUse[^z]'), [['pre', {}, '[^z]: code'], ['p', {}, 'Use', '[^z]']], 'a fenced line is code, not a note');
   assert.deepEqual(inline('Outside[^1]'), ['Outside', '[^1]'], 'a line read alone has no notes');
+});
+
+const cited = (text) => withSources(text, () => markdown(text));
+const sourceSaid = (note) => cited(`Said[^1].\n[^1]: ${note}`)[0][3][1].sources[0];
+
+test('footnotes in a message: those beside each other make one label, in the order written, and no list follows', () => {
+  const tree = cited('One[^a][^b], [^c] two[^a] and *three*[^c][^c].\n\n[^a]: https://a.test/x\n[^b]: app/b.ts:4\n[^c]: doc:plan');
+  const refs = (line) => line.filter((node) => node[0] === 'cite').map((node) => node[1].sources.map((s) => s.ref));
+  assert.deepEqual(refs(tree[0]), [['https://a.test/x', 'app/b.ts:4', 'plan'], ['https://a.test/x'], ['plan']]);
+  assert.equal(tree.length, 1);
+  assert.deepEqual(withSources('[^1]: https://a.test/x', () => inline('A title[^1]', false))[1][0], 'cite', 'a title finds the notes of its message');
+  assert.deepEqual(inline('After[^1]'), ['After', '[^1]'], 'and they are forgotten after it');
+});
+
+test('footnotes in a message: the address, title and quoted words are read from the note', () => {
+  assert.deepEqual(sourceSaid('https://m3.material.io/dialogs "Esc closes it"'), { kind: 'web', ref: 'https://m3.material.io/dialogs', title: '', quote: 'Esc closes it', more: [] });
+  assert.deepEqual(sourceSaid('**[Dialogs](https://m3.material.io/dialogs)**, the Anatomy part — “Esc closes it”'),
+    { kind: 'web', ref: 'https://m3.material.io/dialogs', title: 'Dialogs', quote: 'Esc closes it', more: ['the Anatomy part'] });
+  assert.deepEqual(sourceSaid('The retry rule: `app/retry.ts:42-44`.'), { kind: 'path', ref: 'app/retry.ts:42-44', title: 'The retry rule', quote: '', more: [] });
+  assert.deepEqual(sourceSaid('See doc:plan-1#L88'), { kind: 'doc', ref: 'plan-1#L88', title: '', quote: '', more: [] });
+  assert.deepEqual(sourceSaid('See https://a.test and https://b.test').more.filter((n) => n[0] === 'a').length, 2, 'a second address stays a link in the card');
+});
+
+test('footnotes in a message: a note with no text, no address or a broken one never breaks the message', () => {
+  assert.deepEqual(cited('Said[^1].\n[^1]:  '), [['p', {}, 'Said', '[^1]', '.']]);
+  assert.deepEqual(cited('Said[^1].'), [['p', {}, 'Said', '[^1]', '.']]);
+  assert.deepEqual(sourceSaid('From the **staging** run.'), { title: 'From the staging run.', quote: '', more: ['From the staging run.'] });
+  assert.deepEqual(sourceSaid('see [^1]'), { title: 'see [^1]', quote: '', more: ['see ', '[^1]'] }, 'a note that cites itself');
+  for (const bad of ['http://[bad', '[x](javascript:alert) y', '"only words"', '((', '"', '<img src=x onerror=alert(1)>']) assert.equal(sourceSaid(bad).kind, undefined, bad);
 });
 
 test('lines starting with > make one quote, a paragraph per line', () => {
@@ -542,7 +572,7 @@ test('every bridge action is one main lets through, or one main calls itself and
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
   const mainOwn = new Set([...source('../main.js').matchAll(/bridge\.call\('(\w+)'/g)].map((m) => m[1]).filter((n) => !allowed().has(n)));
   assert.ok(actions.includes('publish_run'), 'publish_run is a bridge action');
-  assert.deepEqual([...mainOwn].sort(), ['dropped_read', 'dropped_save', 'files_copy_in', 'folder_change', 'media_path', 'tasks', 'terminal_record']);
+  assert.deepEqual([...mainOwn].sort(), ['dropped_read', 'dropped_save', 'files_copy_in', 'folder_change', 'media_path', 'one_time_over', 'tasks', 'terminal_record']);
   assert.deepEqual(actions.filter((n) => !mainOwn.has(n) && !allowed().has(n)), []);
 });
 

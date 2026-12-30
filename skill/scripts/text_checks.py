@@ -26,11 +26,17 @@ LABEL = re.compile(r"(?:(?<![Ii]n )\b(?:[Tt]est )?[Cc]ases? [0-9]+|\bTC-?[0-9]+|
 ICON_ALONE = re.compile(rf"\|{SPACE}*(✅|❌|⏳|➖|⚠️){SPACE}*\|")
 MESSAGE_LINK = re.compile(r"(^|\W)msg:[a-z][0-9]+", re.MULTILINE)
 CARD_WORD = re.compile(r"\bcards?\b", ANY_CASE)
+NEEDS_A_YES = r"(commit|push|post|build|start|go ahead)\b"
+SENTENCE_START = r"(?:^\s*|[^\w\s\"'“‘`]\s*)"
 ASKS_YES = re.compile(
-    rf"\b(say|type|reply|answer){SPACE}+(go|yes|ok)\b|"
+    rf"\b(say|type|reply|answer){SPACE}+(go|yes|ok|approve)\b|"
     r"\b(need|needs|want|await|awaiting|waiting for|give me|send me|on) your (go|yes|ok|approval)\b|"
     r"\b(ok|okay) to (commit|push|post|build|start)\b|"
-    r"\b(shall|should|can|may) I (commit|push|post|build|start|go ahead)\b|\bwant me to\b|\bapprove\b", ANY_CASE)
+    rf"\b(shall|should|can|may) I {NEEDS_A_YES}|"
+    rf"(?:\b(?:do|would) you (?:still |also )?|{SENTENCE_START})want me to {NEEDS_A_YES}[^?]*\?|"
+    rf"{SENTENCE_START}approve(?: (?:this|that|it|these|them|to|and I|so I|the (?:plan|changes?|fix|commit|push|pull request))\b|\s*\?)|"
+    r"\bplease approve\b|\b(?:can|could|will|would|do|need|want|waiting for) you (?:please |to )?approve\b|"
+    rf"\b(?:if|once|when|after) you approve\b.*\bI(?:'ll| will)? {NEEDS_A_YES}", ANY_CASE)
 FILLER = re.compile("great question|i hope this helps|let me know if|feel free to|happy to help|certainly!", ANY_CASE)
 
 

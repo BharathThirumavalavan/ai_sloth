@@ -1,14 +1,18 @@
 'use strict';
 
+const canWrite = () => !!S.chatWith || !!S.st?.draft;
 function paintComposer() {
-  msg.disabled = !S.chatWith;
+  const starts = !S.chatWith && canWrite();
+  msg.disabled = !canWrite();
   msg.placeholder = placeholder();
+  $('#chat-mode').hidden = starts;
+  $('#chat-one-time').hidden = !starts;
   paintModel();
   sendReady();
 }
 
 function paintModel() {
-  const [model, effort] = String(openChat()?.model || '').split(' · ');
+  const { model, effort } = tuneNow(S.chatWith);
   $('#chat-tune').setLabel([modelName(model), STEP_EFFORTS.find(([v]) => v === effort)?.[1]].filter(Boolean).join(' · ') || 'Model');
 }
 
@@ -21,12 +25,32 @@ function setReplyLength(id) {
 }
 
 function placeholder() {
+  if (!S.chatWith && canWrite()) return 'Ask something, or start working…';
   if (!S.chatWith) return 'Start a session with + in Sessions to write here.';
   if (S.view === 'diff') return `Ask ${roleName(S.chatWith)} about this change, e.g. "why line 14?"`;
   return waitingCards().some((c) => askedHere(c.by)) ? 'Answer the card above with its buttons, or ask anything' : 'Write a message…';
 }
 
-const sendReady = () => { const b = $('#send'); if (b) b.disabled = !S.chatWith || (!msg.value.trim() && !S.attachments.length); };
+const boxEmpty = () => !msg.value.trim() && !S.attachments.length;
+const offersStop = () => boxEmpty() && stateOf(openChat()) === 'working';
+function sendReady() {
+  const b = $('#send');
+  if (!b) return;
+  const stop = offersStop();
+  b.set({ icon: stop ? 'stop' : 'arrow_upward', label: stop ? 'Stop' : 'Send (Enter)', disabled: stop ? S.stopping === S.chatWith : !canWrite() || boxEmpty() });
+  b.querySelector('.icon').classList.toggle('icon-filled', stop);
+}
+
+async function stopTurn() {
+  const role = S.stopping = S.chatWith;
+  sendReady();
+  const r = await api.call('interrupt', { role });
+  if (r.ok) { await refreshState(true); await readTeam(); }
+  S.stopping = null;
+  sendReady();
+  if (r.ok) status('');
+  else say(r);
+}
 const kindIcon = (a) => (a.kind === 'video' ? 'movie' : a.kind === 'image' ? 'image' : 'description');
 function paintTray() {
   sendReady();
@@ -218,6 +242,7 @@ function mentionKeys(e) {
 }
 
 async function submit(card) {
+  if (!S.chatWith && canWrite() && (card || msg.value.trim() || S.attachments.length) && !await StartPage.begin()) return null;
   const typed = card ? card.text : msg.value.trim(), quoted = !card && REPLY.take(), text = quoted && typed ? `${quoteBlock(quoted.text)}\n${typed}` : typed;
   const draft = { text: msg.value, attachments: card ? card.attachments : S.attachments };
   if (draft.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
@@ -263,10 +288,16 @@ async function submit(card) {
   return r.ok;
 }
 
+function tuneNow(role) {
+  if (!role && canWrite()) return StartPage.picked();
+  const [model, effort] = String((role && sessionRow(role)?.model) || '').split(' · ');
+  return { model, effort };
+}
 function chatTune(anchor, role = S.chatWith) {
-  if (!role) return status('Start a session with + in Sessions first.', 'bad');
-  const m = sessionRow(role), [model, effort] = String(m?.model || '').split(' · ');
+  if (!role && !canWrite()) return status('Start a session with + in Sessions first.', 'bad');
+  const m = sessionRow(role), { model, effort } = tuneNow(role);
   const change = async (to) => {
+    if (!role) return StartPage.tune(to);
     if (m?.state === 'working' && !await askYes({ headline: `Restart the ${roleName(role)} now?`, hook: 'chat-tune', yes: 'Restart',
       body: 'It is working: the restart stops this turn. It comes back with its history.' })) return;
     status(`Restarting the ${roleName(role)}…`);
@@ -275,7 +306,7 @@ function chatTune(anchor, role = S.chatWith) {
   M3.menu({ label: 'Model and effort', items: [
     { label: `Model: ${modelName(model) || 'Its own'}`, icon: 'neurology', items: modelOptions().map(([v, l]) => ({ value: v, label: l, selected: v === modelPick(model), onClick: () => change({ model: v }) })) },
     { label: `Effort: ${STEP_EFFORTS.find(([v]) => v === effort)?.[1] || 'its own'}`, icon: 'speed', items: STEP_EFFORTS.map(([v, l]) => ({ value: v, label: l, selected: v === effort, onClick: () => change({ effort: v }) })) },
-    { label: `Reply length: ${REPLY_LENGTHS.find(([v]) => v === replyLength())[1]}`, icon: 'short_text', items: REPLY_LENGTHS.map(([v, l]) => ({ value: v, label: l, selected: v === replyLength(), onClick: () => setReplyLength(v) })) },
+    ...(role ? [{ label: `Reply length: ${REPLY_LENGTHS.find(([v]) => v === replyLength())[1]}`, icon: 'short_text', items: REPLY_LENGTHS.map(([v, l]) => ({ value: v, label: l, selected: v === replyLength(), onClick: () => setReplyLength(v) })) }] : []),
   ] }).open(anchor);
 }
 
@@ -290,9 +321,9 @@ function wireComposer() {
   msg.addEventListener('blur', () => setTimeout(() => { if (!MN.el?.contains(document.activeElement) && document.activeElement !== msg) cancelMention(); }, 150));
   msg.addEventListener('paste', onPaste);
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach files or open the prompt card', size: 32, onClick: addMenu }), 'attach', { 'aria-haspopup': 'menu' }),
-    withId(WorkMode.button(), null, { class: 'mr-auto' }),
+    withId(WorkMode.button(), null, { class: 'mr-auto' }), withId(oneTimeChip(), 'chat-one-time', { class: 'mr-auto', hidden: '' }),
     withId(M3.button({ label: 'Model', variant: 'quiet', trailing: 'expand_more', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune', { 'aria-haspopup': 'menu', title: 'Model, effort and reply length of this chat' }),
-    withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: () => submit() }), 'send'));
+    withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: () => (offersStop() ? stopTurn() : submit()) }), 'send'));
   const picker = withId(M3.filePicker({ onPick: (files) => addFiles(files, picker.to) }), 'file');
   $('#box').append(picker);
   $('#drop').replaceChildren(h('span', { class: 'mb-2 flex size-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-level-2' }, M3.icon('cloud_upload', { size: 24 })),

@@ -1,22 +1,23 @@
+import json
 import re
 import shutil
 
 import cards
 import disk
+import message_blocks
+import send_note
 import text_checks
+import window
 from model_checks import PLAN_FORM, model_check
-from plan import read_plan
+from plan import plan_parts, read_plan, split_pictures
 from task_record import TaskRecord, die
 
 ANY_CASE = re.IGNORECASE
-LINES = ("What I understood", "Main issue or side work", "Side effects", "Rules")
-DETAILS = "**Row details:**"
 BEHIND_A_YES = re.compile(r"(yes|approv|\bgo\b|permission)", ANY_CASE)
 ROUTINE = re.compile(r"\b(start|stop|restart|run)[a-z]* (the |your |its |my |local |own )*(server|service|tests?)\b|"
                      r"\bstatus check", ANY_CASE)
-TABLE = re.compile(r"\| *What changes *\| *Why *\| *Side effect *\|")
-DETAIL = re.compile(r"([0-9]+)\. .+")
 REFUSED = "plan refused; the user has not seen it. Fix every point below and run the same plan command again:"
+MOST_CHANGES = 10
 STILL_OPEN = ("waiting", "approved", "change")
 
 
@@ -37,67 +38,55 @@ def show_agreement(task: TaskRecord, version: int) -> int:
     return 0
 
 
-def split_details(written: str) -> tuple[str, str]:
-    lines = written.split("\n")
-    start = next((n for n, line in enumerate(lines) if line.startswith(DETAILS)), len(lines))
-    return "\n".join(lines[:start]).rstrip("\n"), "\n".join(lines[start + 1:]).rstrip("\n")
-
-
-def count_rows(lines: list[str]) -> int:
-    count, in_table = 0, False
-    for line in lines:
-        if re.match(r"\| *What changes", line):
-            in_table = True
-        else:
-            in_table = in_table and line.startswith("|")
-            count += in_table
-    return count - 1
-
-
-def table_problems(text: str) -> list[str]:
-    lines = text.split("\n")
-    problems = [f"Add the line '**{name}:**' followed by its answer." for name in LINES
-                if not any(line.startswith(f"**{name}:**") for line in lines)]
-    if any(BEHIND_A_YES.search(line) and ROUTINE.search(line) for line in lines):
+def missing_parts(text: str) -> list[str]:
+    _, changes, differs = plan_parts(text)
+    problems = [] if changes else ["Start each change with a line '## <the issue as the user meets it, or what they will get>', "
+                                   "and say under it what causes it and how you will fix it."]
+    problems += [f"Change {n} has only a title: say under it what causes the issue and how you will fix it."
+                 for n, change in enumerate(changes, 1) if not change["text"]]
+    if not differs:
+        problems.append("End with one line 'Differs from what was agreed: ' and who decided what, what this does instead and why; "
+                        "or None, after checking. The user sees that line only when something differs.")
+    if any(BEHIND_A_YES.search(line) and ROUTINE.search(line) for line in text.split("\n")):
         problems.append("It puts a routine action behind a yes. Starting or stopping local servers, status checks and "
                         "local test runs need no approval; only changing code, commits, pushes, posts and anything "
                         "outside this machine do.")
-    if not any(TABLE.match(line) for line in lines):
-        problems.append("Add the plan table: | What changes | Why | Side effect |, one row per change.")
-    if (rows := count_rows(lines)) > 5:
-        problems.append(f"The plan table has {rows} rows; keep 5 at most (split the work into plans of their own).")
+    if len(changes) > MOST_CHANGES:
+        problems.append(f"The plan has {len(changes)} changes; keep {MOST_CHANGES} at most (split the work into plans of their own).")
     return problems
 
 
-def detail_problems(details: str, rows: int) -> list[str]:
-    problems = []
-    for line in details.split("\n"):
-        if not line.strip(" "):
-            continue
-        numbered = DETAIL.fullmatch(line)
-        if not numbered:
-            problems.append("Row details: each line is '<row number>. <why, longer> Touches: <files or areas>'; "
-                            f"not: {line}")
-            continue
-        number = numbered[1]
-        if not 1 <= int(number) <= rows:
-            problems.append(f"Row details: row {number} does not exist; the table has {rows} rows.")
-        if "Touches: " not in line:
-            problems.append(f"Row details: row {number} needs 'Touches: <files or areas it changes>'.")
-    return problems
+def read_trees(task: TaskRecord, pictures: list[tuple[int, str]], changes: int) -> tuple[dict[int, list], list[str]]:
+    trees, problems = {}, []
+    for number, written in pictures:
+        said = [f"there is no such change; the plan has {changes}."] if not 1 <= number <= changes else []
+        said += ["this change has two; put them in one list."] if number in trees else []
+        try:
+            tree = json.loads(written)
+        except ValueError as e:
+            tree, said = [], [*said, f"it is not JSON: {e}."]
+        said = said or message_blocks.picture_problems(tree) or send_note.chart_problems(tree)
+        if not said and (why := window.find_block_pictures(task.folder, tree)):
+            said = [why]
+        problems += [f"The blocks of change {number}: {line}" for line in said]
+        trees[number] = tree
+    return trees, problems
 
 
-def plan_problems(task: TaskRecord, text: str, details: str) -> list[str]:
+def written_trees(task: TaskRecord, trees: dict[int, list]) -> str:
+    pictures = message_blocks.pictures([block for tree in trees.values() for block in tree])
+    send_note.check_images([picture["path"] for picture in pictures], most=MOST_CHANGES)
+    for picture in pictures:
+        picture["path"] = send_note.keep_images(task, [picture["path"]])[0]["path"]
+    return "".join(f"\n```blocks {number}\n{json.dumps(tree, ensure_ascii=False)}\n```" for number, tree in sorted(trees.items()))
+
+
+def plan_problems(task: TaskRecord, text: str, shown: str) -> list[str]:
     def read(part: str) -> list[str]:
         return text_checks.readable(part, tables=True) + text_checks.asks_yes(task, part)
 
-    problems = read(text) + table_problems(text)
-    if details.strip(" "):
-        problems += read(details) + detail_problems(details, count_rows(text.split("\n")))
-    if problems:
-        return problems
-    whole = text + (f"\nRow details:\n{details}" if details else "")
-    return model_check(task, whole, rules=PLAN_FORM)[1]
+    problems = read(text) + missing_parts(text) + (read(shown) if shown else [])
+    return problems or model_check(task, text, rules=PLAN_FORM)[1]
 
 
 def put_plan_card(task: TaskRecord, by: str) -> dict:
@@ -137,11 +126,14 @@ def run(task: TaskRecord, args: list[str]) -> int:
     path = text_checks.file_with_text(task, source)
     if not path:
         die(f"plan file {source} is missing or empty")
-    text, details = split_details(text_checks.shell_text(path))
-    if problems := plan_problems(task, text, details):
+    written, pictures = split_pictures(text_checks.shell_text(path))
+    text = written.rstrip("\n")
+    trees, broken = read_trees(task, pictures, len(plan_parts(text)[1]))
+    shown = "" if broken else "\n".join(message_blocks.plain(tree) for tree in trees.values())
+    if problems := broken + plan_problems(task, text, shown):
         return text_checks.print_refusal(REFUSED, problems)
     version += 1
-    save_plan(task, version, text + (f"\n{DETAILS}\n{details}" if details.strip(" ") else ""), by)
+    save_plan(task, version, text + written_trees(task, trees), by)
     card = put_plan_card(task, by)
     cid = card["id"]
     task.append_line("inbox.jsonl", {"at": disk.now(), "from": by, "kind": "card", "card": cid,

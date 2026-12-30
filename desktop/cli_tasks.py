@@ -59,7 +59,8 @@ def same_folder(one: str, other: str) -> bool:
 
 
 def all_tasks() -> list[Path]:
-    return [Path(f).parent for f in by_locale(str(f) for f in SPACES.glob("sloth-*/group.json") if f.is_file())]
+    found = by_locale(str(f) for f in SPACES.glob("sloth-*/group.json") if f.is_file())
+    return [group for group in (Path(f).parent for f in found) if not record(group).get("draft")]
 
 
 def current_folder() -> str:

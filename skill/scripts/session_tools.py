@@ -9,6 +9,7 @@ import cards
 import comments
 import db
 import handoffs
+import setup_change
 import setup_import
 import setup_tools
 import where_we_are
@@ -26,11 +27,11 @@ TOOLS = [
                     "Header, each file and line in Changes still there. Tell the user any mismatch in the chat before any work starts.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "handoff_write",
-     "description": "Save your session's handoff, one markdown text per heading (a heading with nothing says None). The user sees it "
-                    "as a card and picks the session it goes to.",
+     "description": "Save your session's handoff, one markdown text per heading; leave out each optional heading with nothing in it. "
+                    "The user sees it as a card and picks the session it goes to.",
      "inputSchema": {"type": "object", "required": ["sections"], "properties": {
-         "sections": {"type": "object", "description": "Heading -> markdown text, for every heading: Header, Agreed, Your words, State, Decisions, "
-                                                       "Changes, Learnings, Not verified, Words we use, Linked, How to check, Next"}}}},
+         "sections": {"type": "object", "description": "Heading -> markdown text. Always: Header, Not verified, Next. Only with something to say: "
+                                                       "Agreed, Your words, State, Decisions, Changes, Learnings, Words we use, Linked, How to check"}}}},
     {"name": "decision_add",
      "description": "Save a decision made in the chat, with its reason, so the next steps and the handoff carry it.",
      "inputSchema": {"type": "object", "required": ["what", "reason"], "properties": {"what": TEXT, "reason": TEXT}}},
@@ -41,13 +42,14 @@ TOOLS = [
          "case": {**TEXT, "description": "The case's progress id, as p-3"}, "kind": {"type": "string", "enum": list(EVIDENCE)},
          "path": {**TEXT, "description": "The file, inside the task's folder"}, "passed": {"type": "boolean"}}}},
     {"name": "list",
-     "description": "List records of one module in this task, optionally filtered.",
+     "description": "List records of one module in this task, optionally filtered; or the decisions of another task on the same folder.",
      "inputSchema": {"type": "object", "required": ["module"], "properties": {
          "module": {"type": "string", "enum": ["decision", "word"]},
+         "task": {**TEXT, "description": "Only with module decision: the id of another task on this folder, to read what was decided there"},
          "where": {"type": "object", "description": "Field -> value; only records with those values come back"}}}},
 ]
-TOOLS += card_tools.TOOLS + setup_tools.TOOLS + setup_import.TOOLS + where_we_are.TOOLS
-ANSWERS = {**card_tools.ANSWERS, **setup_tools.ANSWERS, **setup_import.ANSWERS}
+TOOLS += card_tools.TOOLS + setup_tools.TOOLS + setup_import.TOOLS + setup_change.TOOLS + where_we_are.TOOLS
+ANSWERS = {**card_tools.ANSWERS, **setup_tools.ANSWERS, **setup_import.ANSWERS, **setup_change.ANSWERS}
 NAMES = {t["name"] for t in TOOLS}
 
 
@@ -110,13 +112,21 @@ def list_records(g: Path, by: str, a: dict) -> tuple:
     where = a.get("where") or {}
     if a.get("module") not in RECORDS or not isinstance(where, dict):
         return False, f"list needs module, one of {', '.join(RECORDS)}, and where as an object of field -> value."
-    found = [r for r in RECORDS[a["module"]](g) if all(str(r.get(k)) == str(v) for k, v in where.items())]
+    if a.get("task") in (None, "", g.name):
+        records = RECORDS[a["module"]](g)
+    else:
+        others = where_we_are.decided_in_other_tasks(g)
+        if a["module"] != "decision" or a["task"] not in others:
+            return False, ("Of another task you can read only the decisions, and only when it works in this task's folder. "
+                           f"Tasks with decisions there: {', '.join(others) or 'none'}.")
+        records = others[a["task"]]
+    found = [r for r in records if all(str(r.get(k)) == str(v) for k, v in where.items())]
     return True, json.dumps(found, ensure_ascii=False)
 
 
 HANDLERS = {"comment_resolve": comment_resolve, "decision_add": decision_add, "evidence_add": evidence_add, "list": list_records}
 BY_ROLE = {"handoff_read": lambda g, role, a: handoffs.read(g, role), "handoff_write": handoffs.write, **card_tools.HANDLERS,
-           **setup_tools.HANDLERS, **setup_import.HANDLERS, **where_we_are.HANDLERS}
+           **setup_tools.HANDLERS, **setup_import.HANDLERS, **setup_change.HANDLERS, **where_we_are.HANDLERS}
 
 
 def call(g: Path, role: str, name: str, a: dict) -> tuple:

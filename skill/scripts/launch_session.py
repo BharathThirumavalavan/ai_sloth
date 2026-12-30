@@ -1,9 +1,11 @@
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
+import activity
 import additions
 import yaana_link
 import claude_folder
@@ -47,7 +49,7 @@ def ai_sloth_words(task: TaskRecord, name: str) -> list[str]:
     own = task.folder / "prompts" / f"user-skills-{name}"
     folders += [own] if own.is_dir() else []
     return ["--setting-sources", "project,local", *(word for f in folders for word in ("--plugin-dir", str(f))),
-            "--tools", harness_tools(task, name)]
+            "--chrome", "--tools", harness_tools(task, name)]
 
 
 def keep_model(task: TaskRecord, name: str, model: str, effort: str) -> None:
@@ -138,6 +140,14 @@ def session_environment(task: TaskRecord, proxy: dict[str, str]) -> dict[str, st
     return env
 
 
+# A session that was killed, or lost with the computer, sends no SessionEnd: what it ran is closed here.
+def close_background_work(task: TaskRecord, name: str) -> None:
+    try:
+        activity.close_agents(task.folder, name)
+    except (OSError, ValueError, sqlite3.Error) as e:
+        print(f"the background work of {name} could not be closed: {e}", file=sys.stderr)
+
+
 def launch(task: TaskRecord, name: str, message: str) -> None:
     parts = preset_parts(task)
     session_id = (task.read().get("sessions") or {}).get(name)
@@ -148,12 +158,15 @@ def launch(task: TaskRecord, name: str, message: str) -> None:
     # The task's mode is settled before its session can change where the repository comes from.
     work_mode.overview(task.folder)
     words = [*claude_words(), "--name", f"{name}-{task.issue}",
-             "--append-system-prompt-file", str(build_prompt(task, name, parts)), *ai_sloth_words(task, name),
+             # Without snapshot off, a resumed session keeps the rules it first started with.
+             "--append-system-prompt-file", str(build_prompt(task, name, parts)), "--system-prompt-snapshot", "off",
+             *ai_sloth_words(task, name),
              *start_words(task, name, session_id), *tool_server_words(task, name, parts),
              "--permission-mode", "default", "--settings", session_settings(task, name, parts),
              message if has_history(task, session_id) else first_message(task, name)]
     where = ["--name", f"{task.issue}-{name}", "--label", f"group={task.issue}", "--label", f"role={name}",
              "--cwd", task.session_folder(name)]
+    close_background_work(task, name)
     with stop_with(f"{name} could not be started."):
         done = subprocess.run([*system.terminal_command(), "run", "--bg", "--no-parent", *where, *words],
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",

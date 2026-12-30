@@ -49,9 +49,6 @@
     }
   },
   "renderer/cards.js": {
-    "complexity": {
-      "count": 1
-    },
     "eqeqeq": {
       "count": 2
     }

@@ -26,6 +26,8 @@ sys.path.insert(0, str(HERE))
 import app_paths
 
 app_paths.prepare()
+import activity
+import background_jobs
 import claude_program
 import launch_session
 import session_permissions
@@ -78,7 +80,7 @@ def check_windows_session(task: TaskRecord) -> None:
         env = launch_session.session_environment(task, {})
     every = [hook for entries in hooks.values() for entry in entries for hook in entry["hooks"]]
     ok("on Windows each of our hooks runs in bash, and the session has no PowerShell tool",
-       len(every) == 9 and all(hook["shell"] == "bash" for hook in every)
+       len(every) == 10 and all(hook["shell"] == "bash" for hook in every)
        and env["CLAUDE_CODE_USE_POWERSHELL_TOOL"] == "0")
 
 
@@ -92,6 +94,9 @@ def check_launch(task: TaskRecord) -> None:
     ok("a session starts with its settings: the guard, may-change-code, the user's own hooks and deny rules",
        "Bash(x)" in settings["permissions"]["deny"] and settings["hooks"]["Stop"][-1] == {"hooks": []}
        and settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("group.sh build"))
+    ok("a session follows the newest rules after a restart, and hears about its guidelines when its chat is shortened",
+       words[words.index("--system-prompt-snapshot") + 1] == "off" and settings["hooks"]["SessionStart"][0]["matcher"] == "compact"
+       and settings["hooks"]["SessionStart"][0]["hooks"][0]["command"].endswith("chat1"))
     ok("our hook commands start Python in UTF-8 mode", all(" -X utf8 " in hook["command"] for hook in
                                                          settings["hooks"]["PreToolUse"][0]["hooks"]))
     tasks = json.loads((T / "work-modes.json").read_text(encoding="utf-8"))["tasks"]
@@ -99,6 +104,19 @@ def check_launch(task: TaskRecord) -> None:
     ok("the tool server is named for the session, and waits for the user's answers",
        json.loads((task.folder / "prompts/mcp-chat1.json").read_text())["mcpServers"]["notepad"]["args"][-2:]
        == ["sloth-w", "chat1"] and ran["env"]["MCP_TOOL_TIMEOUT"] == "86400000")
+
+
+def check_lost_work(task: TaskRecord) -> None:
+    for role in ("chat1", "chat2"):
+        job = {"id": f"b-{role}", "what": "Window tests"}
+        background_jobs.add(task.folder, role, job, None)
+        activity.update(task.folder, role, f"{role}/{job['id']}", job["what"], job=job)
+    with mock.patch.object(launch_session, "claude_words", return_value=["claude"]):
+        launch_session.launch(task, "chat1", "again")
+    states = {row["agent"]: row["state"] for row in activity.board(task.folder)}
+    left = json.loads((task.folder / background_jobs.OPEN_JOBS).read_text(encoding="utf-8"))
+    ok("a session started again after the computer went off no longer shows what it ran before; other sessions keep theirs",
+       states["chat1/b-chat1"] == "closed" and states["chat2/b-chat2"] == "working" and list(left) == ["b-chat2"])
 
 
 def check_end_from_inside() -> None:
@@ -121,6 +139,7 @@ check_program()
 TASK = new_task()
 check_windows_session(TASK)
 check_launch(TASK)
+check_lost_work(TASK)
 check_end_from_inside()
 print(f"\n{len(passed)} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

@@ -9,7 +9,7 @@ import cards
 import db
 import lint_run
 from lint_adapter import (CHECK, LINT_HOME, builtin_saved, folder, framework_of, ignores_of, load_yours, remove_ignore,
-                          repo_key, rules_file, runs_file, switched_off)
+                          repo_key, rules_file, runs_file, save_builtin, switched_off)
 
 NODE, NPM, NPX = "node", "npm", "npx"
 FRAMEWORKS = ("react", "python")
@@ -152,9 +152,7 @@ def lint_builtin_switch(task: str, g: Path, repository: str = "", on: bool = Tru
     repo = next((Path(r) for r in lint_run.task_repositories(g) if Path(r).name == repository), None)
     if not repo:
         return {"ok": False, "status": f"No task repository is called {repository}."}
-    saved = {**builtin_saved(), repo_key(repo): bool(on)}
-    LINT_HOME.mkdir(parents=True, exist_ok=True)
-    (LINT_HOME / "builtin.json").write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8", newline="\n")
+    save_builtin(repo, bool(on))
     return {"ok": True, "status": f"Built-in rules are {'on' if on else 'off'} for {repository}."}
 
 

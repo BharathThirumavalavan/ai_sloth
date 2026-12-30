@@ -273,6 +273,13 @@
     return el;
   }
 
+  // A label's room is a guess from its letters: shorter words keep their own width, longer ones are fitted in.
+  function squeeze(el) {
+    const room = el.getAttribute('textLength');
+    el.removeAttribute('textLength');
+    if (el.getComputedTextLength() > room) el.setAttribute('textLength', room);
+  }
+
   function draw(container, spec) {
     const part = (tag, cls, words) => { const el = document.createElement(tag); el.className = cls; el.textContent = words; return el; };
     const fig = part('figure', 'viz', '');
@@ -286,6 +293,7 @@
       if (spec && typeof spec.summary === 'string') fig.append(part('figcaption', 'viz-summary', spec.summary));
     }
     container.replaceChildren(fig);
+    fig.querySelectorAll('text').forEach(squeeze);
     return fig;
   }
 

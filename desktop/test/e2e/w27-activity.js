@@ -66,12 +66,20 @@ module.exports = (step, T) => {
   });
 
   step('w27 write_report waits in Docs with a count, and opens as a tab with its diagram; the user\'s comment on one of its lines shows beside the page', async () => {
-    const r = tool('chat2', 'write_report', { title: 'Retry check', kind: 'report', markdown: '## For the human\nThe retry passes 3 of 3 cases.\n\n```mermaid\nflowchart LR\n  a[Ask] --> b[Pass]\n```\n' });
+    const r = tool('chat2', 'write_report', { title: 'Everything done in this session: retries for job updates', kind: 'report', markdown: '## For the human\nThe retry passes 3 of 3 cases.\n\n```mermaid\nflowchart LR\n  a[Ask] --> b[Pass]\n```\n' });
     ok(r);
     const slug = JSON.parse(r.text).slug;
     await T.until('it waits in Docs, counted on its icon', `TD.waiting.has('taskdoc:${slug}') && !Layout.groupOf(S.layout, 'taskdoc:${slug}')`, 15000);
+    const row = `document.querySelector('.group[data-group="taskdocs:report"] [data-id="${slug}"]')`, isNew = `!!${row}?.querySelector('[data-role="info"][title="New"]')`;
+    await T.openTab('notes');
+    await T.until('its row says New', isNew, 5000);
+    await T.js(`${row}.scrollIntoView({ block: 'center' })`);
+    assert.ok(await T.js(`const b = ${row}.querySelector('[title="New"]').getBoundingClientRect(), row = ${row}.getBoundingClientRect(), name = ${row}.querySelector('.truncate').getBoundingClientRect(); return b.width > 30 && b.left >= name.right && b.right <= row.right && row.right <= document.querySelector('#side').getBoundingClientRect().right`), 'the New label is not cut off');
+    assert.match(await T.js(`return document.querySelector('.group[data-group="taskdocs:report"] .fold-sum').textContent`), /, 1 new$/, 'folded, the section says so too');
+    await T.shot('w27-new-report-row');
     await T.js(`openDoc('${slug}')`);
     await T.until('the report tab', `S.layout.groups.some((g) => g.active === 'taskdoc:${slug}')`, 15000);
+    await T.until('opened, its row is no longer New', `!!${row} && !(${isNew})`, 5000);
     await T.until('its diagram', `document.querySelector('.fv-md figure.mermaid img')?.naturalWidth > 0`, 20000);
     const added = await T.call('comment_add', { file: `doc:${slug}`, line: 2, body: 'Name the three cases', to: T.SESSION });
     assert.ok(added.ok, added.error);

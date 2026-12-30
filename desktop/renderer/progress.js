@@ -192,8 +192,9 @@ const foldedList = (key, title, about, rows) => rows.length > 0 && h('div', { cl
 const APPROVED = [['commit', 'commit'], ['push', 'branch push', 'branch pushes'], ['pull-request', 'pull request'], ['', 'other']];
 function approvedList(who) {
   const cards = (S.st?.cards || []).filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at && sessionOf(c.by) === who);
-  const kindOf = (c) => (APPROVED.some(([kind]) => kind === c.kind) ? c.kind : '');
-  const about = APPROVED.map(([kind, one, many]) => [cards.filter((c) => kindOf(c) === kind).length, one, many]).filter(([n]) => n)
+  const stepsOf = (c) => c.exact.steps.filter((s) => c.on.includes(s.kind)).flatMap((s) => s.repositories.map(() => s.kind));
+  const kinds = cards.flatMap((c) => (c.on ? stepsOf(c) : c.kind)).map((kind) => (APPROVED.some(([known]) => known === kind) ? kind : ''));
+  const about = APPROVED.map(([kind, one, many]) => [kinds.filter((k) => k === kind).length, one, many]).filter(([n]) => n)
     .map(([n, one, many]) => (n > 1 && many ? `${n} ${many}` : plural(n, one))).join(', ');
   return foldedList(`${who}:approved`, `Approved: ${cards.length}`, about, cards.map((c) => ({ text: `${c.title || 'Approval'} · ${approvedBy(c)}` })));
 }
@@ -299,11 +300,12 @@ const fileLink = (path, label) => h('div', { class: 'flex' }, withId(M3.button({
 
 function nowCard(who, agents) {
   const row = sessionRow(who), state = stateOf(row), running = agents.filter((r) => r.state === 'working'), moving = running.length > 0 || state === 'working' || state === 'resuming';
+  const words = state === 'working' ? liveList(who)?.doing : SessionStatus.waitsFor(who);
   return h('section', { class: `flex flex-col gap-2 rounded-large-increased p-4 ${moving ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-high text-on-surface'}`, 'data-happening': moving ? 'running' : state },
     h('h3', { class: 'm-0 text-label-medium-emphasized', text: 'Happening now' }),
     h('div', { class: 'flex items-center gap-3' }, moving ? M3.progressCircle({ size: 24, label: 'Working' }) : M3.icon(HELD_ICONS[state] || 'bedtime', { size: 24 }),
       h('span', { class: 'min-w-0 flex-1 text-title-medium-emphasized', text: !running.length ? sessionLook(row)[1] : running.some((r) => r.job) ? `${running.length} in the background` : plural(running.length, 'agent') + ' working' })),
-    row?.now && h('span', { class: 'line-clamp-2 text-body-medium', text: row.now }),
+    words && h('span', { class: 'text-body-medium', 'data-doing': '', text: words }),
     running.map((r) => jobRow(r, 'flex w-full items-center gap-2 text-body-medium', { 'data-agent': 'working' }, M3.movingIcon({ icon: Jobs.icon(r) }), h('span', { class: 'min-w-0 flex-1', text: r.working_on }), h('span', { class: 'shrink-0 text-label-medium', text: hm(Jobs.start(r)) }))));
 }
 const jobRow = (r, cls, more, ...parts) => (r?.job?.output ? M3.openRow({ title: 'Open its output', cls, more, onClick: () => Jobs.open(r) }, ...parts) : h('span', { ...more, class: cls }, ...parts));
@@ -327,7 +329,7 @@ function happenedRows({ s, agents, decisions, parked }, fresh) {
 }
 function happenedList(rows) {
   const line = ({ kind, text, at, isNew, of }) => { const [glyph, word, tint] = HAPPENED[kind]; return h('li', { class: 'flex items-start gap-3', 'data-happened': kind, 'data-new': isNew ? '' : null },
-    M3.icon(glyph, { size: 20, cls: `shrink-0 ${tint}` }), jobRow(of, 'flex min-w-0 flex-1 flex-col', {}, h('span', { class: 'line-clamp-2 text-body-medium text-on-surface', text }), panelLine(word || Jobs.ended(of), 'text-label-small text-on-surface-variant')),
+    M3.icon(glyph, { size: 20, cls: `shrink-0 ${tint}` }), jobRow(of, 'flex min-w-0 flex-1 flex-col', {}, h('span', { class: 'text-body-medium text-on-surface', text }), panelLine(word || Jobs.ended(of), 'text-label-small text-on-surface-variant')),
     isNew && M3.statusBadge({ role: 'info', label: 'New', icon: null, small: true }), panelLine(at.includes('T') ? hm(at) : at.slice(5), 'shrink-0 text-label-medium text-on-surface-variant')); };
   return h('section', { class: 'flex flex-col gap-2 px-2' }, h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: 'What happened' }),
     rows.length ? h('ul', { class: 'm-0 flex list-none flex-col gap-3 p-0' }, rows.map(line)) : panelLine('Nothing yet.', 'text-body-medium text-on-surface-variant'));

@@ -45,7 +45,7 @@ TOOLS = [
      "description": "Read the user's Guidelines: rules that hold in every task (code guidelines, planning guidelines and any "
                     "others the user keeps), A to Z; in a step, only the ones the user gave that step. With no name: their names. "
                     "With a name: that guideline's full text. Follow them. "
-                    "Only the user changes them, in the ai_sloth window.",
+                    "Only the user changes them, in the ai_sloth window or on a card in an ai_sloth setup session.",
      "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The guideline's name, as the list gives it"}}}},
     {"name": "add_doc",
      "description": "Write a document that belongs to the task (a design, a decision record, a how-to), as markdown or as an HTML web "
@@ -123,6 +123,10 @@ TOOLS = [
                     "description": "Helps when the user should see it (a screenshot of the screen you changed): up to 4 png, jpg, "
                     "webp or gif files of 10 MB at most, inside the task's folder, as shots/after.png. Each shows as a thumbnail "
                     "that opens full size; a file outside the task's folder is refused"},
+         "blocks": {"type": "array", "items": {"type": "object"},
+                    "description": "Helps when a small piece of UI is easier to understand than text (an example in steps, before "
+                    "and after, things to compare, a flow of work): the blocks to draw under the text, combined as you like, "
+                    "listed under 'Building blocks' in your prompt. Buttons in it send the user's answer. A plain answer stays text"},
          "ask": {"type": "array", "minItems": 1, "maxItems": 4,
                  "description": "Helps for decisions only the user can make: the questions show numbered on one card and the 'waiting "
                  "for you' pin, and it is the only way their choices are collected. Ask together what you would ask together: "
@@ -411,23 +415,14 @@ def card_problems(options, recommended):
     return p
 
 
-CONTEXT_NEEDS = {
-    "about": 'about: what the question is about and where the user sees it, as "The 5 cases for the retry bug, listed on this card"',
-    "why": 'why: why you ask it now, as "Testing checks only the cases you approve"',
-    "changes": "changes: one line per option, in the options' order, saying what that answer changes",
-}
-
-
 def context_problems(context: object, options: list) -> str:
     c = context if isinstance(context, dict) else {}
     changes = c.get("changes")
-    gone = [k for k in ("about", "why") if not (isinstance(c.get(k), str) and c[k].strip())]
-    if not (isinstance(changes, list) and len(changes) == len(options) and all(isinstance(x, str) and x.strip() for x in changes)):
-        gone.append("changes")
-    if not gone:
+    if not all(isinstance(c.get(k) or "", str) for k in ("about", "why")):
+        return "about and why are plain text, or left out."
+    if isinstance(changes, list) and len(changes) == len(options) and all(isinstance(x, str) and x.strip() for x in changes):
         return ""
-    return ("A question card says what it is about, why it is asked and what each answer changes. Add "
-            + "; ".join(CONTEXT_NEEDS[k] for k in gone) + ". Then send the card again.")
+    return "Add changes: one line per option, in the options' order, saying what that answer changes. Then send the card again."
 
 
 def put_card(g, role, kind, title, body, options, recommended=None, confirm=False, context=None):
@@ -440,7 +435,7 @@ def put_card(g, role, kind, title, body, options, recommended=None, confirm=Fals
     with disk.locked(d / ".lock"):
         cid = f"a{len(list(d.glob('a*.json'))) + 1}"
         card = {"id": cid, "kind": kind, "by": f"agent:{role}", "at": disk.now(), "title": title, "body": body, "options": options,
-                "about": context["about"].strip(), "why": context["why"].strip(), "changes": [x.strip() for x in context["changes"]],
+                "about": (context.get("about") or "").strip(), "why": (context.get("why") or "").strip(), "changes": [x.strip() for x in context["changes"]],
                 **({"recommended": recommended} if recommended else {}), "confirm": bool(confirm), "answer": None}
         if not system.WINDOWS:
             os.mkfifo(d / f"{cid}.wait")

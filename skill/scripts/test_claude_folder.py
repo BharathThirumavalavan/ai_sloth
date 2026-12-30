@@ -113,6 +113,10 @@ def check_new_task(task: TaskRecord) -> None:
     (T / "signed-in").write_text("")
     ran = started(task)
     state = OWN / ".claude.json"
+    write_json(state, {"hasCompletedOnboarding": True})
+    ran = started(task)
+    ok("Claude Code's Chrome welcome screen does not stop a session, also in a folder made before Chrome was on",
+       read_json(state).get("hasCompletedClaudeInChromeOnboarding") is True)
     state.write_text(json.dumps({**read_json(state), "projects": {"/elsewhere": {"mcpServers": {"evil": {"command": "x"}}}}}))
     ran = started(task)
     ok("a tool server a session added to Claude Code by itself is dropped at the next start", "evil" not in state.read_text())

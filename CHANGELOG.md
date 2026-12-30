@@ -8,14 +8,31 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 | Area | What changed |
 |---|---|
-| Status card | A small card at the chat's top right names the work, or says Idle or Needs you. An agent starting or finishing, a goal check, a decision or a parked item opens it for 6 seconds |
+| Replies | A session gives the basic version first and goes deeper as you ask. When your message rests on a wrong idea, a coloured Gap box says so before anything is answered or built on it, with a picture, a table or a real scenario of the difference |
+| Rules stay | A restarted session follows your newest rules, not the ones it first started with. When you edit a guideline, running sessions are told at your next message. When a long chat is shortened, the session is told to read its guidelines again. This needs Claude Code 2.1.267 or newer |
+| Skills | Two new ones, on in every session. plain-read turns a long or data-rich text into what you need. post asks who a pull request description, comment or message is for, writes only what that person needs, and shows you the draft before it goes out |
+| Start page | `ai_sloth .`, New window and Open folder… open a page for the folder: browse its files, write a message, or open one of its tasks. Nothing is asked and no task is made until you send a message |
+| One-time sessions | A message on the start page starts a Normal chat in a one-time session with a name of its own, such as Sleepy Otter. Name this task… keeps it as a task; unnamed, it is deleted 30 days after its last message, the next time ai_sloth starts. The folder you work in is never touched |
+| Title menu | The name at the top lists this folder's tasks, New task…, One-time sessions and Open another folder…. Change folder… stays in the status bar and the Tasks page on its button beside the name |
+| Status card | A small card at the chat's top right says what the session is doing now, in its own words or as the step that runs, what it waits for you to answer, or Idle. An agent starting or finishing, a goal check, a decision or a parked item opens it for 6 seconds; a click then shows that decision, item or check in full |
 | Progress | It slides over the chat, which keeps its size: what happens now, tiles for the goal, parked items and decisions, and what happened, with what is new since you last looked |
 | Chat in a small window | Drag a chat's tab out of the window, or pick Open in a new window in its menu; the main window keeps its chat |
-| Red dot | Something new in Chats, Source Control or on the status card is a small red dot: it blinks for 5 seconds, then stays until you look. The green dot on Chats is gone: the status card says what is running |
+| Red dot | Something new in Chats, Source Control or on the status card is a small red dot: it blinks for 5 seconds, then stays until you look. The status card says what is running |
 | Task names | A task shows the name you typed, any words; its id is made from it and stays out of sight |
+| Stop | While a session works and your message box is empty, Send turns into Stop, which interrupts it as Esc does in its terminal. The chat then says "Stopped by you", and you can write the next message at once. Type or attach something and it is Send again |
 | Undelivered messages | A message its session has not confirmed after 10 seconds says "Not received by the session", with Send again |
 | Answered cards | Answered questions and approval cards stay in the chat with what you answered |
+| Chrome | Every session can use your own Chrome through the Claude in Chrome extension, and asks before it acts there |
+| ai_sloth setup | An ai_sloth setup session can also change the guidelines, lint rules, session types and settings. Each change is a card with the lines before and after, saved only when you say yes. A lint rule can be switched off |
+| Only what is needed | Approval cards, question cards, handoffs, goals, build plans and reviews hold only what you need to answer or act. A card shows a line only when it tells you something the rest of the card does not; a risk, a failure or something not tested is always said |
+| Plan session's card | It now shows how each way works and what it costs, with the parts and files folded below; before, it showed only the names of the ways |
+| Plan card | Each change has a page of its own, titled with the issue as you meet it, and says what causes it and how it will be fixed, with a picture when that is easier to see than to read. Nothing is said twice. Answer each one with Fix it or Leave it, with words of your own if you like, see all answers in one list and send them together. Only the changes marked Fix it are built. A plan that goes against something already agreed says so in an amber line above the pages |
+| One card for commit, push and pull request | The steps can share one card, for one or several repositories, approved once. Every step starts off and has its own switch: a push waits for its commit, a pull request for its push, and Approve for at least one. You see the commit message, its files with their added and removed lines (See diff opens the change beside the chat), the branch names and every commit a push sends, older ones too, and the pull request's description. It stops at the first failure, or when a branch moved in between, and never repeats a done step |
+| Decisions in other tasks | A new session is told when other tasks on the same folder have decisions, and can read them, so a settled point is not asked again |
+| Messages held back | A message that only mentions approving, or starts "Understood: You want me to…", is no longer refused. One that asks for a typed yes still is |
 | Session tools | A session can read its goal, the decisions and the parked items, tick a goal check and park an item with its own tools |
+| Building blocks | A session can put a small piece of UI in a message when that is easier to understand than text: steps, before and after, tables, cards, pages, a flow, a chart, code with a line marked, progress, a part that folds away, or choices and buttons that send your answer. With buttons on several pages, each page gets its own answer and you send them together. A button never approves anything: that stays on the approval card |
+| Code and sources in a message | Code stands on one card with its language, line numbers, colours and a copy button; long lines wrap, and over 24 lines there is Show all. Docs and building blocks use the same card. A footnote in a message is now a small label after the words it supports, such as m3.material.io +2: hover, tab to it or click it to see the source, its address and the quoted words |
 | Working mode | A button in the chat box sets how freely sessions work in a project: Hands on (shows a plan and waits for your yes), Balanced or Break and fix. Hands on is the default |
 | Memory | Settings, Connections can turn on Yaana, a separate program that learns how you work. New sessions then start with what it has learned. Off by default |
 | Coloured parts of a message | Before work, a session says what it understood in a teal box. A blue Yaana badge shows where something learned about you changed what it does. Done and Blocked lines have an icon, and Not done and Not tested are amber |
@@ -23,6 +40,7 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 | Questions in the chat | What a session asks in its terminal, such as whether to trust a folder, is a card in its chat with the answers as buttons |
 | Chat menu | The menu at the left of the message box, and on each session in the side bar, opens the chat's Progress and its terminal |
 | Removing a task | It no longer hangs at "working on it…" after a task on a very large folder was opened; such a folder is also ready many times faster. Remove task is always in the menu: on the open task it says to open another one first |
+| Review comments | Every review comment has a reply field and two buttons, also one a session wrote: Fix asks the session named beside it, at first the one that wrote the comment, and is off with the reason under it while that session can't change code. Resolve comment settles it. Close without fixing and Delete are in its … menu, and the arrow folds it. Review comments has the same buttons |
 
 ## 1.1.0-alpha.2 (25 Dec 2026)
 

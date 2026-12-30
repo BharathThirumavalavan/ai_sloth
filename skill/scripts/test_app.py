@@ -111,16 +111,20 @@ def check_prompts() -> None:
     with case("a session is told the easy-to-read reply rules: status lines, stage strip, capped tables, result "
               "headings, proof beside the claim, sparing bold, what was not checked in view, and a question card with "
               "no text repeating it"):
-        assert missing(plan, "Done: …., .Now: …., .Next: …., .Blocked: …", ".Not checked: ….", "never a progress bar",
+        assert missing(plan, ".Done: ., .Now: ., .Next: ., .Blocked: .", ".Not checked: ….", "never a progress bar",
                        "at most about 8 rows and 5 columns", "says the result, not the topic",
                        "before → after with both numbers", "next to the claim it proves",
-                       "well under a third of the text", "did not check stays in view",
-                       "at most one line of text above it, and nothing the card already says") == []
+                       "well under a third of the text", "did not check stays in\\s+view",
+                       "At most one line of text above it, and nothing the card already says") == []
         assert "bold** the words that carry it" not in plan
+    with case("every session gives the basic version first, and corrects a wrong idea before it answers or builds on it"):
+        for name in NAMES:
+            assert missing(prompt_of(PLAIN_GROUP, name), "Basic first, deeper by question", "`Gap: You think …`",
+                           "never answer it or build on it", "^#### Showing a gap", "`post` skill", "`plain-read` skill") == []
     with case("a session is told once what a chat message can hold (checklist, chart, links, sources)"):
         assert len(re.findall("^### What a chat message can hold", plan, re.MULTILINE)) == 1
         assert len(re.findall("^## Writing to the user in the chat", plan, re.MULTILINE)) == 1
-        assert missing(plan, r"^\| Checklist \| ", r"^\| Chart \| ", r"^\| Link \| ", r"^\| Sources \| ") == []
+        assert missing(plan, r"^\| Checklist \| ", r"^\| Chart \| ", r"^\| Building blocks \| ", r"^\| Link \| ", r"^\| Sources \| ") == []
 
 
 def check_restarts() -> None:
@@ -216,8 +220,8 @@ def check_ccs_elsewhere(by_default: list[str]) -> None:
 
 
 def check_start() -> None:
-    started = app("start", cwd=SLOTH_WORK)
-    with case("ai_sloth start: the task is made for the folder you are in, named after it, with no session running"):
+    started = app("start", "pla-2154-fix", cwd=SLOTH_WORK)
+    with case("ai_sloth start <id>: the task is made for the folder you are in, with no session running"):
         assert (f"started pla-2154-fix in {SLOTH_WORK} (preset house); start its sessions from + in the window"
                 in started.stdout), said(started)
         assert not [name for name in live() if name.startswith(SLOTH)]
@@ -254,10 +258,11 @@ def check_start() -> None:
 def check_open_and_refuse() -> None:
     before = live()
     here, named = app(".", cwd=SLOTH_WORK), app(str(SLOTH_WORK))
-    with case("ai_sloth . and ai_sloth <folder> open the task already there; nothing is started twice"):
-        assert f"opening pla-2154-fix in {SLOTH_WORK}" in here.stdout, said(here)
-        assert "opening pla-2154-fix" in named.stdout, said(named)
+    with case("ai_sloth . and ai_sloth <folder> open the folder's start page, not the task there; nothing starts"):
+        for done in (here, named):
+            assert done.stdout == "window not opened (AI_SLOTH_NO_WINDOW)\n", said(done)
         assert live() == before
+        assert [d.name for d in SPACES.glob("sloth-*")] == [SLOTH]
     second = app("start", "pla-9", str(SECOND_WORK))
     for effort, step in (("high", "plan"), ("medium", "implement")):
         group("helper", SECOND_GROUP.name, "new", "opus", effort, step)
@@ -315,7 +320,7 @@ def check_running_task() -> None:
         assert "sloth-pla-9-chat2" in live()
         assert sorted(read_json(SLOTH_GROUP / "group.json")["agents"]) == list(NAMES)
         assert missing(app("ls").stdout, "^pla-2154-fix  *chat1: stopped, chat2: stopped, chat3: stopped") == []
-    resumed = app("start", str(SLOTH_WORK))
+    resumed = app("start", "pla-2154-fix", cwd=SLOTH_WORK)
     with case("ai_sloth start on a stopped task resumes its sessions with their own session ids"):
         assert "resumed pla-2154-fix" in resumed.stdout, said(resumed)
         ids = read_json(SLOTH_GROUP / "group.json")["sessions"]

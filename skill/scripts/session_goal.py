@@ -12,9 +12,7 @@ CHECK_LINE = re.compile(r"^- \[([ x])\] (.+)$")
 PROOF = re.compile(r"^\s+Proof: (.+)$")
 NOT_TOUCHING = re.compile(r"^\*\*Not touching:\*\*\s*(.+)$", re.M)
 NEEDS = ((r"\*\*By the end:\*\* .", 'a "**By the end:** <one sentence>" line'),
-         (r"\*\*How we'll know:\*\*", 'a "**How we\'ll know:**" line'),
-         (r"^- \[ \] .", 'a "- [ ] <check>" line per check'),
-         (r"\*\*Not touching:\*\* .", 'a "**Not touching:** <what>" line'))
+         (r"^- \[ \] .", 'a "- [ ] <check>" line per check'))
 
 
 def goal_path(g: Path, name: str) -> Path:
@@ -85,8 +83,7 @@ def tick(task: TaskRecord, who: str, args: list[str]) -> int:
 
 def problems(text: str) -> list[str]:
     lines = text.split("\n")
-    missing = [f"it needs {what}" for pattern, what in NEEDS if not any(re.search(pattern, line) for line in lines)]
-    return missing + (["it must be ten lines at most"] if sum(1 for line in lines if line) > 10 else [])
+    return [f"it needs {what}" for pattern, what in NEEDS if not any(re.search(pattern, line) for line in lines)]
 
 
 def run(task: TaskRecord, args: list[str]) -> int:

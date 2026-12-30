@@ -90,14 +90,16 @@ def start(*args: str) -> tuple[int, str]:
 def check_start() -> None:
     check("start <id> <folder>: the second word is the folder, also when the id is the name of a folder here",
           start("frontend", str(OTHER)), (0, f"started frontend in {OTHER}"))
-    check("start <folder>: one word that is a folder is the folder", start("frontend"), (0, f"started frontend-2 in {HOME_DIR / 'frontend'}"))
-    check("start .: the folder you are in, named after it", start("."), (0, f"started here in {HOME_DIR}"))
-    check("start again: the task of the folder opens", start(), (0, f"opening here in {HOME_DIR}"))
+    folder_only = (0, "window not opened (AI_SLOTH_NO_WINDOW)")
+    check("start <folder>, start . and start alone: the start page of the folder, and no task is made",
+          ([start("frontend"), start("."), start()], [d.name for d in SPACES.glob("sloth-*")]), ([folder_only] * 3, ["sloth-frontend"]))
+    check("start <id> .: a task on the folder you are in", start("here", "."), (0, f"started here in {HOME_DIR}"))
+    check("start . --preset: the task of the folder opens, as before", start(".", "--preset", "default"), (0, f"opening here in {HOME_DIR}"))
     here = SPACES / "sloth-here/group.json"
     write(here, json.dumps({**json.loads(here.read_text(encoding="utf-8")), "agents": {"chat1": {"helper": True, "ended": "2026-12-29T00:00:00Z"}, "chat2": {"helper": True}}}))
     LOG.write_text("", encoding="utf-8")
     check("start again on a task with an ended chat: only the chat that has not ended comes back, and it says how to start another task",
-          (run("start", ".")[1].splitlines()[:2], LOG.read_text(encoding="utf-8")),
+          (run("start", "here")[1].splitlines()[:2], LOG.read_text(encoding="utf-8")),
           ([f"resumed here in {HOME_DIR}", 'To start another task on this folder: ai_sloth . --name "its name"'], "restart sloth-here chat2\n"))
     check("start <id>: one word that is no folder is the id", start("pla-7")[1].split(" in ")[0], "started pla-7")
     check("start <id> <no such folder>: refused in words, nothing is started", (start("pla-8", "nowhere"), (SPACES / "sloth-pla-8").exists()),
@@ -125,6 +127,8 @@ def check_start() -> None:
 def check_shown() -> None:
     task = make_task("sloth-two", name="Two", sessions={"chat1": "id-1"}, models={"chat1": {"model": "opus", "effort": "high"}},
                      agents={"chat1": {"helper": True, "label": "Plan"}, "chat2": {"helper": True}, "chat3": {"helper": True, "ended": "2026-12-29T00:00:00Z"}, "old": {}})
+    make_task("sloth-start-page", name="Unused start page", one_time=True, draft=True)
+    check("ls: an unused start page is no task", "Unused start page" in run("ls")[1], False)
     check("ls: each session's state", [line for line in run("ls")[1].splitlines() if line.startswith("Two")],
           [f"{'Two':<16} {'chat1: working, chat2: waiting':<40} {OTHER}"])
     check("status: the sessions in columns", run("status", "two")[1].splitlines()[-3:],

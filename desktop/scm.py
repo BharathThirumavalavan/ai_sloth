@@ -219,7 +219,18 @@ def commit_of(repo, commit):
     found = (R.git(repo, "rev-list", "--parents", "-n", "1", str(commit), "--") or "").split()
     if not found:
         return None
-    return found[0], found[1] if len(found) > 1 else (R.git(repo, "hash-object", "-t", "tree", "/dev/null") or "").strip()
+    return found[0], found[1] if len(found) > 1 else empty_tree(repo)
+
+
+def empty_tree(repo: str) -> str:
+    return (R.git(repo, "hash-object", "-t", "tree", "/dev/null") or "").strip()
+
+
+def tree_on(repo: str, tree: str, parent: str) -> tuple[str, str] | None:
+    if not re.fullmatch(r"[0-9a-f]{40,64}", str(tree)) or not re.fullmatch(r"([0-9a-f]{40,64})?", str(parent)):
+        return None
+    there = all((R.git(repo, "cat-file", "-t", name) or "").strip() == kind for name, kind in ((tree, "tree"), (parent, "commit")) if name)
+    return (tree, parent or empty_tree(repo)) if there else None
 
 
 def commit_files(repo, commit):

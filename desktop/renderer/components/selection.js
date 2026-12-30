@@ -147,6 +147,7 @@
     paint();
     place(true);
     el.showPressed = () => { pressed = true; place(true); };
+    el.set = (next) => { on = next; paint(); place(); };
     return el;
   }
 

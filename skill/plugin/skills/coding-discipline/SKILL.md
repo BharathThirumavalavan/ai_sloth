@@ -182,6 +182,35 @@ when available — they resolve real references through re-exports and renamed i
 only matches text. When Serena is not connected, say so once and apply the fuller audit in
 `references/reuse-regression-blast-radius.md`, because grep misses more.
 
+## Comments: a last resort
+
+**Names carry the meaning.** A comment you would write is a sign a name or a function split is
+wrong: fix that and delete the comment. The only comment kept is **one line saying why** the code
+is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug).
+Never a comment saying what the code does, no doc blocks or docstrings, no commented-out code, no
+TODO notes, and never an excuse ("one time thing", "temporary", "hack for now"): a known shortcut
+goes in the decision log or the PR body, not beside the code.
+
+## Readable, well-structured code
+
+The user writes code at volume; every rule here is about a reader understanding it in one pass.
+
+| # | Rule |
+|---|---|
+| 1 | **Solve today's problem.** No option, wrapper, layer, setting or "for later" code nobody asked for. Guess at a future need and you will guess wrong. |
+| 2 | **Reuse, never copy.** Search before writing (Part 2). Make code shared on its third use, not before: two similar pieces may stay apart. |
+| 3 | **One idea per function.** Its name is a verb phrase that says what it does; short, with early returns instead of nesting. |
+| 4 | **Names in the user's words.** A value is named for what it holds; no abbreviations the user would not say. |
+| 5 | **Small changes.** One self-contained change at a time, shipped with its test. |
+| 6 | **A file holds one area of the code**; split it when it holds two. Keep files well under 1000 lines. |
+| 7 | **Folders group files by what they do, not by kind.** No catch-all folder such as `utils`, `helpers` or `misc`. A new file goes next to the code it works with and is named for what it holds. |
+| 8 | **Match the files around it**: naming, error handling, imports. |
+| 9 | **Errors are never swallowed**: no empty catch, no `except: pass`. |
+
+The same applies to plans: the smallest plan that solves the stated problem, no step for a need
+nobody has today, each step names the code it reuses, and a step that adds a file or folder says
+where it goes and why there.
+
 ## PART 2 — Before writing anything new
 
 **Search before you write.** The common failure is writing a helper that already exists. The cost
@@ -357,35 +386,6 @@ be able to say "that matters" or "that's out of scope" without asking a follow-u
 Before applying any general principle, find out what the project already does. Look for
 `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.cursorrules`, `.editorconfig` and any
 repo-specific conventions file. Those beat everything in Parts 2-6.
-
-## Comments: a last resort
-
-**Names carry the meaning.** A comment you would write is a sign a name or a function split is
-wrong: fix that and delete the comment. The only comment kept is **one line saying why** the code
-is as it is, when the code cannot show it (an outside constraint, a workaround for a known bug).
-Never a comment saying what the code does, no doc blocks or docstrings, no commented-out code, no
-TODO notes, and never an excuse ("one time thing", "temporary", "hack for now"): a known shortcut
-goes in the decision log or the PR body, not beside the code.
-
-## Readable, well-structured code
-
-The user writes code at volume; every rule here is about a reader understanding it in one pass.
-
-| # | Rule |
-|---|---|
-| 1 | **Solve today's problem.** No option, wrapper, layer, setting or "for later" code nobody asked for. Guess at a future need and you will guess wrong. |
-| 2 | **Reuse, never copy.** Search before writing (Part 2). Make code shared on its third use, not before: two similar pieces may stay apart. |
-| 3 | **One idea per function.** Its name is a verb phrase that says what it does; short, with early returns instead of nesting. |
-| 4 | **Names in the user's words.** A value is named for what it holds; no abbreviations the user would not say. |
-| 5 | **Small changes.** One self-contained change at a time, shipped with its test. |
-| 6 | **A file holds one area of the code**; split it when it holds two. Keep files well under 1000 lines. |
-| 7 | **Folders group files by what they do, not by kind.** No catch-all folder such as `utils`, `helpers` or `misc`. A new file goes next to the code it works with and is named for what it holds. |
-| 8 | **Match the files around it**: naming, error handling, imports. |
-| 9 | **Errors are never swallowed**: no empty catch, no `except: pass`. |
-
-The same applies to plans: the smallest plan that solves the stated problem, no step for a need
-nobody has today, each step names the code it reuses, and a step that adds a file or folder says
-where it goes and why there.
 
 ## References
 

@@ -183,12 +183,19 @@ def intent(notes: list[dict], role: str, start: str) -> str:
     return plain(re.sub(r"[*`]", "", re.split(r"(?<=[.!?])\s", said[-1])[0]).rstrip(".")) if said else ""
 
 
+def latest_step(steps: list[dict]) -> str:
+    own = [s for s in steps if s["kind"] != "said"]
+    step = next((s for s in reversed(own) if s["state"] == "running"), own[-1] if own else None)
+    return f"{step['what']} {step['detail']}".strip() if step else ""
+
+
 def lists(rows: list[dict], notes: list[dict]) -> list[dict]:
     out = []
     for role in dict.fromkeys(r["role"] for r in rows):
         answers = [(n["at"], f"n{k}") for k, n in enumerate(notes, 1) if n.get("from") == role and R.is_answer(n)]
         out += of_session(role, [r for r in rows if r["role"] == role], answers)
-    return [{**x, "title": title(x["steps"]), "intent": intent(notes, x["from"], x["at"]) if x["live"] else "",
+    out = [{**x, "intent": intent(notes, x["from"], x["at"]) if x["live"] else ""} for x in out]
+    return [{**x, "title": title(x["steps"]), "doing": (x["intent"] or latest_step(x["steps"])) if x["live"] else "",
              "failed": sum(s["state"] == "failed" for s in x["steps"]), "steps": together(x["steps"])} for x in out]
 
 

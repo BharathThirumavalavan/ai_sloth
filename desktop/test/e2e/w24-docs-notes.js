@@ -167,7 +167,7 @@ module.exports = (step, T) => {
     await T.openTab('code');
     await T.js(`openFile(${JSON.stringify(FILE)}, 1)`);
     const ED = `[...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && e.getDomNode().isConnected)`;
-    await T.until('the file is open', `!!${ED}`, 15000);
+    await T.until('the file is open, the cursor on its line', `!!${ED} && !D.reveal`, 15000);
     await T.js(`const ed = ${ED}; ed.focus(); ed.setSelection(new monaco.Range(2, 1, 3, 17)); codePill(ed); return 1`);
     await T.until('the toolbar', `!!document.querySelector('#reply-pill')`);
     const acts = await T.js(`return [...document.querySelectorAll('#reply-pill button')].map((b) => b.dataset.act)`);
@@ -187,7 +187,7 @@ module.exports = (step, T) => {
     await T.until('picked, the box still open', `document.querySelector('${ASK} [data-goes-to]')?.value === '${T.SESSION}' && !document.querySelector('${ASK} .rv-ok').disabled`);
     await T.js(`document.querySelector('${ASK} .rv-ok').click(); return 1`);
     await T.until('the box closes and it says it was sent', `!document.querySelector('${ASK}') && /Sent: you can see it in the chat/.test(document.querySelector('#status')?.textContent || '')`, 15000);    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && !!e.getDomNode().offsetParent); ed.setSelection(new monaco.Range(4, 1, 5, 1)); startComment(ed); return 1`);
-    await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
+    await T.until('the new comment box, with the keyboard in it', `!!document.activeElement.closest('.monaco-editor .rv-edit')`);
     assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.monaco-editor .rv-edit .rv-btns button')].map((b) => b.textContent.trim()).slice(-2)`), ['Cancel', 'Pick a session'], 'Cancel, and the main button saying what is missing');
     await T.until('the box and its buttons sit inside the editor\'s visible part', `(() => { const e = document.querySelector('.monaco-editor .rv-edit'), ed = e.closest('.monaco-editor').getBoundingClientRect();
@@ -388,7 +388,9 @@ module.exports = (step, T) => {
     await T.until('the comment beside the note', `!!${card}`, 10000);
     assert.deepEqual(await T.js(`const c = CM.list.find((x) => x.body.endsWith('Too vague?')); return [c.file, c.delivered_to]`), ['note:decisions:d-w24', T.SESSION]);
     assert.ok(await T.js(`return [...${card}.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })`), 'its buttons sit on screen');
-    assert.match(await T.js(`return ${card}.querySelector('.cm-reply').textContent`), /^Reply goes to Build/, 'a reply goes to the session it was sent to');
+    await T.js(`${card}.querySelector('[data-reply] input').focus(); return 1`);
+    assert.equal(await T.js(`return ${card}.querySelector('.cm-reply [data-goes-to]').value`), T.SESSION, 'a reply goes to the session it was sent to');
+    await T.js(`${card}.querySelector('.cm-reply .rv-cancel').click(); return 1`);
     await T.until('a mark on the commented words', `!!document.querySelector('[data-note="${KEY}"] .cm-qmark')`);
     await T.shot('w24-note-comment');
     await T.js(`${card}.querySelector('[data-fold]').click(); return 1`);
@@ -400,7 +402,7 @@ module.exports = (step, T) => {
     await T.until('Notes › Comments lists it, open', `document.querySelector('#grp-notes-comments [data-id="${id}"]')?.textContent.includes('Keep the stale guard:1')`, 10000);
     await T.js(`document.querySelector('.group[data-group="notes:comments"]').scrollIntoView(); return 1`);
     await T.shot('w24-notes-comments');
-    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve').click(); return 1`);
+    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve comment').click(); return 1`);
     await T.until('resolved: gone from beside the note', `!document.querySelector('[data-doc-comments="${KEY}"]')`, 10000);
     await T.until('Notes › Comments keeps it as resolved', `/resolved$/.test(document.querySelector('#grp-notes-comments [data-id="${id}"]')?.textContent || '')`, 10000);
     const HEAD = '#doc-head [data-action="noteitem-comments"]';

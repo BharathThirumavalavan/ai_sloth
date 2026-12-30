@@ -83,6 +83,13 @@ function openRef(address, how = {}) {
 }
 M3.openLink = ({ kind, ref }, e) => openRef(`${kind}:${ref}`, howOpened(e));
 M3.linkSays = (kind, ref) => LINK_RULES[kind]?.says(ref);
+M3.sourceName = (kind, ref) => (kind === 'doc' ? tdDoc(ref.split('#')[0])?.title : linkName(kind, ref)?.label);
+M3.openSource = async ({ kind, ref }, e) => {
+  const how = howOpened(e);
+  if (kind !== 'path') return openRef(`${kind}:${ref}`, how);
+  const [path] = ref.split(':'), r = await api.call('files_exist', { paths: [path] }), found = r?.found?.[path] || (r?.exist?.[path] && path);
+  return found ? openPathRef(found + ref.slice(path.length), how) : status(`${path} is not in this task's folder`, 'bad');
+};
 
 async function openWeb(url) {
   const opened = await api.open(url);

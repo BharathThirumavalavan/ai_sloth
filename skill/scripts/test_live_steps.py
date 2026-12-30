@@ -107,6 +107,9 @@ ok("L12 a live list carries what the session last said it is about to do, its fi
    and said(note(3, "Understood: You want it grouped.\nNow: I'll read the `list`. Two files change.")) == ["I'll read the list"])
 ok("L13 what it said before this message does not count, and a closed list carries none",
    said(note(1, "Now: old work")) == [""] and [x["intent"] for x in two] == ["", ""])
+doing = lambda *notes: [x["doing"] for x in L.lists([turn("start", 2), {**step(1, 5), "what": "Edited", "detail": "email.py", "state": "running"}, {**step(2, 6), "kind": "said", "what": "One moment."}], list(notes))]
+ok("L16 what a live list is doing: what the session last said it does, else the step that runs; a closed list does nothing",
+   (doing(note(3, "Now: I'm fixing the email's name.")), doing(), [x["doing"] for x in two]) == (["I'm fixing the email's name"], ["Edited email.py"], ["", "Step 2"]))
 rows(G / L.FILE)
 A.hook(G, "builder", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}, "tool_use_id": "b1"})
 ok("L11 a background session that is no chat keeps no list", shown() == [])

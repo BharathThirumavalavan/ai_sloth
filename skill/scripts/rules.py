@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -495,6 +496,7 @@ LINTERS = {"javascript": "eslint", "python": "ruff"}
 REPO_ESLINT, REPO_RUFF = (".bin/eslint.cmd", ".venv/Scripts/ruff.exe") if system.WINDOWS else (".bin/eslint", ".venv/bin/ruff")
 # Windows takes a command line of 32767 characters at most.
 FILES_AT_ONCE = 50 if system.WINDOWS else 400
+LINT_LEVELS = (*LEVELS, "off")
 LINT_ID = re.compile(r"L\d+")
 LINT_TIMEOUT = float(os.environ.get("SLOTH_LINT_TIMEOUT", "30"))
 REPO_TIMEOUT = float(os.environ.get("SLOTH_LINT_REPO_TIMEOUT", "300"))
@@ -518,8 +520,8 @@ def lint_problem(r):
             return f"rule \"{r['words']}\", {lang}: \"options\" is a list, as the linter takes them after the severity"
         if "plugin" in e and not isinstance(e["plugin"], str):
             return f"rule \"{r['words']}\", {lang}: \"plugin\" is the npm package the rule comes from"
-    if r.get("level", "warn") not in LEVELS:
-        return f"rule \"{r['words']}\": \"level\" is \"block\" or \"warn\""
+    if r.get("level", "warn") not in LINT_LEVELS:
+        return f"rule \"{r['words']}\": \"level\" is \"block\", \"warn\" or \"off\""
     scope = r.get("scope", "global")
     if scope != "global" and scope not in FRAMEWORKS:
         return f"rule \"{r['words']}\": \"scope\" is \"global\" or a framework: {', '.join(FRAMEWORKS)}"
@@ -554,13 +556,28 @@ def add_lint_rules(entries, approved, f=None):
     out = []
     for n, e in enumerate(entries, max(ids, default=0) + 1):
         out.append(f"L{n}")
-        data["rules"].append({"id": f"L{n}", "words": e["words"], "scope": e.get("scope", "global"), "approved": approved, "enforce": e["enforce"]})
+        data["rules"].append({"id": f"L{n}", "words": e["words"], "scope": e.get("scope", "global"), "approved": approved, "enforce": e["enforce"],
+                              **({"level": e["level"]} if "level" in e else {})})
     disk.save(f, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return out
 
 
 def add_lint_rule(entry, approved):
     return add_lint_rules([entry], approved)[0]
+
+
+def change_lint_rule(rid: str, edit: Callable) -> dict | None:
+    f = lint_file()
+    with disk.locked(f.parent / ".lock"):
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"rules": []}
+        at = next((i for i, r in enumerate(data.get("rules") or []) if isinstance(r, dict) and r.get("id") == rid), None)
+        if at is None:
+            return {"problems": [f"There is no lint rule {rid}."]}
+        new = edit(data["rules"][at])
+        data["rules"][at:at + 1] = [new] if new else []
+        shutil.copy2(f, f"{f}.prev")
+        disk.save(f, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    return None
 
 
 def frameworks(repo):
@@ -587,7 +604,7 @@ def typescript(repo, paths):
 def rules_for(repo, lang, ts=True):
     on = {"global", *frameworks(repo)}
     fits = lambda e: ts or not str(e.get("plugin") or "").startswith("@typescript-eslint/")
-    return [r for r in lint_rules()[0] if lang in r["enforce"] and r["scope"] in on and fits(r["enforce"][lang])]
+    return [r for r in lint_rules()[0] if r["level"] != "off" and lang in r["enforce"] and r["scope"] in on and fits(r["enforce"][lang])]
 
 
 def rule_names(e):
@@ -853,7 +870,7 @@ def plan_findings(spec):
                      if blocks else []), [t for level, t in found if level != "block"]
 
 
-def save(name, text, fmt=None):
+def prepared(name: str, text: str, fmt: str | None = None) -> dict:
     if not NAME.fullmatch(name or ""):
         return {"problems": ["A guideline's name is 1 to 80 letters, digits, spaces and . , ( ) ' & + -, starting with a letter or digit."]}
     pads = notepads()
@@ -884,13 +901,18 @@ def save(name, text, fmt=None):
     text = "".join(lines)
     problems = parse(others + [(name, fmt, text)])[1]
     problems = [p for p in problems if p.startswith(f"{name}, line ")]
-    if problems:
-        return {"problems": problems}
-    f = folder() / f"{name}.{fmt}"
+    return {"problems": problems} if problems else {"text": text, "format": fmt, "added": added}
+
+
+def save(name, text, fmt=None):
+    new = prepared(name, text, fmt)
+    if "problems" in new:
+        return new
+    f = folder() / f"{name}.{new['format']}"
     if f.exists():
         shutil.copy2(f, f"{f}.prev")
-    disk.save(f, text)
-    return {"saved": name, "file": str(f), "added": added}
+    disk.save(f, new["text"])
+    return {"saved": name, "file": str(f), "added": new["added"]}
 
 
 def table(rules):
@@ -898,18 +920,11 @@ def table(rules):
 
 
 def set_level(rid, level):
-    if level not in LEVELS:
-        return {"problems": [f"A rule's level is block or warn, not {level}."]}
-    if LINT_ID.fullmatch(rid or ""):
-        f = lint_file()
-        with disk.locked(f.parent / ".lock"):
-            data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"rules": []}
-            rule = next((r for r in data.get("rules") or [] if isinstance(r, dict) and r.get("id") == rid), None)
-            if rule is None:
-                return {"problems": [f"There is no lint rule {rid}."]}
-            rule["level"] = level
-            disk.save(f, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        return {"saved": rid, "level": level}
+    lint = LINT_ID.fullmatch(rid or "")
+    if level not in (LINT_LEVELS if lint else LEVELS):
+        return {"problems": [f"A rule's level is block or warn, and off for a lint rule, not {level}."]}
+    if lint:
+        return change_lint_rule(rid, lambda r: {**r, "level": level}) or {"saved": rid, "level": level}
     rule = next((r for r in load()[0] if r["id"] == rid), None)
     if rule is None:
         return {"problems": [f"There is no guideline rule {rid}."]}

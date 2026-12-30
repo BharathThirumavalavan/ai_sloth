@@ -8,6 +8,7 @@ const tdStamp = (by, at) => [by && byName(by), MD.hm(at)].filter(Boolean).join('
 const tdDoc = (slug) => TD.docs.find((d) => d.slug === slug);
 const tdKind = (d) => (TD_KINDS.includes(d.kind) ? d.kind : 'doc');
 const tdGroup = (kind) => (kind === 'doc' ? 'taskdocs' : `taskdocs:${kind}`);
+const tdWaits = (d) => TD.waiting.has(`taskdoc:${d.slug}`);
 const tdWritable = (t) => !!tdDoc(t.slug)?.indexed;
 
 async function refreshTaskDocs() {
@@ -35,9 +36,11 @@ function waitInDocs(key) {
   paintWaitingDocs();
 }
 function paintWaitingDocs() {
-  for (const key of TD.waiting) if (Layout.groupOf(S.layout, key)) TD.waiting.delete(key);
+  const before = TD.waiting.size, gone = (key) => key.startsWith('taskdoc:') && !tdDoc(key.slice('taskdoc:'.length));
+  for (const key of TD.waiting) if (Layout.groupOf(S.layout, key) || gone(key)) TD.waiting.delete(key);
   const n = TD.waiting.size;
   railBadge('notes', n ? M3.countBadge({ count: n, role: 'attention', label: `${n} new in Docs` }) : null);
+  if (n < before) paintTaskDocs();
 }
 
 function paintTaskDocs() {
@@ -89,10 +92,11 @@ function paintDocKind(kind, docs, shown) {
   const name = tdGroup(kind), naming = TD.naming === kind, inner = $(`#side-scroll .group[data-group="${name}"] .fold-inner`);
   if (!inner) return;
   const dirs = kind === 'doc' ? docDirs(docs) : [];
-  foldSum(name, docs.length ? plural(docs.length, kind) : '', true, docs.length);
-  keyed(inner, [docs, docs.map((d) => d.by && byName(d.by)), naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
-    dirs.length ? M3.list({ label: 'Docs', tree: true, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, onToggle: toggleDir, items: docTree(docs, dirs) })
-      : docs.length ? M3.list({ label: `${capital(kind)}s`, multi: true, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, items: docs.map(docItem) })
+  const unopened = docs.filter(tdWaits).length, picked = inner.querySelector('[aria-multiselectable]')?.picked();
+  foldSum(name, docs.length ? `${plural(docs.length, kind)}${unopened ? `, ${unopened} new` : ''}` : '', true, docs.length);
+  keyed(inner, [docs, docs.map((d) => d.by && byName(d.by)), docs.map(tdWaits), naming, shown, dirs, [...TD.dirs], TD.by, TD.in], () => [naming ? docNaming(kind) : null,
+    dirs.length ? M3.list({ label: 'Docs', tree: true, multi: true, picked, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, onToggle: toggleDir, items: docTree(docs, dirs) })
+      : docs.length ? M3.list({ label: `${capital(kind)}s`, multi: true, picked, selected: shown, onSelect: pickDoc, onPick: pickedSum, onOpen: openDocs, items: docs.map(docItem) })
         : naming ? null : h('div', { class: 'side-empty', text: TD.by || TD.in ? 'None made there.' : kind === 'doc' ? 'None yet: + above adds one.' : 'None yet: + makes one.' })]);
 }
 
@@ -161,8 +165,12 @@ function newDocDialog(at = '') {
   field.input.setSelectionRange(end, end);
 }
 
-const docItem = (d) => ({ id: d.slug, label: d.title, icon: 'description', title: `${d.title}${d.summary ? `: ${d.summary}` : ''}`,
-  trailing: h('span', { class: 'min-w-0 truncate text-label-small text-on-surface-variant', text: tdStamp(d.updated_by || d.by, d.updated_at || d.at) }) });
+const docItem = (d) => {
+  const stamp = tdStamp(d.updated_by || d.by, d.updated_at || d.at), isNew = tdWaits(d);
+  return { id: d.slug, label: d.title, icon: 'description', title: `${d.title}${d.summary ? `: ${d.summary}` : ''}${isNew ? ` (${stamp})` : ''}`,
+    trailing: isNew ? M3.statusBadge({ role: 'info', label: 'New', icon: null, small: true })
+      : h('span', { class: 'min-w-0 truncate text-label-small text-on-surface-variant', text: stamp }) };
+};
 
 const openDocs = (ids) => openStack(ids.map((id) => `doc:${id}`));
 function pickDoc(id, it, e) {

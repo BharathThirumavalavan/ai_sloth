@@ -143,6 +143,12 @@ start from the + in Sessions. A task with one Build session looks like this:
 picked in Start from, and `goal` a goal it was given, such as a parked item; each is there only when set. `cwd.coordinator` is
 the working folder the task started in; the key keeps its old name.
 
+`one_time: true` marks a one-time session; naming it removes the key. `draft: true` beside it marks a folder's start
+page before its first message: it is in no list. `skill/scripts/one_time.py` writes both and, once when the app starts,
+picks what to delete: unused start pages, and one-time sessions whose last message is more than 30 days old. It keeps
+one that runs, whose last message cannot be read, or that holds a repository; the app keeps one open in a window.
+Claude Code's transcripts are not deleted.
+
 ### The task database
 
 `ai_sloth.db` follows `skill/schema/task-db.sql` and `skill/schema/entities.sql`, opened through `skill/scripts/db.py`,
@@ -169,8 +175,12 @@ rebuilding the table with every row kept in order. There is no app database. Eac
 `plan.md` starts with `version: <number>` and `written: <UTC timestamp>`, then a `---` line and the plan. Each version
 is copied to `plans/<version>.md`, so an approval always refers to the text the user saw.
 
-Each file under `cards/` is one card version with its kind's `exact` action. `skill/scripts/cards.py` checks the shape
-and the current repository and task state before it issues a card or runs one.
+Each file under `cards/` is one card version with its kind's `exact` action. A `several-steps` card holds commit, push,
+pull-request and pull-request-edit actions in `exact.steps`: per step its `kind` and one action per repository.
+`cards.py` adds two facts from git: a commit's `parent`, the commit the branch was on when the card was written, and a
+push's `unpushed`, the `count` of commits its remote does not have yet and the newest 50 of them as `commits` (`commit`,
+`message`). For a push of the card's own commit these are the ones under it. A changed list stops the card.
+`skill/scripts/cards.py` checks the shape and the current repository and task state before it issues a card or runs one.
 
 ### Chat events
 
@@ -188,8 +198,12 @@ own hook when the message reaches it, or `typed again`. A tracked message with n
 ### Approval events
 
 `card-answers.jsonl` rows have `id`, `version`, `hash`, `kind`, `choice`, `text`, `at` and `by`. The hash ties the
-answer to the exact card shown. `card-used.jsonl` rows have `id`, `version` and `used_at`, so a card runs once.
-An approved plan card also adds a row to `plan-approvals.jsonl` with `version`, `at` and `text`.
+answer to the exact card shown. `card-used.jsonl` rows have `id`, `version` and `used_at`, so a card runs once,
+and a commit card's row the `commit` made. For a
+`several-steps` card the answer also has `steps`, the kinds the user turned on, and `card-used.jsonl` gets a row with
+`step`, `repo` and `commit` for each part done; the card is used up when every part turned on is done.
+An answered plan card has `answers`, one `{"answer": "fix" or "leave", "text"}` for each change, in the plan's order; a
+row without them, from before, agrees to the whole plan. An approved plan card also adds a row to `plan-approvals.jsonl` with `version`, `at` and `text`.
 
 ### Docs and comments
 

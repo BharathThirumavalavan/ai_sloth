@@ -46,7 +46,7 @@ const S = {
   rows: [],
   promptId: null, promptSince: 0,
   announced: null, stick: true, statusKind: '',
-  cardKey: null, cardSince: 0, cardMode: null,
+  cardKey: null, cardSince: 0, cardMode: null, cardOn: new Set(),
   padId: null, padEdit: null, padFiles: [], padText: null, terms: new Map(), termFocus: null, termsShown: [], tasks: [],
   attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0,
   held: {}, chatWith: null,
@@ -79,13 +79,9 @@ function withMeaning(el, attrs) {
   const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
-function codeBox(pre) {
-  const text = pre.textContent, tool = (icon, label, onClick) => M3.tooltip(M3.iconButton({ icon, label, onClick: (e) => { e.stopPropagation(); onClick(); } }), label);
-  return h('div', { class: 'relative', 'data-code-box': '' }, pre, h('div', { class: 'absolute right-1.5 top-1.5 flex gap-0.5 rounded-full bg-surface-container-high' },
-    tool('content_copy', 'Copy code', () => { api.copy(text); status('Copied.', 'ok'); }),
-    tool('reply', 'Ask in chat', () => REPLY.ask(text, pre.closest('.item').dataset.at || null))));
-}
-const md = (text) => markdown(text).map((node) => dom(node, withMeaning)).map((el) => (el.tagName === 'PRE' ? codeBox(el) : el));
+function copyText(text) { api.copy(text); status('Copied.', 'ok'); }
+const CHAT_CODE = { short: true, actions: [{ icon: 'reply', label: 'Ask in chat', onClick: (text, box) => REPLY.ask(text, box.closest('.item')?.dataset.at || null) }] };
+const md = (text) => MD.withSources(text, () => markdown(text)).map((node) => dom(node, withMeaning, CHAT_CODE));
 function footnote(from) {
   const at = `[data-fn-id="${CSS.escape(from.dataset.fn)}"]`;
   let to = null;
@@ -130,7 +126,7 @@ function keyed(el, key, build, soft) {
   return true;
 }
 function sideList(el, { items, selected = null, label, onPick, onOpen, multi = false, empty = null }) {
-  keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, multi, onOpen, onSelect: onPick, onPick: multi ? pickedSum : null }) : empty));
+  keyed(el, [items, items.map((it) => it.trailing?.outerHTML), selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, multi, onOpen, onSelect: onPick, onPick: multi ? pickedSum : null }) : empty));
 }
 function pickedSum(ids, list) {
   const title = list.closest('.group')?.querySelector('.side-title');
@@ -145,8 +141,8 @@ const pointer = (part) => { const [where, line] = part.split('#L');
 const sessionRow = (role) => (S.team?.chats || []).find((c) => c.name === role);
 const roleName = (role) => S.team?.names?.[role] || sessionRow(role)?.label || capital(String(role || '').replaceAll('-', ' '));
 const byName = (by) => ({ user: 'You', app: 'ai_sloth' })[by] || roleName(String(by || '').replace(/^(agent|reviewer|session):/, ''));
-const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#goal-card').lastElementChild || $('#items').lastElementChild;
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
+const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#goal-card').lastElementChild || $('#items');
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom; };
 const rolesAtPrompt = () => (S.team?.chats || []).filter((c) => c.state === 'waiting').map((c) => c.name);
 const watchingSession = () => !!S.role;
 const openChat = () => sessionRow(S.chatWith) || null;
@@ -248,13 +244,12 @@ const readTeam = async () => {
   S.teamError = r.error || null;
   if (r.error) { paintTop(); return status(`Could not read the team: ${r.error}`, 'bad'); }
   S.team = { ...r, chats: holdShortStops(r.chats || []) };
-  paintTasks();
   syncChatTab();
   paintTeam();
   paintChats();
   repaintSessions();
   if (!S.peek) refreshPeek();
-  readAsked();
+  readAsked().then(Island.follow);
   return announceWaiting();
 };
 
@@ -271,7 +266,7 @@ const refreshPeek = () => once('peek', async () => {
 function paintTop() {
   const st = S.st;
   if (!st) return;
-  document.title = `${S.info?.app || 'ai_sloth'} · ${st.task || st.name}`;
+  document.title = `${S.info?.app || 'ai_sloth'} · ${st.draft ? folderName(st) : st.task || st.name}`;
   paintCommandCenter();
   const unread = askedBy(), asks = unread && !unread.prompt && openChat();
   keyed($('#alerts'), [asks?.label, S.team?.ok, !S.team, !S.team && S.teamError, st.settings_problem], () => [
@@ -369,8 +364,10 @@ const titleParts = (title) => title.split(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/
   : i % 3 === 1 ? [M3.linkChip({ kind: 'web', ref: all[i + 1], label: part })] : []));
 
 function messageTitle(it) {
-  const line = markdown(it.title)[0], labelled = /\b(state|unchecked)\b/.test(line?.[1].class);
-  return h('span', { class: `title text-on-surface ${it.heading ? 'text-title-large' : 'plain'} ${labelled ? 'md' : ''}` }, ...(labelled ? [dom(line)] : titleParts(it.title)));
+  return MD.withSources(it.body, () => {
+    const line = markdown(it.title)[0], labelled = /\b(state|unchecked)\b/.test(line?.[1].class);
+    return h('span', { class: `title text-on-surface ${it.heading ? 'text-title-large' : 'plain'} ${labelled ? 'md' : ''}` }, ...(labelled ? [dom(line)] : titleParts(it.title)));
+  });
 }
 
 const chatItemTypes = {};
@@ -433,16 +430,24 @@ function buildItem(it) {
 function buildNoteRow(it) {
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), messageTitle(it), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
-  const slot = h('div', { class: 'answer' });
-  return { head, slot, el: h('div', { class: 'item note', 'data-at': it.at || null, 'data-from': it.from || null },
+  const slot = h('div', { class: 'answer' }), blocks = it.blocks && MD.withSources(it.body, () => messageBlocks(it));
+  return { head, slot, blocks, el: h('div', { class: 'item note', 'data-at': it.at || null, 'data-from': it.from || null },
     it.asked && askedBar(it), head,
-    noteBody(h('div', { class: 'note-body md text-body-medium' },md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
+    noteBody(h('div', { class: 'note-body md text-body-medium' },md(it.body), blocks, it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
-      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
+      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))), head),
     slot) };
 }
 
-function noteBody(body) {
+const addressIn = ({ dataset: { href, ref, path, line, end } }) => href || ref || `${path}:${line}${end ? `-${end}` : ''}`;
+function notYetCited(items, parts) {
+  const cited = new Set(parts.flatMap((part) => [...part.querySelectorAll('[data-cites]')]).flatMap((pill) => pill.dataset.cites.split(' ')));
+  return items.filter((item) => {
+    const links = [...item.querySelectorAll('[data-href], [data-ref], [data-path]')];
+    return !links.length || links.some((el) => !cited.has(addressIn(el)));
+  });
+}
+function noteBody(body, head) {
   for (const box of body.querySelectorAll('.table-scroll')) {
     const t = box.querySelector('table'), numbers = [...(t.querySelector('tr')?.children || [])].flatMap((cell, i) => (cell.classList.contains('num') ? [i] : []));
     box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent), alignEnd: numbers,
@@ -450,16 +455,17 @@ function noteBody(body) {
   }
   const label = [...body.children].find((el) => el.tagName === 'H4' && /^sources:?$/i.test(el.textContent.trim()) && /^[OU]L$/.test(el.nextElementSibling?.tagName));
   if (label) {
-    const list = label.nextElementSibling;
-    list.replaceWith(M3.sourceRow({ items: [...list.children].map((item) => [...item.childNodes]) }));
+    const list = label.nextElementSibling, left = notYetCited([...list.children], [head, body]);
+    if (left.length) list.replaceWith(M3.sourceRow({ items: left.map((item) => [...item.childNodes]) })); else list.remove();
     label.remove();
   }
   return body;
 }
 
-function paintHead({ head, it, slot }) {
+function paintHead({ head, it, slot, blocks }) {
   const waiting = S.st.waiting.includes(it.q);
-  paintAnswer(slot, it, waiting && S.st.asks[it.q]);
+  if (blocks?.settle) paintPressed({ it, slot, blocks }, waiting);
+  else paintAnswer(slot, it, waiting && S.st.asks[it.q]);
   head.classList.toggle('waiting', waiting);
   head.classList.toggle('asked-q', !!it.q && !waiting);
   head.classList.toggle('question', !!it.q);
@@ -742,6 +748,7 @@ function paintState() {
   paintCard();
   paintPad();
   paintComposer();
+  StartPage.paint();
 }
 
 const SIDE_TABS = { chats: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notes: 'notes',
@@ -1029,6 +1036,7 @@ function paintTeam() {
   if (changed !== S.changedKey) { S.changedKey = changed; S.treeAllDue = true; refreshShownTree(); Scm.refreshCached(); }
   if (S.st) paintSideBar();
   paintCards();
+  paintFixers();
   if (S.st) { paintTicks(); paintCard(); }
   paintTop();
   markCurrent();
@@ -1294,8 +1302,7 @@ function refreshHere() {
 }
 
 function closeTopmost() {
-  if (!$('#task-quick').hidden) toggleTaskQuick(false);
-  else if (S.view === 'pad-new') Tabs.close(PAD_NEW);
+  if (S.view === 'pad-new') Tabs.close(PAD_NEW);
   else if (!$('#viewer').hidden) $('#viewer').hidden = true;
   else if (paneShown()) setPane(false);
   else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
@@ -1344,7 +1351,7 @@ function stepHistory(e, empty) {
 
 function wire() {
   document.addEventListener('keydown', onKey);
-  for (const part of [wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
+  for (const part of [wirePad, wireSkills, wirePeek, wireComposer, wireSuggest, wireShell]) part();
   $('#new-hint').addEventListener('click', () => toBottom());
   let lastTop = 0;
   $('#chat').addEventListener('scroll', () => {
@@ -1411,7 +1418,7 @@ async function start() {
   document.body.classList.toggle('torn', !!TORN);
   if (TORN) S.chatWith = JSON.parse(TORN).who || null;
   S.layout = TORN ? Layout.layoutOf({ groups: [{ id: 'g1', tabs: [JSON.parse(TORN)] }] })
-    : Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
+    : S.info.draft && !Rest.woke ? StartPage.layout() : Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
   wire();
   applyLayout();
   Board.reopen();

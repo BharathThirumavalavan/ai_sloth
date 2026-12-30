@@ -44,9 +44,9 @@ M3.contextMenu(document, '#chat .item.note, #chat .item.you', (el) => {
 });
 
 M3.contextMenu(document, '[data-finding]', (el) => (el.querySelector('textarea') ? [] : [
-  ...M3.actionsOf(el.lastElementChild),
+  ...M3.actionsOf(el.querySelector('[data-comment-acts]')),
   'divider',
-  copyItem(el.children[1]?.innerText.trim()),
+  copyItem(el.querySelector('.md')?.innerText.trim()),
 ]));
 
 M3.contextMenu(document, '.cm-chat[data-comment]', (el) => [
@@ -77,14 +77,6 @@ M3.contextMenu(document, '.view-notes [class~="group/row"]', (el) => (el.querySe
   'divider',
   copyItem(linesOf(el)),
 ]));
-
-M3.contextMenu(document, '#grp-tasks [data-task]', (el) => [
-  !el.classList.contains('current') && { label: 'Open this task', icon: 'open_in_new', onClick: () => el.click() },
-  inNewWindow(el.dataset.task),
-  typeof openIssue === 'function' && { label: 'Open its progress', icon: 'timeline', onClick: () => openIssue(el.dataset.task) },
-  'divider',
-  copyItem(el.dataset.task, 'Copy task key'),
-]);
 
 M3.contextMenu(document, '[data-board-task]', (el) => [
   el.dataset.boardTask === S.info.issue ? { label: 'Open its progress', icon: 'timeline', onClick: () => Board.progressOf(el.dataset.boardTask) }

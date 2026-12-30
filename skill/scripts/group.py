@@ -14,6 +14,7 @@ COMMANDS = {
     "team": ("task_commands", "make"),
     "folder": ("task_commands", "change_folder"),
     "title": ("task_commands", "set_title"),
+    "name": ("one_time", "set_name"),
     "status": ("task_commands", "show_status"),
     "stop": ("task_commands", "stop"),
     "archive": ("task_commands", "archive"),

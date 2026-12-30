@@ -91,8 +91,12 @@ module.exports = (step, T) => {
     const colour = (sel) => T.js(`return getComputedStyle(document.querySelector('${sel}')).color`);
     await T.js(`Board.toggle(true)`);
     await T.until('the Tasks board', `!!document.querySelector('#board-new')`);
-    for (const sel of ['#task-quick', '#board']) assert.equal(await role('primary', sel), task, `${sel} takes the task colour as its accent`);
-    for (const sel of ['#task-board .icon', '#task-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
+    await T.click('#command-center');
+    await T.until('the title menu', `!!document.querySelector('#title-menu')`);
+    for (const sel of ['#title-menu', '#board']) assert.equal(await role('primary', sel), task, `${sel} takes the task colour as its accent`);
+    assert.equal(await colour('#title-menu [data-value="new"] .icon'), task, 'New task… is in the task colour');
+    T.key('Escape');
+    await T.until('the title menu closed', `!document.querySelector('#title-menu')`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#board-new')).backgroundColor`), task, 'the board\'s New task button is filled with the task colour');
     await T.js(`Board.toggle(false)`);
     await T.until('the board closed', `!Board.isOpen()`);

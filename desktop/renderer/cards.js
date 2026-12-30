@@ -3,13 +3,6 @@
 const kv = (k, v) => h('div', { class: 'kv' }, h('span', { class: 'k', text: k }), h('span', { text: String(v ?? '') }));
 const boxed = (label, text) => [h('span', { class: 'label', text: label }), h('pre', { text: String(text ?? '') })];
 
-function filesTable(files) {
-  const row = (f) => h('tr', {}, h('td', { text: f.path }), h('td', { class: 'plus', text: `+${f.add}` }), h('td', { class: 'minus', text: `−${f.del}` }));
-  const body = h('tbody', {}, files.slice(0, 8).map(row));
-  const more = files.length > 8 && M3.button({ label: `and ${files.length - 8} more files`, variant: 'text', onClick: () => { body.replaceChildren(...files.map(row)); more.remove(); } });
-  return [h('div', { class: 'table-scroll md' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: plural(files.length, 'file') }), h('th', { text: 'added' }), h('th', { text: 'removed' }))), body)), more];
-}
-
 const WAIVER_REASONS = { 'false alarm': 'False alarm: the rule is wrong here', 'no way around it': 'Real, no way around it' };
 function waivedTable(findings) {
   const row = (f) => h('tr', {}, h('td', { text: f.path }), h('td', {}, h('pre', { text: f.text })));
@@ -18,37 +11,31 @@ function waivedTable(findings) {
   return [h('div', { class: 'table-scroll md', 'data-waived': String(findings.length) }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: plural(findings.length, 'break') }), h('th', { text: 'The lines, exactly' }))), body)), more];
 }
 
-function exactBlock(c) {
-  const e = c.exact || {};
-  if (c.kind === 'waiver') return [kv('Rule', ruleName(e.rule)), kv('Reason', WAIVER_REASONS[e.reason] || e.reason), kv('Repository', e.repo), waivedTable(e.findings || []), kv('Why', e.why)];
-  if (c.kind === 'implement') {
-    return [h('div', { class: 'table-scroll md' }, h('table', {},
-      h('thead', {}, h('tr', {}, h('th', { text: '#' }), h('th', { text: 'What changes' }), h('th', { text: 'Why' }), h('th', { text: 'What else it changes' }))),
-      h('tbody', {}, (e.areas || []).map((a, i) => h('tr', {}, h('td', { text: String(i + 1) }), h('td', { text: a.change }), h('td', { text: a.why || '' }), h('td', { text: a.also || 'Nothing else' })))))),
-    h('span', { class: 'label', text: `Plan version ${e.plan_version}${e.point ? `, point ${e.point}` : ''}. A changed plan asks again.` })];
-  }
-  if (c.kind === 'commit') return [kv('Repository', e.repo), kv('Branch', e.branch), boxed('The commit message, exactly', e.message), filesTable(e.files || [])];
-  if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
-  if (c.kind === 'pull-request') return [kv('Repository', e.repo), kv('From the branch', e.head), kv('Into the branch', e.base), e.draft ? kv('Opened as', 'a draft') : null, boxed('The title, exactly', e.title), boxed('The description, exactly', e.body)];
-  if (c.kind === 'pull-request-edit') return [kv('Repository', e.repo), kv('Pull request', `#${e.number}`), boxed('The new title, exactly', e.title), boxed('The new description, exactly', e.body)];
-  if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];
-  if (c.kind === 'risky-command') {
-    const lost = /cannot be undone/i.test(e.undo || '');
-    return [boxed('Command, exactly', e.command), kv('Folder', e.cwd),
-      h('div', { class: `flex flex-col gap-1.5 rounded-small px-3 py-2 ${lost ? 'bg-error-container text-on-error-container' : 'bg-warn-container text-on-warn-container'}`, 'data-risk': lost ? 'lost' : 'warn' },
-        kv('Risk', e.risk), kv('Why', e.why), kv('Undo', e.undo))];
-  }
-  return [];
+function riskBlock(e) {
+  const lost = /cannot be undone/i.test(e.undo || '');
+  return [boxed('Command, exactly', e.command), kv('Folder', e.cwd),
+    h('div', { class: `flex flex-col gap-1.5 rounded-small px-3 py-2 ${lost ? 'bg-error-container text-on-error-container' : 'bg-warn-container text-on-warn-container'}`, 'data-risk': lost ? 'lost' : 'warn' },
+      kv('Risk', e.risk), kv('Why', e.why), kv('Undo', e.undo))];
 }
 
-function cardBody(c) {
+const EXACT_SHOWN = {
+  waiver: (e) => [kv('Rule', ruleName(e.rule)), kv('Reason', WAIVER_REASONS[e.reason] || e.reason), kv('Repository', e.repo), waivedTable(e.findings || []), kv('Why', e.why)],
+  ...GIT_SHOWN,
+  'secret-use': (e) => [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)],
+  'risky-command': riskBlock,
+};
+function exactBlock(c, live) {
+  if (c.exact?.steps) return stepsBlock(c, live);
+  if (c.kind === 'implement') return planPages(c, live);
+  return EXACT_SHOWN[c.kind]?.(c.exact || {}, c.commits_made) || [];
+}
+
+function cardBody(c, live) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
   const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'section-label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
-  return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
-    c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null,
-    part('Asked next', c.after_approve_you_will_be_asked, 'ul'),
-    part('Warnings: rules it goes against', c.warnings, 'ul'),
-    h('div', { class: 'ap-exact' }, exactBlock(c))];
+  const why = c.why && h('div', { class: 'ap-why whitespace-pre-line', text: c.why }), warnings = part('Warnings: rules it goes against', c.warnings, 'ul'), exact = h('div', { class: 'ap-exact' }, exactBlock(c, live));
+  const follows = [part('What will happen', c.what_will_happen, 'ol'), c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null, part('Asked next', c.after_approve_you_will_be_asked, 'ul')];
+  return [why, ...follows, warnings, exact];
 }
 
 const CR = { words: null, asking: false, tried: new Set() };
@@ -72,19 +59,28 @@ function buildCardRow() {
   return { cardRow: { head, said, details }, el: h('div', { class: 'item card-row' }, head, said, details) };
 }
 
+function approvedWords(c) {
+  const who = `${c.auto ? 'approved automatically' : 'approved by you'}${c.answered_at ? ` · ${hm(c.answered_at)}` : ''}`;
+  const done = c.on && stepsSaid(c) ? ` · done: ${stepsSaid(c)}` : c.state === 'used' ? ' · done' : '';
+  return { who, stands: `${who}${done}` };
+}
+function openWords(c, words, ref, versions) {
+  const stands = c?.state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words;
+  return `${ref} · ${stands}${c?.answered_at ? ` ${hm(c.answered_at)}` : ''}`;
+}
+
 function paintCardRow({ el, it, cardRow: { head, said, details } }) {
   const versions = S.st.cards.filter((c) => c.id === it.card), c = versions.find((x) => x.version === it.version);
   const state = c ? c.state : 'invalid', [mark, words] = CARD_STATES[state];
   el.className = `item card-row state-${state}`;
   head.children[2].textContent = c?.title || `card ${it.card}`;
   head.children[3].className = `right st-${state}`;
-  const ok = state === 'approved' || state === 'used', ref = `card ${it.card} · version ${it.version}`;
-  const who = ok && `${c.auto ? 'approved automatically' : 'approved by you'}${c.answered_at ? ` · ${hm(c.answered_at)}` : ''}`;
-  keyed(head.children[0], [who || mark], () => (ok ? M3.approvalTick({ label: who[0].toUpperCase() + who.slice(1) }) : M3.icon(mark, { size: 18 })));
-  head.children[3].textContent = ok ? `${who}${state === 'used' ? ' · done' : ''}`
-    : `${ref} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}` + (c?.answered_at ? ` ${hm(c.answered_at)}` : '');
-  said.textContent = c?.said ? `You: ${c.said}` : '';
-  said.hidden = !c?.said;
+  const ok = state === 'approved' || state === 'used', ref = `card ${it.card} · version ${it.version}`, { who, stands } = ok ? approvedWords(c) : {};
+  keyed(head.children[0], [who || mark], () => (ok ? M3.approvalTick({ label: capital(who) }) : M3.icon(mark, { size: 18 })));
+  head.children[3].textContent = stands || openWords(c, words, ref, versions);
+  const yours = c && (c.said || planSummary(c));
+  said.textContent = yours ? `You: ${yours}` : '';
+  said.hidden = !yours;
   head.title = ok ? `${ref}. Click to see exactly what was approved` : 'Click to see exactly what this card covers';
   keyed(details, [c || 'gone', CR.words], () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }
@@ -199,8 +195,33 @@ const SETUP_ICONS = { server: 'dns', servers: 'dns', skill: 'psychology', skills
   instructions: 'description', hook: 'webhook', hooks: 'webhook', never: 'block' };
 const SETUP_WORDS = { server: 'MCP server', servers: 'MCP server', skill: 'Skill', skills: 'Skill', subagents: 'Subagent', commands: 'Slash command',
   instructions: 'Instructions', hook: 'Hook', hooks: 'Hook', never: 'Deny rule' };
-const SETUP_CARDS = ['setup_import', 'setup_add', 'setup_remove'];
+const CHANGE_ICONS = { guideline: 'gavel', lint_rule: 'gavel', session_type: 'extension', setting: 'settings' };
+const CHANGE_LINES = { ' ': 'text-on-surface-variant', '+': 'bg-success-container text-on-success-container', '-': 'bg-fail-container text-on-fail-container' };
+const CHANGE_SAYS = { '+': 'Added', '-': 'Removed' };
+function setupChangeDock(c) {
+  const b = c.body;
+  const answer = async (n) => {
+    await answerAsks([[c.id, n]]);
+    refreshGlobals();
+    paintSettings();
+  };
+  const pick = (n, variant) => withId(M3.button({ label: c.options[n - 1], variant, size: 40, onClick: () => answer(n) }), null, { 'data-pick': n });
+  const line = (l) => h('div', { 'data-mark': l.mark, class: `flex gap-3 rounded-small px-3 py-2 ${CHANGE_LINES[l.mark]}` },
+    h('span', { class: 'w-4 shrink-0', role: 'img', 'aria-label': CHANGE_SAYS[l.mark] || null, 'aria-hidden': CHANGE_SAYS[l.mark] ? null : 'true', text: l.mark }),
+    h('span', { class: 'min-w-0 flex-1 whitespace-pre-wrap break-words', text: l.text }));
+  const el = dock({ title: c.title,
+    meta: h('span', { class: 'rounded-small bg-primary-container px-2 text-label-medium text-on-primary-container', text: b.where }),
+    body: [h('div', { class: 'max-h-60 overflow-y-auto rounded-large bg-surface-container-low p-2', tabindex: '0', role: 'group', 'aria-label': 'What changes' }, b.lines.map(line)),
+      b.wider && h('div', { class: 'mt-3' }, warnBanner(b.wider))],
+    actions: [pick(2, 'text'), pick(1, 'filled')] });
+  el.setAttribute('aria-label', c.title);
+  el.firstChild.prepend(M3.icon(CHANGE_ICONS[b.kind], { size: 20, cls: 'text-primary' }));
+  el.lastElementChild.classList.add('justify-end');
+  return el;
+}
+const SETUP_CARDS = ['setup_import', 'setup_add', 'setup_remove', 'setup_change'];
 function setupDock(c) {
+  if (c.kind === 'setup_change') return setupChangeDock(c);
   const b = c.body || {}, rows = b.rows || [{ kind: b.kind, name: b.name || b.event, about: c.about }], no = c.options.length;
   const choice = (n) => {
     const button = M3.button({ label: c.options[n - 1], variant: n === no ? 'text' : 'tonal', size: 40, onClick: () => answerAsks([[c.id, n]]) });
@@ -219,23 +240,31 @@ function questionsDock(qs) {
   const shown = qs.slice(0, 3), picks = shown.map(() => null);
   const send = M3.button({ label: qs.length > 3 ? 'Next questions' : 'Send answers', size: 32, disabled: true,
     onClick: () => answerAsks(shown.map((q, i) => [q.id, picks[i] + 1])) });
-  const about = (q) => (q.about ? [q.about, q.why] : [typeof q.body === 'string' ? q.body : q.body?.reason || q.body?.body]).filter(Boolean);
+  const about = (q) => (q.about || q.why ? [q.about, q.why] : [typeof q.body === 'string' ? q.body : q.body?.reason || q.body?.body]).filter(Boolean);
   const one = qs.length === 1;
   return dock({ kind: 'Question', title: one ? qs[0].title : 'Questions for you', meta: one ? null : qs.length > 3 ? `1 to 3 of ${qs.length}` : plural(qs.length, 'question'),
     body: shown.map((q, i) => askLine(one ? null : q.title, about(q).map((line) => h('span', { class: 'max-w-prose whitespace-pre-line text-body-medium text-on-surface-variant', text: line })),
-      Array.isArray(q.body?.cases) && caseList(q.body.cases, q.body.show || 4),
+      askedAbout(q.body || {}),
       h('div', { class: 'flex flex-wrap items-center gap-2' }, chipRow(q.options, (n) => { picks[i] = n; send.disabled = picks.includes(null); }, q.changes || []),
         M3.button({ label: 'Comment', variant: 'text', size: 28, onClick: () => quoteInChat(q.title, q.id) })))),
     actions: [send] });
 }
 
-function caseList(cases, show) {
-  const list = h('div', { class: 'flex max-w-prose flex-col gap-3', 'data-cases': '' });
-  const cue = (label, text) => h('span', { class: 'text-body-medium text-on-surface-variant' }, h('span', { class: 'mr-1.5 font-semibold text-primary', text: label }), text);
-  const row = (c) => h('div', { class: 'flex flex-col' }, h('span', { class: 'text-body-medium font-semibold text-on-surface', text: c.title }),
-    cue('When', c.input), cue('Then', c.expected));
-  const paint = (all) => list.replaceChildren(...(all ? cases : cases.slice(0, show)).map(row), ...[
-    !all && cases.length > show && M3.button({ label: `${cases.length - show} more`, variant: 'text', size: 28, onClick: () => paint(true) })].filter(Boolean));
+function askedAbout({ cases, ways, files = [], slices = [], show = 4 }) {
+  if (cases) return askedList(cases.map((c) => ({ title: c.title, lines: [['When', c.input], ['Then', c.expected]] })), show);
+  if (!ways) return null;
+  const fold = (title, rows) => rows.length > 0 && M3.foldSection({ title, body: askedList(rows, show) });
+  return h('div', { class: 'flex flex-col gap-3' }, askedList(ways.map((w) => ({ title: w.name, lines: [['', w.how], ['Cost', w.cost]] })), show),
+    fold(`Built in ${plural(slices.length, 'part')}`, slices.map((s) => ({ title: s.title, lines: s.cases.map((c) => ['', c]) }))),
+    fold(plural(files.length, 'file'), files.map((f) => ({ title: f.address, lines: [['', f.why]] }))));
+}
+
+function askedList(rows, show) {
+  const list = h('div', { class: 'flex max-w-prose flex-col gap-3', 'data-ask-rows': '' });
+  const cue = ([label, text]) => h('span', { class: 'text-body-medium text-on-surface-variant' }, label && h('span', { class: 'mr-1.5 font-semibold text-primary', text: label }), text);
+  const row = (r) => h('div', { class: 'flex flex-col' }, h('span', { class: 'text-body-medium font-semibold text-on-surface wrap-anywhere', text: r.title }), r.lines.map(cue));
+  const paint = (all) => list.replaceChildren(...(all ? rows : rows.slice(0, show)).map(row), ...[
+    !all && rows.length > show && M3.button({ label: `${rows.length - show} more`, variant: 'text', size: 28, onClick: () => paint(true) })].filter(Boolean));
   paint(false);
   return list;
 }
@@ -275,7 +304,7 @@ function parkedDock(items) {
     h('div', { class: 'flex flex-wrap items-center gap-2' },
       M3.button({ label: 'Drop', variant: 'text', size: 28, onClick: () => decideParked(item, 'drop') }),
       M3.button({ label: 'Start a session', variant: 'tonal', size: 28, onClick: () => newChat('', item) }),
-      M3.button({ label: 'New task', variant: 'tonal', size: 28, onClick: () => openTaskForm(item) }))), null, { 'data-parked': item.n });
+      M3.button({ label: 'New task', variant: 'tonal', size: 28, onClick: () => openTaskForm({ parked: item }) }))), null, { 'data-parked': item.n });
   return dock({ kind: 'Parked', title: 'Parked: what happens to each?', meta: items.length > 4 ? `1 to 4 of ${items.length}` : plural(items.length, 'item'),
     body: shown.map(row), actions: [] });
 }
@@ -342,8 +371,10 @@ const cardBack = (mode) => cardAct('Back', 'text', {}, mode(null), 'Back to the 
 const rejectOrApprove = (c, mode, label) => cardActs(cardAct('Reject', 'text', { step: 'reject' }, mode('reject')), cardAct(label, 'filled', { step: 'approve' }, () => answerCard(c, 'approve')));
 const CARD_STEPS = {
   choose: (c, mode) => cardActs(
+    c.exact?.steps && h('span', { class: 'text-body-medium text-on-surface-variant', role: 'status', 'data-nothing-on': '', text: 'Turn on at least one step to approve.' }),
     cardAct('Reject', 'text', { step: 'reject' }, mode('reject')), cardAct('Change', 'tonal', { step: 'change' }, mode('change')),
     cardAct('Approve', 'filled', { step: 'approve' }, () => answerCard(c, 'approve'))),
+  implement: (_c, mode) => cardActs(cardAct('Change the whole plan', 'text', { step: 'change' }, mode('change'))),
   waiver: (c, mode) => rejectOrApprove(c, mode, 'Approve'),
   once: (c, mode) => rejectOrApprove(c, mode, 'Approve once'),
   change: (c, mode) => [cardInput('What should change? Your words go to the session that made the card, which must show a new version.'),
@@ -369,16 +400,18 @@ function paintCard() {
   box.hidden = !(c || other) || !chatShown();
   paintPane();
   const key = c ? `${c.id}.${c.version}.${c.hash}` : other && JSON.stringify(other[0]);
-  if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });
+  if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null, cardOn: new Set() });
   if (other) keyed(box, other[0], other[1]);
   if (!c) return;
   keyed(box, [c, S.cardMode, all.length, CR.words, S.st.permissions?.[c.kind]], () => {
     if (c.kind === 'lint-rule' && !c.invalid) return rulePinned(c);
-    const card = dock({ kind: 'Approval', title: c.title, meta: h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` }),
-      body: h('div', { class: 'ap-body' }, cardBody(c)), folded: S.cardFolded === key,
-      actions: [!c.invalid && h('div', { class: 'flex w-full flex-col items-end gap-2' }, CARD_STEPS[S.cardMode || ({ waiver: 'waiver', 'risky-command': 'once' })[c.kind] || 'choose'](c, cardModeTo))] });
+    const card = dock({ kind: 'Approval', title: c.title, meta: h('span', { class: 'right', text: `card ${c.id} · version ${c.version}${c.scope === 'side work' ? ' · side work' : ''}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` }),
+      body: h('div', { class: 'ap-body' }, cardBody(c, true)), folded: S.cardFolded === key,
+      actions: [!c.invalid && h('div', { class: 'flex w-full flex-col items-end gap-2' }, CARD_STEPS[S.cardMode || ({ implement: 'implement', waiver: 'waiver', 'risky-command': 'once' })[c.kind] || 'choose'](c, cardModeTo))] });
     card.querySelector('[aria-expanded]').addEventListener('click', () => { S.cardFolded = S.cardFolded === key ? null : key; });
-    if (S.foldMeasured !== key) {
+    if (gitCard(c)) keepActionsInView(card);
+    paintApprove(c, card);
+    if (S.foldMeasured !== key && c.kind !== 'implement' && !gitCard(c)) {
       requestAnimationFrame(() => {
         S.foldMeasured = key;
         if (card.isConnected && card.offsetHeight > innerHeight * 0.5) { S.cardFolded = key; card.setFolded(true); }
@@ -388,10 +421,10 @@ function paintCard() {
   });
 }
 
-async function answerCard(c, choice) {
+async function answerCard(c, choice, answers) {
   if (Date.now() - S.cardSince < SETTLE_MS) return;
   const text = $('#card-text')?.value || '';
-  const r = await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text });
+  const r = await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text, answers, ...(c.exact?.steps ? { steps: stepsPicked(c) } : {}) });
   say(r);
   if (r.ok) { S.cardMode = null; await refreshState(true); }
 }

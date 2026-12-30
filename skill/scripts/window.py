@@ -13,6 +13,7 @@ import cards
 import comments
 import disk
 import group_read as R
+import message_blocks
 import rules
 import system
 
@@ -91,17 +92,28 @@ def image_args(g, images):
     return [x for f in paths for x in ("--image", str(f))], None
 
 
+def find_block_pictures(g: Path, tree: object) -> str | None:
+    for picture in message_blocks.pictures(tree):
+        found, why = image_args(g, [picture["path"]])
+        if why:
+            return why
+        picture["path"] = found[1]
+    return None
+
+
 def send_message(g, run, role, a):
     images, why = image_args(g, a.get("images"))
+    why = why or find_block_pictures(g, a.get("blocks"))
     if why:
         return False, why
-    if a.get("chart") is None:
-        return note(g, run, role, a.get("text", ""), a.get("reply_to"), *images, ask=a.get("ask"))
-    f = draft(g, "chart", json.dumps(a["chart"]))
+    drafts = [(flag, draft(g, name, json.dumps(a[name])))
+              for flag, name in (("--with", "chart"), ("--blocks", "blocks")) if a.get(name) is not None]
+    given = [x for flag, f in drafts for x in (flag, str(f))]
     try:
-        return note(g, run, role, a.get("text", ""), a.get("reply_to"), "--with", str(f), *images, ask=a.get("ask"))
+        return note(g, run, role, a.get("text", ""), a.get("reply_to"), *given, *images, ask=a.get("ask"))
     finally:
-        f.unlink()
+        for _, f in drafts:
+            f.unlink()
 
 
 def send_diagram(g, run, role, mermaid, caption, reply_to):

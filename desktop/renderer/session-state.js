@@ -9,7 +9,8 @@ const sessionLook = (c) => SESSION_STATES[stateOf(c)] || SESSION_STATES.unknown;
 const STOP_SETTLES_MS = 1500;
 const SHORT_STOPS = { since: new Map(), timer: null };
 const forgetStop = (name) => SHORT_STOPS.since.delete(name);
-const liveSteps = (name) => S.st?.items.findLast((it) => it.type === 'steps' && it.live && it.from === name)?.steps;
+const liveList = (name) => S.st?.items.findLast((it) => it.type === 'steps' && it.live && it.from === name);
+const liveSteps = (name) => liveList(name)?.steps;
 
 function mayBeShort({ name, state }) {
   const shown = sessionRow(name)?.state;
@@ -53,6 +54,7 @@ function paintNow() {
   if (words.textContent !== text) words.textContent = text;
   $('#working-wave').hidden = !moving && !!text;
   keyed($('#working-action'), [c?.name, action], () => action && M3.button({ label: action, icon: 'play_arrow', variant: 'tonal', onClick: () => resumeSession(c.name) }));
+  sendReady();
 }
 
 function paintSessionState() {

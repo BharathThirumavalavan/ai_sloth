@@ -8,22 +8,22 @@ import lint_adapter
 import task_docs
 
 TEXT = {"type": "string"}
+ABOUT = {**TEXT, "description": "Only when the card itself does not show what it is about: the issue it is for, in a few words"}
+WHY = {**TEXT, "description": "Only when the user could not tell why you ask it now"}
 SHOWN = 4
 TOOLS = [
     {"name": "cases_card",
      "description": "Show the cases on one card: the first 4, the rest behind Show N more; the user approves them or asks for changes. Approved cases become "
                     "progress items of kind case.",
-     "inputSchema": {"type": "object", "required": ["cases", "about", "why"], "properties": {"cases": {"type": "array", "items": {
+     "inputSchema": {"type": "object", "required": ["cases"], "properties": {"cases": {"type": "array", "items": {
          "type": "object", "required": ["title", "input", "expected"], "properties": {"title": TEXT, "input": TEXT, "expected": TEXT}}},
-         "about": {**TEXT, "description": 'What the question is about and where the user sees it, as "The 5 cases for the retry bug, listed on this card"'},
-         "why": {**TEXT, "description": 'Why you ask it now, as "Testing checks only the cases you approve"'}}}},
+         "about": ABOUT, "why": WHY}}},
     {"name": "plan_card",
      "description": "Show the plan on one card: the ways (as many as really differ, 4 at most), the files and the slices, "
                     "each list's first 4 shown, the rest behind Show N more. "
                     "The user picks a way; nothing is picked for them. The approved plan is saved as doc:plan, its slices as progress items.",
-     "inputSchema": {"type": "object", "required": ["ways", "files", "slices", "about", "why"], "properties": {
-         "about": {**TEXT, "description": 'What the question is about and where the user sees it, as "Two ways to retry the upload, listed on this card"'},
-         "why": {**TEXT, "description": 'Why you ask it now, as "Building starts only on the way you pick"'},
+     "inputSchema": {"type": "object", "required": ["ways", "files", "slices"], "properties": {
+         "about": ABOUT, "why": WHY,
          "ways": {"type": "array", "items": {"type": "object", "required": ["name", "how", "cost"], "properties": {"name": TEXT, "how": TEXT, "cost": TEXT}}},
          "recommended": {**TEXT, "description": "A way's name, only when you have a real recommendation"},
          "files": {"type": "array", "items": {"type": "object", "required": ["address", "why"], "properties": {"address": TEXT, "why": TEXT}}},

@@ -7,7 +7,8 @@ tried the macOS version by hand yet.
 
 ## Install these first
 
-macOS must be version 13 (Ventura) or newer, and Windows must be Windows 10 or newer.
+macOS must be version 13 (Ventura) or newer, and Windows must be Windows 10 or newer. Claude Code must be 2.1.267 or
+newer (`claude update`); with an older one, no session starts.
 
 | Needed | Linux | macOS | Windows |
 |---|---|---|---|
@@ -125,7 +126,7 @@ npx install-electron
 cd ..
 ```
 
-**2. Start a task** on the folder that holds your code:
+**2. Open the folder** that holds your code; a message on its start page starts the first chat:
 
 | System | Command |
 |---|---|
