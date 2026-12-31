@@ -6,7 +6,75 @@ module.exports = (step, T) => {
   const ISL = `document.querySelector('[data-island]')`;
   const row = (at, agent, working_on, state) => `${JSON.stringify({ at, agent, parent: 'chat1', working_on, progress: null, from_message: null, state })}\n`;
 
-  step('W89 the live island names the work while the session itself works, says Needs you while it waits, and Idle once it stops', async () => {
+  const inbox = path.join(fx.g, 'inbox.jsonl');
+  let asked = '';
+  // The fixture's session has an open question, which the island names instead of Idle.
+  const withoutQuestions = async () => {
+    asked = fs.readFileSync(inbox, 'utf8');
+    fs.writeFileSync(inbox, asked.split('\n').filter((line) => !line.includes('"question"')).join('\n'));
+    await T.js('return refreshState(true)');
+  };
+  const questionsBack = async () => { fs.writeFileSync(inbox, asked); await T.js('return refreshState(true)'); };
+
+  step('W89 the island says what is happening now, never the user\'s own Approve; what it waits for by the card\'s title; a long decision is read in full after a click', async () => {
+    const files = ['progress.jsonl', 'talk-sent.jsonl', 'steps.jsonl', 'inbox.jsonl'], keep = files.map((f) => [path.join(fx.g, f), fs.existsSync(path.join(fx.g, f)) ? fs.readFileSync(path.join(fx.g, f), 'utf8') : null]);
+    const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z'), add = (file, more) => fs.appendFileSync(path.join(fx.g, file), `${JSON.stringify({ at: now(), ...more })}\n`);
+    const says = (words) => T.until(words, async () => { await T.js('return refreshTeam(true)'); return T.js(`return ${ISL}?.querySelector('.isl-word')?.textContent === ${JSON.stringify(words)}`); }, 15000)
+      .catch(async (e) => { throw new Error(`${e.message}; it says ${await T.js(`return ${ISL}?.textContent`)}`); });
+    const nowLine = () => T.js(`return (await bridgeGot('sessions')).sessions.find((s) => s.name === '${T.SESSION}').now`);
+    const scripts = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'scripts'), card = path.join(fx.g, 'ask-cards', 'a1.json');
+    const py = (code, ...args) => fx.python(['-c', `import sys; sys.path.insert(0, sys.argv[1]); g = sys.argv[2]\nimport db\n${code}`, scripts, fx.g, ...args]).trim();
+    const LONG = 'The reminder email reads the technician from the job at the moment it is sent, not from the copy saved when the job was made, because a job that moves to another technician keeps the old name in that copy and the customer then waits for the wrong person';
+    let decision = null;
+    try {
+      await T.openSession();
+      T.states({ [T.SESSION]: 'working' });
+      add('talk-sent.jsonl', { text: 'Approve', to: T.SESSION });
+      add('progress.jsonl', { agent: T.SESSION, parent: null, working_on: 'Approve', progress: null, from_message: null, state: 'working' });
+      add('steps.jsonl', { role: T.SESSION, turn: 'start' });
+      add('steps.jsonl', { role: T.SESSION, id: 'w89-1', kind: 'edit', what: 'Edited', detail: 'reminders.js', state: 'running' });
+      await says('Edited reminders.js');
+      assert.equal(await nowLine(), 'Edited reminders.js');
+      add('inbox.jsonl', { from: T.SESSION, kind: 'info', text: 'Now: I\'m fixing the reminder email\'s name. One file changes.' });
+      await says('I\'m fixing the reminder email\'s name');
+      assert.equal(await nowLine(), 'I\'m fixing the reminder email\'s name');
+      assert.equal(await T.js(`const w = ${ISL}.querySelector('.isl-word'); return w.scrollWidth <= w.clientWidth`), true, 'read in one line, not cut');
+      await T.sleep(500);
+      await shot('w89-doing');
+
+      decision = py(`print(db.add_decision(g, what=sys.argv[3], reason='The customer waits for the wrong person', by='agent:${T.SESSION}'))`, LONG);
+      await T.until('the decision opens the card', `${ISL}.querySelector('.isl').dataset.kind === 'decided'`, 15000);
+      await T.sleep(500);
+      await shot('w89-decision-card');
+      await T.click('[data-island] .isl');
+      const shown = `document.querySelector('#pane-progress [data-panel-card="decisions"] [data-decision="${decision}"]')`;
+      await T.until('its decisions', `!!${shown}`, 8000);
+      const whole = await T.js(`const all = [${shown}, document.querySelector('#pane-progress [data-happened="decision"]')].map((e) => [...e.querySelectorAll('span')].find((s) => s.textContent === ${JSON.stringify(LONG)}));
+        return all.map((s) => !!s && s.scrollHeight <= s.clientHeight + 1 && getComputedStyle(s).webkitLineClamp)`);
+      assert.deepEqual(whole, ['none', 'none'], 'every word shows, in Decisions and in What happened');
+      assert.equal(await T.js(`return document.querySelector('#pane-progress [data-doing]').textContent`), 'I\'m fixing the reminder email\'s name');
+      await T.sleep(700);
+      await shot('w89-decision-whole');
+      await T.js('return setPane(false)');
+
+      fs.mkdirSync(path.dirname(card), { recursive: true });
+      fs.writeFileSync(card, JSON.stringify({ id: 'a1', kind: 'push_back', by: `agent:${T.SESSION}`, at: now(), title: 'Send it from the job?', options: ['Yes', 'No'], recommended: 'Yes', confirm: false, answer: null, about: 'x', why: 'y',
+        changes: ['a', 'b'], body: { request: 'x', wrong: 'x', why: 'y', better: 'z', cost_of_request: 'x', cost_of_better: 'y' } }));
+      T.states({ [T.SESSION]: 'blocked' });
+      await T.js('reloadDock(); return refreshState(true)');
+      await says('Waiting for your answer: Send it from the job?');
+      await T.sleep(500);
+      await shot('w89-waiting-for');
+    } finally {
+      T.states({ [T.SESSION]: 'idle' });
+      fs.rmSync(card, { force: true });
+      if (decision) py('c = db.task_db(g)\nc.execute("DELETE FROM decisions WHERE id = ?", (sys.argv[3],))\nc.commit()', decision);
+      for (const [f, text] of keep) if (text === null) fs.rmSync(f, { force: true }); else fs.writeFileSync(f, text);
+      await T.js(`paneTile = 'goal'; await setPane(false); reloadDock(); return refreshState(true)`);
+    }
+  });
+
+  step('W89 the live island spins while the session itself works, says it waits for your answer while it does, and Idle once it stops', async () => {
     const says = (word, spins) => async () => {
       await T.js('return refreshTeam(true)');
       return T.js(`const e = ${ISL}; return !!e && !e.hidden && e.querySelector('.isl-word').textContent === '${word}' && e.querySelector('.isl-spin').hidden === ${!spins} && e.querySelector('.isl-idle').hidden === ${spins}`);
@@ -14,16 +82,19 @@ module.exports = (step, T) => {
     await T.openSession();
     try {
       T.states({ [T.SESSION]: 'idle' });
+      await T.until('its open question by name', async () => { await T.js('return refreshTeam(true)'); return T.js(`return /^Waiting for your answer: ./.test(${ISL}?.querySelector('.isl-word')?.textContent)`); }, 10000);
+      await withoutQuestions();
       await T.until('Idle with its dot at first', says('Idle', false), 10000);
       T.states({ [T.SESSION]: 'working' });
-      await T.until('the name of the work with the spinner, with no helper agent', async () => (await says('Idle', false)()) === false && T.js(`const e = ${ISL}; return !e.querySelector('.isl-spin').hidden && !['', 'Working', 'Idle'].includes(e.querySelector('.isl-word').textContent)`), 10000);
+      await T.until('Working with the spinner, before its first step', says('Working', true), 10000);
       T.states({ [T.SESSION]: 'blocked' });
-      await T.until('Needs you while it waits', says('Needs you', false), 10000);
+      await T.until('what it waits for', async () => { await T.js('return refreshTeam(true)'); return T.js(`return ${ISL}.querySelector('.isl-word').textContent.startsWith('Waiting for your answer')`); }, 10000);
       await shot('w89-island-working');
       T.states({ [T.SESSION]: 'idle' });
       await T.until('Idle again', says('Idle', false), 10000);
     } finally {
       T.states({ [T.SESSION]: 'idle' });
+      if (asked) await questionsBack();
     }
   });
 
@@ -35,6 +106,7 @@ module.exports = (step, T) => {
     const small = () => T.until('small again', `!${button}.dataset.kind`, 15000);
     const says = (words) => T.until(words, `${ISL}.querySelector('.isl-word')?.textContent === ${JSON.stringify(words)}`, 10000);
     fs.writeFileSync(output, 'running 12 tests\n');
+    await withoutQuestions();
     try {
       await T.openSession();
       T.states({ [T.SESSION]: 'idle' });
@@ -68,13 +140,14 @@ module.exports = (step, T) => {
       await small();
       T.states({ [T.SESSION]: 'blocked' });
       await T.js('return refreshTeam(true)');
-      await says('Needs you');
+      await T.until('it waits for an answer', `${ISL}.querySelector('.isl-word')?.textContent.startsWith('Waiting for your answer')`, 10000);
       assert.deepEqual(await T.js(`const s = getComputedStyle(${ISL}.querySelector('.isl-idle')), r = getComputedStyle(${ISL}.querySelector('.isl-idle'), '::after'); return [s.animationName, s.animationIterationCount, r.animationName, r.animationIterationCount]`), ['unread-blink', 'infinite', 'blink-ring', 'infinite']);
       await shot('w89-needs-you');
     } finally {
       T.states({ [T.SESSION]: 'idle' });
       if (kept === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, kept);
       fs.rmSync(output, { force: true });
+      await questionsBack();
       await T.js(`await setPane(false); return closeTab(${JSON.stringify(`doc:${output}`)})`);
     }
   });
@@ -103,10 +176,10 @@ module.exports = (step, T) => {
       await T.openSession();
       const button = `${ISL}.querySelector('.isl')`, dot = `${ISL}.querySelector('.unread-dot')`, PANEL = `document.querySelector('#pane-progress')`;
       await T.js(`await setPane(false); ProgressSeen.look({ who: 'chat1', s: null, agents: [], decisions: [], parked: [] }); return 1`);
-      await T.until('the small card names the goal', `!${ISL}.hidden && !${button}.dataset.kind && ${ISL}.querySelector('.isl-word').textContent === ${JSON.stringify(GOAL)} && !${ISL}.querySelector('.isl-spin').hidden`, 32000);
+      await T.until('the small card, without the goal', `!${ISL}.hidden && !${button}.dataset.kind && ${ISL}.querySelector('.isl-word').textContent === 'Working' && !${ISL}.querySelector('.isl-spin').hidden`, 32000);
       const place = () => T.js(`const r = ${button}.getBoundingClientRect(), c = document.querySelector('#chat-col').getBoundingClientRect(); return [Math.round(r.height), Math.round(c.right - r.right), Math.round(r.top - c.top), r.width < 380]`);
       await T.sleep(700);
-      assert.deepEqual(await place(), [40, 16, 8, true], 'a 40 px card at the chat\'s top right, a long goal cut');
+      assert.deepEqual(await place(), [40, 16, 8, true], 'a 40 px card at the chat\'s top right');
       await shot('w89-small');
 
       const goal = path.join(fx.g, 'docs', 'goals', 'chat1.md'), parked = path.join(fx.g, 'docs', 'parked.md');

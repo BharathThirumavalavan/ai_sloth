@@ -26,7 +26,52 @@
     const url = said.replace(/[.,;:!?]+$/, '');
     return [['a', { href: url }, url], said.slice(url.length)];
   }
+  const QUOTED = /(?:^|[\s(:—–-])(?:"([^"]+)"|“([^”]+)”)(?=[\s.,;:)—–-]|$)/;
+  const LABELLED = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const EDGES = /^[\s,;:.—–-]+|[\s,;:—–-]+$/g;
+  const plainWords = (text) => text.replace(LABELLED, '$1').replace(/\*\*|`/g, '');
+  function placeOf(to) {
+    const web = /^https?:\/\/.*[^.,;:!?]/i.exec(to)?.[0], file = FILE_ONLY.exec(to), split = to.indexOf(':');
+    if (web) return URL.canParse(web) ? { kind: 'web', ref: web } : null;
+    if (file) return { kind: 'path', ref: `${file[1]}:${file[2]}${file[3] ? `-${file[3]}` : ''}` };
+    if (ADDRESS.test(to)) return { kind: to.slice(0, split), ref: to.slice(split + 1) };
+    return /^[\w~./-]+\.\w+$/.test(to) ? { kind: 'path', ref: to } : null;
+  }
+  function firstAddress(said) {
+    for (const m of said.matchAll(LABELLED)) if (placeOf(m[2])) return { place: placeOf(m[2]), label: plainWords(m[1]), said: m[0] };
+    for (const m of said.matchAll(INLINE)) {
+      const place = placeOf(m[2] || m[0]);
+      if (place) return { place, label: '', said: m[0] };
+    }
+    return null;
+  }
+  const without = (words, part) => words.replace(part, () => ' ').replace(/\(\s*\)|<\s*>/, ' ').replace(EDGES, '');
+  function sourceOf(text) {
+    const said = text.trim().replace(/(\*\*?)(\S(?:.*?\S)?)\1/g, '$2'), quote = QUOTED.exec(said), words = quote ? without(said, quote[0]) : said;
+    const found = firstAddress(words), quoted = quote ? plainWords(quote[1] || quote[2]) : '';
+    if (!found) return { title: firstWords(plainWords(words || quoted), 32), quote: quoted, more: inline(words) };
+    const rest = without(words, found.said).replace(/^(?:see|from|source|at|in)$/i, '');
+    if (firstAddress(rest)) return { ...found.place, title: found.label, quote: quoted, more: inline(words) };
+    return { ...found.place, title: found.label || plainWords(rest).replace(/[\s.:,]+$/, ''), quote: quoted, more: found.label ? inline(rest) : [] };
+  }
+  function withSources(text, read) {
+    const said = [...splitNotes(text).said].filter(([, words]) => words.trim());
+    notes = { sources: new Map(said.map(([label, words]) => [label, sourceOf(words)])) };
+    try { return read(); } finally { notes = null; }
+  }
+  const isCite = (node) => node?.[0] === 'cite';
+  function joinCites(nodes) {
+    const out = [];
+    for (const node of nodes) {
+      const between = typeof out.at(-1) === 'string' && /^[\s,]*$/.test(out.at(-1)), before = out.at(between ? -2 : -1);
+      if (!isCite(node) || !isCite(before)) { out.push(node); continue; }
+      if (between) out.pop();
+      out[out.length - 1] = ['cite', { sources: [...new Set([...before[1].sources, ...node[1].sources])] }];
+    }
+    return out;
+  }
   function footnoteNode(label, text) {
+    if (notes?.sources) return notes.sources.has(label) ? ['cite', { sources: [notes.sources.get(label)] }] : text;
     if (!notes?.text.has(label)) return text;
     if (!notes.n.has(label)) notes.n.set(label, notes.n.size + 1);
     return ['sup', { class: 'fn-ref px-px text-label-small leading-none', 'data-fn-id': `ref-${label}` }, ['fn', { to: `def-${label}` }, String(notes.n.get(label))]];
@@ -53,7 +98,7 @@
       pos = m.index + m[0].length;
     }
     if (pos < text.length) out.push(text.slice(pos));
-    return out.filter((x) => x !== '');
+    return joinCites(out.filter((x) => x !== ''));
   }
 
   const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
@@ -80,11 +125,11 @@
       ['tbody', {}, ...grid.map((row) => ['tr', {}, ...row.map((c, i) => ['td', align(i), ...cellNodes(c)])])]]];
   }
 
-  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then|Understood|Yaana)(?::\*\*|\*\*:|:)\s+(.+)$/;
+  const STATE = /^(?:\*\*)?(Done|Now|Next|Blocked|When|Then|Understood|Gap|Yaana)(?::\*\*|\*\*:|:)\s+(.+)$/;
   const QUIET = /^-#\s+(.+)$/;
   const STAGE_MARK = /\s*(✅|⏳)️?\s*/;
   const UNCHECKED = /^(?:\*\*)?(?:Not checked\b|Not (?:done|tested)(?:\*\*)?:)/i;
-  const LINE_LOOK = { When: 'state cue', Then: 'state cue', Now: 'state intent', Understood: 'state understood', Yaana: 'state yaana' };
+  const LINE_LOOK = { When: 'state cue', Then: 'state cue', Now: 'state intent', Understood: 'state understood', Gap: 'state gap', Yaana: 'state yaana' };
 
   function stages(line) {
     const parts = line.split('→').map((part) => part.trim());
@@ -111,7 +156,7 @@
     return task ? ['li', { class: 'list-none' }, ['checkbox', { checked: task[1] !== ' ' }], ...inline(text.slice(task[0].length))] : ['li', {}, ...inline(text)];
   }
 
-  function markdown(text) {
+  function splitNotes(text) {
     let fenced = false;
     const said = new Map(), lines = String(text || '').split('\n').filter((line) => {
       if (line.trim().startsWith('```')) fenced = !fenced;
@@ -119,6 +164,11 @@
       if (note && !said.has(note[1])) said.set(note[1], note[2]);
       return !note;
     });
+    return { said, lines };
+  }
+  function markdown(text) {
+    const { said, lines } = splitNotes(text);
+    if (notes) return blocksOf(lines);
     notes = { text: said, n: new Map() };
     try {
       const blocks = blocksOf(lines), items = [];
@@ -267,7 +317,7 @@
     return { label: said ? `${thing}: ${firstWords(said)}` : thing, tip: `Goes to ${mine || who ? thing : `this ${thing}`}` };
   }
 
-  const api = { markdown, inline, ansi, markColour, onLight, hm, firstWords, refName, LINK };
+  const api = { markdown, withSources, inline,ansi, markColour, onLight, hm, firstWords, refName, LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

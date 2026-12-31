@@ -96,7 +96,8 @@ def helpers_of(j, ended=False):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "invalid", "at", "auto", "by")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "said", "newest", "invalid", "at", "auto", "by",
+             "needs", "on", "steps_done", "commits_made", "answers")
 
 
 def cards_of(g):
@@ -260,7 +261,7 @@ def state(issue, g, since=None):
     name = j.get("name") or name
     shown = R.SET.for_task(g)
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": slashed(cwds.get("coordinator")),
+            "cwd": slashed(cwds.get("coordinator")), "one_time": bool(j.get("one_time")), "draft": bool(j.get("draft")),
             "preset": shown["preset"], "permissions": shown["permissions"], "settings_problem": shown["problem"],
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
@@ -306,7 +307,7 @@ def team(issue, g, cached_git=False):
     icons = S.icons() if names else {}
     chats = [{"name": n, "label": agents[n].get("label") or "Chat", "type": agents[n].get("step"), "icon": icons[agents[n].get("step")], "state": hsnap[n][0], "ending": bool(agents[n].get("ending")),
               "handoff": slashed(agents[n].get("handoff")), "model": model_of(issue, j, n), "group": facts[n]["group"], "behind": facts[n]["behind"], "checks": facts[n]["checks"],
-              "handed": bool(facts[n]["handoff"]), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
+              "handed": bool(facts[n]["handoff"]), "changes_code": changes_code(issue, g, n), "goal_card": goal_card(g, n, agents[n]) if is_sloth(j) else None} for n in names]
     usage = usage_of(issue, [n for n in names if hsnap[n][0] not in ("stopped", "unknown")])
     changes = None
     repos = R.repositories((j.get("cwd") or {}).get("coordinator"))
@@ -449,8 +450,8 @@ def hidden_from_diff(repo: str, *paths: str) -> dict | None:
     return None
 
 
-def diff(issue, g, repo, path, letter="M", stage=None, commit=None, old: str | None = None):
-    if repo not in repos_of(g):
+def diff(issue, g, repo, path, letter="M", stage=None, commit=None, old: str | None = None, parent: str | None = None):
+    if repo not in repos_of(g) and str(Path(repo).resolve()) not in C.folders(g):
         return {"error": "not one of this group's repositories"}
     if letter not in DIFF_LETTER:
         return {"error": "not a kind of change this window knows"}
@@ -459,7 +460,7 @@ def diff(issue, g, repo, path, letter="M", stage=None, commit=None, old: str | N
     if refused := hidden_from_diff(repo, path, old or path):
         return refused
     found = None
-    if commit is not None and not (found := SCM.commit_of(repo, commit)):
+    if commit is not None and not (found := SCM.commit_of(repo, commit) if parent is None else SCM.tree_on(repo, commit, parent)):
         return {"error": "not a commit of this repository"}
     if found or stage:
         text, before, after = stage_sides(repo, path, old or path, stage, found)
@@ -695,8 +696,8 @@ def sessions(issue: str, g: Path) -> dict:
     j = R.load(g / "group.json", {})
     agents, names = j.get("agents") or {}, helpers_of(j, ended=True)
     snap = R.team_snapshot(issue, names)[1] if names else {}
-    doing = {r.get("agent"): str(r.get("working_on") or "") for r in A.board(g)}
     inbox = R.jsonl(g / "inbox.jsonl")
+    doing = {x["from"]: x["doing"] for x in live_steps.lists(R.jsonl(g / live_steps.FILE), inbox) if x["live"] and x["from"] in snap and snap[x["from"]][0] == "working"}
     said = {x["from"]: R.note_title(x["text"], j.get("task_title"))[0] for x in inbox if x.get("from") in names and x.get("text") and x.get("kind") != "handoff"}
     facts = session_facts(g, j, names, snap, inbox)
     saved = {n: agents[n].get("model") and f"{agents[n]['model']} · {agents[n].get('effort')}" for n in names}
@@ -763,6 +764,24 @@ def send(issue, g, line, files=None, role=None, plan_version=None, length=None):
     return ask_helper(issue, g, role, line.strip(), files, length)
 
 
+NOT_STOPPED = {"waiting": "is waiting for your answer", "stopped": "is not running", "unknown": "could not be asked: its terminal does not answer"}
+
+
+def interrupt(issue: str, g: Path, role: str) -> dict:
+    name, label = f"{issue}-{role}", chat_label(g, role)
+    state_now = lambda: R.team_snapshot(issue, [role])[1][role][0]
+    if (state := state_now()) != "working":
+        return {"ok": False, "status": f"Not stopped: {label} {NOT_STOPPED.get(state, 'is not working now')}."}
+    if not ST.tell_terminal("keys", *(["--stop"] if R.hc_is_ours() else []), name, "esc"):
+        why = "is still working" if state_now() == "working" else "had already finished, or asks you something"
+        return {"ok": False, "status": f"Not stopped: {label} {why}."}
+    A.interrupted(g, role)
+    # Claude Code puts a message it had not begun to answer back in its input box, where the next one would join it.
+    if R.left_in_box(R.hc("read", "--lines", "300", name) or ""):
+        ST.tell_terminal("keys", name, "ctrl+c")
+    return {"ok": True, "status": "Stopped."}
+
+
 def answer_question(issue, g, q, answers=None, reject=False):
     notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
     asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
@@ -800,7 +819,22 @@ def question_activity(g, notes, note, said, sent):
     return sent
 
 
-def card_answer(issue, g, id, version, hash, choice, text=""):
+def plan_answer(card: dict, answers: object) -> tuple[str, list[dict], str]:
+    rows = [a if isinstance(a, dict) else {} for a in answers] if isinstance(answers, list) else []
+    given = [{"answer": a.get("answer"), "text": str(a.get("text") or "").strip()} for a in rows]
+    if given and all(a["answer"] == "leave" for a in given) and len(given) == len(card["exact"]["areas"]):
+        return "reject", given, ""
+    return "approve", given, C.unanswered_problem(card, given) or ""
+
+
+def answer_words(card: dict, choice: str, text: str, left_out: list[str], answers: list | None) -> str:
+    if answers and (len(answers) > 1 or answers[0]["text"]):
+        return "\n".join([{"approve": "Approve", "reject": "Reject"}[choice], *C.answers_said(card, answers)])
+    return {"approve": f"Approve; left out: {', '.join(left_out)}" if left_out else "Approve", "change": f"Change: {text}",
+            "reject": f"Reject: {text}" if text else "Reject"}[choice]
+
+
+def card_answer(issue, g, id, version, hash, choice, text="", steps=None, answers=None):
     text = str(text or "").strip()
     with SENDING:
         card = next((c for c in C.listing(g) if c["id"] == id and c["version"] == version), None)
@@ -812,11 +846,18 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             return {"ok": False, "status": f"Not recorded: a {card['kind']} card is answered Approve or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
+        several, per_change = choice == "approve" and card["kind"] == C.SEVERAL, choice == "approve" and card["kind"] == "implement"
+        choice, answers, why = plan_answer(card, answers) if per_change else (choice, None, choice == "approve" and C.left_on_problem(card, steps))
+        if why:
+            return {"ok": False, "status": f"Not recorded: {why}"}
         R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": R.now(), "by": "window"})
+                                         "text": text, "at": R.now(), "by": "window", **({"steps": steps} if several else {}), **({"answers": answers} if answers else {})})
+        left_out = [s["kind"] for s in card["exact"]["steps"] if s["kind"] not in steps] if several else []
+        words = answer_words(card, choice, text, left_out, answers)
         if choice == "approve" and card["kind"] == "implement":
-            R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
-        words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
+            agreed = "; ".join(" ".join(line.split()) for line in C.answers_said(card, answers)) if "\n" in words else ""
+            R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(),
+                                                 "text": f"approved card {id} version {version}" + (f": {agreed}" if agreed else "")})
         maker = str(card.get("by") or "").removeprefix("agent:")
         to = maker if maker in helpers_of(R.load(g / "group.json", {})) else None
         told = bool(to) and not R.at_prompt(R.hc("read", f"{issue}-{to}") or "") and R.hc_ok(
@@ -863,16 +904,19 @@ def settings_do(issue, g, action, data=None):
     return {"ok": True, "status": said, "settings": CL.overview(g)}
 
 
-def mode_get(issue: str, g: Path, role: str | None = None) -> dict:
-    if role is None:
-        return WM.overview(g)
+def changes_code(issue: str, g: Path, role: str) -> bool | None:
     task = TaskRecord(issue)
     task.file = g / "group.json"
     try:
-        changes_code = may_change_code(task, role)
+        return may_change_code(task, role)
     except ValueError:
-        changes_code = None
-    return {**WM.overview(g), "session_changes_code": changes_code}
+        return None
+
+
+def mode_get(issue: str, g: Path, role: str | None = None) -> dict:
+    if role is None:
+        return WM.overview(g)
+    return {**WM.overview(g), "session_changes_code": changes_code(issue, g, role)}
 
 
 def mode_set(issue: str, g: Path, mode: str) -> dict:
@@ -927,7 +971,7 @@ def rule_level(issue: str, g: Path, rule: str, level: str) -> dict:
     ok, out = rules_cli("level", str(rule), str(level))
     if not ok:
         return {"ok": False, "status": "Not saved: " + " ".join(out.get("problems") or [])}
-    return {"ok": True, "status": f"{rule} now {'blocks' if level == 'block' else 'warns'}."}
+    return {"ok": True, "status": f"{rule} now {'blocks' if level == 'block' else 'is off' if level == 'off' else 'warns'}."}
 
 
 def lint_repo(issue: str, g: Path, run: bool = False, report: bool = False) -> dict:
@@ -1335,7 +1379,7 @@ def tasks(issue, g):
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
         j = R.load(d / "group.json", {})
-        if not isinstance(j, dict) or j.get("front") != "ai_sloth":
+        if not LS.board.is_task(j):
             continue
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}
         reached, live = R.live_terminals(d.name)
@@ -1343,6 +1387,7 @@ def tasks(issue, g):
         asks = "blocked" in states or any(st == "idle" and n not in shells and R.asks_on_screen(n) for n, st in live.items())
         out.append({"issue": d.name, "waiting": LS.board.waiting(d), "id": j.get("name") or d.name[len("sloth-"):], "folder": slashed(d),
                     "cwd": slashed((j.get("cwd") or {}).get("coordinator")), "title": j.get("task_title"),
+                    "one_time": bool(j.get("one_time")), "at": LS.board.changed_at(d) * 1000,
                     "state": "unknown" if not reached else "stopped" if not states else "asks" if asks else "running" if "working" in states else "idle"})
     return {"tasks": out}
 
@@ -1568,7 +1613,7 @@ def pull_requests(issue, g):
 COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS,
             "publish_run": publish_run, "pull_requests": pull_requests,
             "dropped_read": dropped_read, "dropped_save": dropped_save, "files_copy_in": files_copy_in,
-            "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "send_again": send_again, "answer": answer,
+            "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "send_again": send_again, "interrupt": interrupt, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,
             "guideline_steps_set": guideline_steps_set,

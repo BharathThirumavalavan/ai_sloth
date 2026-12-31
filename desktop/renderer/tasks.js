@@ -2,10 +2,7 @@
 
 const taskName = (t) => t.title || t.id;
 
-function taskState(t) {
-  const s = taskLook(t);
-  return [s === 'idle' || s === 'unknown' ? '○' : '●', SESSION_STATES[s][1], `s-${s}`];
-}
+const tasksHere = () => S.tasks.filter((t) => t.shown && !t.one_time && t.cwd === S.st?.cwd).sort((a, b) => b.at - a.at);
 
 async function refreshTasks() {
   const r = await api.tasks.list();
@@ -13,8 +10,8 @@ async function refreshTasks() {
   if (r.error) return;
   announceTasks(r.tasks || []);
   S.tasks = r.tasks || [];
-  paintTasks();
-  if (Board.isOpen()) await Board.load();
+  repaintTaskTabs();
+  if (Board.isOpen() || StartPage.on()) await Board.load();
 }
 
 function announceTasks(now) {
@@ -25,15 +22,43 @@ function announceTasks(now) {
   api.notify(`${taskName(t)}: waiting for you`, 'A session asks you something');
 }
 
-function paintTasks() {
-  const listed = S.tasks.filter((t) => t.shown);
-  keyed($('#grp-tasks'), listed.map((t) => [t.issue, taskName(t), taskLook(t), t.current]), () => listed.map((t) => {
-    const [mark, word, cls] = taskState(t);
-    return M3.pressMorph(h('button', { class: `${QUICK_ROW} task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [taskName(t), t.cwd].filter(Boolean).join('\n') },
-      h('span', { class: `dot-only ${cls}`, text: mark, title: word, 'aria-label': word }), h('span', { class: 'task-id min-w-0 flex-1 truncate text-label-large-emphasized', text: taskName(t) }),
-      t.stage && M3.statusBadge({ role: t.current ? 'info' : 'neutral', label: t.stage, icon: null, small: true }), M3.icon('check', { size: 18, cls: t.current ? 'text-task' : 'invisible' })));
-  }), true);
-  repaintTaskTabs();
+function openTitleMenu() {
+  const { st } = S, folder = folderName(st), icon = (name) => M3.icon(name, { size: 18, cls: 'text-task' }), once = S.tasks.filter((t) => t.one_time).length;
+  const row = (t) => ({ label: taskName(t), icon: icon('view_kanban'), value: t.issue, selected: t.current || null, shortcut: { waiting: 'Needs you', working: 'Working' }[taskLook(t)] || M3.ago(t.at),
+    onClick: () => t.current || switchTask(t.issue) });
+  withId(M3.menu({ label: 'Switch task', items: [
+    ...(st.draft ? [] : [{ label: st.one_time ? 'Name this task…' : 'Rename task…', icon: icon('edit'), value: 'name',
+      onClick: () => nameTask({ issue: st.issue, title: st.task || st.name, one_time: st.one_time }, (S.team?.chats || []).length) }, 'divider']),
+    { heading: `Tasks in ${folder}` }, ...tasksHere().map(row),
+    { label: 'New task…', icon: icon('add'), value: 'new', onClick: () => openTaskForm({ folder: st.cwd }) }, 'divider',
+    ...(once ? [{ label: 'One-time sessions', icon: 'timer', value: 'one-time', shortcut: String(once), onClick: Board.showOneTime }] : []),
+    { label: 'New one-time session', icon: 'add', value: 'new-one-time', onClick: () => StartPage.open(st.cwd) }, 'divider',
+    { label: 'Open another folder…', icon: 'folder_open', value: 'folder', onClick: () => api.tasks.pick().then(StartPage.open) },
+  ] }), 'title-menu', { 'data-task-area': '', class: 'w-md' }).open($('#command-center'), { align: 'center' });
+}
+
+function nameTask(t, chats) {
+  const name = dialogField('name-task-name', { label: 'Name or issue', value: t.one_time ? '' : t.title, maxlength: '300', onInput: (v) => { save.disabled = !v.trim(); } });
+  const said = dialogError('name-task-said'), moved = chats ? `${chats === 1 ? 'The chat' : `All ${chats} chats`} and the notes move` : 'The notes move';
+  const run = async () => {
+    if (save.disabled) return;
+    save.disabled = true;
+    const r = await api.tasks.name(t.issue, name.input.value.trim());
+    save.disabled = false;
+    if (!r.ok) { said.textContent = r.status; return; }
+    d.closeDialog();
+    refreshState(true);
+    refreshTasks();
+  };
+  const save = withId(M3.button({ label: 'Save', size: 36, disabled: true, onClick: run }), 'name-task-save');
+  const d = M3.dialog({ headline: t.one_time ? 'Name this task' : 'Rename task', onClose: () => d.remove(),
+    actions: [M3.button({ label: 'Cancel', variant: 'text', size: 36, onClick: () => d.closeDialog() }), save] });
+  d.panel.lastChild.before(h('div', { class: 'flex flex-col gap-4' }, name,
+    t.one_time && h('p', { class: 'm-0 text-body-medium text-on-surface', text: `${moved} under this name, and it is no longer deleted after 30 days.` }), said));
+  withId(d.panel, 'name-task', { 'data-task-area': '' });
+  name.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+  d.openDialog();
+  name.input.select();
 }
 
 async function taskDo(issue, act) {
@@ -58,7 +83,7 @@ function taskMenu(t) {
     'divider', t.current ? { icon: 'delete', label: 'Remove task: open another task first', disabled: true } : item('remove', 'delete', 'Remove task…')];
 }
 
-const NEW = { folder: null, parked: null, ownWindow: false };
+const NEW = { folder: null, parked: null };
 const newSaid = (text, cls = '') => { const el = $('#new-task-said'); if (el) { el.className = `text-body-medium ${cls}`; el.replaceChildren(text); } };
 
 function paintNewTask(host) {
@@ -77,7 +102,7 @@ function paintNewTask(host) {
   });
   host.replaceChildren(taskPage(
     h('div', {}, withId(M3.button({ label: 'Tasks', icon: 'arrow_back', variant: 'text', onClick: () => Board.toggle(true) }), 'new-task-back')),
-    h('h1', { class: 'm-0 text-headline-small text-on-surface', text: NEW.ownWindow ? 'New task in a new window' : 'New task' }),
+    h('h1', { class: 'm-0 text-headline-small text-on-surface', text: 'New task' }),
     h('div', { class: 'flex max-w-3xl flex-col gap-3' }, label('1. Where is the code?'),
       h('div', { class: 'flex items-center gap-3' }, withId(folder, null, { class: 'flex-1' }),
         withId(M3.button({ label: 'Choose folder…', icon: 'folder_open', variant: 'outlined', onClick: async () => { const f = await api.tasks.pick(); if (f) pick(f); } }), 'task-pick')),
@@ -85,7 +110,7 @@ function paintNewTask(host) {
     h('div', { class: 'flex max-w-3xl items-end gap-4' },
       h('div', { class: 'flex flex-1 flex-col gap-2' }, label('2. Name', NEW.parked ? '(from the parked list)' : '(optional)'), name),
       h('div', { class: 'flex w-64 flex-col gap-2' }, label('Setup'), h('span', { id: 'task-preset', 'aria-label': 'Preset the new task starts with' }))),
-    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: NEW.ownWindow ? 'Start in a new window' : 'Start task', icon: 'play_arrow', onClick: () => startTask() }), 'task-start'),
+    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Start task', icon: 'play_arrow', onClick: () => startTask() }), 'task-start'),
       withId(M3.button({ label: 'Cancel', variant: 'text', onClick: closeNewTask }), 'new-task-cancel')),
     h('div', { id: 'new-task-said', role: 'status', class: 'text-body-medium' })));
   Settings.presetChoices($('#task-preset'));
@@ -102,45 +127,28 @@ async function startTask(anyway = false) {
         withId(M3.button({ label: 'Start without them', onClick: () => startTask(true) }), null, { 'data-start': 'anyway' }))));
   }
   newSaid('Starting the sessions there… this takes a few seconds.');
-  const r = await api.tasks.new(NEW.folder, $('#task-name').value, preset, { parked: NEW.parked, ownWindow: NEW.ownWindow });
-  if (!r.ok) return newSaid(r.status || 'Not started.', 'text-error');
-  return NEW.ownWindow ? closeNewTask() : null;
+  const r = await api.tasks.new(NEW.folder, $('#task-name').value, preset, { parked: NEW.parked });
+  return r.ok ? null : newSaid(r.status || 'Not started.', 'text-error');
 }
 
 const closeNewTask = () => { const g = Layout.groupOf(S.layout, 'newtask'); if (g) Tabs.close('newtask', g.id); };
-function openTaskForm(parked, ownWindow = false) {
-  Object.assign(NEW, { folder: null, parked, ownWindow });
+function openTaskForm({ parked = null, folder = null } = {}) {
+  Object.assign(NEW, { folder, parked });
   Tabs.open({ kind: 'newtask', key: 'newtask' });
   Tabs.repaint('newtask');
 }
-const openNewTask = () => openTaskForm(null);
+const openNewTask = () => openTaskForm();
 const openTaskWindow = (issue) => api.tasks.window(issue).then((r) => { if (!r.ok) say(r); });
 const inNewWindow = (issue) => !taskOf(issue)?.current && { label: 'Open in new window', icon: 'select_window', onClick: () => openTaskWindow(issue) };
 
-function pickTaskIn(folder, list) {
-  const row = (t) => ({ id: t.issue, label: taskName(t), words: taskName(t), icon: 'view_kanban', run: () => (t.current ? null : switchTask(t.issue)),
-    trailing: t.current && h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Open here' }) });
-  Palette.pick({ id: 'folder-tasks', label: `Tasks in ${folder}`, fieldLabel: 'Search the tasks of this folder', view: (text) => (
-    { placeholder: 'Which task?', query: text.trim(), rows: list.map(row), listLabel: `Tasks in ${Files.shortPath(folder, S.info.home)}`, quiet: 'No task matches.' }) });
-}
-async function openFolderTask(folder) {
-  if (!folder) return null;
-  const there = S.tasks.filter((t) => t.cwd === folder);
-  if (there.length > 1) return pickTaskIn(folder, there);
-  if (there[0]?.current) return status('This task already works in that folder. New task… starts another one there.');
-  if (there.length) return switchTask(there[0].issue);
-  if (!await Docs.leaveOk()) return null;
-  const r = await M3.loadingOver($('#groups'), api.tasks.new(folder, '', null), `Opening ${Files.shortPath(folder, S.info.home)}…`);
-  return r.ok ? null : say(r);
-}
 async function appMenu(anchor) {
-  const recent = (await api.folders.recent()).filter((f) => f !== S.st.cwd).slice(0, 4);
+  const recent = (await api.folders.recent()).slice(0, 4);
   M3.menu({ label: S.info?.app || 'ai_sloth', items: [
     { label: 'New task…', icon: 'add', onClick: openNewTask },
-    { label: 'New task in new window…', icon: 'select_window', onClick: () => openTaskForm(null, true) },
+    { label: 'New window', icon: 'select_window', value: 'new-window', onClick: () => api.folders.start(S.st.cwd, true).then((r) => { if (!r.ok) say(r); }) },
     'divider',
-    { label: 'Open folder…', icon: 'folder_open', onClick: () => api.tasks.pick().then(openFolderTask) },
-    ...(recent.length ? [{ heading: 'Recent folders' }, ...recent.map((f) => ({ label: f.split('/').at(-1), icon: 'folder', detail: Files.shortPath(f, S.info.home), onClick: () => openFolderTask(f) }))] : []),
+    { label: 'Open folder…', icon: 'folder_open', onClick: () => api.tasks.pick().then(StartPage.open) },
+    ...(recent.length ? [{ heading: 'Recent folders' }, ...recent.map((f) => ({ label: f.split('/').at(-1), icon: 'folder', detail: Files.shortPath(f, S.info.home), value: f, onClick: () => StartPage.open(f) }))] : []),
   ] }).open(anchor);
 }
 
@@ -200,8 +208,3 @@ Tabs.register('issues', { view: 'issues', glyph: 'timeline', name: () => 'Progre
   icon: () => M3.icon('timeline', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintIssues(host) });
 Tabs.register('newtask', { view: 'newtask', glyph: 'add', name: () => 'New task', title: () => 'Start a new task: its folder and name',
   icon: () => M3.icon('add', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintNewTask(host) });
-
-function wireTasks() {
-  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) switchTask(r.dataset.task); });
-  $('#task-new').addEventListener('click', openNewTask);
-}

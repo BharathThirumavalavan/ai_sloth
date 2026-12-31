@@ -91,10 +91,10 @@ module.exports = (step, T) => {
     T.states({ [T.SESSION]: 'working' });
     await T.js(`S.unread = 0; await refreshTeam(true); paintChatBadge(); return 1`);
     assert.equal(await T.js(`return document.querySelector('#activity [data-badge="chat"]').childElementCount`), 0, 'a running session alone gives no dot');
-    const cards = await T.js(`return [...document.querySelectorAll('.cm-zone .cm-card')].map((c) => { const r = c.firstElementChild.getBoundingClientRect(), x = c.querySelector('[data-fold]').getBoundingClientRect(), face = c.querySelector('[data-fold]').parentElement.parentElement.firstElementChild.getBoundingClientRect();
+    const cards = await T.js(`return [...document.querySelectorAll('.cm-zone .cm-card')].map((c) => { const r = c.firstElementChild.getBoundingClientRect(), x = c.querySelector('[data-fold]').getBoundingClientRect(), face = c.querySelector('[data-role]').getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, level: Math.abs((x.top + x.bottom) - (face.top + face.bottom)) < 4 }; }).sort((a, b) => a.top - b.top)`);
     assert.equal(cards.length, 3);
-    assert.deepEqual([cards.slice(1).every((c, i) => Math.round(c.top - cards[i].bottom) === 8), cards.every((c) => c.level)], [true, true], `comments on one line have a gap, and × stays beside the badge: ${JSON.stringify(cards)}`);
+    assert.deepEqual([cards.slice(1).every((c, i) => Math.round(c.top - cards[i].bottom) === 8), cards.every((c) => c.level)], [true, true], `comments on one line have a gap, and the fold arrow is level with the status: ${JSON.stringify(cards)}`);
     await T.js(`S.unread = 1; paintChatBadge(); window.__dot = document.querySelector('${DOT('chat')}'); paintChatBadge(); return 1`);
     assert.deepEqual([await T.js(`return window.__dot.isConnected`), await isRed('chat')], [true, true]);
     await T.js(`S.unread = 2; paintChatBadge(); return 1`);

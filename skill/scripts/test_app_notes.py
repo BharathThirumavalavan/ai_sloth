@@ -256,17 +256,17 @@ def plan(*args: str) -> subprocess.CompletedProcess:
 
 def check_plan_form() -> None:
     draft = PLAIN_GROUP / "notes/plan-draft.md"
-    write(draft, PLAN.replace("**Side effects:** Text reminders change too.", ""))
-    with case("plan: a plan without its parts is refused, naming each, and nothing is shown; it must say whose plan it "
-              "is"):
-        assert "Side effects:" in said(plan("notes/plan-draft.md", "by:chat2"))
+    write(draft, PLAN.replace("Differs from what was agreed: None", ""))
+    with case("plan: a plan that does not say whether it differs from what was agreed is refused, and nothing is shown; it must "
+              "say whose plan it is"):
+        assert "Differs from what was agreed:" in said(plan("notes/plan-draft.md", "by:chat2"))
         assert not (PLAIN_GROUP / "plan.md").exists()
         assert "no plan yet" in said(plan())
         assert "say whose plan it is" in said(plan("notes/plan-draft.md"))
         assert "not a session of this task" in said(plan("notes/plan-draft.md", "by:nobody"))
     unexplained = "plan: the note gate's readability checks apply (an unexplained key is refused)"
     if READABLE_IS_HERE:
-        write(draft, PLAN.replace("Main issue.", "ABC-77 is the main issue."))
+        write(draft, PLAN.replace("The name is saved", "ABC-77 says the name is saved"))
         with case(unexplained):
             assert missing(said(plan("notes/plan-draft.md", "by:chat2")), "Unexplained terms: .*ABC-77") == []
             assert not (PLAIN_GROUP / "plan.md").exists()
@@ -297,7 +297,7 @@ def check_plan_versions() -> None:
         assert plan("notes/plan-draft.md", "by:chat2").returncode == 0
         assert plan().returncode != 0
     with case("plan: the gate refuses a plan that holds starting servers or local tests behind a yes"):
-        behind_a_yes, allowed = "Run the tests only after your approval.", "Local edits only after your yes."
+        behind_a_yes, allowed = "Run the tests only after your approval.", "Text reminders change too."
         text = PLAN.replace(allowed, behind_a_yes)
         assert "routine action behind a yes" in said(plan(str(write(T / "p-bad.md", text)), "by:chat2"))
         text = text.replace(behind_a_yes, allowed)

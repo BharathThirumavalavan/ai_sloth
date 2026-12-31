@@ -99,7 +99,7 @@ module.exports = (step, T) => {
 
   step('W73 the side bar and the Sessions board group sessions like an inbox; each card shows type, state, goal checks, what it is on and a ready handoff, with a Terminal button; a ticked check repaints it; a card opens its chat', async () => {
     const { fx, fs, path } = T, keep = {};
-    for (const f of ['group.json', 'inbox.jsonl', 'progress.jsonl']) keep[f] = fs.existsSync(path.join(fx.g, f)) ? fs.readFileSync(path.join(fx.g, f), 'utf8') : null;
+    for (const f of ['group.json', 'inbox.jsonl', 'steps.jsonl']) keep[f] = fs.existsSync(path.join(fx.g, f)) ? fs.readFileSync(path.join(fx.g, f), 'utf8') : null;
     const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
     const goal = path.join(fx.g, 'docs', 'goals', 'chat1.md'), j = JSON.parse(keep['group.json']);
     const typed = (n, step, label) => ({ role: 'helper', helper: true, model: 'opus', effort: 'medium', label, step, handoff: path.join(fx.g, 'docs', 'handoffs', `${n}.md`) });
@@ -110,7 +110,8 @@ module.exports = (step, T) => {
       T.states({ chat1: 'working', chat2: 'idle' });
       fs.mkdirSync(path.dirname(goal), { recursive: true });
       fs.writeFileSync(goal, '# Goal\n**By the end:** the reminder names the right technician\n**How we\'ll know:**\n- [x] the reminder test passes\n- [ ] the email shows Dana\n**Not touching:** the email layout\n');
-      fs.appendFileSync(path.join(fx.g, 'progress.jsonl'), `${JSON.stringify({ at: '2026-12-16T09:00:00Z', agent: 'chat1', working_on: 'Reading how the reminder picks the technician', progress: 40, state: 'working' })}\n`);
+      const steps = [{ turn: 'start' }, { id: 'w73-1', kind: 'read', what: 'Reading how the reminder picks the technician', detail: '', state: 'running' }];
+      fs.appendFileSync(path.join(fx.g, 'steps.jsonl'), steps.map((s) => `${JSON.stringify({ role: 'chat1', at: new Date().toISOString(), ...s })}\n`).join(''));
       fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: '2026-12-16T09:05:00Z', from: 'chat2', kind: 'handoff', file: path.join(fx.g, 'docs', 'handoffs', 'chat2.md'), doc: 'handoffs-chat2', label: 'Build' })}\n`);
       await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
       await T.until('the board button beside the + in Sessions, on screen', `${onScreen('#chat-board')} && ${onScreen('#chat-new')}`, 8000);

@@ -114,6 +114,21 @@ def list_decisions(task_dir):
     return with_task(task_dir, lambda c: rows(c, "SELECT * FROM decisions ORDER BY rowid"))
 
 
+def decisions_of_other_task(task_dir: Path) -> list:
+    # Read only: opening it the usual way would wait for its lock and could change its tables.
+    try:
+        con = sqlite3.connect(f"{(task_dir / 'ai_sloth.db').resolve().as_uri()}?mode=ro", uri=True, timeout=1)
+    except sqlite3.Error:
+        return []
+    con.row_factory = sqlite3.Row
+    try:
+        return rows(con, "SELECT id, what, reason, advice, by, at FROM decisions ORDER BY rowid")
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+
+
 def change_decision(task_dir: Path, decision_id: str, what: str, reason: str) -> bool:
     def go(c: sqlite3.Connection) -> bool:
         with c:

@@ -13,8 +13,8 @@
   "instruction": [
     "Lint and the build were checked at the end of Implement, so Review leaves out what they check. Read the change once, from the plan and the diff, against the plan's D-lines, the cases and the numbered guideline lines, within the changed lines and what they can break (Review guidelines R3; blast-radius finds the callers).",
     "Raise what Review guidelines R4 lists: a departure from a D-line, a bug, security or breaking-change problem, or a broken numbered line quoted by its number. Restructuring ideas from the bundled reviewers are Good to have, unless this change added the complexity (R12). The bar is R11, better than before with no open Critical or Major, in place of the bundled skills' 'NOTHING can slip through', 'Be ambitious' and 'presumptive blockers'.",
-    "Leave each finding with `comment_add` on its file and line, with a level (Critical, Major, Minor or Good to have, as R7 defines them) in ponytail-review's shape: the case, why it matters, the smallest fix. Re-read the lines and their callers once before `comment_add`. Keep Minor and Good to have to five at most, and tag a bug that was already there Pre-existing.",
-    "Critical and Major findings are also posted in the chat. End with one Verdict line ('Ship' or 'Fix 1 and 3 first') and one 'Not checked:' line; the verdict is advice and the user decides.",
+    "Leave each finding with `comment_add` on its file and line, with a level (Critical, Major, Minor or Good to have, as R7 defines them) in ponytail-review's shape: the case, why it matters, the smallest fix. Re-read the lines and their callers once before `comment_add`. Leave a Minor or Good to have only when the user would likely act on it, and tag a bug that was already there Pre-existing.",
+    "Critical and Major findings are also posted in the chat. End by saying whether it is ready, or what to fix first, naming each finding, and what you did not check, if anything. It is advice and the user decides.",
     "Only the user acts on a finding: Reply (an answer saved as a draft, sent with Submit review), Resolve with comment (one finding, sent to the chat now) or Close comment (nothing else happens). You do not reply to findings. A finding is raised once: one still open, resolved, closed or kept by the user is not raised again, even in other words, unless a new fact reopens it.",
     "A later round reads only the fix diff and the open findings and answers Addressed or Not addressed for each (R16); after two rounds the user decides on what is still open (R19). Another full pass runs when the user asks for one.",
     "When a finding repeats a lesson already in the guidelines or the decision log, propose one lint rule or guideline line with `decision_add`; it goes in after the user's yes.",
@@ -31,7 +31,7 @@
   "checks": [],
   "done_when": [
     "Every finding has a level, a file and line, its case, and a fix or a suggested new task",
-    "The review ends with a Verdict line and a Not checked line",
+    "The user can tell whether the change is ready, what to fix first and what was not checked",
     "Every Critical and Major finding is resolved or kept by the user's recorded decision",
     "The user pressed Submit review"
   ]

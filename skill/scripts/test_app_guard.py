@@ -5,6 +5,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+import cards
 import system
 from app_test_kit import (
     CONFIG,
@@ -62,7 +63,7 @@ def start_tasks() -> None:
     drop_ai_sloth_mark()
     for name in NAMES:
         group("restart", PLAIN, name)
-    app("start", cwd=SLOTH_WORK)
+    app("start", "pla-2154-fix", cwd=SLOTH_WORK)
     start_three(SLOTH)
 
 
@@ -114,6 +115,10 @@ def check_skills_and_guidelines() -> None:
         assert "ai-sloth:coding-discipline" not in off["chat2"]
         assert "ai-sloth:coding-discipline" in off["chat1"]
         assert "--setting-sources" not in args_of("tdemo-chat2")
+    with case("Chrome: every ai_sloth session starts with the Chrome tools and their skill on"):
+        for name in NAMES:
+            assert "--chrome" in args_of(f"{SLOTH}-{name}")
+            assert "claude-in-chrome" not in off[name]
     with case("guidelines: every ai_sloth prompt names the user's guidelines and how to read them; the copy is the "
               "test's own"):
         for name in NAMES:
@@ -340,11 +345,12 @@ def check_commit_card() -> None:
     write(REPO / "a.txt", "one\ntwo\n")
     git(REPO, "add", "a.txt")
     card = commit_card()
-    with case("card: one that does not say what will happen, names other files than are staged, has an unknown key or "
-              "names no session is refused and not shown"):
-        silent = {key: value for key, value in card.items() if key != "what_will_happen"}
+    with case("card: one that does not say exactly what is done, names other files than are staged, has an unknown key or "
+              "names no session is refused and not shown; its title and exact are enough"):
+        enough = {key: card[key] for key in ("type", "kind", "title", "exact")}
         miscounted = {**card, "exact": {**card["exact"], "files": [{"path": "a.txt", "add": 5, "del": 0}]}}
-        assert "what_will_happen" in put_card("bad1.json", silent, "by:chat2")
+        assert cards.problems(enough) == []
+        assert '"exact" is missing' in put_card("bad1.json", {**enough, "exact": None}, "by:chat2")
         assert "not what is staged" in put_card("bad2.json", miscounted, "by:chat2")
         assert missing(put_card("bad3.json", {**card, "note": "x"}, "by:chat2"), "Unknown key .note") == []
         assert "say whose card it is" in put_card("commit.json", card)
@@ -368,6 +374,7 @@ def check_commit_card() -> None:
     with case("do: the approved commit is made with exactly the card's message, once; a push still needs its own card"):
         assert missing(do("c3"), "^committed [0-9a-f]{40} on ") == []
         assert git(REPO, "log", "-1", "--format=%B") == card["exact"]["message"]
+        assert rows(SLOTH_GROUP / "card-used.jsonl")[-1]["commit"] == git(REPO, "rev-parse", "HEAD")
         assert "already acted on" in do("c3")
         assert "card the user approved" in gate(shell_call(f"git -C {system.shell_path(REPO)} push origin HEAD"))
 

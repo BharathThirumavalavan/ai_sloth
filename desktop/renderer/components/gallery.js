@@ -36,7 +36,8 @@
   section('link-chip', 'Link chips',
     row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12', decision: 'd-12', activity: 'a-7', progress: 'p-2', secret: 'SMTP_TEST_PASSWORD' })
       .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref }))),
-    cell('web', M3.linkChip({ kind: 'web', ref: 'https://docs.python.org/3/library/stdtypes.html', label: 'str.join' }))),
+    cell('web', M3.linkChip({ kind: 'web', ref: 'https://docs.python.org/3/library/stdtypes.html', label: 'str.join' })),
+    cell('citation', M3.citation({ sources: [{ kind: 'web', ref: 'https://m3.material.io/components/dialogs', title: 'Dialogs', quote: 'Esc closes it' }, { kind: 'path', ref: 'src/app.ts:7' }] }))),
     states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
   section('activity-line', 'Activity lines',
     h('div', { class: 'flex flex-col gap-2' },
@@ -290,7 +291,9 @@
   section('board', 'Task rows',
     h('div', { id: 'board-demo', class: 'flex w-xl flex-col gap-1 rounded-large bg-surface-container p-2' },
       task('ABC-2230', 'Map webhook retries', '1 chat', { waiting: true }), task('ABC-2216', 'Brief posting retry', '2 chats, 3 pull requests', { running: true, selected: true }),
-      inState(task('ABC-2221', 'Rate limit banner', '1 chat'), 'hover')),
+      inState(task('ABC-2221', 'Rate limit banner', '1 chat'), 'hover'),
+      M3.taskRow({ title: 'Sleepy Otter', about: '3 chats · What does the export script skip?', oneTime: true, daysLeft: 26 }),
+      M3.foldSection({ title: '1 one-time session', icon: 'timer', body: [M3.taskRow({ title: 'Brave Lemon', about: '1 chat', oneTime: true, daysLeft: 1 })] })),
     row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
   const bar = { folder: 'ai_sloth', branch: 'abc-2216-retry', pulls: [{ number: 31, title: 'Brief posting retry', state: 'open', url: 'https://github.com/acme/app/pull/31' }],
     session: 42, week: 18, errors: 0 };
@@ -343,4 +346,26 @@
     row(cell('grouped', M3.noticeList({ items: MSGS, onClear: say('clear') })),
       cell('one card with buttons', M3.noticeCard({ ...MSGS[3], buttons: ['Allow', 'Deny'], onButton: say('button') })),
       cell('empty', M3.noticeList())));
+  const TREE = [
+    { type: 'pages', items: [
+      { type: 'card', items: [{ type: 'text', role: 'title', text: 'The first page' }, { type: 'row', items: [{ type: 'mark', text: '1' }, 'You press Connect.'] },
+        { type: 'row', items: [{ type: 'mark', text: '2', tone: 'bad' }, 'Your browser blocks the window.'] }, { type: 'divider' }, { type: 'text', role: 'quiet', text: 'Nothing else changes.' }] },
+      { type: 'card', surface: 'outlined', items: [{ type: 'row', items: [{ type: 'icon', name: 'check', tone: 'good' }, { type: 'text', role: 'label', tone: 'good', text: 'The second page' }, { type: 'label', text: 'Minor' }] }] }] },
+    { type: 'flow', boxes: ['Job done', [{ text: 'Email', arrow: 'has email' }, { text: 'Text', arrow: 'no email' }], { text: 'Closed', tone: 'good' }] },
+    { type: 'table', columns: ['Way', 'Cost'], rows: [['Ask Google', { type: 'label', text: 'Slower', tone: 'warning' }]] },
+    { type: 'row', items: [{ type: 'textbox', text: 'Anything to add?' }, { type: 'button', text: 'Leave it' }, { type: 'button', text: 'Fix it', main: true, icon: 'build' }] }];
+  const answered = M3.blocks({ tree: TREE.slice(-1) });
+  answered.settle(['Fix it']);
+  const PARTS = [
+    { type: 'code', text: 'POST /jobs\n{\n  "email": null\n}', marked: [3], tone: 'bad' }, { type: 'progress', text: 'Moving the rows', value: 1240, of: 1900 },
+    { type: 'fold', text: 'The full list', items: ['Every warning, one by one.'] },
+    { type: 'choice', text: 'Which should I fix?', options: ['The sign-in', 'The empty name'], many: true },
+    { type: 'choice', text: 'How often may I write?', options: ['Each time', 'Once a day'], picked: ['Once a day'] }, { type: 'button', text: 'Fix these', main: true }];
+  section('blocks', 'Building blocks',
+    h('div', { class: 'max-w-xl' }, M3.blocks({ tree: TREE, onAnswer: say('answered') })), h('div', { class: 'max-w-xl' }, M3.blocks({ tree: PARTS, copy: say('copied'), onAnswer: say('answered') })), row(cell('answered', answered)));
+  const ASKED = [{ type: 'pages', items: ['Connect shows no error', 'The bell stays dark', 'A wrong name on the slip'].map((text) => (
+    { type: 'column', items: [{ type: 'text', role: 'title', text }, 'What happens today, and after.', TREE[3]] })) }];
+  const paged = (draft) => h('div', { class: 'max-w-3xl' }, M3.blocks({ tree: ASKED, declines: (label) => label === 'Leave it', note: 'Click a row to change it.', draft, onAnswer: say('answered') }));
+  section('answer-pages', 'Pages with an answer each', paged({}),
+    paged({ list: true, picked: { 0: 'Fix it', 1: 'Leave it' }, typed: { '0:0': 'in French as well' } }));
 })(window.M3);

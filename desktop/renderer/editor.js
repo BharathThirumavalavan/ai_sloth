@@ -142,15 +142,17 @@
   }
   const onProblems = (fn) => { told.add(fn); return () => told.delete(fn); };
 
-  const CALLS = { typescript: 'common', javascript: 'common', python: 'root' };
-  function callsAsFunctions(monaco) {
-    for (const [id, state] of Object.entries(CALLS)) {
-      monaco.languages.onLanguage(id, () => root.require([`vs/basic-languages/${id}/${id}`], ({ language: l }) => setTimeout(() => {
-        const call = [/#?[a-zA-Z_$][\w$]*(?=\s*\()/, { cases: { '@keywords': 'keyword', '@default': 'function' } }];
-        monaco.languages.setMonarchTokensProvider(id, { ...l, tokenizer: { ...l.tokenizer, [state]: [call, ...l.tokenizer[state]] } });
-      })));
-    }
-  }
+  const CALL = /#?[a-zA-Z_$][\w$]*(?=\s*\()/, COMMAND = /^[a-z][\w./-]*(?=\s|$)/;
+  const CALLS = { typescript: ['common', CALL], javascript: ['common', CALL], python: ['root', CALL], shell: ['root', COMMAND] };
+  const callsReady = {};
+  const callsAsFunctions = (monaco, id) => (CALLS[id] ? callsReady[id] ??= new Promise((done, fail) => {
+    const [state, name] = CALLS[id];
+    root.require([`vs/basic-languages/${id}/${id}`], ({ language: l }) => setTimeout(() => {
+      const call = [name, { cases: { '@keywords': 'keyword', '@default': 'function' } }];
+      monaco.languages.setMonarchTokensProvider(id, { ...l, tokenizer: { ...l.tokenizer, [state]: [call, ...l.tokenizer[state]] } });
+      done();
+    }), fail);
+  }) : null);
 
   function load() {
     loading = loading || new Promise((done, fail) => {
@@ -166,7 +168,7 @@
           const { monaco } = root;
           for (const d of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) d.setModeConfiguration(NO_TS);
           theme(monaco);
-          callsAsFunctions(monaco);
+          for (const id of Object.keys(CALLS)) monaco.languages.onLanguage(id, () => callsAsFunctions(monaco, id));
           colourSwatches(monaco);
           checkSyntax(monaco);
           monaco.editor.onDidCreateEditor((ed) => { wireMenu(ed); root.EditorFind.wire(ed); });
@@ -181,22 +183,22 @@
     return loading;
   }
 
-  async function colourBlock(pre, name) {
+  const onBothThemes = (colour) => `light-dark(color-mix(in srgb, ${root.MD.onLight(colour)} 75%, black), ${colour})`;
+  root.M3.colourCode = async (text, name) => {
     const monaco = await load(), want = String(name).toLowerCase();
     const lang = monaco.languages.getLanguages().find((l) => l.id === want || l.aliases?.some((a) => a.toLowerCase() === want) || l.extensions?.includes(`.${want}`));
-    if (!lang) return false;
+    if (!lang) return null;
     await monaco.editor.colorize('', lang.id);
-    const text = pre.textContent, lines = text.split('\n'), tokens = monaco.editor.tokenize(text, lang.id);
-    pre.replaceChildren(...lines.flatMap((line, i) => [...(tokens[i] || []).map((tk, j, all) => {
+    await callsAsFunctions(monaco, lang.id);
+    const tokens = monaco.editor.tokenize(text, lang.id);
+    return text.split('\n').map((line, i) => (tokens[i] || []).map((tk, j, all) => {
       const [colour, style] = styleOf(tk.type), span = document.createElement('span');
       span.textContent = line.slice(tk.offset, all[j + 1]?.offset ?? line.length);
-      span.style.color = colour;
+      span.style.color = onBothThemes(colour);
       if (style === 'italic') span.style.fontStyle = 'italic'; else if (style === 'bold') span.style.fontWeight = '600';
       return span;
-    }), i < lines.length - 1 ? '\n' : '']));
-    pre.classList.add('coloured');
-    return true;
-  }
+    }));
+  };
 
   const retheme = () => loading?.then((monaco) => { theme(monaco); monaco.editor.setTheme('sloth'); });
 
@@ -233,5 +235,5 @@
     place(true);
   }
 
-  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme, writer, endMark };
+  root.Editor = { load, OPTIONS, styleOf, problems, onProblems, retheme, writer, endMark };
 })(window);

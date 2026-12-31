@@ -55,7 +55,7 @@ These hold for every session prompt and every reply. The full text the sessions 
 
 | # | Rule | In practice |
 |---|---|---|
-| 1 | Correct a wrong premise first | If the question rests on a wrong idea, the first line says so; answering the wrong question causes more confusion |
+| 1 | Correct a wrong premise first | If the message rests on a wrong idea, a `Gap:` box says so first and shows the difference as a picture, a table or a real scenario; answering the wrong question causes more confusion |
 | 2 | Answer first | The first line is the answer ("None.", "Yes, because…"); questions for the user come right after it |
 | 3 | No filler, which is not the same as short | Every sentence is needed for this question. No preamble, restating or unasked extras. A long answer to a big question is fine |
 | 4 | One row per item | Like things go in a table, one row each; never merged into a total |
@@ -63,10 +63,11 @@ These hold for every session prompt and every reply. The full text the sessions 
 | 6 | The user's own words | Quote them; never reword what the user wants into a brief for another agent |
 | 7 | Numbered rows the user must answer | Labels work only inside the message that defines them; never "option 2" or "as above" across messages |
 | 8 | Never scroll sideways | What does not fit is cut off, with the full text on hover |
-| 9 | Diagram > table > bullets > prose | When a lot is going on; one fact is one sentence; pick the form by what the reader must do (see a flow, compare, follow steps) |
+| 9 | The form follows what the reader must do | See a flow: a diagram. Compare: a table or a chart. Follow steps: a numbered scenario. One fact is one sentence |
 | 10 | Surface gaps, don't fill them | A gap inside the user's direction becomes a question; topics they never raised are decided only if easily undone, and listed under Scope |
 | 11 | Start from the user's side | What they did, saw or will see, with one real example; a general picture first when they are lost |
 | 12 | "Done" only with proof | Name what ran and what it showed; say plainly what was not checked |
+| 13 | Basic first, deeper by question | The first answer makes sense with no context; each question shows what the user has understood, and the next answer starts there. Failures, risks and decisions are always in the first answer |
 
 What the evidence behind these showed:
 
@@ -88,7 +89,7 @@ For every session prompt, step file and card.
 | Help and equip, never enforce | A finding reads as help: what, why, the smallest fix |
 | One row per rule, never a merged total | Findings are grouped by rule, one row each, on the changed lines only |
 | Risky commands get a risk card | The exact command, the risk, why the task needs it and how to undo it. Approve once runs that command one time; there is no allow always |
-| Secrets are the only hard stop | Sessions never read or print a secret; commit, push and pull request each need their own card |
+| Secrets are the only hard stop | Sessions never read or print a secret; commit, push and pull request each need their own yes on a card |
 | Ask when a request has two readings | If two readings lead to different work, ask; otherwise go on and say which reading was taken |
 | Don't choose for the user | No pre-selected answers or silent defaults; offer options, 3 or 4 at a time |
 | No background loops | Nothing polls or runs on a timer; data refreshes from an event, a click or a one-off check at start |
@@ -132,6 +133,9 @@ the goal first and ends with a handoff that can start the next one; there is no 
 | Build | Readable code that does exactly what the approved plan says, with its tests | executing-plans, coding-discipline, ponytail, tdd, systematic-debugging, principles, handoff |
 | Test | Prove each case the way a user would use it, with evidence | principle-prove-it-works, handoff |
 | Review | The change matches the plan and leaves the code healthier; the user has read it | thermos, ponytail-review, blast-radius, principle-minimize-reader-load, handoff |
-| Write-up | A write-up the reader can act on in one look, in their words | technical-writing, unslop, dehallucination-check, handoff |
+| Write-up | A write-up the reader can act on in one look, in their words | dehallucination-check, handoff |
+
+Every type also has two skills: plain-read turns a long or data-rich text into what the user needs, and post writes
+anything people read outside the chat for one named reader, asked for first.
 
 Publishing is not a session: the user opens the pull request from Source control's Commit menu.

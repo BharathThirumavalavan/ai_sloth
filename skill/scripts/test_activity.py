@@ -193,6 +193,21 @@ ok("W4 a word the user deletes reaches each running session as off the list", ne
 A.mark_words_seen(T / "nodb", "chat1")
 ok("W3 a session started before the task has a word list counts every later change", R.load(T / "nodb" / A.WORDS_SEEN, {}) == {"chat1": 0})
 
+planning = A.rules.folder() / "Planning guidelines.md"
+news("chat6")
+planning.write_text(planning.read_text(encoding="utf-8") + "- P99 One more rule.\n", encoding="utf-8")
+ok("G1 a guideline the user edits is announced once to a running session, at its next prompt; a session's first prompt gets none",
+   (news("chat6"), news("chat6"), news("chat7"))
+   == ("Guideline: the user changed Planning guidelines. Read it again with mcp__notepad__guidelines before you go on; it replaces the one you had.", "", ""))
+planning.rename(planning.with_suffix(".moved"))
+ok("G2 a guideline the user removes is announced as no longer applying",
+   news("chat6") == "Guideline: Planning guidelines no longer applies to this session.")
+planning.with_suffix(".moved").rename(planning)
+shortened = json.loads(A.hook(W, "chat6", {"hook_event_name": "SessionStart", "source": "compact"}))["hookSpecificOutput"]
+ok("G3 after its chat is shortened a session is told to read its guidelines again, by name, with its working mode",
+   shortened["hookEventName"] == "SessionStart" and "Planning guidelines" in shortened["additionalContext"]
+   and "Session rules" not in shortened["additionalContext"] and "Working mode: " in shortened["additionalContext"])
+
 pid = db.add_progress(W, kind="case", title="Times are local", state="assumed", session="chat4")
 A.progress_items.keep_answer(W, pid, "Use the office zone", True)
 ok("Q1 an answer to an assumption that could not be sent reaches the session that wrote it at its next prompt, once",

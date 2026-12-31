@@ -181,11 +181,11 @@ def panel_open(raw: str) -> bool:
     return max((i for i, line in enumerate(lines) if PANEL.match(line)), default=-1) > input_box(lines)
 
 
-def left_in_box(raw: str, n: int) -> bool:
+def left_in_box(raw: str, n: int | None = None) -> bool:
     lines = [line for line in raw.splitlines() if line.strip()]
     box = input_box(lines)
     typed = "\n".join(lines[box:]) if box >= 0 else ""
-    return f"[from the user, message {n}]" in typed or "[Pasted text #" in typed
+    return (f"[from the user, message {n}]" if n else "[from the user") in typed or "[Pasted text #" in typed
 
 
 def hc_run(args):

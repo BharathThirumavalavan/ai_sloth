@@ -138,6 +138,25 @@ try:
               (json.loads(teller.recv(65536)), next(m for m in iter(next_event, None) if "said" in m)), ({"ok": True}, {"said": reply}))
     watcher.close()
 
+    stop = lambda name: hc("keys", "--stop", name, "esc")[::2]
+    shows = lambda name, text: until(lambda: text in hc("read", name)[1])
+    hc("run", "--bg", "--name", "busy", *SHELL,
+       r'read -r a; echo "esc to interrupt"; read -rsn1 k; printf "\033[2J\033[Hgot:%q" "$k"; read -rsn1 k; echo "second key"; sleep 60')
+    check("a stop key is refused while the session is idle", stop("busy"), (1, "hc: busy is not working"))
+    hc("send", "busy", "go")
+    shows("busy", "esc to interrupt")
+    check("while it works Esc goes out, and the answer comes once it no longer works", (stop("busy"), r"got:$'\E'" in hc("read", "busy")[1]), ((0, ""), True))
+    check("a second stop is refused and presses nothing", (stop("busy"), "second key" in hc("read", "busy")[1]), ((1, "hc: busy is not working"), False))
+    hc("rm", "busy")
+    hc("run", "--bg", "--name", "asks", *SHELL, 'echo "esc to interrupt"; echo "Do you want to proceed?"; echo "esc to cancel"; read -rsn1 k; echo "pressed"; sleep 60')
+    shows("asks", "esc to cancel")
+    check("a question on the screen is never answered with Esc", (stop("asks"), "pressed" in hc("read", "asks")[1]), ((1, "hc: asks is not working"), False))
+    hc("rm", "asks")
+    hc("run", "--bg", "--name", "deaf", *SHELL, 'echo "esc to interrupt"; sleep 60')
+    shows("deaf", "esc to interrupt")
+    check("a session that works on after Esc is not called stopped", stop("deaf"), (1, "hc: deaf is still working"))
+    hc("rm", "deaf")
+
     import app_paths
     import ptyctl
 

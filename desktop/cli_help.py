@@ -3,11 +3,13 @@ Each session has a type (Plan, Build, Review ...) and its own chat; you start on
 
   ai_sloth start [id | --name <text>] [folder] [--preset <name>]
                                  make the task for the folder and open the window. No folder: the one you are in.
-                                 No id: the folder's name. Examples: ai_sloth start .   ai_sloth start abc-123
+                                 Example: ai_sloth start abc-123
                                  A task already there: the window opens on it, and its stopped sessions come back.
                                  --name: always a new task with that name, any text; its id is made from it.
                                  The preset says which outside tools its sessions may use.
-  ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
+                                 No id, name or preset: the same as ai_sloth [folder]
+  ai_sloth [folder]              open the folder's start page: its files, its tasks and a message box. No task is
+                                 made until you send a message:  ai_sloth .   ai_sloth ~/work/abc-123
   ai_sloth --inspect [folder]    open the window to review it: ctrl+shift+i freezes the screen; point at a part or draw on
                                  it, and say what should change. Submit review saves one report
   ai_sloth --inspect list [--all]   your open notes, each with its place and its picture (--all: the done ones too)

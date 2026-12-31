@@ -58,7 +58,7 @@ contextBridge.exposeInMainWorld('sloth', {
     outputDelay: (ms) => ipcRenderer.send('perf:terminal', ms),
     onEnd: (fn) => ipcRenderer.on('term:end', (e, role) => fn(role)),
   },
-  tasks: Object.fromEntries(['list', 'switch', 'window', 'show', 'pick', 'new', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
-  folders: Object.fromEntries(['recent', 'forget', 'open'].map((n) => [n, (folder) => ipcRenderer.invoke(`folders:${n}`, folder)])),
+  tasks: Object.fromEntries(['list', 'switch', 'window', 'show', 'pick', 'new', 'name', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
+  folders: Object.fromEntries(['recent', 'forget', 'open', 'start'].map((n) => [n, (...a) => ipcRenderer.invoke(`folders:${n}`, ...a)])),
   address: (address) => ipcRenderer.invoke('bridge', 'address_read', { address: String(address || '') }),
 });

@@ -411,6 +411,13 @@ def user_of(cfg):
     return {k: str(found[k] or "")[:n] for k, n in USER_FIELDS.items()}
 
 
+def profile(data: dict) -> dict:
+    for k, n in USER_FIELDS.items():
+        if not isinstance(data.get(k, ""), str) or len(data.get(k, "")) > n:
+            raise Wrong(f"your {k} is text, {n} characters at most")
+    return {k: data.get(k, "").strip() for k in USER_FIELDS}
+
+
 THEME_COLOURS = ("primary", "secondary", "tertiary", "background")
 HEX_COLOUR = re.compile(r"#[0-9a-f]{6}")
 
@@ -420,7 +427,22 @@ def theme_of(cfg):
     return {k: own[k] for k in THEME_COLOURS if isinstance(own.get(k), str) and HEX_COLOUR.fullmatch(own[k])}
 
 
+def colours(data: dict) -> dict:
+    out = {k: str(v).lower() for k, v in data.items()}
+    for k, v in out.items():
+        if k not in THEME_COLOURS or not HEX_COLOUR.fullmatch(v):
+            raise Wrong(f"a colour is one of {', '.join(THEME_COLOURS)} with a value like #51d7ef, not: {k} {v}")
+    return out
+
+
 OUTSIDE = {"github": "GITHUB_TOKEN"}
+
+
+def outside_choices(data: dict) -> dict:
+    bad = [k for k, v in data.items() if k not in OUTSIDE or not isinstance(v, (bool, type(None)))]
+    if bad:
+        raise Wrong(f"an outside service is {' or '.join(OUTSIDE)}, set to true, false or null (on once its token is saved), not: {', '.join(bad)}")
+    return data
 
 
 def outside_of(cfg):
@@ -539,25 +561,15 @@ def act(action, data, g=None):
             own["session_command"] = session_command(data["session_command"])
         said = "Saved for every task."
     elif action == "user":
-        for k, n in USER_FIELDS.items():
-            if not isinstance(data.get(k, ""), str) or len(data.get(k, "")) > n:
-                raise Wrong(f"your {k} is text, {n} characters at most")
-        own["user"] = {k: data.get(k, "").strip() for k in USER_FIELDS}
+        own["user"] = profile(data)
         said = "Saved your profile."
     elif action == "theme":
-        colours = {k: str(v).lower() for k, v in data.items()}
-        for k, v in colours.items():
-            if k not in THEME_COLOURS or not HEX_COLOUR.fullmatch(v):
-                raise Wrong(f"a colour is one of {', '.join(THEME_COLOURS)} with a value like #51d7ef, not: {k} {v}")
-        own["theme"] = colours
-        if not colours:
+        own["theme"] = colours(data)
+        if not own["theme"]:
             own.pop("theme")
-        said = "Saved the colours." if colours else "The colours are the default again."
+        said = "Saved the colours." if data else "The colours are the default again."
     elif action == "outside_services":
-        bad = [k for k, v in data.items() if k not in OUTSIDE or not isinstance(v, (bool, type(None)))]
-        if bad:
-            raise Wrong(f"an outside service is {' or '.join(OUTSIDE)}, set to true, false or null (on once its token is saved), not: {', '.join(bad)}")
-        kept = {k: v["chosen"] for k, v in outside_of(own).items()} | data
+        kept = {k: v["chosen"] for k, v in outside_of(own).items()} | outside_choices(data)
         own["outside_services"] = {k: v for k, v in kept.items() if v is not None}
         said = "Saved which outside services ai_sloth may call."
     else:

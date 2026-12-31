@@ -121,6 +121,10 @@ function fakeDocument() {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     append(...kids) { this.kids.push(...kids); },
     replaceChildren(...kids) { this.kids = kids; },
+    getAttribute(k) { return this.attrs[k]; },
+    removeAttribute(k) { delete this.attrs[k]; },
+    getComputedTextLength() { return this.kids[0].replace(/[^W]/g, '').length * 13 + this.kids[0].replace(/W/g, '').length * 6; },
+    querySelectorAll(name) { return this.kids.flatMap((k) => (k.tag ? [...(k.tag === name ? [k] : []), ...k.querySelectorAll(name)] : [])); },
   });
   return { createElement: make, createElementNS: (ns, tag) => make(tag), createTextNode: (text) => text };
 }
@@ -134,6 +138,13 @@ test('flow() replaces the container\'s children with one figure and leaves its c
   assert.deepEqual(fig.kids.map((k) => [k.tag, k.className || k.attrs.class]), [['div', 'viz-title'], ['svg', 'viz-pic'], ['figcaption', 'viz-summary']]);
   assert.deepEqual([fig.tag, fig.className, fig.kids[0].kids, fig.kids[2].kids], ['figure', 'viz', ['The name comes from the job'], ['The reminder job reads the job record.']]);
   assert.deepEqual(fig.kids[1].kids.at(-1).kids.at(-1).kids, ['Email template']);
+});
+
+test('flow() never stretches a label, and fits in one that is wider than its room', () => {
+  globalThis.document = fakeDocument();
+  const fig = flow(document.createElement('div'), { ...chain, nodes: chain.nodes.map((n, i) => (i ? n : { ...n, label: 'WWWWWWWWWW' })) });
+  const fitted = fig.querySelectorAll('text').filter((t) => t.attrs.textLength);
+  assert.deepEqual(fitted.map((t) => [t.kids[0], t.attrs.textLength]), [['WWWWWWWWWW', '78']]);
 });
 
 test('flow() draws a left-to-right flow top to bottom when it is wider than its container', () => {

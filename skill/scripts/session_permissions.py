@@ -57,6 +57,7 @@ def our_hooks(task: TaskRecord, name: str) -> dict:
                     "build" if may_change_code(task, name) else "view")
     return {"PreToolUse": [{"matcher": GUARDED_TOOLS, "hooks": gate}, {"hooks": activity}],
             **{event: [{"hooks": activity}] for event in ACTIVITY_EVENTS},
+            "SessionStart": [{"matcher": "compact", "hooks": activity}],
             "PermissionRequest": [{"hooks": our_hook("cards.py", "permission", group, name, timeout=60)}]}
 
 

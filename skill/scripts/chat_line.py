@@ -13,12 +13,14 @@ HAND_OVER = 0.5
 
 
 def note_item(row: dict, msg: str, task: str | None, decorate: Callable[[str, dict], str]) -> dict:
-    title, body = R.note_heading(row, task)
+    held, text = row.get("blocks"), row.get("text", "")
+    title, body = R.note_heading({**row, "text": text[:held["from"]]} if held else row, task)
     body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())
     if "What I need from you" not in body:
         body = re.sub(r"^\s*\**What happened:\**[ \t]*\n", "", body)
     report = row.get("report")
-    return {"type": "note", "at": row["at"], "msg": msg, "from": row.get("from"), "title": title, "body": blocks(decorate(body, row.get("terms") or {})),
+    drawn = {"blocks": {"tree": held["tree"], "text": text[held["from"]:].strip()}} if held else {}
+    return {**drawn, "type": "note", "at": row["at"], "msg": msg, "from": row.get("from"), "title": title, "body": blocks(decorate(body, row.get("terms") or {})),
             "heading": R.opens_with_heading(row.get("text", "")), "mermaid": row["mermaid"] if isinstance(row.get("mermaid"), str) else None, "q": 0,
             "asked": row.get("asked"), "re": row.get("re"), "report": system.shell_path(report) if report else report, "files": row.get("files") or [], "form": row.get("form")}
 

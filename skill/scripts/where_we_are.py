@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import cards
 import db
 import park_item
 import parked
@@ -28,6 +29,19 @@ TOOLS = [
 
 def decisions(g: Path) -> list[dict]:
     return db.list_decisions(g) if (g / "ai_sloth.db").exists() else []
+
+
+def decided_in_other_tasks(g: Path) -> dict[str, list[dict]]:
+    folder = cards.work(g)
+    others = [record.parent for record in sorted(g.parent.glob("*/group.json")) if record.parent != g and cards.work(record.parent) == folder] if folder else []
+    return {other.name: found for other in others if (found := db.decisions_of_other_task(other))}
+
+
+def other_tasks_line(g: Path) -> list[str]:
+    tasks = [f"{one_line(str(TaskRecord(name).read().get('task_title') or name))} (task {name}, {len(found)})"
+             for name, found in decided_in_other_tasks(g).items()]
+    return [f"- {'; '.join(tasks)}. Read them with the list tool, module \"decision\" and task \"<its id>\", before you plan or ask about "
+            "something they may have settled."] if tasks else []
 
 
 def numbered(goal: dict | None) -> dict | None:
@@ -61,6 +75,7 @@ def for_prompt(g: Path, name: str) -> str:
     parts = [("Your goal", goal and [f"- By the end: {goal['by_end']}", *(f"- Check {c['n']}, {'done' if c['done'] else 'open'}: {c['text']}"
                                                                          for c in goal["checks"])]),
              ("Decisions", latest([f"- {one_line(d['what'])} (because {one_line(d['reason'])})" for d in decisions(g)])),
+             ("Decided in other tasks on this folder", other_tasks_line(g)),
              ("Parked, not to be done now", latest([f"- {p['text']}" for p in parked.undecided(g)]))]
     told = [f"**{title}**\n" + "\n".join(lines) for title, lines in parts if lines]
     return "\n".join(["", "## Where we are", "", "As it stood when this session started; where_we_are gives it as it is now.", "",

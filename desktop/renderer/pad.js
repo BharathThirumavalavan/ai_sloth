@@ -99,10 +99,9 @@ function levelChip(r) {
     status(said.status, said.ok ? 'ok' : 'bad');
     if (said.ok) await refreshGlobals();
   };
-  const blocks = r.level === 'block';
-  return withId(M3.filterChip({ label: blocks ? 'Blocks' : 'Warns', selected: blocks, menu: () => [
-    { label: 'Blocks', value: 'block', selected: blocks, onClick: () => pick('block') },
-    { label: 'Warns', value: 'warn', selected: !blocks, onClick: () => pick('warn') }] }), null, { 'data-level': r.id });
+  const levels = Object.entries({ block: 'Blocks', warn: 'Warns', ...(r.enforce ? { off: 'Off' } : {}) });
+  return withId(M3.filterChip({ label: Object.fromEntries(levels)[r.level] || 'Warns', selected: r.level === 'block',
+    menu: () => levels.map(([value, label]) => ({ label, value, selected: value === r.level, onClick: () => pick(value) })) }), null, { 'data-level': r.id });
 }
 const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3 ${cls}` },
   cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} truncate` }, c)));
@@ -428,7 +427,8 @@ async function pinNote(at) {
   const row = S.rows.find((r) => r.it.type === 'note' && r.it.at === at), kept = row && S.st.pad.find((e) => e.title === row.it.title);
   if (kept) return openDoc(kept.id);
   if (!row) return null;
-  const r = await api.call('pad_add', { title: row.it.title, text: row.it.body.replace(/\[([^\]]+)\]\(term:\d+\)/g, '$1') });
+  const text = [row.it.body, row.it.blocks?.text].filter(Boolean).join('\n\n');
+  const r = await api.call('pad_add', { title: row.it.title, text: text.replace(/\[([^\]]+)\]\(term:\d+\)/g, '$1') });
   say(r);
   if (!r.ok) return null;
   TD.key = '';

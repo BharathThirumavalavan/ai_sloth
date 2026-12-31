@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import json
 import math
 import re
@@ -15,7 +16,9 @@ import ids
 import lint_run
 import live_steps
 import progress_items
+import rules
 import step_files
+import work_mode
 
 HELP = """Agent activity in ai_sloth tasks: the progress board and the reminders of background agents.
 Usage: activity.py hook <group> <session> (the hook's input on stdin)
@@ -23,6 +26,7 @@ Usage: activity.py hook <group> <session> (the hook's input on stdin)
 
 SEEN = "messages-seen.json"
 WORDS_SEEN = "words-seen.json"
+GUIDELINES_SEEN = "guidelines-seen.json"
 STATES = ("working", "idle", "done", "closed")
 
 
@@ -66,6 +70,13 @@ def update(g, role, agent, working_on, progress=None, from_message=None, state="
 
 def board(g):
     return list({r.get("agent"): r for r in R.jsonl(g / "progress.jsonl")}.values())
+
+
+def interrupted(g: Path, role: str) -> None:
+    # Claude Code runs no Stop hook for a turn the user interrupts, so its steps would stay open.
+    live_steps.record(g, role, {"hook_event_name": "Stop"})
+    mine = [f"u{n}" for n, row in enumerate(R.jsonl(g / "talk-sent.jsonl"), 1) if row.get("to") == role]
+    update(g, role, role, "Stopped by you", from_message=mine[-1] if mine else None, state="idle")
 
 
 def close_agents(g, role):
@@ -302,7 +313,40 @@ def word_news(g: Path, role: str) -> str:
                      for w in dict.fromkeys(w for w, _ in changed) if w in meanings or w in gone)
 
 
+def guidelines_of(g: Path, role: str) -> dict:
+    session = (R.load(g / "group.json", {}).get("agents") or {}).get(role) or {}
+    try:
+        return {pad["name"]: rules.text_of(pad) for pad in rules.for_step(session.get("step"))}
+    except (OSError, ValueError) as e:
+        print(f"the guidelines could not be read: {e}", file=sys.stderr)
+        return {}
+
+
+def guideline_news(g: Path, role: str) -> str:
+    now = {name: hashlib.sha256(text.encode()).hexdigest() for name, text in guidelines_of(g, role).items()}
+    if not now:
+        return ""
+    with locked(g):
+        every = R.load(g / GUIDELINES_SEEN, {})
+        seen = every.get(role, now)
+        if every.get(role) != now:
+            R.save_json(g / GUIDELINES_SEEN, {**every, role: now})
+    return "\n".join([*(f"Guideline: the user changed {name}. Read it again with mcp__notepad__guidelines before you go on; it replaces the "
+                        "one you had." for name in now if seen.get(name) != now[name]),
+                      *(f"Guideline: {name} no longer applies to this session." for name in seen if name not in now)])
+
+
+def after_compaction(g: Path, role: str) -> str:
+    names = ", ".join(name for name in guidelines_of(g, role) if name != "Session rules")
+    again = (f"Before you plan, write or review code, read these guidelines in full again with mcp__notepad__guidelines: {names}. "
+             if names else "")
+    return (f"This chat was just shortened: what you read earlier is now only a summary. {again}Load a skill again before you rely on it. "
+            f"{work_mode.message_line(g)}")
+
+
 def hook(g, role, event):
+    if event.get("hook_event_name") == "SessionStart":
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": after_compaction(Path(g), role)}})
     if ids.CHAT_ROLE.fullmatch(role):
         live_steps.record(Path(g), role, event)
     if ids.CHAT_ROLE.fullmatch(role) and event.get("hook_event_name") == "UserPromptSubmit":
@@ -317,7 +361,8 @@ def hook(g, role, event):
         answer_to_chat(g, role, event.get("last_assistant_message"))
     if event.get("hook_event_name") == "UserPromptSubmit":
         handed(g, role, event.get("prompt"))
-        waiting = "\n".join(x for x in (comments.take_delivered(g, role), word_news(g, role), progress_items.answers_waiting(g, role)) if x)
+        waiting = "\n".join(x for x in (comments.take_delivered(g, role), word_news(g, role), guideline_news(Path(g), role),
+                                        progress_items.answers_waiting(g, role)) if x)
         if waiting:
             return json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": waiting}})
     due = after_tool(g, role, event) if event.get("hook_event_name") == "PostToolUse" else ""

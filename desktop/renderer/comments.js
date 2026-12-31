@@ -1,6 +1,6 @@
 'use strict';
 
-const CM = { list: [], key: '', boxes: 0, editors: new Map(), draft: {}, adding: null, host: null, open: null, focus: null, canSubmit: null, folded: new Set() };
+const CM = { list: [], key: '', boxes: 0, editors: new Map(), draft: {}, adding: null, host: null, open: null, focus: null, canSubmit: null, folded: new Set(), fixing: new Set(), fixTo: new Map(), replies: new Map() };
 const CM_SHOWN = ['open', 'replied', 'resolved_by_ai'];
 
 function watchComments(ed, where) {
@@ -51,6 +51,7 @@ async function refreshComments() {
   if (key === CM.key) return;
   CM.key = key;
   CM.list = r.comments;
+  const typing = document.activeElement;
   paintReviewComments();
   paintProblems();
   paintFindings();
@@ -58,6 +59,7 @@ async function refreshComments() {
   paintScmComments();
   paintDocComments();
   paintNoteComments();
+  if (typing?.isConnected && typing !== document.activeElement) typing.focus({ preventScroll: true });
   paintCommentList();
   S.filesTree?.comments(openUnder);
   paintScm();
@@ -174,10 +176,10 @@ const ownEditable = (c) => c.by === 'user' && 'delivered' in c;
 
 const liveChats = () => (S.team?.chats || []).filter((c) => !c.ending);
 const liveChat = (name) => (name && liveChats().some((c) => c.name === name) ? name : null);
-function goesTo(pick) {
-  const chats = liveChats();
-  return withId(M3.dropdown({ label: 'Goes to', value: liveChat(pick) || '', placeholder: chats.length ? 'Pick a session' : 'No session running', disabled: !chats.length,
-    options: chats.map((c) => [c.name, c.state === 'stopped' ? `${c.label} (stopped)` : c.label, c.icon]) }), null, { 'data-goes-to': '' });
+function goesTo(pick, { label = 'Goes to', hook = 'data-goes-to', note = () => '', onChange } = {}) {
+  const chats = liveChats(), said = (c) => [c.state === 'stopped' && 'stopped', note(c)].filter(Boolean).join(', ');
+  return withId(M3.dropdown({ label, value: liveChat(pick) || '', placeholder: chats.length ? 'Pick a session' : 'No session running', disabled: !chats.length, onChange,
+    options: chats.map((c) => [c.name, said(c) ? `${c.label} (${said(c)})` : c.label, c.icon]) }), null, { [hook]: '' });
 }
 function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Comment', head = null, to, onSave, onCancel, onInput }) {
   const box = h('textarea', { class: 'rv-in', rows: 2, placeholder, 'aria-label': placeholder });
@@ -196,7 +198,7 @@ function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Co
   });
   const cancel = onCancel && withId(M3.button({ label: 'Cancel', variant: 'text', onClick: onCancel }), null, { class: 'rv-cancel' });
   const where = picker && h('span', { class: 'mr-auto flex min-w-0 items-center gap-2 text-label-medium text-on-surface-variant' }, 'Goes to', picker);
-  return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns items-center' }, where || null, cancel || null, ok));
+  return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns items-center' }, where || null, h('span', { class: 'flex shrink-0 gap-2' }, cancel, ok)));
 }
 const quoteHead = (where, text) => h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' },
   h('span', { class: 'flex min-w-0 items-center gap-1' }, M3.icon('format_quote', { size: 16 }), h('span', { class: 'truncate font-mono', text: where })),
@@ -225,59 +227,123 @@ async function keepComment(args, to, where) {
 }
 const madeIn = (file) => String((file.startsWith('doc:') && tdDoc(file.slice(4))?.origin?.made_in) || '').replace(/^chat:/, '');
 const replyTo = (c) => liveChat(c.by !== 'user' && String(c.by).replace(/^(agent|reviewer):/, '')) || liveChat(c.delivered_to) || liveChat(madeIn(c.file));
-function replyRow(c) {
-  const to = replyTo(c);
-  const row = h('div', { class: 'cm-reply flex items-center gap-1.5 pl-8' },
-    h('span', { class: 'min-w-0 flex-1 truncate text-label-medium text-on-surface-variant' }, to ? ['Reply goes to ', h('b', { class: 'text-on-surface', text: roleName(to) })] : ''),
-    M3.button({ label: 'Reply', variant: 'text', onClick: () => {
-      const box = commentEditor({ placeholder: 'Your reply', label: 'Reply', to, onCancel: () => box.replaceWith(row), onSave: async (text, at) => {
-        if (await act(c.id, 'reply', { text, to: at })) await tellSession(at, `Read my reply on comment ${c.id}.`, `Reply sent to ${roleName(at)}.`);
-      } });
-      row.replaceWith(box);
-      box.querySelector('textarea').focus();
-    } }),
-    M3.button({ label: 'Resolve', variant: 'text', onClick: async (e) => {
-      M3.motion.burst(e.currentTarget, 'bg-success');
-      M3.motion.foldAway(e.currentTarget.closest('.cm-card'));
-      if (!(await act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve'))) { CM.key = ''; refreshComments(); }
-    } }));
-  return row;
+function replyField(open) {
+  const field = withId(M3.textField({ variant: 'compact', placeholder: 'Write a reply…' }), null, { 'data-reply': '' });
+  field.input.classList.replace('text-body-large', 'text-body-medium');
+  field.input.addEventListener('focus', open);
+  return field;
+}
+function replyBox(c) {
+  const writing = CM.replies.get(c.id);
+  // The same comment can show in two places: a box still on screen in the other one stays there.
+  if (writing && !writing.isConnected) return writing;
+  const field = replyField(() => {
+    const shut = () => { if (CM.replies.get(c.id) === slot) CM.replies.delete(c.id); box.replaceWith(field); slot.focus({ preventScroll: true }); };
+    const box = commentEditor({ placeholder: 'Write a reply…', label: 'Reply', to: replyTo(c), onCancel: shut, onSave: async (text, at) => {
+      if (!await act(c.id, 'reply', { text, to: at })) return;
+      shut();
+      await tellSession(at, `Read my reply on comment ${c.id}.`, `Reply sent to ${roleName(at)}.`);
+    } });
+    CM.replies.set(c.id, slot);
+    field.replaceWith(box);
+    box.querySelector('textarea').focus({ preventScroll: true });
+  });
+  const slot = h('div', { class: 'cm-reply outline-none', tabindex: -1 }, field);
+  return slot;
+}
+const onPage = (c) => /^(doc|note):/.test(c.file);
+const cannotFix = (c, chat) => !onPage(c) && chat.changes_code === false;
+const fixerOf = (c) => liveChat(CM.fixTo.get(c.id)) || replyTo(c) || (Layout.groupOf(S.layout, 'chat') && liveChat(S.chatWith)) || '';
+function whyNoFix(c, to) {
+  const chats = liveChats(), chat = chats.find((x) => x.name === to);
+  if (!chat || !cannotFix(c, chat)) return '';
+  return `${chat.label} can't fix this: May change code is off for it. ${chats.some((x) => !cannotFix(c, x)) ? 'Pick a session that can.' : 'Start a Build session with + in Sessions.'}`;
+}
+async function askToFix(c, to) {
+  if (CM.fixing.has(c.id) || !to || whyNoFix(c, to)) return;
+  CM.fixing.add(c.id);
+  paintFixers();
+  try {
+    await tellSession(to, `Fix comment ${c.id} at ${c.file}:${c.line}, then mark it resolved by AI.`, `Asked ${roleName(to)} to fix comment ${c.id}.`);
+  } finally {
+    CM.fixing.delete(c.id);
+    paintFixers();
+  }
+}
+const paintFixers = () => document.querySelectorAll('[data-fixer]').forEach((el) => el.sync());
+async function resolveNow(c, button) {
+  const card = button.closest('.cm-card');
+  M3.motion.burst(button, 'bg-success');
+  if (card) M3.motion.foldAway(card);
+  if (!(await act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve'))) { CM.key = ''; refreshComments(); }
+}
+function commentActions(c) {
+  const el = h('div', { class: 'flex flex-col gap-2 border-0 border-t border-solid border-outline-variant px-3 py-2', 'data-fixer': '' });
+  el.sync = () => {
+    const to = fixerOf(c), why = whyNoFix(c, to), busy = CM.fixing.has(c.id), picking = el.querySelector('[data-fix-to]')?.matches(':focus');
+    const drawn = keyed(el, [to, why, busy, liveChats().map((x) => [x.name, x.label, x.icon, x.state === 'stopped', x.changes_code])], () => [
+      h('div', { class: 'flex flex-wrap items-center gap-2' },
+        h('span', { class: 'flex flex-wrap gap-2', 'data-comment-acts': '' }, M3.button({ label: 'Fix', disabled: !to || !!why || busy, onClick: () => askToFix(c, to) }),
+          M3.button({ label: 'Resolve comment', variant: 'outlined', onClick: (e) => resolveNow(c, e.currentTarget) })),
+        h('span', { class: 'ml-auto flex min-w-0 items-center gap-2 text-label-medium text-on-surface-variant' }, h('span', { class: 'shrink-0', text: 'Fix goes to' }),
+          goesTo(to, { label: 'Fix goes to', hook: 'data-fix-to', note: (x) => cannotFix(c, x) && "can't change code", onChange: (name) => { CM.fixTo.set(c.id, name); paintFixers(); } }))),
+      why && h('div', { role: 'status', class: 'flex items-start gap-2 text-body-small text-on-surface', 'data-no-fix': '' }, M3.icon('warning', { size: 18, cls: 'shrink-0 text-warn-icon' }), h('span', { class: 'min-w-0', text: why }))]);
+    if (drawn && picking) el.querySelector('[data-fix-to]').focus({ preventScroll: true });
+  };
+  el.sync();
+  return el;
+}
+function commentMore(c, more) {
+  const items = [...(more || []), { label: 'Close without fixing', icon: 'close', onClick: () => closeComments([c]) }, ownEditable(c) && { label: 'Delete', icon: 'delete', onClick: () => deleteOwn(c) }].filter(Boolean);
+  const button = withId(M3.iconButton({ icon: 'more_horiz', label: 'More actions', onClick: () => M3.menu({ label: 'More actions', items }).open(button, { align: 'end' }) }), null, { 'aria-haspopup': 'menu' });
+  return button;
 }
 
-function commentView({ author, at, origin, badge, body, onEdit, onDelete, onFold, extra = [] }) {
+function wordsOf(body, onEdit) {
   const words = mdOf(body);
-  const card = h('div', { class: 'group relative ml-10 mr-4 flex max-w-2xl flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 font-sans' },
-    onDelete && h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' },
-      M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
-    h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
-      h('span', { class: 'min-w-0 flex-1' }, origin ? originLine(origin) : [author, at && [' · ', h('span', { class: 'whitespace-nowrap', text: MD.hm(at) })]]),
-      h('span', { class: 'flex shrink-0 items-center gap-1' }, badge, onFold && withId(M3.iconButton({ icon: 'close', label: 'Fold to its mark', size: 28, onClick: onFold }), null, { 'data-fold': '' }))),
-    words, ...extra);
-  if (onEdit) {
-    words.classList.add('cursor-text', 'rounded-small', 'hover:bg-surface-container-high');
-    Object.assign(words, { tabIndex: 0, title: 'Click to edit' });
-    const edit = (e) => {
-      if (e.target.closest('button, a, .link')) return;
-      const box = commentEditor({ text: body, label: 'Save', placeholder: 'Edit the comment', onSave: onEdit, onCancel: () => { box.replaceWith(words); words.focus(); } });
-      words.replaceWith(box);
-      box.querySelector('textarea').focus();
-    };
-    words.addEventListener('click', edit);
-    words.addEventListener('keydown', (e) => { if (e.key === 'Enter') edit(e); });
-  }
-  return card;
+  if (!onEdit) return words;
+  words.classList.add('cursor-text', 'rounded-small', 'hover:bg-surface-container-high');
+  Object.assign(words, { tabIndex: 0, title: 'Click to edit' });
+  const edit = (e) => {
+    if (e.target.closest('button, a, .link')) return;
+    const box = commentEditor({ text: body, label: 'Save', placeholder: 'Edit the comment', onSave: onEdit, onCancel: () => { box.replaceWith(words); words.focus(); } });
+    words.replaceWith(box);
+    box.querySelector('textarea').focus();
+  };
+  words.addEventListener('click', edit);
+  words.addEventListener('keydown', (e) => { if (e.key === 'Enter') edit(e); });
+  return words;
 }
+const authorRow = (author, said, ...end) => h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' },
+  M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }), h('span', { class: 'min-w-0 flex-1' }, said), ...end);
+const commentView = ({ author, badge, body, onEdit, onDelete }) => h('div', { class: 'group relative ml-10 mr-4 flex max-w-2xl flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 font-sans' },
+  h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' }, M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
+  authorRow(author, author, badge), wordsOf(body, onEdit));
 
 async function deleteOwn(c) {
   if (await act(c.id, 'delete')) status('Comment deleted.', 'ok', { action: 'Undo', ms: 10000, onAction: () => act(c.id, 'undelete') });
 }
 
+const SEVERITY_ROLES = { blocker: 'fail', major: 'warn' };
+const severityChip = (c) => M3.statusBadge({ role: SEVERITY_ROLES[c.severity] || 'neutral', label: capital(c.severity || 'minor'), icon: null, small: true });
+// Beside its line and in Review comments: only the header's left end and how a reply is written differ.
+function reviewCard(c, { head, draft, more, reply, writing = false }) {
+  const author = byName(c.by), open = CM_SHOWN.includes(c.status);
+  const said = c.origin ? originLine(c.origin) : [author, c.at && [' · ', h('span', { class: 'whitespace-nowrap', text: MD.hm(c.at) })]];
+  return h('div', { class: 'flex min-w-0 flex-col rounded-large border border-solid border-outline-variant bg-surface-container font-sans' },
+    h('div', { class: 'flex min-h-9 items-center gap-1 rounded-t-large border-0 border-b border-solid border-outline-variant bg-surface-container-high px-3 text-label-large text-on-surface' }, head, h('span', { class: 'ml-auto flex shrink-0' }, stateChip(c))),
+    h('div', { class: 'flex min-w-0 flex-col gap-2 px-3 py-2' }, authorRow(author, said, severityChip(c), open && commentMore(c, more)),
+      wordsOf(c.body, open && ownEditable(c) && ((text) => act(c.id, 'edit', { text }))), ...repliesOf(c),
+      c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${roleName(c.assignee)}` }), draft, open && reply),
+    open && !writing && commentActions(c));
+}
+
 function commentCard(c) {
-  const author = byName(c.by), own = ownEditable(c);
-  const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
-    : commentView({ author, at: c.at, origin: c.origin, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
-      onFold: () => toggleFold(c.id),
-      extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${roleName(c.assignee)}` }), c.by === 'user' && CM_SHOWN.includes(c.status) && replyRow(c)] });
+  const lines = c.end_line > c.line ? `lines ${c.line} to ${c.end_line}` : `line ${c.line}`;
+  const card = c.kind === 'info' ? M3.infoComment({ author: byName(c.by), text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
+    : withId(reviewCard(c, { reply: replyBox(c), head: [
+      withId(M3.iconButton({ icon: 'expand_more', label: 'Fold to its mark', onClick: () => toggleFold(c.id) }), null, { 'data-fold': '', 'aria-expanded': 'true', class: '-ml-2' }),
+      h('span', { class: 'min-w-0 truncate', text: `Comment on ${lines}` })] }), null, { class: 'mx-2 max-w-2xl' });
   if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c), originLine(c.origin) || '');
   return h('div', { class: 'cm-card my-1 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
 }
@@ -352,17 +418,10 @@ function findingRow(c) {
   };
   const editor = writing && commentEditor({ text: CM.draft[c.id] ?? (reply ? c.resolve_note || '' : ''), placeholder: reply ? 'Your reply (saved as a draft)' : 'How to fix it',
     label: reply ? 'Save reply' : 'Resolve', onSave: done, onCancel: () => { CM.open = null; paintFindings(); }, onInput: (v) => { CM.draft[c.id] = v; } });
-  return h('div', { class: 'flex flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 outline-primary focus:outline-2', 'data-finding': c.id, tabindex: -1 },
-    h('div', { class: 'flex items-center gap-2' }, M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}` }), h('span', { class: 'ml-auto' }, stateChip(c))),
-    mdOf(c.body),
-    c.origin ? originLine(c.origin, ` · ${capital(c.severity || 'minor')}`) : h('div', { class: 'text-body-small text-on-surface-variant', text: `${byName(c.by)} · ${capital(c.severity || 'minor')}` }),
-    ...repliesOf(c),
-    !writing && c.status === 'replied' && c.resolve_note && h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface', text: c.resolve_note }),
-    editor || (CM_SHOWN.includes(c.status) && h('div', { class: 'mt-1 flex flex-wrap gap-1.5' },
-      M3.button({ label: 'Reply', variant: 'text', onClick: () => write('reply') }),
-      CM.canSubmit ? M3.button({ label: 'Resolve with comment', variant: 'outlined', onClick: () => write('resolve_with_comment') })
-        : M3.button({ label: 'Resolve', variant: 'outlined', onClick: () => act(c.id, c.status === 'resolved_by_ai' ? 'accept' : 'resolve') }),
-      M3.button({ label: 'Close comment', variant: 'text', onClick: () => closeComments([c]) }))));
+  return withId(reviewCard(c, { head: M3.linkChip({ kind: 'path', ref: `${c.file}:${c.line}` }), writing: !!writing, reply: editor || replyField(() => write('reply')),
+    draft: !writing && c.status === 'replied' && c.resolve_note && h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface', text: c.resolve_note }),
+    more: CM.canSubmit && [{ label: 'Resolve with comment', icon: 'edit_note', onClick: () => write('resolve_with_comment') }] }),
+  null, { class: 'shrink-0 outline-primary focus:outline-2', 'data-finding': c.id, tabindex: -1 });
 }
 
 async function submitFindings(verdict) {

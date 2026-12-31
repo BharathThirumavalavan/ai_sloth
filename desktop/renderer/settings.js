@@ -130,7 +130,8 @@ const Settings = (() => {
       comment_add: 'Add a comment', comment_resolve: 'Mark a comment on a document resolved' }],
     ['Check the work', { browser: 'Test real screens in ai_sloth\'s browser', lint_run: 'Run the lint checks' }],
     ['Set up ai_sloth', { setup_list: 'See what is set up now', setup_find: 'Find what you already have on this computer', setup_import: 'Ask to bring over what it found',
-      setup_add: 'Propose one addition', setup_test: 'Test an added tool server', setup_remove: 'Ask to remove an addition' }]];
+      setup_add: 'Propose one addition', setup_test: 'Test an added tool server', setup_remove: 'Ask to remove an addition',
+      setup_read: 'Read the guidelines, lint rules, session types and settings', setup_change: 'Ask to change one of them' }]];
   const NEW_STEP = { name: '', kind: 'builder', goal: '', pushes_back_when: [], instruction: [], custom_instruction: '', skills: [], mcp_tools: [], tools: ['Read', 'Grep', 'Glob', 'Bash'],
     app_tools: ['progress', 'push_back', 'handoff_read', 'handoff_write', 'add_word', 'decision_add'], model: '', effort: 'medium', may_change_code: false, checks: [], done_when: [] };
   const NEW_ID = '\0new';

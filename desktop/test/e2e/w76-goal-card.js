@@ -62,7 +62,7 @@ module.exports = (step, T) => {
     T.fs.writeFileSync(goal, '**By the end:** Brainstorm the reminder retry\n**How we\'ll know:**\n- [ ] Five cases written\n**Not touching:** The code\n');
     await T.js(`setLayout({ ...S.layout, activity: 'notes', sideOpen: true }); TD.key = ''; await refreshTaskDocs(); return 1`);
     await T.until('a Goals section with the goal', `!!document.querySelector('[data-group="taskdocs:goal"] .fold-inner')?.textContent.includes('Goal: Brainstorm')`, 10000);
-    const listed = await T.js(`const d = TD.docs.find((x) => x.path === 'docs/goals/chat2.md'); return [d.kind, d.title, tdWho(d.by), document.querySelector('[data-group="taskdocs:goal"] .fold-name').textContent,
+    const listed = await T.js(`const d = TD.docs.find((x) => x.path === 'docs/goals/chat2.md'); return [d.kind, d.title, byName(d.by), document.querySelector('[data-group="taskdocs:goal"] .fold-name').textContent,
       document.querySelector('[data-group="taskdocs:handoff"]')?.textContent.includes('Goal') || false]`);
     assert.deepEqual(listed, ['goal', 'Goal: Brainstorm', 'Brainstorm', 'Goals', false], 'under Goals, never Handoffs, named for the session, not its inner id');
     await T.js(`openDoc(TD.docs.find((x) => x.path === 'docs/goals/chat2.md').slug); return 1`);

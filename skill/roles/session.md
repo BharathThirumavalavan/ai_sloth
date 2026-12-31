@@ -18,8 +18,8 @@
 1. ai_sloth asks the user for this session's goal on its Goal card: "By the end", "How we'll know" (checks that pass
    or fail: a test, a screen that loads, a command's output) and "Not touching". Never ask these yourself. Their
    answer reaches you as one message and is already saved as {group}/docs/goals/{session}.md; do no work before it comes.
-2. A goal file is under ten lines: `**By the end:** <one sentence>`, `**How we'll know:**` with one `- [ ] <check>`
-   per check, and `**Not touching:** <what>`. When the user brought a file or an item into this session, propose the
+2. A goal file is `**By the end:** <one sentence>` and `**How we'll know:**` with one `- [ ] <check>` per check. Add
+   `**Not touching:** <what>` only when the user named something to leave alone, or could expect you to change it. When the user brought a file or an item into this session, propose the
    goal from it: write {group}/notes/goal-{session}.md and run `{helper} goal {issue} {session} propose notes/goal-{session}.md`.
    It fills the Goal card; the user edits and sends it, and you wait for that message.
 3. When the user skips the Goal card, their message says so: write the goal from their first message to

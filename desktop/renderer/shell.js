@@ -14,13 +14,6 @@ function shellIcon(name) {
   svg.append(path);
   return svg;
 }
-function arrowKeys(e, box, rows) {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const all = [...box.querySelectorAll(rows)].filter((b) => !b.disabled), at = all.indexOf(document.activeElement);
-  e.preventDefault();
-  e.stopPropagation();
-  all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
-}
 
 const Panel = (() => {
   const tabs = new Map();
@@ -75,28 +68,23 @@ const Panel = (() => {
   return { register, unregister, show, toggle, paint, height, has: (id) => tabs.has(id), shown: () => (S.layout.panelOpen ? shownTab()?.id ?? null : null) };
 })();
 
+const oneTimeChip = () => M3.statusBadge({ role: 'info', label: 'One-time', icon: 'timer' });
+const folderName = (st) => (st.cwd || '').split('/').filter(Boolean).pop() || '';
 function paintCommandCenter() {
   const st = S.st;
   if (!st) return;
   const cwd = st.cwd || '', key = st.name;
-  $('#folder').textContent = cwd.split('/').filter(Boolean).pop() || '';
+  $('#folder').textContent = folderName(st);
   $('#issue-key').textContent = key;
   $('#issue-key').hidden = !!st.task;
-  $('#task').textContent = st.task || '';
+  $('#task').textContent = !st.draft ? st.task || '' : StartPage.on() ? '' : 'No task open';
+  $('#task').hidden = !$('#task').textContent;
   const dots = document.querySelectorAll('#command-center .cc-dot');
-  dots[0].hidden = !$('#folder').textContent;
+  dots[0].hidden = !$('#folder').textContent || StartPage.on();
   dots[1].hidden = true;
-  $('#command-center').title = [`Task: ${st.task || st.name}`, `Works in ${cwd || 'an unknown folder'}`, 'Click to switch task'].join('\n');
-}
-function toggleTaskQuick(show = $('#task-quick').hidden) {
-  $('#task-quick').hidden = !show;
-  $('#command-center').setAttribute('aria-expanded', String(show));
-  if (!show) return;
-  const cc = $('#command-center').getBoundingClientRect();
-  $('#task-quick').style.left = `${cc.left + cc.width / 2}px`;
-  const aim = () => { if (!$('#task-quick').hidden) ($('#task-quick .current') || $('#task-quick button')).focus(); };
-  aim();
-  refreshTasks().then(aim);
+  $('#one-time').hidden = !st.one_time || st.draft;
+  keyed($('#one-time'), 'chip', oneTimeChip);
+  $('#command-center').title = [st.draft ? 'No task open' : `Task: ${st.task || st.name}`, `Works in ${cwd || 'an unknown folder'}`, 'Click to switch task'].join('\n');
 }
 
 
@@ -173,7 +161,12 @@ function buildShell() {
   rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');
   $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: Shortcuts.say('Settings', 'settings'), onClick: () => Settings.open() }), 'settings-open'));
   paintUser({ name: '', email: '', about: '' });
-  api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
+  paintSettings();
+}
+async function paintSettings() {
+  const o = await api.call('settings_get');
+  if (o?.user) paintUser(o.user);
+  Settings.applyTheme(o?.theme);
 }
 
 const sideTool = (icon, label, id, onClick) => withId(M3.iconButton({ icon, label, size: 32, onClick }), id);
@@ -211,12 +204,12 @@ function paintRail(tab, shown) {
   const rail = $('#activity nav');
   for (const b of rail.querySelectorAll('[data-id]')) Object.assign(b, { hidden: !shown.includes(b.dataset.id) }).dataset.sec = b.dataset.id;
   const sec = S.layout.activity === 'settings' ? 'settings' : S.layout.sideOpen ? tab : null;
-  rail.setActive(sec === 'settings' ? null : sec);
+  rail.setActive(sec === 'settings' || StartPage.on() ? null : sec);
   if (sec) document.body.dataset.sec = $('#panel').dataset.area = sec;
   else { delete document.body.dataset.sec; delete $('#panel').dataset.area; }
 }
 async function pressRail(id) {
-  $('#activity nav').setActive(Layout.pick(S.layout, id).sideOpen ? id : null);
+  $('#activity nav').setActive(Layout.pick(S.layout, id).sideOpen && !StartPage.on() ? id : null);
   await M3.painted();
   showSideTab(id);
 }
@@ -230,8 +223,8 @@ function railBadge(part, badge) {
 const BOARD = { kind: 'board', key: 'board' };
 const Board = (() => {
   const isOpen = () => !!S.layout && !!Layout.groupOf(S.layout, BOARD.key);
-  let read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, find = '', picked = null;
-  const GROUPS = [['waiting', 'Needs you'], ['working', 'Working'], ['quiet', 'Not working']];
+  let read = { steps: [], tasks: [], archived_count: 0 }, archived = false, mine = false, oneTime = false, find = '', picked = null;
+  const GROUPS = [['waiting', 'Needs you'], ['working', 'Working'], ['quiet', 'Not working'], ['one-time', 'One-time']];
   const chatState = (c) => ({ blocked: 'waiting', working: 'working', stopped: 'stopped', unknown: 'unknown' }[c.state] || 'idle');
   function groupOf(t) {
     const states = t.chats.map(chatState);
@@ -248,7 +241,7 @@ const Board = (() => {
     const more = withId(M3.iconButton({ icon: 'more_vert', label: 'More', onClick: () => M3.menu({ label: 'More', items: moreItems() }).open(more) }), 'board-more', { 'aria-haspopup': 'menu' });
     host.replaceChildren(M3.h('div', { id: 'board', 'data-task-area': '', class: 'relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface font-sans' },
       M3.h('div', { class: 'flex shrink-0 flex-wrap items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 mr-2 text-title-large text-on-surface', text: 'Tasks' }),
-        search, withId(M3.filterChip({ label: 'Needs you only', selected: mine, size: 'medium', onChange: (on) => { mine = on; paint(); } }), 'board-mine'),
+        search, withId(M3.filterChip({ label: 'Needs you only', selected: mine, size: 'medium', onChange: (on) => { mine = on; paint(); } }), 'board-mine'), M3.h('span', { id: 'board-one-time', class: 'flex' }),
         M3.h('div', { class: 'ml-auto flex items-center gap-2' }, withId(M3.button({ label: 'New task', icon: 'add', size: 36, onClick: openNewTask }), 'board-new'), more)),
       M3.h('div', { class: '@container flex min-h-0 flex-1 flex-col px-3 pb-3' },
         M3.h('div', { 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 flex-col gap-3 @2xl:flex-row' },
@@ -261,6 +254,7 @@ const Board = (() => {
     if (!r?.ok) return;
     read = r;
     paint();
+    StartPage.paint();
   }
   const matches = (t) => !find || [t.id, t.title, ...t.chats.flatMap((c) => [c.label, c.type])].some((w) => String(w || '').toLowerCase().includes(find));
   const progressOf = (issue) => openClicked({ kind: 'issue', key: `issue:${issue}`, issue });
@@ -269,15 +263,21 @@ const Board = (() => {
     paint();
     $(`#board-${CSS.escape(issue)}`)?.focus();
   }
+  const aboutOf = (t) => [t.chats.length && plural(t.chats.length, 'chat'), t.pull_requests?.length && plural(t.pull_requests.length, 'pull request')].filter(Boolean).join(', ');
+  function oneTimeRow(t, selected, onClick) {
+    return withId(M3.taskRow({ title: t.title, about: [aboutOf(t), t.chats.at(-1)?.first].filter(Boolean).join(' · '), oneTime: true, archived: t.archived, selected,
+      daysLeft: t.deleted_at && Math.max(0, Math.ceil((t.deleted_at - Date.now()) / 86400000)), waiting: groupOf(t) === 'waiting', running: groupOf(t) === 'working', onClick }), null, { 'data-board-task': t.issue });
+  }
   function row(t, on) {
-    const about = [t.chats.length && plural(t.chats.length, 'chat'), t.pull_requests?.length && plural(t.pull_requests.length, 'pull request')].filter(Boolean).join(', ');
+    if (t.one_time) return withId(oneTimeRow(t, on, () => pick(t.issue)), `board-${t.issue}`);
+    const about = aboutOf(t);
     return withId(M3.taskRow({ title: t.title, path: t.title === t.id && t.cwd, about, at: t.at, archived: t.archived, selected: on, waiting: groupOf(t) === 'waiting', running: groupOf(t) === 'working',
       onClick: () => pick(t.issue) }), `board-${t.issue}`, { 'data-board-task': t.issue });
   }
   const heading = (text) => M3.h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text });
   function chatItem(t, c) {
     const [role, label] = SESSION_STATES[chatState(c)];
-    return { icon: c.icon, title: c.label, text: c.type, badge: M3.statusBadge({ role, label, icon: null, small: true }), id: c.name,
+    return { icon: c.icon, ...(t.one_time ? { title: c.type || c.label, text: c.first } : { title: c.label, text: c.type }), badge: M3.statusBadge({ role, label, icon: null, small: true }), id: c.name,
       onClick: () => { if (!isHere(t)) return follow(t.issue); pickChat(c.name); showChat(); } };
   }
   const pullItem = (pr) => ({ icon: 'merge', title: new URL(pr.url).pathname.split('/')[2], text: `Pull request #${pr.number}`, badge: M3.icon('open_in_new', { size: 18, cls: 'text-on-surface-variant' }), id: pr.number, onClick: () => openLink(pr.url) });
@@ -285,20 +285,28 @@ const Board = (() => {
     const part = (title, items, none) => M3.h('div', { class: 'flex flex-col gap-3' }, heading(title),
       items.length ? M3.segmentedList({ label: title, items }) : M3.h('span', { class: 'text-body-medium text-on-surface-variant', text: none }));
     const open = isHere(t) ? M3.button({ label: 'Open its progress', icon: 'timeline', variant: 'tonal', size: 36, onClick: () => progressOf(t.issue) })
-      : M3.button({ label: 'Open task', icon: 'open_in_new', size: 36, onClick: () => follow(t.issue) });
+      : M3.button({ label: t.one_time ? 'Open' : 'Open task', icon: 'open_in_new', variant: t.one_time ? 'tonal' : 'filled', size: 36, onClick: () => follow(t.issue) });
+    const chats = part(t.one_time && t.chats.length ? plural(t.chats.length, 'chat') : 'Chats', t.chats.map((c) => chatItem(t, c)), 'No chats yet.');
     return [M3.h('div', { class: 'flex flex-wrap items-start gap-3' },
-      M3.h('div', { class: 'flex min-w-48 flex-1 flex-col gap-1' }, M3.h('h2', { class: 'm-0 text-balance text-headline-small text-on-surface', text: t.title }),
-        t.cwd && M3.h('span', { class: 'break-all text-body-medium text-on-surface-variant', text: Files.shortPath(t.cwd, S.info.home) })), withId(open, 'board-open')),
-    part('Chats', t.chats.map((c) => chatItem(t, c)), 'No chats yet.'),
-    part('Pull requests', (t.pull_requests || []).map(pullItem), 'None opened yet.')];
+      M3.h('div', { class: 'flex min-w-48 flex-1 flex-col gap-1' },
+        M3.h('div', { class: 'flex flex-wrap items-center gap-3' }, M3.h('h2', { class: 'm-0 text-balance text-headline-small text-on-surface', text: t.title }), t.one_time && oneTimeChip()),
+        t.cwd && M3.h('span', { class: 'break-all text-body-medium text-on-surface-variant', text: Files.shortPath(t.cwd, S.info.home) }),
+        t.deleted_at && M3.h('span', { id: 'board-deleted', class: 'text-body-medium text-on-surface', text: `Deleted on ${new Date(t.deleted_at).toLocaleDateString([], { day: 'numeric', month: 'long' })} unless you name it` })), withId(open, 'board-open')),
+    chats,
+    (!t.one_time || t.pull_requests?.length > 0) && part('Pull requests', (t.pull_requests || []).map(pullItem), 'None opened yet.'),
+    t.one_time && M3.h('div', { class: 'flex flex-1 items-end justify-end gap-2' },
+      withId(M3.button({ label: 'Delete now', icon: 'delete', variant: 'error', size: 36, disabled: isHere(t), onClick: () => taskDo(t.issue, 'remove') }), 'board-delete', { title: isHere(t) ? 'Open another task first' : null }),
+      withId(M3.button({ label: 'Name this task…', icon: 'edit', size: 36, onClick: () => nameTask(t, t.chats.length) }), 'board-name'))].filter(Boolean);
   }
   function paint() {
     const list = $('#board-list');
     if (!list) return;
-    const shown = read.tasks.filter((t) => (archived || !t.archived) && (!mine || groupOf(t) === 'waiting') && matches(t)).sort((a, b) => b.at - a.at);
+    const once = read.tasks.filter((t) => t.one_time).length;
+    keyed($('#board-one-time'), [once, oneTime], () => once > 0 && M3.filterChip({ label: `One-time (${once})`, selected: oneTime, size: 'medium', onChange: flipOneTime }));
+    const shown = read.tasks.filter((t) => (!t.one_time || oneTime) && (archived || !t.archived) && (!mine || groupOf(t) === 'waiting') && matches(t)).sort((a, b) => b.at - a.at);
     const on = shown.find((t) => t.issue === picked) || shown.find(isHere) || shown[0];
     const group = ([key, title]) => {
-      const tasks = shown.filter((t) => groupOf(t) === key);
+      const tasks = shown.filter((t) => (t.one_time ? 'one-time' : groupOf(t)) === key);
       return tasks.length && M3.h('section', { 'aria-label': title, class: 'flex flex-col gap-1' },
         M3.h('h3', { class: 'm-0 px-4 pb-1 pt-3 text-title-small-emphasized text-on-surface-variant', text: title }), ...tasks.map((t) => row(t, t === on)));
     };
@@ -323,6 +331,14 @@ const Board = (() => {
     const g = isOpen() && Layout.groupOf(S.layout, BOARD.key);
     if (g) Tabs.close(BOARD.key, g.id);
   }
+  function flipOneTime(on) {
+    oneTime = on;
+    paint();
+  }
+  function showOneTime() {
+    flipOneTime(true);
+    toggle(true);
+  }
   function reopen() {
     if (!prefs.boardNext) return;
     delete prefs.boardNext;
@@ -332,18 +348,11 @@ const Board = (() => {
   Panes.reloads('tasks', () => refreshTasks());
   addEventListener('DOMContentLoaded', () => Tabs.register('board', { view: 'board', glyph: 'view_kanban', name: () => 'Tasks', title: () => 'Every task, its chats and its pull requests',
     icon: () => M3.icon('view_kanban', { size: 16, cls: 'text-task' }), paint: (t, { host }) => { frame(host); paint(); } }));
-  return { toggle, isOpen, load, reopen, follow, progressOf };
+  return { toggle, isOpen, load, reopen, follow, progressOf, showOneTime, tasks: () => read.tasks, aboutOf, oneTimeRow, needsYou: (t) => groupOf(t) === 'waiting' };
 })();
 
-const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
-  $('#task-new').before(Object.assign(M3.button({ label: 'Change folder…', onClick: () => Folders.menu($('#command-center')) }),
-    { id: 'task-folder', className: '', title: 'Move this task to another folder; its chats stay' }));
-  for (const [id, name] of [['task-folder', 'folder_open'], ['task-new', 'add'], ['task-board', 'view_kanban']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task' }));  $('#task-board').addEventListener('click', () => Board.toggle(true));
-  M3.onPress($('#command-center'), () => toggleTaskQuick());
-  $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });
-  $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), 'button'));
-  document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
+  $('#command-center').addEventListener('click', () => S.st && openTitleMenu());
   M3.onPress($('#activity'), (e) => { const b = e.target.closest('nav [data-id]'); if (b) pressRail(b.dataset.id); });
   $('#side-toggle').addEventListener('click', () => toggleSide());
   const had = (r) => (r.oldValue || '').split(' ').includes('current');

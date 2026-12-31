@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 HELP = """Approval cards (ai_sloth groups): the one way a session asks the user's yes, and the one way that yes becomes an action.
 
-A card names ONE exact action (start building a plan version, a commit, a push, a pull request, a risky command).
+A card names ONE exact action (start building a plan version, a commit, a push, a pull request, a risky command);
+a several-steps card joins commits, pushes and pull requests, in one or more repositories, and the user turns on the ones to do.
 The user answers it in the ai_sloth window; the action then runs only for exactly what the card showed.
 A risky-command card lets that exact command, in that folder, through the guard once; the next run needs a new card.
 
@@ -18,8 +19,8 @@ A risky-command card lets that exact command, in that folder, through the guard 
 
 Files in the group folder (never edited by a session; the hook refuses writes to them):
   cards/<id>.v<version>.json   the card as issued; a change is a new version
-  card-answers.jsonl           the user's answers, written by the window on their click
-  card-used.jsonl              approvals already acted on: each approval runs once
+  card-answers.jsonl           the user's answers, written by the window on their click; a plan's has one per change (fix or leave)
+  card-used.jsonl              approvals already acted on: each approval runs once; a several-steps card has a row per step done
   approach/extra.json          the rule waivers the user approved (rules.py reads them)
   permissions/<id>.json        a session's permission prompt, as the hook saw it
   permission-answers.jsonl     the user's Allow or Deny, written by the window; the hook's own "timeout" rows too
@@ -47,24 +48,31 @@ import yaana_link
 import disk
 import work_mode
 import guard_paths as GP
-from plan import read_plan
+import message_blocks
+from plan import plan_parts, read_plan, split_pictures
 from disk import now
 
 EXACT = {
-    "implement": (("plan_version", "areas"), ("point",)),
-    "commit": (("repo", "branch", "tree", "files", "message"), ()),
-    "push": (("repo", "remote", "commit", "branch"), ()),
+    "implement": (("plan_version", "areas"), ("point", "differs")),
+    "commit": (("repo", "branch", "tree", "files", "message"), ("parent",)),
+    "push": (("repo", "remote", "commit", "branch"), ("unpushed",)),
     "pull-request": (("repo", "base", "head", "title", "body"), ("draft",)),
     "pull-request-edit": (("repo", "number", "title", "body"), ()),
     "waiver": (("rule", "repo", "reason", "findings", "why"), ()),
     "lint-rule": (("words", "scope", "enforce"), ()),
     "secret-use": (("secrets", "programs", "command"), ()),
     "risky-command": (("command", "cwd", "risk", "why", "undo"), ()),
+    "several-steps": (("steps",), ()),
 }
-NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use", "risky-command")
+SEVERAL = "several-steps"
+JOINABLE = ("commit", "push", "pull-request", "pull-request-edit")
+BUILDS_ON = {"push": "commit", "pull-request": "push"}
+NEVER_ALWAYS = ("waiver", "lint-rule", "secret-use", "risky-command", SEVERAL)
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
-CAPS = {"title": 12, "why": 25}
-LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
+AREA = {"change", "text", "also", "blocks", "repo", "files"}
+AREA_IN_OLDER_CARDS = {"size", "how", "example", "why"}
+MOST_IN_TITLE = 12
+LISTS = ("what_will_happen", "what_else_changes", "after_approve_you_will_be_asked")
 PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "comments.jsonl", ".comments.lock")
 
 
@@ -89,6 +97,10 @@ def git(repo, *args):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def tip_of(repo, name):
+    return git(repo, "rev-parse", "--verify", "-q", name) or ""
+
+
 def github(g, repo, method, path, body=None):
     import publish
     ask, why = publish.github_access(g)
@@ -107,24 +119,96 @@ def problems(spec):
     kind = spec.get("kind")
     if kind not in EXACT:
         return p + [f'"kind" must be one of: {", ".join(EXACT)}.']
-    for key, cap in CAPS.items():
-        v = spec.get(key)
-        if not isinstance(v, str) or not v.strip():
-            p.append(f'"{key}" is missing: one plain line.')
-        elif len(v.split()) > cap:
-            p.append(f'"{key}" is {len(v.split())} words; {cap} at most.')
-    if spec.get("scope") not in ("main issue", "side work"):
-        p.append('"scope" must be "main issue" or "side work".')
-    for key, (low, high) in LISTS.items():
+    title = spec.get("title")
+    if not isinstance(title, str) or not title.strip():
+        p.append('"title" is missing: one plain line.')
+    elif len(title.split()) > MOST_IN_TITLE:
+        p.append(f'"title" is {len(title.split())} words; {MOST_IN_TITLE} at most.')
+    if not isinstance(spec.get("why", ""), str):
+        p.append('"why" is plain text, or left out.')
+    if spec.get("scope", "main issue") not in ("main issue", "side work"):
+        p.append('"scope" is "side work", or left out.')
+    for key in LISTS:
         v = spec.get(key, [])
-        if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v) or not low <= len(v) <= high:
-            p.append(f'"{key}" must be a list of {low} to {high} plain lines' + (" (say what will happen, step by step)." if low else "."))
+        if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+            p.append(f'"{key}" is a list of plain lines, or left out.')
     exact = spec.get("exact")
     if not isinstance(exact, dict):
         return p + ['"exact" is missing: what will be done, word for word.']
+    return p + (steps_shape(exact) or steps_problems(exact) if kind == SEVERAL else exact_problems(kind, exact))
+
+
+def steps_shape(exact):
+    steps = exact.get("steps")
+    if set(exact) != {"steps"} or not isinstance(steps, list) or not all(isinstance(s, dict) and set(s) == {"kind", "repositories"} for s in steps):
+        return ['"exact" for a several-steps card is {"steps": [{"kind": "commit", "repositories": [<a commit card\'s exact>, ...]}, ...]}.']
+    kinds = [s["kind"] for s in steps]
+    if not kinds or kinds != [k for k in JOINABLE if k in kinds]:
+        return [f'"exact.steps" holds each kind once, in this order: {", ".join(JOINABLE)}. Any other kind has its own card.']
+    for each in (s["repositories"] for s in steps):
+        if not isinstance(each, list) or not each or not all(isinstance(e, dict) and isinstance(e.get("repo"), str) for e in each) \
+                or len({Path(e["repo"]).resolve() for e in each}) < len(each):
+            return ['"repositories" of a step lists each repository once, each with its "repo" and the other keys a card of that kind has.']
+    return [] if len(steps_of({"kind": SEVERAL, "exact": exact})) > 1 else ["One step in one repository is a card of its own kind, not a several-steps card."]
+
+
+def steps_problems(exact):
+    p = []
+    for kind, e in steps_of({"kind": SEVERAL, "exact": exact}):
+        before, filled, bad = built_on(exact, kind, e["repo"]), e, []
+        if kind == "push" and before:
+            filled = {**e, "commit": "made by this card"}
+            bad += ['leave "commit" out: it sends the commit this card makes.'] if "commit" in e else []
+            bad += [] if e.get("branch") == before.get("branch") else ['"branch" must be the branch the commit step commits on.']
+        if kind == "pull-request" and before and (e.get("head"), "origin") != (before.get("branch"), before.get("remote")):
+            bad.append('"head" must be the branch the push step sends to origin.')
+        if kind == "pull-request" and not before and any((k, x["repo"]) == ("commit", e["repo"]) for k, x in steps_of({"kind": SEVERAL, "exact": exact})):
+            bad.append("the commit step for this repository needs a push step before the pull request.")
+        p += [f"{kind} in {e['repo']}: {x}" for x in bad + exact_problems(kind, filled)]
+    return p
+
+
+def steps_of(card, on=None):
+    if card["kind"] != SEVERAL:
+        return [(card["kind"], card["exact"])]
+    return [(s["kind"], e) for s in card["exact"]["steps"] if on is None or s["kind"] in on for e in s["repositories"]]
+
+
+def built_on(exact, kind, repo):
+    return next((e for s in exact["steps"] if s["kind"] == BUILDS_ON.get(kind) for e in s["repositories"] if e["repo"] == repo), None)
+
+
+def steps_needed(exact):
+    return {s["kind"]: BUILDS_ON[s["kind"]] for s in exact["steps"] if any(built_on(exact, s["kind"], e["repo"]) for e in s["repositories"])}
+
+
+def left_on_problem(card, on):
+    if card["kind"] != SEVERAL:
+        return None
+    if not isinstance(on, list) or not on or not all(k in [s["kind"] for s in card["exact"]["steps"]] for k in on):
+        return "Turn on at least one step, or press Reject."
+    return next((f"{kind} needs {before}, which is off." for kind, before in steps_needed(card["exact"]).items() if kind in on and before not in on), None)
+
+
+def unanswered_problem(card: dict, answers: object) -> str | None:
+    if card["kind"] != "implement":
+        return None
+    whole_list = isinstance(answers, list) and len(answers) == len(card["exact"]["areas"])
+    if not whole_list or not all(isinstance(a, dict) and a.get("answer") in ("fix", "leave") and isinstance(a.get("text", ""), str) for a in answers):
+        return "Answer every change with Fix it or Leave it."
+    return None if any(a["answer"] == "fix" for a in answers) else "Every change is left, so there is nothing to approve."
+
+
+def answers_said(card: dict, answers: list[dict]) -> list[str]:
+    words = {"fix": ("Build", "The user adds"), "leave": ("Leave out, do not build", "The user says")}
+    return [f"{words[a['answer']][0]}: {n}. {area['change']}" + (f". {words[a['answer']][1]}: {a['text']}" if a.get("text") else "")
+            for n, (area, a) in enumerate(zip(card["exact"]["areas"], answers, strict=True), 1)]
+
+
+def exact_problems(kind, exact):
     need, may = EXACT[kind]
-    p += [f'"exact" for a {kind} card needs "{k}".' for k in need if exact.get(k) in (None, "", [])]
-    p += [f'Unknown key "exact.{k}" for a {kind} card.' for k in exact if k not in need + may]
+    p = [f'"exact" for a {kind} card needs "{k}".' for k in need if exact.get(k) in (None, "", [])]
+    p +=[f'Unknown key "exact.{k}" for a {kind} card.' for k in exact if k not in need + may]
     if kind == "commit" and not (isinstance(exact.get("files"), list) and all(isinstance(f, dict) and set(f) == {"path", "add", "del"} for f in exact.get("files") or [])):
         p.append('"exact.files" is a list of {"path", "add", "del"}: every file in the commit with its added and removed lines.')
     if kind == "pull-request" and not isinstance(exact.get("draft", False), bool):
@@ -134,9 +218,15 @@ def problems(spec):
     if kind in ("pull-request", "pull-request-edit") and not all(isinstance(exact.get(k), str) for k in ("title", "body")):
         p.append('"exact.title" and "exact.body" are text: the pull request\'s title and description, exactly.')
     if kind == "implement" and not (isinstance(exact.get("areas"), list) and all(
-            isinstance(a, dict) and a.get("change") and set(a) <= {"change", "why", "also", "repo", "files"} for a in exact.get("areas") or [])):
-        p.append('"exact.areas" is a list with one entry per change: {"change": what will be different, "why": why it is needed, '
-                 '"also": what else it changes}; "repo" and "files" may say where. Only work still to do: nothing already done.')
+            isinstance(a, dict) and a.get("change") and set(a) <= AREA | AREA_IN_OLDER_CARDS for a in exact.get("areas") or [])):
+        p.append('"exact.areas" is a list with one entry per change: {"change": the issue, or what the user will get, "text": what causes it '
+                 'and how it will be fixed}; "also" (what else behaves differently) and "blocks" (a picture) only when needed. '
+                 'Only work still to do: nothing already done.')
+    elif kind == "implement":
+        p += [f'"exact.areas[{n}]": {line}' for n, a in enumerate(exact["areas"], 1) if "blocks" in a
+              for line in message_blocks.picture_problems(a["blocks"])]
+    if kind == "implement" and not isinstance(exact.get("differs", ""), str):
+        p.append('"exact.differs" is text: who decided what, what this does instead, and why.')
     if kind == "waiver" and not (all(isinstance(exact.get(k), str) for k in ("rule", "repo", "why")) and exact.get("reason") in WAIVER_REASONS
                                  and isinstance(exact.get("findings"), list) and all(waived_finding(f) for f in exact["findings"])):
         p.append('"exact" for a waiver: "rule" (its id), "repo", "reason" ("false alarm" or "no way around it"), "findings": every break of '
@@ -196,8 +286,73 @@ def folders(g):
     return [str(Path(cwd).resolve())] + [str(p.resolve()) for p in inside]
 
 
-def facts(spec, g):
-    kind, e = spec["kind"], spec["exact"]
+def facts(card, g, left, made):
+    said = []
+    for kind, e in left:
+        before = built_on(card["exact"], kind, e["repo"]) if card["kind"] == SEVERAL else None
+        done = made.get((BUILDS_ON[kind], e["repo"])) if before else None
+        try:
+            bad = list_changed(kind, e, before)
+            if not bad and (done or not before):
+                bad = (moved(kind, e, before, done["commit"]) if done else []) or exact_facts(kind, with_commit(kind, e, done), g)
+        except subprocess.TimeoutExpired:
+            bad = ["git did not answer in time."]
+        said += [f"{kind} in {e['repo']}: {x}" if card["kind"] == SEVERAL else x for x in bad]
+    return said
+
+
+def with_commit(kind, e, done):
+    return {**e, "commit": done["commit"]} if kind == "push" and done else e
+
+
+def moved(kind, e, before, commit):
+    if kind == "push":
+        if (tip_of(e["repo"], f"refs/heads/{before['branch']}"), tip_of(e["repo"], f"{commit}^")) != (commit, before["parent"]):
+            return [f"The branch {before['branch']} moved: it no longer holds exactly this card's commit on top of what the card showed."]
+        written = git(e["repo"], "log", "-1", "--format=%B", commit) or ""
+        return [] if written.split() == before["message"].split() else ["A hook of the repository changed the commit message, so it is not the one the card showed."]
+    there = (git(e["repo"], "ls-remote", "origin", f"refs/heads/{e['head']}") or "").split("\t")[0]
+    return [] if there == commit else [f"The branch {e['head']} on origin moved: it no longer ends with the commit this card pushed."]
+
+
+MOST_LISTED = 50
+
+
+def unpushed(repo: str, remote: str, commit: str) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+        return {"count": 0, "commits": []}
+    only = (commit, "--not", f"--remotes={remote}")
+    said = git(repo, "log", f"-{MOST_LISTED}", "--format=%H%x1f%B%x1e", *only) or ""
+    rows = [one.strip().partition("\x1f") for one in said.split("\x1e") if one.strip()]
+    return {"count": int(git(repo, "rev-list", "--count", *only) or 0),
+            "commits": [{"commit": sha, "message": message.strip()} for sha, _, message in rows]}
+
+
+def not_there_yet(e: dict, before: dict | None) -> dict:
+    return unpushed(e["repo"], e["remote"], before.get("parent", "") if before else e["commit"])
+
+
+def list_changed(kind: str, e: dict, before: dict | None) -> list[str]:
+    if kind != "push" or "unpushed" not in e or e["unpushed"] == not_there_yet(e, before):
+        return []
+    return [f"The commits that {e['remote']} does not have yet are not the ones the card lists any more, so the push would send something else: write a new card."]
+
+
+def with_git_facts(spec: dict) -> dict:
+    def seen(kind: str, e: dict) -> dict:
+        if kind == "commit":
+            return {**e, "parent": tip_of(e["repo"], "HEAD")}
+        if kind == "push":
+            before = spec["kind"] == SEVERAL and built_on(spec["exact"], kind, e["repo"])
+            return {**e, "unpushed": not_there_yet(e, {"parent": tip_of(e["repo"], "HEAD")} if before else None)}
+        return e
+
+    if spec["kind"] != SEVERAL:
+        return {**spec, "exact": seen(spec["kind"], spec["exact"])}
+    return {**spec, "exact": {"steps": [{**s, "repositories": [seen(s["kind"], e) for e in s["repositories"]]} for s in spec["exact"]["steps"]]}}
+
+
+def exact_facts(kind, e, g):
     if kind == "implement":
         current = plan_version(g)
         return [] if e["plan_version"] == current else [f"The plan is at version {current}; this card names version {e['plan_version']}."]
@@ -215,6 +370,7 @@ def facts(spec, g):
         named = sorted((f["path"], str(f["add"]), str(f["del"])) for f in e["files"])
         return ([] if tree == e["tree"] else ["The staged files changed since this card was written (the tree differs): stage exactly what the card lists, or write a new card."]) \
             + ([] if branch == e["branch"] else [f"The repository is on branch {branch}; the card names {e['branch']}."]) \
+            + ([] if e.get("parent") in (None, tip_of(e["repo"], "HEAD")) else ["The branch moved since this card was written: the commit would sit on something the card does not show."]) \
             + ([] if staged == named else ['"exact.files" is not what is staged: list every staged file with its added and removed lines (git diff --cached --numstat).'])
     if kind == "push":
         full = git(e["repo"], "rev-parse", "--verify", f"{e['commit']}^{{commit}}")
@@ -225,7 +381,7 @@ def facts(spec, g):
     if kind == "pull-request":
         if e["base"] == e["head"]:
             return ["A pull request goes from one branch into another: \"exact.head\" and \"exact.base\" are the same."]
-        return [] if git(e["repo"], "ls-remote", "--exit-code", "--heads", "origin", e["head"]) is not None else [f"The branch {e['head']} is not on origin: push it first (its own card), then write this card."]
+        return [] if git(e["repo"], "ls-remote", "--exit-code", "--heads", "origin", e["head"]) is not None else [f"The branch {e['head']} is not on origin: push it first, or put the push on this card as a several-steps card."]
     if kind == "pull-request-edit":
         code, out = github(g, e["repo"], "GET", f"/{e['number']}")
         state = ("merged" if out.get("merged_at") else str(out.get("state"))) if code == 200 else out.get("message") or f"GitHub said {code}"
@@ -236,25 +392,17 @@ def facts(spec, g):
 
 
 def plan_spec(g):
-    head, _, body = (g / "plan.md").read_text(encoding="utf-8").partition("\n---\n")
+    head, _, written = (g / "plan.md").read_text(encoding="utf-8").partition("\n---\n")
+    body, pictures = split_pictures(written)
+    trees = {n: json.loads(tree) for n, tree in pictures}
     version = next(int(l.split(": ", 1)[1]) for l in head.splitlines() if l.startswith("version: "))
-    line = lambda label: next((l.split(":**", 1)[1].strip() for l in body.splitlines() if l.startswith(f"**{label}:**")), "")
-    table = [[c.strip() for c in l.strip().strip("|").split("|")] for l in body.splitlines() if l.strip().startswith("|")]
-    changes = [r for r in table[1:] if not set("".join(r)) <= set("-: ")]
-    touches = {int(m[1]): m[2].strip() for m in re.finditer(r"^(\d+)\..*?Touches:\s*(.+)$", body, re.M)}
-    cap = lambda text, n: " ".join(text.split()[:n])
+    opening, changes, differs = plan_parts(body)
+    said = lambda text: "" if (text or "").strip(". ").lower() in ("", "none", "nothing", "no") else text
     many = f"{len(changes)} change{'s' if len(changes) != 1 else ''}"
-    area = lambda i, r: {"change": r[0], **({"why": r[1]} if len(r) > 1 and r[1] else {}),
-                         **({"also": r[2]} if len(r) > 2 and r[2] and r[2].strip(". ").lower() not in ("none", "nothing", "no") else {}),
-                         **({"files": [touches[i]]} if i in touches else {})}
+    areas = [{k: v for k, v in {**change, "also": said(change["also"]), "blocks": trees.get(n)}.items() if v} for n, change in enumerate(changes, 1)]
     return {"type": "approval", "kind": "implement", "title": f"Code change approval: {many} (plan version {version})",
-            "why": cap(line("What I understood"), 25) or "Nothing is built before you approve the plan",
-            "scope": "side work" if line("Main issue or side work").lower().startswith("side") else "main issue",
-            "what_will_happen": [f"The {many} in the table below {'are' if len(changes) != 1 else 'is'} made, on this machine only",
-                                 "Nothing is committed, pushed or posted: each of those asks you again"],
-            "what_else_changes": [cap(line("Side effects"), 30)] if line("Side effects") else [],
-            "after_approve_you_will_be_asked": ["Commit the changes, once they are built and tested"],
-            "exact": {"plan_version": version, "areas": [area(i, r) for i, r in enumerate(changes, 1)]}}
+            **({"why": opening} if opening else {}),
+            "exact": {"plan_version": version, **({"differs": differs} if said(differs) else {}), "areas": areas}}
 
 
 def versions(g):
@@ -273,19 +421,37 @@ def versions(g):
     return {k: sorted(v, key=lambda c: c["version"]) for k, v in sorted(out.items(), key=lambda kv: int(kv[0][1:]))}
 
 
+def steps_done(g):
+    done = {}
+    for u in rows(g / "card-used.jsonl"):
+        done.setdefault((u.get("id"), u.get("version")), {})[u.get("step"), u.get("repo")] = u
+    return done
+
+
+def all_done(card, on, made):
+    return (None, None) in made or (card["kind"] == SEVERAL and all((kind, e["repo"]) in made for kind, e in steps_of(card, on)))
+
+
 def listing(g):
     answers = {(a.get("id"), a.get("version")): a for a in rows(g / "card-answers.jsonl")}
-    used = {(u.get("id"), u.get("version")) for u in rows(g / "card-used.jsonl")}
+    done = steps_done(g)
     out = []
     for cid, vs in versions(g).items():
         for card in vs:
             key, a = (cid, card["version"]), answers.get((cid, card["version"]))
             ok = a and a.get("hash") == card.get("hash") and not (a.get("by") == "always" and card.get("kind") in NEVER_ALWAYS)
-            state = ("invalid" if card["invalid"] else "used" if ok and a["choice"] == "approve" and key in used
+            ok = ok and not (a["choice"] == "approve" and not card["invalid"] and (left_on_problem(card, a.get("steps"))
+                                                                                  or "answers" in a and unanswered_problem(card, a["answers"])))
+            on, made = a.get("steps") if ok else None, done.get(key, {})
+            state = ("invalid" if card["invalid"] else "used" if ok and a["choice"] == "approve" and all_done(card, on, made)
                      else {"approve": "approved", "change": "change", "reject": "rejected"}[a["choice"]] if ok
                      else "replaced" if card is not vs[-1] else "waiting")
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "said": a.get("text") if ok else None, "newest": card is vs[-1],
-                        "auto": bool(ok and a.get("by") == "always")})
+                        "answers": a.get("answers") if ok else None,
+                        "auto": bool(ok and a.get("by") == "always"),
+                        "commits_made": {} if card["invalid"] else {u.get("repo") or card["exact"]["repo"]: u["commit"] for (step, _), u in made.items()
+                                                                    if u.get("commit") and step in (None, "commit")},
+                        **({"needs": steps_needed(card["exact"]), "on": on, "steps_done": list(made)} if card.get("kind") == SEVERAL and not card["invalid"] else {})})
     return out
 
 
@@ -298,35 +464,45 @@ PLAN_CLOSED = ("No code changes before the user approves the Code change approva
                "group.sh plan, wait for their Approve, then run group.sh do.")
 
 
-def record_done(g, card, done):
-    append(g / "card-used.jsonl", json.dumps({"id": card["id"], "version": card["version"], "used_at": now()}))
+def record_done(g, card, done, **step):
+    append(g / "card-used.jsonl", json.dumps({"id": card["id"], "version": card["version"], "used_at": now(), **step}))
     append(g / "decisions.md", f"- {now()} [coordinator] card {card['id']} version {card['version']} ({card['kind']}) done: {done}")
 
 
 def with_local_folders(spec: object) -> object:
     exact = spec.get("exact") if isinstance(spec, dict) else None
-    return {**spec, "exact": GP.with_local_paths(exact, "repo", "cwd")[0]} if isinstance(exact, dict) else spec
+    if not isinstance(exact, dict):
+        return spec
+    local = lambda e: GP.with_local_paths(e, "repo", "cwd")[0] if isinstance(e, dict) else e
+    step = lambda s: {**s, "repositories": [local(e) for e in s["repositories"]]} if isinstance(s, dict) and isinstance(s.get("repositories"), list) else s
+    steps = exact.get("steps")
+    return {**spec, "exact": {**local(exact), **({"steps": [step(s) for s in steps]} if isinstance(steps, list) else {})}}
 
 
 def new(g, spec, replaces=None, by=None):
     import rules
     spec = with_local_folders(spec)
-    bad = problems(spec) or facts(spec, g)
+    bad = problems(spec)
+    if not bad:
+        spec = with_git_facts(spec)
+        bad = facts(spec, g, steps_of(spec), {})
     refused, warnings = ([], []) if bad else rules.plan_findings(spec)
     bad = bad or refused
     if bad:
         return {"problems": bad}
-    if SET.for_task(g)["permissions"].get(spec["kind"]) == "deny":
-        return {"problems": [f"This task's permissions deny every {spec['kind']} card (the user's settings). It cannot be asked for here: tell the user in a note."]}
+    kinds, permissions = {kind for kind, _ in steps_of(spec)}, SET.for_task(g)["permissions"]
+    if denied := sorted(k for k in kinds if permissions.get(k) == "deny"):
+        return {"problems": [f"This task's permissions deny every {denied[0]} card (the user's settings). It cannot be asked for here: tell the user in a note."]}
     all_cards = versions(g)
     if replaces:
         if replaces not in all_cards:
             return {"problems": [f"There is no card {replaces} to replace."]}
         cid, version = replaces, all_cards[replaces][-1]["version"] + 1
     else:
-        open_same = [c for c in listing(g) if c["state"] == "waiting" and c.get("kind") == spec["kind"]]
+        open_same = [c for c in listing(g) if c["state"] == "waiting" and kinds & {kind for kind, _ in steps_of(c)}]
         if open_same:
-            return {"problems": [f"Card {open_same[0]['id']} ({spec['kind']}) still waits for the user. Change it with --replaces {open_same[0]['id']}, or wait for the answer."]}
+            more = " Steps for other repositories, and the steps after it, go on that one card too, as a several-steps card." if kinds & set(JOINABLE) else ""
+            return {"problems": [f"Card {open_same[0]['id']} ({spec['kind']}) still waits for the user. Change it with --replaces {open_same[0]['id']}, or wait for the answer.{more}"]}
         cid, version = f"c{max([int(k[1:]) for k in all_cards] or [0]) + 1}", 1
     shown = {"warnings": warnings} if warnings else {}
     card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now(), **({"by": f"agent:{by}"} if by else {}), **shown}
@@ -343,10 +519,37 @@ def do(g, cid):
         return False, {"waiting": f"Card {cid} still waits for the user's answer.", "used": f"Card {cid} was already acted on: each approval runs once.",
                        "change": f"The user asked for a change to card {cid}: write the new version (--replaces {cid}).",
                        "rejected": f"The user rejected card {cid}.", "invalid": f"Card {cid} is not a valid card."}[card["state"]]
-    bad = facts(card, g)
+    made = steps_done(g).get((cid, card["version"]), {})
+    every, several = steps_of(card, card.get("on")), card["kind"] == SEVERAL
+    left = [(kind, e) for kind, e in every if (kind, e.get("repo")) not in made]
+    bad = facts(card, g, left, made)
     if bad:
-        return False, " ".join(bad) + " Nothing was done; the approval stands only for what the card shows."
-    kind, e = card["kind"], card["exact"]
+        return False, " ".join(bad) + " Nothing was done; the approval stands only for what the card shows." + (where_it_stands(every, left) if several else "")
+    if card["kind"] in ("secret-use", "risky-command"):
+        return True, f"Card {cid} is approved; the guard lets exactly its action through once."
+    said = []
+    for n, (kind, e) in enumerate(left):
+        bad = facts(card, g, [(kind, e)], made) if n else []
+        e = with_commit(kind, e, made.get(("commit", e.get("repo"))))
+        ok, done = (False, " ".join(bad)) if bad else act(g, card, kind, e)
+        if not ok:
+            return False, "\n".join([*said, done]) + (where_it_stands(every, left[n:]) if several else "")
+        commit = {"commit": git(e["repo"], "rev-parse", "HEAD")} if kind == "commit" else {}
+        step = {"step": kind, "repo": e["repo"], "commit": e.get("commit"), **commit} if several else commit
+        record_done(g, card, f"{e['repo']}: {done}" if several else done, **step)
+        made[kind, e.get("repo")] = step
+        said.append(f"{e['repo']}: {done}" if several else done)
+    return True, "\n".join(said)
+
+
+def where_it_stands(every, left):
+    named = lambda steps: ", ".join(f"{kind} in {e['repo']}" for kind, e in steps) or "none"
+    return (f"\nDone: {named([s for s in every if s not in left])}. Not done: {named(left)}. "
+            "The same do command goes on with what is not done and never repeats what is; a new version of the card lists only what is not done.")
+
+
+def act(g, card, kind, e):
+    cid = card["id"]
     if kind == "commit":
         r = subprocess.run(["git", "-C", e["repo"], "commit", "-F", "-"], input=e["message"].encode(), capture_output=True)
         if r.returncode != 0:
@@ -371,6 +574,8 @@ def do(g, cid):
         done = (f"opened the pull request {e['head']} → {e['base']}" if kind == "pull-request" else f"changed the title and description of pull request {e['number']}") + (f": {url}" if url else "")
     elif kind == "implement":
         done = f"plan version {e['plan_version']} is agreed: the code is open for it; a change it does not cover is a new plan version"
+        if card.get("answers"):
+            done += ". " + "; ".join(" ".join(line.split()) for line in answers_said(card, card["answers"]))
     elif kind == "waiver":
         extra = g / "approach" / "extra.json"
         extra.parent.mkdir(exist_ok=True)
@@ -378,14 +583,11 @@ def do(g, cid):
                                                         "reason": e["reason"], "why": e["why"], "card": cid} for f in e["findings"]], indent=1, ensure_ascii=False) + "\n")
         done = (f"the user waived rule {e['rule']} ({e['reason']}) for exactly these {len(e['findings'])} breaks in "
                 f"{', '.join(dict.fromkeys(f['path'] for f in e['findings']))}: the same texts pass the guard and the checks from now on")
-    elif kind == "lint-rule":
+    else:
         import rules
         rid = rules.add_lint_rule(e, f"card {cid} version {card['version']}, {now()}")
         where = "every repository" if e["scope"] == "global" else f"every repository that uses {e['scope']}"
         done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: edits in {where} are checked against it from now on"
-    else:
-        return True, f"Card {cid} is approved; the guard lets exactly its action through once."
-    record_done(g, card, done)
     return True, done
 
 
@@ -872,7 +1074,7 @@ ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a se
 SETUP_WHY = ("The tools, skills, hooks and rules ai_sloth's sessions get are the user's to change, so a session never writes them itself. "
              "They are added on a card in an ai_sloth setup session, or in the window under Settings, Connections.")
 CHOICES_WHY = ("The settings file and the task's own record hold the user's choices, this task's permissions among them; "
-               "a session never writes them. Tell the user in a note: they change settings in the window.")
+               "a session never writes them. Tell the user in a note: they change settings in the window, or on a card in an ai_sloth setup session.")
 READS = set("ls test [ [[ stat cat head tail grep egrep fgrep rg jq wc diff cmp cut file du realpath readlink basename dirname sha256sum md5sum nl "
             "column echo printf".split())
 MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}
@@ -985,7 +1187,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
 
 
 YAANA_WHY = ("Yaana's files and its program are the user's: what it knows reaches a session only through its own tools "
-             "(remember_about_user, save_project_fact, search_project_facts).")
+             "(such as about_user and remember_about_user).")
 
 
 def in_yaana(path: Path | str) -> bool:

@@ -53,7 +53,7 @@ ok("B4 the newest chat comes first", [(c["name"], c["state"]) for c in by["impl1
 ok("B6 an archived task is listed, marked, and counted", by["impl1"]["archived"] and not plan1["archived"] and got["archived_count"] == 1)
 ok("B7 each task says how much waits for the user, and carries its title and folder",
    plan1["waiting_for_you"] == 0 and plan1["title"] == "Title plan1" and plan1["folder"].endswith("sloth-plan1"))
-ok("B8 a task row carries no stage: chats do not say how far a task is", sorted(plan1) == ["archived", "at", "chats", "cwd", "folder", "id", "issue", "pull_requests",
+ok("B8 a task row carries no stage: chats do not say how far a task is", sorted(plan1) == ["archived", "at", "chats", "cwd", "deleted_at", "folder", "id", "issue", "one_time", "pull_requests",
                                                                                             "title", "waiting_for_you"])
 (T / "spaces" / "sloth-pub1" / "published.json").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "pull_requests": ["https://github.com/acme/app/pull/12", "not a link"]}))
 ok("B11 a published task carries its pull request's link and number, nothing else from the file; a task never published has none",

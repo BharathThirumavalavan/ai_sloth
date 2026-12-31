@@ -1,4 +1,4 @@
-.viz { --viz-bg: var(--bg); margin: 8px 0; max-width: 100%; }
+.viz { --viz-bg: var(--bg); --accent: var(--color-primary); --aqua: var(--color-primary); --amber: var(--color-warn-icon); --green: var(--color-success-icon); --red: var(--color-fail-icon); margin: 8px 0; max-width: 100%; }
 .viz-title { color: var(--text); font-weight: 600; margin-bottom: 6px; }
 .viz-summary { color: var(--body); margin-top: 6px; }
 .viz-error { color: var(--dim); }

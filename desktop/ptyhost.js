@@ -12,6 +12,8 @@ const IDLE_FOR = 500;
 // Claude Code drops what is typed before it turns pasting on; one that never does is typed to after this long.
 const INPUT_LIMIT = 15000;
 const WORKING = /(esc|ctrl\+c) to interrupt/i;
+const ASKING = /\besc to (cancel|exit)\b/i;
+const STOP_LIMIT = 5000;
 const KEYS = { enter: '\r', esc: '\x1b', tab: '\t', space: ' ', backspace: '\x7f', up: 'A', down: 'B', right: 'C', left: 'D' };
 
 // node-pty on Windows ends the program without a signal, and refuses one that is named.
@@ -58,6 +60,7 @@ class Host {
 
   settle(t, status) {
     t.status = status;
+    if (status === 'idle') t.stopped?.();
     this.changed(t.name, status);
   }
 
@@ -155,12 +158,28 @@ class Host {
     return {};
   }
 
-  async keys({ name, keys }) {
+  // Esc on an idle Claude Code opens its rewind screen, and on a question it answers no.
+  canStop(t) {
+    return !t.stopped && this.status(t) === 'working' && !ASKING.test(this.lines(t, 20).join('\n'));
+  }
+
+  async stops(t) {
+    let late;
+    const inTime = await Promise.race([new Promise((r) => { t.stopped = () => r(true); }), new Promise((r) => { late = setTimeout(r, STOP_LIMIT, false); })]);
+    clearTimeout(late);
+    t.stopped = null;
+    if (!inTime) throw new Error(`${t.name} is still working`);
+  }
+
+  async keys({ name, keys, stop }) {
     const t = this.live(name);
+    if (stop && !this.canStop(t)) throw new Error(`${name} is not working`);
+    const stopped = stop && this.stops(t);
     for (const k of keys || []) {
       t.proc.write(keyBytes(k, t.term.modes.applicationCursorKeysMode));
       await new Promise((r) => setTimeout(r, 30));
     }
+    await stopped;
     return {};
   }
 

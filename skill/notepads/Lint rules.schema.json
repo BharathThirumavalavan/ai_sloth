@@ -17,8 +17,8 @@
           "scope": {"enum": ["global", "react", "vue", "next", "django", "fastapi"], "default": "global",
                     "description": "global: every repository where the language's linter is installed; a framework: only repositories whose dependencies name it"},
           "approved": {"type": "string", "description": "The lint-rule card that approved it, and when"},
-          "level": {"enum": ["block", "warn"], "default": "warn",
-                    "description": "warn: a break is reported and the edit goes through; block: the edit is refused until the user approves a waiver"},
+          "level": {"enum": ["block", "warn", "off"], "default": "warn",
+                    "description": "warn: a break is reported and the edit goes through; block: the edit is refused until the user approves a waiver; off: not checked"},
           "enforce": {
             "type": "object",
             "minProperties": 1,

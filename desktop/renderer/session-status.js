@@ -7,7 +7,11 @@ const SessionStatus = (() => {
   function asksOf(name) {
     const mine = isBy(name), card = waitingCards().find((x) => mine(x.by)), perm = waitingPerms().find((p) => p.role === name);
     const asked = DOCK.asks.find((x) => mine(x.by)), written = Object.entries(S.st?.asks || {}).find(([, q]) => q.from === name);
-    return { card, perm, question: asked ? `ask:${asked.id}` : written && `question:${written[0]}` };
+    return { card, perm, question: asked ? `ask:${asked.id}` : written && `question:${written[0]}`, title: card?.title || perm?.what || asked?.title || written?.[1].question };
+  }
+  function waitsFor(name) {
+    const title = asksOf(name).title || (ASKED.role === name && ASKED.prompt?.question);
+    return title ? `Waiting for your answer: ${title}` : sessionRow(name)?.state === 'waiting' ? 'Waiting for your answer' : '';
   }
   const lastSaid = (name) => S.st?.items.findLast((it) => it.type === 'note' && chatOf(it) === name);
 
@@ -49,5 +53,5 @@ const SessionStatus = (() => {
     if (was && was !== status) M3.motion.pop(el);
     return el;
   }
-  return { of, groupOf, unread, mark };
+  return { of, groupOf, unread, mark, waitsFor };
 })();

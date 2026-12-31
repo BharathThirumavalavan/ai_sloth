@@ -40,9 +40,11 @@ elif cmd in ("send", "keys"):
     with open(D / "calls.jsonl", "a") as fh:
         fh.write(json.dumps(args) + "\n")
     if cmd == "keys":
-        (D / f"{args[1]}.screen").write_text("● Bash(npm install date-fns)\n  ⎿  added 1 package\n✻ Working… (esc to interrupt)\n")
-        states = json.loads((D / "states.json").read_text())
-        states[args[1].rsplit("-", 1)[1]] = "working"
+        states, role = json.loads((D / "states.json").read_text()), args[1].rsplit("-", 1)[1]
+        stopped = args[2:] == ["esc"] and states.get(role) == "working"
+        (D / f"{args[1]}.screen").write_text(f"● Bash(npm install date-fns)\n  ⎿  {'Interrupted' if stopped else 'added 1 package'}\n"
+                                             f"{'' if stopped else '✻ Working… (esc to interrupt)'}\n")
+        states[role] = "idle" if stopped else "working"
         (D / "states.json").write_text(json.dumps(states))
 elif cmd == "attach" and (D / "attach.txt").exists():
     sys.stdout.write((D / "attach.txt").read_text())

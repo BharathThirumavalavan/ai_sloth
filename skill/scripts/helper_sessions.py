@@ -1,16 +1,15 @@
 import itertools
-import sqlite3
 import sys
 import uuid
 from pathlib import Path
 
-import activity
 import disk
+import one_time
 import steps
 import system
 import user_skills
 from claude_models import is_model
-from launch_session import check_signed_in, check_trusted, launch, preset_parts
+from launch_session import check_signed_in, check_trusted, close_background_work, launch, preset_parts
 from session_names import free_name, pick_name
 from session_prompt import build_prompt
 from session_terminal import end_terminal, remove_terminal, tell_terminal
@@ -56,11 +55,7 @@ def forget_session(task: TaskRecord, name: str, keep: bool) -> None:
             record.get(part, {}).pop(name, None)
 
     task.change(edit)
-    # A killed session sends no SessionEnd, so its background agents are closed here.
-    try:
-        activity.close_agents(task.folder, name)
-    except (OSError, ValueError, sqlite3.Error) as e:
-        print(f"the background agents of {name} could not be closed: {e}", file=sys.stderr)
+    close_background_work(task, name)
     end_terminal(f"{task.issue}-{name}")
 
 
@@ -140,6 +135,7 @@ def start_new(task: TaskRecord, model: str, rest: list[str]) -> int:
     except SystemExit:
         forget_session(task, name, keep=False)
         raise
+    one_time.session_started(task)
     print(name)
     return 0
 
@@ -154,7 +150,7 @@ def ask(task: TaskRecord, name: str, rest: list[str]) -> int:
 
 
 def ask_handoff(task: TaskRecord, name: str, _rest: list[str]) -> int:
-    tell_session(task, name, "[from the user] Hand off now: write your handoff file with handoff_write, every heading, "
+    tell_session(task, name, "[from the user] Hand off now: write your handoff file with handoff_write, "
                  "my own words quoted under Your words. Then carry on with what you were doing.")
     print(f"asked {called(task, name)} to write its handoff")
     return 0
@@ -190,7 +186,7 @@ def end(task: TaskRecord, name: str, rest: list[str]) -> int:
         return 0
     command = f"{system.shell_path(skill_folder())}/scripts/group.sh helper {task.issue} end {name}"
     if tell_terminal("send", f"{task.issue}-{name}", "[from the user] I am ending this chat. Write your handoff file "
-                     f"with handoff_write now, every heading. Then run: {command}"):
+                     f"with handoff_write now. Then run: {command}"):
         task.change(lambda record: record["agents"][name].update(ending=True))
         print(f"asked {who} to write its handoff; it ends itself after")
     else:

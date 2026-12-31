@@ -28,10 +28,8 @@ LONGEST_RUN = 300
 passed, failed, skipped = [], [], []
 N1 = ("**Job links in reminder emails: tested**\n**What happened:**\n- The fix is tested: 4 of 4 cases pass.\n"
       "**Nothing needed**")
-PLAN = ("**What I understood:** Reminder emails should name the booked technician.\n"
-        "**Main issue or side work:** Main issue.\n**Side effects:** Text reminders change too.\n"
-        "**Rules:** Local edits only after your yes.\n| What changes | Why | Side effect |\n|---|---|---|\n"
-        "| The shared reminder code | It picks the wrong technician | Texts change |\n")
+PLAN = ("## Reminder emails name the wrong technician\nThe name is saved when the job is booked. I will look it up when the email is sent.\n"
+        "Also: Text reminders change too.\n\nDiffers from what was agreed: None\n")
 
 TERMINAL = """import json, os, sys
 from pathlib import Path

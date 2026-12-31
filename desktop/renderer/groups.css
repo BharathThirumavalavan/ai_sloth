@@ -86,6 +86,3 @@ button.crumb:hover { color: var(--text); background: var(--tint); }
 .panel-view { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; }
 #panel-body:empty::before { content: 'Nothing to show here yet.'; display: block; padding: 10px 14px; color: var(--faint); font-size: var(--fs-small); }
 
-
-#task-quick { position: fixed; z-index: 30; top: calc(var(--title-h) + 2px); transform: translateX(-50%); width: min(480px, 92vw); max-height: 70vh; }
-#grp-tasks:empty::before { content: 'No other task is open in this app.'; padding: 8px 12px; color: var(--color-on-surface-variant); font-size: var(--fs-small); }

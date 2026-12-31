@@ -22,7 +22,8 @@ flowchart LR
 
 The command `desktop/ai_sloth` resolves the task ID and working folder. It checks the preset with
 `skill/scripts/settings.py`, calls `skill/scripts/group.sh team` to write the task's `group.json`, then opens
-`desktop/main.js` on that task's folder. No session starts with the task. A preset only adds connections: the MCP
+`desktop/main.js` on that task's folder. With a folder only, `main.js` opens the folder's start page instead
+(`desktop/start_pages.js`). No session starts with the task. A preset only adds connections: the MCP
 servers the task's sessions may use.
 
 ## Linux, macOS and Windows
@@ -84,9 +85,9 @@ The chat has @ mentions that insert addresses such as `doc:<slug>#L12`, `file:<p
 address forms are listed in `skill/schema/address.json`; the window shows each one as a link to that exact spot.
 
 Question answers and approval cards are different actions. A question answer goes back with its question number. An
-approval card names one exact action; the bridge records the answer with a hash of the card's content in
-`card-answers.jsonl`, and `group.sh do` runs the approved action once. Only card buttons approve: a typed "yes"
-approves nothing, and the plan card is the one way to approve a plan.
+approval card names one exact action, or commit, push and pull request steps the user can turn off one by one; the
+bridge records the answer with a hash of the card's content in `card-answers.jsonl`, and `group.sh do` runs each
+approved action once. Only card buttons approve: a typed "yes" approves nothing, and the plan card is the one way to approve a plan.
 
 A command the guard counts as risky (a git command that moves a branch or makes a commit outside the card flow, a
 change on GitHub, a write outside the task's folders, a global install) is not refused: the session raises a

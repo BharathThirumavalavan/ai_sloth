@@ -19,7 +19,7 @@
     "Save it with `add_doc` (kind report) and point the user at it by address.",
     "End with `handoff_write`."
   ],
-  "skills": ["technical-writing", "unslop", "dehallucination-check", "handoff"],
+  "skills": ["dehallucination-check", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Bash"],
   "app_tools": ["browser","push_back", "progress", "add_word", "decision_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "read", "list", "handoff_read", "handoff_write"],

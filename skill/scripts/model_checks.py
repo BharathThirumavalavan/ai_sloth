@@ -47,8 +47,8 @@ NOTE_RULES = (
     'Answer with JSON only, no prose: {"unknown_terms": [], "stands_alone": true, "missing": "what context is '
     'missing, or empty"}')
 # A plan's prompt asks for no JSON, so the model seldom holds a plan back; the note's rules would change that.
-PLAN_FORM = ("The text is a plan the user must agree to, in a fixed form: four labelled lines (What I understood, Main "
-             "issue or side work, Side effects, Rules), a table of changes, and a detail line per row.")
+PLAN_FORM = ("The text is a plan the user must agree to: a '## ' title for each change, which says the issue or what the user will get, "
+             "and under it what causes the issue and how it will be fixed. A last line says how it differs from what was agreed.")
 
 
 def compact(value: object) -> str:

@@ -213,12 +213,35 @@ check("an answer naming other content than the card on screen is refused", (brid
 check("Change needs the user's words", bridge.card_answer("sloth-t", S, "c1", 1, one["hash"], "change")["status"], "Say what to change, then press Change again.")
 two = bridge.C.new(S, {**SPEC, "title": "Build plan version 1: smaller"}, "c1")
 check("an answer to a version that was replaced is refused", (bridge.card_answer("sloth-t", S, "c1", 1, one["hash"], "approve")["ok"], (S / "card-answers.jsonl").exists()), (False, False))
-got = bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "approve")
+FIX, LEAVE = {"answer": "fix", "text": ""}, {"answer": "leave", "text": ""}
+WRONG = (None, [], [FIX, FIX], [{"answer": "maybe"}], ["fix"], [{}])
+check("a plan is not approved while a change has no answer", ({bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "approve", answers=a)["status"] for a in WRONG},
+      (S / "card-answers.jsonl").exists()), ({"Not recorded: Answer every change with Fix it or Leave it."}, False))
+got = bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "approve", answers=[FIX])
 check("Approve on the newest version is recorded and is the plan's yes; a card no session made tells no one, the coordinator included",
       (got, calls(), [(r["version"], r["text"]) for r in bridge.R.jsonl(S / "plan-approvals.jsonl")]),
       ({"ok": True, "told": False, "kind": "implement", "status": "Approved: Build plan version 1: smaller. Your answer is recorded, but the session that made the card "
         "could not be told right now; it sees it when it lists the cards."}, [], [(1, "approved card c1 version 2")]))
 check("a card is answered once", (bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "reject")["ok"], len(bridge.R.jsonl(S / "card-answers.jsonl"))), (False, 1))
+TWO_STEPS = D / "two-steps"
+TWO_STEPS.mkdir()
+(TWO_STEPS / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
+step_repo = D / "two-steps-repo"
+step_git = lambda *a: subprocess.run(["git", "-C", str(step_repo), *a], check=True, capture_output=True, text=True).stdout.strip()
+subprocess.run(["git", "init", "-q", "-b", "main", str(step_repo)], check=True)
+step_git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start")
+(step_repo / "a.txt").write_text("one\n")
+step_git("add", "a.txt")
+two_steps = bridge.C.new(TWO_STEPS, {**SPEC, "kind": "several-steps", "exact": {"steps": [
+    {"kind": "commit", "repositories": [{"repo": str(step_repo), "branch": "main", "tree": step_git("write-tree"), "message": "First", "files": [{"path": "a.txt", "add": 1, "del": 0}]}]},
+    {"kind": "push", "repositories": [{"repo": str(step_repo), "remote": "origin", "branch": "main"}]}]}})
+answer_steps = lambda *on: bridge.card_answer("two-steps", TWO_STEPS, "c1", 1, two_steps["hash"], "approve", steps=list(on))["status"]
+check("a card of several steps needs a step left on, and a push needs its commit",
+      (answer_steps(), answer_steps("push"), (TWO_STEPS / "card-answers.jsonl").exists()),
+      ("Not recorded: Turn on at least one step, or press Reject.", "Not recorded: push needs commit, which is off.", False))
+answer_steps("commit")
+check("the answer records which steps the user left on, and the window is told", (bridge.R.jsonl(TWO_STEPS / "card-answers.jsonl")[0]["steps"],
+      [(c["state"], c["on"], c["needs"], c["steps_done"]) for c in bridge.state("two-steps", TWO_STEPS)["cards"]]), (["commit"], [("approved", ["commit"], {"push": "commit"}, [])]))
 (S / "cards" / "c1.v2.json").write_text((S / "cards" / "c1.v2.json").read_text().replace('"a.js"', '"everything.js"'))
 check("a card whose action was changed in its file after it was issued shows as invalid: the approval does not carry over", [(c["version"], c["state"]) for c in bridge.state("sloth-t", S)["cards"]], [(1, "replaced"), (2, "invalid")])
 (S / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)},
@@ -228,11 +251,37 @@ check("a card whose action was changed in its file after it was issued shows as 
 answered, made = [], {}
 for by in ("chat1", "chat9"):
     made[by] = c = bridge.C.new(S, {**SPEC, "title": f"Build plan version 1: from {by}"}, by=by)
-    answered.append(bridge.card_answer("sloth-t", S, c["id"], 1, c["hash"], "approve")["ok"])
+    answered.append(bridge.card_answer("sloth-t", S, c["id"], 1, c["hash"], "approve", answers=[FIX])["ok"])
 mine, gone = made["chat1"], made["chat9"]
 check("a card's answer goes to the session that made it; a card from a session that has ended is recorded and sent nowhere",
       (answered, calls()),
       ([True, True], [["send", "sloth-t-chat1", f"[from the user, card {mine['id']} version 1 (implement)] Approve"]]))
+(D / "calls.jsonl").unlink(missing_ok=True)
+
+
+def three_changes(plan):
+    (S / "plan.md").write_text(f"version: {plan}\nwritten: 2026-11-18T10:00:00Z\n---\n**What I understood:** x\n")
+    return bridge.C.new(S, {**SPEC, "exact": {"plan_version": plan, "areas": [{"change": "The slip"}, {"change": "The bell"}, {"change": "The help text"}]}}, by="chat1")
+
+
+SOME, NONE = [{"answer": "fix", "text": "in French\nas well "}, FIX, {"answer": "leave", "text": "I like it"}], [LEAVE, LEAVE, {"answer": "leave", "text": "later"}]
+answer_all = lambda c, a: bridge.card_answer("sloth-t", S, c["id"], 1, c["hash"], "approve", answers=a)["status"].split(":")[0]
+some = three_changes(2)
+did = [answer_all(some, SOME)]
+none = three_changes(3)
+did.append(answer_all(none, NONE))
+states = {c["id"]: (c["state"], c.get("answers")) for c in bridge.state("sloth-t", S)["cards"]}
+check("each change has its own answer, and the session is told which to build, which to leave out and what was typed", (did[0], calls()[0][2], states[some["id"]]),
+      ("Approved", f"[from the user, card {some['id']} version 1 (implement)] Approve\nBuild: 1. The slip. The user adds: in French\nas well\nBuild: 2. The bell\n"
+       "Leave out, do not build: 3. The help text. The user says: I like it", ("approved", [{"answer": "fix", "text": "in French\nas well"}, FIX, SOME[2]])))
+check("every change left is a no: nothing opens", (did[1], calls()[1][2].split("\n")[0].endswith("] Reject"), states[none["id"]][0],
+      [r["version"] for r in bridge.R.jsonl(S / "plan-approvals.jsonl")]), ("Rejected", True, "rejected", [1, 1, 1, 2]))
+check("the plan's yes says what was left and typed", bridge.R.jsonl(S / "plan-approvals.jsonl")[-1]["text"],
+      f"approved card {some['id']} version 1: Build: 1. The slip. The user adds: in French as well; Build: 2. The bell; Leave out, do not build: 3. The help text. The user says: I like it")
+old = three_changes(4)
+bridge.R.record(S, "card-answers.jsonl", {"id": old["id"], "version": 1, "hash": old["hash"], "kind": "implement", "choice": "approve", "text": "", "at": bridge.R.now(), "by": "window"})
+check("a plan approved before each change had its answer stays approved", [(c["state"], c["answers"]) for c in bridge.state("sloth-t", S)["cards"] if c["id"] == old["id"]], [("approved", None)])
+(S / "plan.md").write_text("version: 1\nwritten: 2026-11-18T10:00:00Z\n---\n**What I understood:** x\n")
 (S / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(D)}, "agents": {"chat1": {"role": "helper", "helper": True}}}))
 
 bridge.R.SET.CONFIG = D / "config.json"
@@ -438,7 +487,7 @@ mine = {t["id"]: (t["cwd"], t["title"], t["state"]) for t in bridge.tasks("sloth
 check("tasks: each ai_sloth task with its folder and state; one whose sessions are gone is stopped; other groups are left out",
       (mine.get("one"), mine.get("two"), "old" in mine), (("/work/sloth-one", "First", "running"), ("/work/sloth-two", None, "stopped"), False))
 check("tasks: a task row carries no step of a chain", sorted(next(t for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] == "one")),
-      ["cwd", "folder", "id", "issue", "state", "title", "waiting"])
+      ["at", "cwd", "folder", "id", "issue", "one_time", "state", "title", "waiting"])
 (D / "states.json").write_text(json.dumps({"chat1": "blocked", "chat2": "working"}))
 check("tasks: a session at a question of its own makes the task ask", {t["id"]: t["state"] for t in bridge.tasks("sloth-t", S)["tasks"]}.get("one"), "asks")
 (D / "sloth-one" / "group.json").write_text(json.dumps({"front": "ai_sloth", "terminals": ["terminal"]}))
@@ -703,7 +752,13 @@ check("diff: a rename in a commit given its old name compares the old file",
 check("diff: a commit against its first parent; a first commit against nothing",
       [sides(bridge.diff("g", SG, bridge.slashed(SR), "keep.txt", commit=WORK)), sides(bridge.diff("g", SG, bridge.slashed(SR), "mod.txt", "A", commit=ROOT_C))],
       [("k\n", "k\nmore\n", 1, 0, False), ("", "one\n", 1, 0, False)])
-check("diff: a binary file gives no text on either side", sides(bridge.diff("g", SG, bridge.slashed(SR), "bin.dat", "A", commit=ROOT_C)), ("", "", 0, 0, True))
+TREE = subprocess.run(["git", "-C", str(SR), "rev-parse", f"{WORK}^{{tree}}"], check=True, capture_output=True, text=True).stdout.strip()
+check("diff: a commit card's tree against its parent, or against nothing for a first commit, never the working folder",
+      [sides(bridge.diff("g", SG, bridge.slashed(SR), "keep.txt", commit=TREE, parent=on)) for on in (ROOT_C, "")], [("k\n", "k\nmore\n", 1, 0, False), ("", "k\nmore\n", 2, 0, False)])
+check("diff: a tree or a parent that is not there, or is another kind, is refused",
+      [bridge.diff("g", SG, bridge.slashed(SR), "keep.txt", commit=tree, parent=on) for tree, on in ((ROOT_C, ""), ("a" * 40, ""), (TREE, "b" * 40), (TREE, "--all"))],
+      [{"error": "not a commit of this repository"}] * 4)
+check("diff: a binary file gives no text on either side",sides(bridge.diff("g", SG, bridge.slashed(SR), "bin.dat", "A", commit=ROOT_C)), ("", "", 0, 0, True))
 check("diff: the old fields are all still there", sorted(bridge.diff("g", SG, bridge.slashed(SR), "mod.txt")),
       ["add", "after", "before", "binary", "left", "one", "rem", "right"])
 check("diff: what is not a part, a commit, or a file the page shows is refused",
@@ -1484,6 +1539,44 @@ PL.mkdir()
 (PL / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
 check("publish_run: nothing ticked does nothing", (lambda r: (r["status"], HTTP))(bridge.call("g", PL, "publish_run", {"choices": {}})), ("Nothing was ticked.", []))
 
+ST = D / "sloth-stop"
+ST.mkdir()
+(ST / "group.json").write_text(json.dumps({"front": "ai_sloth", "agents": {"chat1": {"role": "helper", "helper": True, "label": "Fix"}}}))
+stamp = bridge.R.now()
+(ST / "talk-sent.jsonl").write_text(json.dumps({"at": stamp, "text": "go", "to": "chat1"}) + "\n" + json.dumps({"at": stamp, "text": "other", "to": "chat2"}) + "\n")
+(ST / "steps.jsonl").write_text(json.dumps({"role": "chat1", "at": stamp, "turn": "start"}) + "\n"
+                                + json.dumps({"role": "chat1", "at": stamp, "id": "t1", "kind": "command", "what": "Ran the tests", "detail": "", "state": "running"}) + "\n")
+
+
+def stop_in(state: str | None, on_screen: str = "", role: str = "chat1") -> tuple[dict, list]:
+    (D / "states.json").write_text(json.dumps({"chat1": state} if state else {}))
+    (D / "sloth-stop-chat1.screen").write_text(on_screen)
+    (D / "calls.jsonl").unlink(missing_ok=True)
+    return bridge.call("sloth-stop", ST, "interrupt", {"role": role}), calls()
+
+
+refused = lambda why: ({"ok": False, "status": f"Not stopped: Fix {why}."}, [])
+check("Stop presses nothing while the session is idle, asks a question, is not running, or is no session of this task",
+      [stop_in("idle"), stop_in("blocked"), stop_in("working", NUMBERED), stop_in(None), stop_in("working", role="chat9")],
+      [refused("is not working now"), *[refused("is waiting for your answer")] * 2, refused("is not running"),
+       ({"ok": False, "error": "this task has no session of that name."}, [])])
+steps_of = lambda: next(i["live"] for i in bridge.state("sloth-stop", ST)["items"] if i["type"] == "steps")
+before = steps_of()
+check("while it works, Stop presses Esc once in that session's terminal", stop_in("working"), ({"ok": True, "status": "Stopped."}, [["keys", "sloth-stop-chat1", "esc"]]))
+items = bridge.state("sloth-stop", ST)["items"]
+check("then its steps are closed, the chat says it was stopped by the user, and its message no longer waits for an answer",
+      (before, steps_of(), [(i["text"], i["from"], i["reply_to"]) for i in items if i["type"] == "status"], [i.get("unanswered", False) for i in items if i["type"] == "you"]),
+      (True, False, [("Stopped by you", "chat1", "u1")], [False, True]))
+(D / "fail").touch()
+check("when the key does not go out, nothing is called stopped", (stop_in("working"), len(bridge.R.jsonl(ST / "progress.jsonl"))), (refused("is still working"), 1))
+(D / "fail").unlink()
+with mock.patch.object(bridge.R, "HC", bridge.R.HC_OWN), mock.patch.object(bridge.R, "team_snapshot", return_value=(True, {"chat1": ("working", [])})), \
+        mock.patch.object(bridge.R, "hc_run", return_value=(0, f"● Hi\n{RULE}\n❯ [from the user, message 1] go\n{RULE}\n")), \
+        mock.patch.object(bridge.ST, "tell_terminal", return_value=True) as told:
+    bridge.interrupt("sloth-stop", ST, "chat1")
+check("our own terminal host checks the state itself, and a message put back in the input box is cleared so the next one does not join it",
+      [c.args for c in told.call_args_list], [("keys", "--stop", "sloth-stop-chat1", "esc"), ("keys", "sloth-stop-chat1", "ctrl+c")])
+
 QA = D / "sloth-qa"
 QA.mkdir()
 QA_GROUP = {"front": "ai_sloth", "agents": {}}
@@ -1585,7 +1678,7 @@ YES_PUSH = {**message("yes"), "exact": {"repo": str(YW / "app"), "remote": "orig
                                         "commit": subprocess.run(["git", "-C", str(YW / "app"), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()}}
 YS.mkdir()
 (YS / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(YW)}, "agents": {"chat1": {"role": "helper", "helper": True, "step": "implement"}}}))
-(YS / "plan.md").write_bytes(b"version: 1\n---\n**What I understood:** fix the reminder\n| What changes | Why | Side effect |\n|---|---|---|\n| The reminder goes out once | asked | none |\n")
+(YS / "plan.md").write_bytes(b"version: 1\n---\n## The reminder goes out twice\nI will send it once.\n\nDiffers from what was agreed: None\n")
 bridge.C.new(YS, bridge.C.plan_spec(YS), by="chat1")
 push_card = bridge.C.new(YS, YES_PUSH, by="chat1")
 (YS / "permissions").mkdir()
@@ -1674,9 +1767,10 @@ bridge.DB.add_decision(SB, what="Read the current technician", reason="The saved
 bridge.DB.add_decision(SB, what="Keep the layout", reason="Out of scope", by="user")
 (SB / "inbox.jsonl").write_text(json.dumps({"at": "2026-12-16T09:00:00Z", "from": "chat1", "kind": "note", "text": "## Found the cause\nThe saved copy goes stale."}) + "\n"
                                 + json.dumps({"at": "2026-12-16T09:01:00Z", "from": "chat2", "kind": "handoff", "file": "x", "doc": "handoffs-chat2"}) + "\n")
+(SB / "progress.jsonl").write_text(json.dumps({"at": "2026-12-16T09:02:00Z", "agent": "chat1", "parent": None, "working_on": "Approve", "state": "working"}) + "\n")
 board = {s["name"]: {k: s[k] for k in ("label", "step", "goal", "now", "handoff", "decisions", "parked")} for s in bridge.call("sloth-sb", SB, "sessions", {})["sessions"]}
-check("the Sessions board reads each session's goal, its checks with each tick's proof, what it is not touching, its last message when it sent no "
-      "progress line, its ready handoff, and how many decisions it made and parked items wait",
+check("the Sessions board reads each session's goal, its checks with each tick's proof, what it is not touching, its last message and "
+      "never the user's Approve, its ready handoff, and how many decisions it made and parked items wait",
       board, {"chat1": {"label": "Plan", "step": "plan", "now": "Found the cause", "handoff": None, "decisions": 1, "parked": 1,
                         "goal": {"by_end": "the reminder names the right technician", "not_touching": "the layout",
                                  "checks": [{"text": "the test passes", "done": True, "proof": "npm test, 12 passed"},
@@ -1910,6 +2004,7 @@ check("a picked mode holds for the project's own folder, not for another clone o
 for step, may in (("normal", False), ("implement", True)):
     (SHOP / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": str(D / "shop-work")}, "agents": {"chat1": {"helper": True, "step": step}}}))
     check(f"the window can say whether the open session may change code: {step}", bridge.call("sloth-shop", SHOP, "mode_get", {"role": "chat1"})["session_changes_code"], may)
+    check(f"and the session list says it too: {step}", bridge.team("sloth-shop", SHOP)["chats"][0]["changes_code"], may)
 said = bridge.call("sloth-shop", SHOP, "mode_set", {"mode": "wild"})
 check("a mode that does not exist is refused in words and changes nothing", (said["ok"], said["status"].startswith("Not changed: "), said["mode"]["mode"]), (False, True, "free"))
 (SHOP / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "shop-work")}, "agents": {"chat1": {"helper": True}}}))

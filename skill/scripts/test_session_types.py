@@ -91,7 +91,7 @@ ok("Q1 a typed session is told to ask together what it would ask together, on on
 (G / "notes" / "goal-chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**Not touching:** the email layout\n")
 r = gs("goal", "chat1", "notes/goal-chat1.md")
 ok("G2 a goal without checks is refused, saying what it needs, and nothing is saved",
-   r.returncode != 0 and "**How we'll know:**" in r.stderr and "- [ ] <check>" in r.stderr and not (G / "docs" / "goals" / "chat1.md").exists())
+   r.returncode != 0 and "- [ ] <check>" in r.stderr and not (G / "docs" / "goals" / "chat1.md").exists())
 (G / "notes" / "goal-chat1.md").write_text("# Goal\n**By the end:** the reminder names the right technician\n**How we'll know:**\n"
                                           "- [ ] the reminder test passes\n- [ ] the email shows Dana\n**Not touching:** the email layout\n")
 r = gs("goal", "chat1", "propose", "notes/goal-chat1.md")
@@ -143,7 +143,7 @@ ok("P6 a session started for a parked item keeps it as its goal text, and its fi
 
 ok("T7 a session whose type changes no code is refused, and told where the change goes", cards.code_refusal(G, CODE, "view") == cards.VIEW_ONLY)
 ok("T8 a Build session's code is closed until its Code change approval is approved", cards.code_refusal(G, CODE, "build") == cards.PLAN_CLOSED)
-(G / "plan.md").write_text("version: 1\n---\n**What I understood:** fix it\n| What changes | Why | Side effect |\n|---|---|---|\n| One fix | asked | none |\n")
+(G / "plan.md").write_text("version: 1\n---\n## The reminder goes out twice\nI will send it once.\n\nDiffers from what was agreed: None\n")
 c = cards.new(G, cards.plan_spec(G), by="chat2")
 card = json.loads((G / "cards" / f"{c['id']}.v{c['version']}.json").read_text())
 with open(G / "card-answers.jsonl", "a") as f:

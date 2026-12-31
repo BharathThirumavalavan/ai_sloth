@@ -83,7 +83,7 @@ module.exports = (step, T) => {
     await T.sleep(400);
     await T.js(`window.w123 = []; const look = () => {
         if (!$('#card').hidden) window.w123.push('card');
-        if (rolesAtPrompt().length || document.querySelector('#grp-tasks .current .s-waiting')) window.w123.push('waiting');
+        if (rolesAtPrompt().length) window.w123.push('waiting');
         if (!${STEPS}.querySelector('details').open) window.w123.push('folded');
         if (!$('#working-text').textContent) window.w123.push('no working line'); };
       window.w123seen = new MutationObserver(look); window.w123seen.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); return 1`);
@@ -139,6 +139,21 @@ module.exports = (step, T) => {
     await T.js('toBottom(); return 1');
   });
 
+  step('W123 scrolled up, the chat stays there when the task\'s newest message is from another session', async () => {
+    add('inbox.jsonl', { at: ago(0), from: 'another-session', kind: 'info', text: 'Said in another chat' });
+    await T.until('a hidden last message', `$('#items').lastElementChild.classList.contains('chat-other')`, 15000);
+    await T.js(`window.w123goal = [...$('#goal-card').children]; $('#goal-card').replaceChildren(); toBottom(); return 1`);
+    await T.sleep(400);
+    await T.js(`$('#chat').scrollTop -= 500; return 1`);
+    await T.sleep(400);
+    const top = await T.js(`return Math.round($('#chat').scrollTop)`);
+    assert.deepEqual(await T.js(`return [S.stick, $('#new-hint').hidden]`), [false, false], 'not at the bottom, and Latest is offered');
+    await T.js(`$('#items').style.paddingBottom = '40px'; return 1`);
+    await T.sleep(400);
+    near(await T.js(`return Math.round($('#chat').scrollTop)`), top, 'a row that grows does not pull the chat down');
+    await T.js(`$('#items').style.paddingBottom = ''; $('#goal-card').replaceChildren(...window.w123goal); toBottom(); return 1`);
+  });
+
   step('W123 code in a reply has its own Copy and Ask in chat, on the block; Copy takes the whole code and nothing else', async () => {
     const code = `const a = 1;\nconst long = '${'x'.repeat(200)}';`, BOX = `${NOTE(-1)}.querySelector('[data-code-box]')`;
     await say(`Here is the code\n\n\`\`\`js\n${code}\n\`\`\`\n\nAnd one line:\n\n\`\`\`\nnpm test\n\`\`\``, 'Here is the code');
@@ -146,7 +161,7 @@ module.exports = (step, T) => {
     await T.sleep(400);
     assert.deepEqual(await T.js(`const b = ${BOX}.getBoundingClientRect(), chat = $('#chat'); return [[...${BOX}.querySelectorAll('button')].map((x) => x.getAttribute('aria-label')),
       [...${NOTE(-1)}.querySelectorAll('[data-code-box]')].every((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('button')].every((x) => { const q = x.getBoundingClientRect(); return q.top >= r.top && q.right <= r.right && q.bottom <= r.bottom; }); }),
-      chat.scrollWidth <= chat.clientWidth]`), [['Copy code', 'Ask in chat'], true, true], 'inside the block, on screen, and the chat does not scroll sideways');
+      chat.scrollWidth <= chat.clientWidth]`), [['Ask in chat', 'Copy code'], true, true], 'inside the block, on screen, and the chat does not scroll sideways');
     await T.shot('w123-code');
     const copied = [];
     T.wc.ipc.handle('copy', (_e, text) => { copied.push(text); });
@@ -158,17 +173,14 @@ module.exports = (step, T) => {
     await T.js('REPLY.clear(); return 1');
   });
 
-  step('W123 the ai_sloth button opens a menu: a new task here or in its own window, or a folder', async () => {
+  step('W123 the ai_sloth button opens a menu: a new task, a new window, or a folder', async () => {
     await T.js(`$('#brand button').click(); return 1`);
     await T.until('the menu', `!!document.querySelector('[role=menu]')`);
-    assert.deepEqual((await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((r) => r.textContent)`)).slice(0, 3).map((t, i) => t.includes(['New task…', 'New task in new window…', 'Open folder…'][i])), [true, true, true]);
+    assert.deepEqual((await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((r) => r.textContent)`)).slice(0, 3).map((t, i) => t.includes(['New task…', 'New window', 'Open folder…'][i])), [true, true, true]);
     assert.equal(await T.js(`const m = document.querySelector('[role=menu]').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight`), true, 'all on screen');
     await T.shot('w123-app-menu');
-    await T.js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')][1].click(); return 1`);
-    await T.until('the form for its own window', `$('#task-start')?.textContent.includes('Start in a new window')`);
-    await T.shot('w123-new-window-form');
-    await T.js(`$('#new-task-cancel').click(); return 1`);
-    await T.until('the form closed', `!Layout.groupOf(S.layout, 'newtask')`);
+    T.key('Escape');
+    await T.until('closed', `!document.querySelector('[role=menu]')`);
   });
 
   step('W123 a task opens in a second window and this one stays; a second time that window comes to the front', async () => {

@@ -25,7 +25,7 @@ module.exports = (step, T) => {
     const card = `[...document.querySelectorAll('.egroup.focus [data-doc-comments="${slug}"] [data-line]')].find((c) => c.textContent.includes(${JSON.stringify(words)}))`;
     await T.until('the comment beside the page', `!!${card}`, 10000);
     const buttons = await T.js(`return [...${card}.querySelectorAll('button')].map((b) => b.textContent.trim())`);
-    assert.ok(buttons.includes('Reply') && buttons.includes('Resolve'), buttons.join());
+    assert.ok(buttons.includes('Fix') && buttons.includes('Resolve comment'), buttons.join());
     assert.ok((await onScreen(`.egroup.focus [data-doc-comments="${slug}"] button`)).every(Boolean), 'its buttons sit on screen');
     return card;
   };
@@ -139,7 +139,7 @@ module.exports = (step, T) => {
     const id = await T.js(`return CM.list.find((c) => c.file === 'doc:retry-notes' && c.delivered_to === '${T.SESSION}').id`);
     for (let i = 0; i < 50 && fx.rows('talk-sent.jsonl').length <= sentBefore; i++) await T.sleep(200);
     assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `Read my comment ${id} on line 7 of the doc "Retry notes".`);
-    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve').click(); return 1`);
+    await T.js(`[...${card}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve comment').click(); return 1`);
     await T.until('resolved: gone from beside the page', `!document.querySelector('.egroup.focus [data-doc-comments="retry-notes"]')`, 10000);
   });
 

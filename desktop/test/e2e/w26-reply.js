@@ -86,7 +86,10 @@ module.exports = (step, T) => {
       return [m.fontWeight, n.fontWeight, [...document.fonts].some((f) => f.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && f.weight === '500' && f.status === 'loaded'), getComputedStyle(document.querySelector('#chat .item.note .head .title')).fontWeight]`),
     ['500', '500', true, '700'], 'the chat box and an agent\'s note in Plus Jakarta Sans 500 (its own file loaded, not faked), its title 700');
     assert.equal(await T.js(`const probe = document.createElement('span'); probe.style.color = 'var(--color-on-surface)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(document.querySelector('#msg')).color === c`), true, 'the chat box\'s words in on-surface, full contrast');
-    const calls = fx.calls().length;
+    const calls = fx.calls().length, states = path.join(fx.hcDir, 'states.json');
+    fs.writeFileSync(states, JSON.stringify({ ...JSON.parse(fs.readFileSync(states)), [T.SESSION]: 'idle' }));
+    await T.js('return refreshTeam()');
+    await T.until('the session is idle, so the button is Send', `openChat().state === 'idle'`);
     for (const v of ['', '   ']) {
       await set(v);
       assert.equal(await T.js(`return document.querySelector('#send').disabled`), true, `Send off for ${JSON.stringify(v)}`);

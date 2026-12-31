@@ -65,11 +65,11 @@ module.exports = (step, T) => {
   step('W81 Resolve folds the comment card away with a green burst, then the list drops it', async () => {
     const slug = ADD('Resolve me', '# Resolve me\n\nThe third try waits five minutes.\n');
     await openDocTab(slug);
-    await T.js(`const r = await api.call('comment_add', { file: 'doc:${slug}', line: 3, body: '> The third try waits five minutes.\\n\\nSay why five', kind: 'review', side: 'new', hold: true }); CM.key = ''; await refreshComments(); return r.ok`);
+    await T.js(`showPageComments('doc:x', true); const r = await api.call('comment_add', { file: 'doc:${slug}', line: 3, body: '> The third try waits five minutes.\\n\\nSay why five', kind: 'review', side: 'new', hold: true }); CM.key = ''; await refreshComments(); return r.ok`);
     const side = `document.querySelector('.egroup.focus [data-doc-comments="${slug}"]')`;
     await T.until('the card beside the doc', `!!${side}`, 10000);
     await T.shot('fun2-2-before');
-    const resolve = `[...${side}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve')`;
+    const resolve = `[...${side}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Resolve comment')`;
     await watch(resolve);
     await T.js(`${resolve}.click(); return 1`);
     await T.sleep(180);

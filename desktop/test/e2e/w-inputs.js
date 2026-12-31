@@ -167,20 +167,19 @@ module.exports = (step, T) => {
     await T.js(`document.getElementById('e2e-dock').remove()`);
   });
 
-  step('w-inputs right click on a review comment presses its own Reply, Resolve and Close buttons, and Copy copies it', async () => {
+  step('w-inputs right click on a review comment presses its own Fix and Resolve comment buttons, and Copy copies it', async () => {
     await T.js(`const row = findingRow({ id: 'e2e-c', file: 'src/a.js', line: 3, body: 'The saved name goes stale.', status: 'open', severity: 'minor', by: 'reviewer' });
       row.id = 'e2e-finding'; Object.assign(row.style, { position: 'fixed', left: '200px', top: '200px', width: '500px', zIndex: 50 }); document.body.append(row);
       window.__pressed = []; row.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { __pressed.push(b.textContent); e.stopImmediatePropagation(); } }, true)`);
     await rightClick('#e2e-finding .md, #e2e-finding p');
     const got = await items();
-    assert.deepEqual(got.slice(0, 3), ['Reply', await T.js(`return CM.canSubmit ? 'Resolve with comment' : 'Resolve'`), 'Close comment']);
-    assert.equal(got.at(-1), 'Copy');
+    assert.deepEqual(got, ['Fix', 'Resolve comment', 'Copy']);
     await T.shot('w-inputs-comment-menu');
-    for (const label of got.slice(0, 3)) {
+    for (const label of got.slice(0, 2)) {
       await rightClick('#e2e-finding .md, #e2e-finding p');
       await pick(label);
     }
-    assert.deepEqual(await T.js(`return __pressed`), got.slice(0, 3), 'each item pressed its button');
+    assert.deepEqual(await T.js(`return __pressed`), got.slice(0, 2), 'each item pressed its button');
     await clipboard.writeText('-');
     await rightClick('#e2e-finding .md, #e2e-finding p');
     await pick('Copy');

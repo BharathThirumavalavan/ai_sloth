@@ -21,7 +21,7 @@
   function eventFace(event) {
     const [glyph, , , tint] = EVENTS[event.kind];
     return [h('span', { class: `isl-icon flex shrink-0 ${tint}` }, movingIcon({ icon: event.icon || glyph, size: 36, still: !['started', 'began'].includes(event.kind) })),
-      h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'isl-kind text-label-small text-on-surface-variant', text: eventWords(event) }), h('span', { class: 'isl-said max-w-80 truncate text-label-large-emphasized', text: event.text })),
+      h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'isl-kind text-label-small text-on-surface-variant', text: eventWords(event) }), h('span', { class: 'isl-said max-w-80 line-clamp-2 text-label-large-emphasized', text: event.text })),
       h('span', { class: 'ml-2 flex h-8 shrink-0 items-center rounded-full bg-surface-container-highest px-4 text-label-medium-emphasized', text: 'View' })];
   }
 
@@ -38,13 +38,13 @@
     const spin = h('span', { class: 'isl-spin flex shrink-0' }, loadingIndicator({ size: 24, label: 'Working' }));
     const wait = h('span', { class: 'isl-wait flex shrink-0 text-primary', hidden: true }, movingIcon({ icon: 'hourglass_top', size: 28 }));
     const idle = h('span', { class: 'isl-idle size-2 shrink-0 rounded-full', 'aria-hidden': 'true' });
-    const word = h('span', { class: 'isl-word max-w-60 truncate text-label-large-emphasized' });
+    const word = h('span', { class: 'isl-word max-w-80 truncate text-label-large-emphasized' });
     const since = h('span', { class: 'isl-since shrink-0 text-label-medium text-on-surface-variant', hidden: true });
     const more = h('span', { class: 'isl-more flex h-6 shrink-0 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium', hidden: true });
     const set = (s) => {
       word.textContent = s.word;
-      word.classList.toggle('max-w-60', !s.more);
-      word.classList.toggle('max-w-40', !!s.more);
+      word.classList.toggle('max-w-80', !s.more);
+      word.classList.toggle('max-w-60', !!s.more);
       spin.hidden = !s.working;
       wait.hidden = !s.waiting;
       idle.hidden = !!(s.working || s.waiting);
@@ -61,7 +61,7 @@
   function liveIsland({ onClick } = {}) {
     let waiting = [], round = 0, showing = false, said = '';
     const face = smallFace();
-    const button = h('button', { type: 'button', 'aria-controls': 'progress-pane', onclick: onClick });
+    const button = h('button', { type: 'button', 'aria-controls': 'progress-pane', onclick: () => onClick?.(button.dataset.kind) });
     const dot = h('span', { class: 'pointer-events-none absolute right-0.5 top-0.5 flex', 'data-badge': 'progress' });
     const live = h('span', { class: 'sr-only', 'aria-live': 'polite' });
     const el = h('div', { class: 'isl-dock absolute right-4 top-2 z-6 flex max-w-full', 'data-island': '' }, button, dot, live);

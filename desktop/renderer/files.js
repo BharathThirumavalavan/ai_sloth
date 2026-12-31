@@ -319,17 +319,19 @@
       comments: (fn) => { commentsOf = fn; list.querySelectorAll('.ft-row[data-path]').forEach(said); } };
   }
 
-  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'em', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote', 'sup']);
+  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'em', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure', 'blockquote', 'sup']);
   const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
-  function dom(node, each) {
+  function dom(node, each, code) {
     if (typeof node === 'string') return document.createTextNode(node);
-    const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each));
+    const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each, code));
+    if (tag === 'pre') return root.M3.codeBlock({ text: kids[0], language: attrs.lang, onCopy: root.copyText, ...code });
+    if (tag === 'cite') return root.M3.citation({ sources: attrs.sources.map((source) => ({ ...source, more: source.more.map((kid) => dom(kid, each)) })) });
     if (tag === 'a') return link(inner, attrs.href);
     if (tag === 'fn') return h('span', { class: 'link', role: 'link', tabindex: 0, 'data-fn': attrs.to, 'aria-label': attrs.label || `Footnote ${kids[0]}` }, inner);
     if (tag === 'checkbox') return root.M3.taskMark({ done: attrs.checked });
     if (tag === 'fold') return root.M3.foldSection({ title: inner[0], body: inner.slice(1) });
     if (tag === 'status') return root.M3.statusBadge({ role: attrs.role, label: kids[0], small: true });
-    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'], 'data-fn-id': attrs['data-fn-id'] }, inner);
+    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'], 'data-fn-id': attrs['data-fn-id'] }, inner);
     if (each) each(el, attrs);
     return el;
   }
@@ -483,16 +485,14 @@
 
   const previews = (file) => !file.binary && /\.md$/i.test(file.name) && !!root.MD && !!file.text;
 
-  function view(container, file, { code, onPreview, mode = 'rendered' } = {}) {
+  function view(container, file, { code, mode = 'rendered' } = {}) {
     const body = h('div', { class: 'fv-body' });
     const quiet = (text) => body.replaceChildren(h('div', { class: 'fv-quiet' }, text));
     let find = null;
     if (file.binary) quiet('This is a binary file, so it cannot be shown.');
     else if (previews(file) && mode !== 'raw') {
       find = finder(body);
-      const md = h('div', { class: 'fv-md md' }, root.MD.markdown(file.text).map((node) => dom(node)));
-      body.replaceChildren(md);
-      if (onPreview) onPreview(md);
+      body.replaceChildren(h('div', { class: 'fv-md md' }, root.MD.markdown(file.text).map((node) => dom(node))));
     } else {
       body.classList.toggle('fv-code', !!code);
       if (code) code(body); else if (file.text) body.replaceChildren(raw(file.text)); else quiet('This file is empty.');

@@ -9,7 +9,7 @@ A session hands off by leaving one file for the session the user gives it to. Th
 
 ## Writing (when the user asks for a handoff)
 1. Gather from the task, not from memory: `list` progress, decisions, comments, words and learnings for this session; the files this session changed (the app records them).
-2. Fill every section of `schema/handoff.json` `file_sections`, in order. A section with nothing in it says None.
+2. Header, Not verified and Next are always there. Add any other section only when the next session needs what it holds, and say each thing in one section only: a change listed under State is not told again under Changes.
    - Header: task, session type, date; for each repository its branch and last commit (run `git rev-parse --abbrev-ref HEAD` and `git rev-parse --short HEAD` in it).
    - Agreed: what you and the user agreed in this session, in the user's words.
    - Your words: the user's exact words, quoted. Never shortened, never paraphrased.
@@ -17,7 +17,7 @@ A session hands off by leaving one file for the session the user gives it to. Th
    - Decisions: each with its reason; where the user chose against your advice, "You chose X over my advice Y, because Z".
    - Changes: each as `file:<repo>/<path>#L<n>` and what it does.
    - Learnings, Words we use, Linked: addresses, not copies.
-   - Not verified: everything claimed but not proved; every check that failed or did not run. Be honest: this is what the user relies on.
+   - Not verified: everything claimed but not proved; every check that failed or did not run; None when nothing is. Be honest: this is what the user relies on.
    - How to check: commands or clicks that prove State.
    - Next: what the next session does first.
 3. No length limit. Write what the next session needs to continue without asking the user again; leave out what it can read from an address.

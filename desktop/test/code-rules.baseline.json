@@ -39,7 +39,7 @@
     "font-outside-theme": 1
   },
   "index.html": {
-    "hand-made-control": 15
+    "hand-made-control": 13
   },
   "layout.js": {
     "calls-itself": 2
@@ -80,7 +80,7 @@
   },
   "tasks.js": {
     "calls-itself": 1,
-    "hand-made-control": 2
+    "hand-made-control": 1
   },
   "term.css": {
     "comments": 1,

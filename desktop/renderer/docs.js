@@ -18,7 +18,7 @@ const TABS = {
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path), badge: (t) => t.path && saidCount(t.path) },
   doc: { view: 'file', name: (t) => base(t.href), title: (t) => t.href, icon: (t) => Files.iconFor(base(t.href)), paint: (t, at) => paintFileTab(t, at),
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.href, rel: (t) => inFolder(t.href) || t.href, crumbs: (t) => t.href.split('/').filter(Boolean).slice(-3).map((text) => ({ text })) },
-  diff: { view: 'diff', page: '#view-diff', name: (t) => base(t.path), note: (t) => (t.commit ? t.commit.slice(0, 7) : STAGES[t.stage || 'changes']),
+  diff: { view: 'diff', page: '#view-diff', name: (t) => base(t.path), note: (t) => ('parent' in t ? 'on the card' : t.commit ? t.commit.slice(0, 7) : STAGES[t.stage || 'changes']),
     title: (t) => `${base(t.repo)}/${t.path}`, icon: (t) => Files.iconFor(base(t.path)), paint: (t) => paintDiffTab(t),
     path: (t) => `${t.repo}/${t.path}`, rel: (t) => diffRel(t) || `${base(t.repo)}/${t.path}`,
     crumbs: (t) => (diffRel(t) ? crumbsOf(diffRel(t)) : [base(t.repo), ...t.path.split('/')].map((text) => ({ text }))), reveal: (t) => diffRel(t) && revealInFiles(diffRel(t)) },
@@ -270,6 +270,7 @@ function paintGroups() {
   for (const key of [...D.open.keys()]) if (!Layout.groupOf(l, key)) drop(key);
   paintTabs();
   theFilePage();
+  StartPage.paint();
 }
 const NO_TABS_KEYS = ['chat', 'commands', 'quickOpen', 'search', 'terminal'];
 const noTabs = () => h('section', { class: 'view view-none items-center justify-center gap-2 font-sans text-body-medium text-on-surface-variant', 'aria-label': 'No tab is open' },
@@ -287,7 +288,10 @@ function showPage(g, tab, owner) {
     if (page.parentElement !== g.body) g.body.append(page);
     host = page;
   } else if (T) host = g.views[T.view] || (g.views[T.view] = g.body.appendChild(h('section', { class: `view view-${T.view}` })));
-  else {
+  else if (StartPage.on()) {
+    host = $('#page-start');
+    if (host.parentElement !== g.body) g.body.append(host);
+  } else {
     host = g.none || (g.none = g.body.appendChild(noTabs()));
     paintNoSession();
   }
@@ -295,7 +299,7 @@ function showPage(g, tab, owner) {
   if (g.shownKey !== undefined && g.shownKey !== tab?.key) M3.motion.fadeIn(host);
   if (g.shownKey !== tab?.key) g.pageFind?.close();
   g.shownKey = tab?.key;
-  if (host === g.none || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
+  if (!tab || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
   host._tab = tab.key;
   host._group = g.id;
   Promise.resolve(T.paint(tab, { group: g.id, host })).then(() => g.pageFind?.run());
@@ -554,7 +558,7 @@ async function paintFileTab(tab, { group }) {
   return filePage(g, () => {
     if (r.error) return g.fileBody.replaceChildren(h('div', { class: 'empty', text: r.error }));
     g.doc = r.binary ? null : r;
-    g.find = Files.view(g.fileBody, r, { code: r.binary ? null : (body) => mountCode(g, body, tab, rt), onPreview: colourPreview, mode: rt.mode });
+    g.find = Files.view(g.fileBody, r, { code: r.binary ? null : (body) => mountCode(g, body, tab, rt), mode: rt.mode });
     const head = tabKind(tab).head?.(tab);
     if (head) g.fileBody.querySelector('.fv').prepend(head);
     rt.foots = rt.foots || {};
@@ -692,10 +696,6 @@ async function openLink(href, how = {}) {
   if (!await api.open(href)) status(`${href} can't be opened: it is not a file in this task's folder`, 'bad');
 }
 
-function colourPreview(md) {
-  for (const pre of md.querySelectorAll('pre[data-lang]')) Editor.colourBlock(pre, pre.dataset.lang).catch(() => {});
-}
-
 function paintNoteTab(tab) {
   if (tab.id) S.padId = tab.id;
   paintPadView();
@@ -707,9 +707,9 @@ function paintSettingsTab(tab) {
   if (!$('#view-settings').firstChild) Settings.open(tab.page);
 }
 
-function showDiff({ repo, path, letter, stage = null, commit = null, from = null }, how = FROM_SIDE) {
-  const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
-    ...(stage && { stage }), ...(commit && { commit }), ...(from && { old: from }), ...(letter === 'U' && { untracked: true }) };
+function showDiff({ repo, path, letter, stage = null, commit = null, parent = null, from = null }, how = FROM_SIDE) {
+  const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}${parent ? `^${parent}` : ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
+    ...(stage && { stage }), ...(commit && { commit }), ...(parent !== null && { parent }), ...(from && { old: from }), ...(letter === 'U' && { untracked: true }) };
   drop(tab.key);
   return openClicked(tab, how);
 }
@@ -791,7 +791,7 @@ async function paintDiffTab(tab) {
   paintDiffHead();
   if (!rt) {
     D.open.set(tab.key, rt = {});
-    const r = await M3.loadingOver($('#diff-body'), api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null, old: tab.old ?? null }));
+    const r = await M3.loadingOver($('#diff-body'), api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null, parent: tab.parent ?? null, old: tab.old ?? null }));
     rt.data = r.error ? { error: r.error } : r;
   }
   if (S.diff.key !== tab.key || !rt.data) return;

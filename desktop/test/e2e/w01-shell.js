@@ -26,7 +26,7 @@ module.exports = (step, T) => {
   };
   const fresh = async () => {
     await T.openSession();
-    await T.js(`window.confirm = () => true; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
+    await T.js(`window.confirm = () => true; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); if (S.layout.panelOpen) Panel.toggle(false)`);
     while (await T.js(`const x = document.querySelector('${FILE_TAB} [data-part=close]'); if (x) x.click(); return !!x`)) await T.sleep(30);
     await T.js(`go('chat')`);
     await T.openTab('code');
@@ -84,18 +84,14 @@ module.exports = (step, T) => {
       [true, 36, 'work·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false'], ['pane-toggle', 'Progress (ctrl+alt+b)', 'false']]);
     await T.click('#command-center');
-    await T.until('the task list under the command center, the keys on the task this window is on', `!document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#grp-tasks .task-row.current')`);
-    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.querySelector('.task-id').textContent), [...document.querySelectorAll('#task-quick > button')].map((r) => r.lastChild.textContent)]`),
-      [['Reminder emails name the wrong technician'], ['Change folder…', 'New task', 'Task board']]);
-    const quick = await box('#task-quick');
+    await T.until('the menu under the command center, the keys on the task this window is on', `document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#title-menu [aria-checked="true"]')`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#title-menu [data-value]')].map((r) => r.querySelector('.flex-1').textContent)`),
+      ['Rename task…', 'Reminder emails name the wrong technician', 'New task…', 'New one-time session', 'Open another folder…']);
+    const quick = await box('#title-menu');
     assert.ok(quick.top >= cc.bottom - 4 && Math.abs((quick.left + quick.right) / 2 - (cc.left + cc.right) / 2) <= 1, 'the list hangs under the command center');
     await T.shot('w01-command-center');
     T.key('Escape');
-    await T.until('Esc closes the list', `document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'false'`);
-    await T.click('#command-center');
-    await T.js(`document.querySelector('#task-board').click()`);
-    await T.until('Task board opens the board, the list gone', `Board.isOpen() && document.querySelector('#task-quick').hidden`);
-    await T.js(`Board.toggle(false)`);
+    await T.until('Esc closes the menu', `!document.querySelector('#title-menu') && document.querySelector('#command-center').getAttribute('aria-expanded') === 'false'`);
     assert.deepEqual(await T.js(`const g = document.querySelector('#settings-open'); return [g.getAttribute('aria-label'), g.hasAttribute('aria-haspopup')]`), ['Settings (ctrl+,)', false]);
     assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected')]`),
       ['chat', true, 'Close Build (ctrl+w)', '1', 'true']);
@@ -479,11 +475,11 @@ module.exports = (step, T) => {
     await T.js('Board.toggle(false); return 1');
   });
 
-  step('W1 the task switcher\'s New task opens the New task page and shuts the switcher', async () => {
+  step('W1 the title menu\'s New task opens the New task page on this folder and shuts the menu', async () => {
     await T.click('#command-center');
-    await T.until('the switcher', `!document.querySelector('#task-quick').hidden`);
-    await T.click('#task-new');
-    await T.until('the page open, the switcher shut', `${newPage} && document.querySelector('#task-quick').hidden`);
+    await T.until('the title menu', `!!document.querySelector('#title-menu')`);
+    await T.click('#title-menu [data-value="new"]');
+    await T.until('the page open, the menu shut', `${newPage} && !document.querySelector('#title-menu') && document.querySelector('#new-task-folder').value === S.st.cwd`);
     await T.shot('w01-switcher-new-task');
     await closeNew();
   });

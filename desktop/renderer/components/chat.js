@@ -107,6 +107,46 @@
       items.map((item) => h('span', { class: 'inline-flex min-w-0 items-center text-body-small text-on-surface-variant' }, item)));
   }
 
+  const sourceLink = ({ kind, ref }) => (kind === 'path' || kind === 'web' ? ref : `${kind}:${ref}`);
+  function sourceName({ kind, ref, title }) {
+    if (kind === 'web') return siteOf(ref).host.replace(/^www\./, '');
+    if (kind === 'path') return ref.split('/').pop();
+    return title || root.M3.sourceName?.(kind, ref) || ref;
+  }
+  function sourcePart(source, onOpen) {
+    const { kind, title, quote, more = [] } = source, name = title || (kind && sourceName(source)), address = kind && sourceLink(source);
+    return h('div', { 'data-source': '', class: 'flex min-w-0 flex-col gap-1' },
+      kind && h('button', { type: 'button', onclick: (e) => onOpen(source, e), text: name,
+        class: 'm-0 cursor-pointer self-start rounded-extra-small border-0 bg-transparent p-0 text-left font-sans text-title-small text-primary outline-offset-2 wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary' }),
+      address && address !== name && h('div', { class: 'text-body-small text-on-surface-variant wrap-anywhere', text: address }),
+      more.length > 0 && h('div', { class: 'text-body-medium text-on-surface wrap-anywhere' }, more),
+      quote && h('div', { 'data-quote': '', class: 'mt-1 border-0 border-l-4 border-solid border-outline-variant pl-3 text-body-medium text-on-surface wrap-anywhere', text: `“${quote}”` }));
+  }
+
+  const HOVER = { open: 250, close: 250 };
+  function citation({ sources = [] } = {}) {
+    const name = sourceName(sources[0]), more = sources.length - 1;
+    let card = null, close = null, due = 0;
+    const later = (run, ms) => { clearTimeout(due); due = setTimeout(run, ms); };
+    const leave = () => later(() => { if (!card?.contains(document.activeElement)) close?.(); }, HOVER.close);
+    const openSource = (source, e) => { close(); root.M3.openSource?.(source, e); };
+    const open = () => {
+      clearTimeout(due);
+      if (close || !pill.isConnected) return;
+      const parts = sources.map((source) => sourcePart(source, openSource));
+      card = h('div', { role: 'dialog', 'aria-label': more ? 'Sources' : 'Source', tabindex: '-1', 'data-source-card': '', onpointerenter: () => clearTimeout(due), onpointerleave: leave,
+        class: 'box-border w-80 max-w-full rounded-medium bg-surface-container px-4 py-3 font-sans text-on-surface shadow-level-2 outline-none' }, more ? root.M3.pages({ pages: parts }) : parts);
+      close = root.M3.popover(card, pill, { box: pill.getBoundingClientRect(), onClose: () => { close = null; } });
+    };
+    const pill = h('button', { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `Source: ${name}${more ? ` and ${more} more` : ''}`,
+      'data-cites': sources.filter((source) => source.kind).map(sourceLink).join(' '),
+      onclick: (e) => { e.stopPropagation(); open(); card.focus(); }, onpointerenter: () => later(open, HOVER.open), onpointerleave: leave,
+      onfocus: () => { if (pill.matches(':focus-visible')) open(); }, onblur: leave,
+      class: 'state-layer mx-0.5 my-0 inline-flex h-5 max-w-48 cursor-pointer select-none items-center gap-1 rounded-full border-0 bg-surface-container-highest px-2 py-0 align-middle font-sans text-label-small text-on-surface-variant' },
+    h('span', { class: 'truncate', text: name }), more > 0 && h('span', { class: 'shrink-0', text: `+${more}` }));
+    return pill;
+  }
+
   function quoteStrip({ text = '', onClear } = {}) {
     return h('div', { class: 'flex min-w-0 items-center gap-2 rounded-large bg-surface-container-highest py-0.5 pl-3 pr-0.5 font-sans text-body-medium text-on-surface-variant' },
       icon('reply', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `“${text}”` }),
@@ -199,12 +239,19 @@
       icon(done ? 'check_box' : 'check_box_outline_blank', { size: 18, filled: done, cls: done ? 'text-success-icon' : 'text-on-surface-variant' }));
   }
 
-  function foldSection({ title, body = [], open = false } = {}) {
+  function foldSection({ title, body = [], open = false, icon: glyph } = {}) {
+    const name = h('span', { class: 'min-w-0 flex-1' }, title);
+    if (glyph) {
+      return h('details', { class: 'fold-section group rounded-large border border-solid border-outline-variant', open },
+        h('summary', { class: 'state-layer flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-large px-4 text-label-large-emphasized text-on-surface' },
+          icon(glyph, { size: 20, cls: 'text-on-surface-variant' }), name, icon('expand_more', { size: 20, cls: 'text-on-surface-variant transition-transform group-open:rotate-180' })),
+        h('div', { class: 'flex flex-col gap-2 p-2' }, body));
+    }
     return h('details', { class: 'fold-section group rounded-medium bg-surface-container-low', open },
       h('summary', { class: 'state-layer flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-medium px-2 text-label-large-emphasized text-on-surface' },
-        icon('chevron_right', { size: 20, cls: 'text-on-surface-variant transition-transform group-open:rotate-90' }), h('span', { class: 'min-w-0 flex-1' }, title)),
+        icon('chevron_right', { size: 20, cls: 'text-on-surface-variant transition-transform group-open:rotate-90' }), name),
       h('div', { class: 'flex flex-col gap-2 pb-3 pl-9 pr-3' }, body));
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, LINK_ICON, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, quoteStrip, replyLink, chatInput, composerBox, statusBadge, countBadge, snackbar, taskMark, foldSection });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, LINK_ICON, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, citation, quoteStrip, replyLink, chatInput, composerBox, statusBadge, countBadge, snackbar, taskMark, foldSection });
 })(window);

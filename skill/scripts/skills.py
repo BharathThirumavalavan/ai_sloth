@@ -165,9 +165,12 @@ def take(dest, names, refresh=False, src=None):
     return out
 
 
+ON_IN_EVERY_SESSION = {"claude-in-chrome", "ai-sloth:plain-read", "ai-sloth:post"}
+
+
 def builtin():
     import steps
-    named = {s for st in steps.load()[0].values() for s in st.get("skills") or []}
+    named = ON_IN_EVERY_SESSION | {s for st in steps.load()[0].values() for s in st.get("skills") or []}
     return [{"name": n, "on": n in named} for n in SET.BUNDLED_SKILLS]
 
 
@@ -183,7 +186,7 @@ def overrides(g, role):
     named = {n for s in (steps.load()[0].get(step) or {}).get("skills") or [] for n in (f"{BUNDLED_PLUGIN}:{s.rsplit(':', 1)[-1]}", s)}
     own = [f"{BUNDLED_PLUGIN}:{f.parent.name}" for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md"))]
     every = [*SET.BUNDLED_SKILLS, *own, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
-    named |= additions.skills_on(Path(g), step)
+    named |= ON_IN_EVERY_SESSION | additions.skills_on(Path(g), step)
     return {n: "off" for n in [*every, *additions.skills_here(Path(g))] if n not in named}
 
 
@@ -197,7 +200,7 @@ def bundled():
         n, full = f.parent.name, f"{BUNDLED_PLUGIN}:{f.parent.name}"
         out.setdefault(rows.get(n, "ai_sloth"), []).append({
             "name": n, "full": full, "description": description_of(f), "file": str(f),
-            "types": [{"name": t, "icon": i} for t, i, named in types if n in named or full in named]})
+            "types": [{"name": t, "icon": i} for t, i, named in types if n in named or full in {*named, *ON_IN_EVERY_SESSION}]})
     return [{"source": k, "skills": v} for k, v in out.items() if v]
 
 
