@@ -16,9 +16,8 @@
     PINNED.delete(name);
   }
 
-  const BRANCHES = 5;
   const repoBranch = (r) => `${r.name}/${r.branch}${r.state === 'rebase' ? ' (Rebasing)' : ''}`;
-  const pick = (r) => () => { prefs.scmRepo = r.repo; savePrefs(); showSideTab('scm'); paintScm(); };
+  const pick = (r) => () => { prefs.scmRepo = r.repo; savePrefs(); if (!S.layout.sideOpen || S.layout.activity !== 'scm') showSideTab('scm'); paintScm(); };
   function branchMenu(repos) {
     M3.menu({ label: 'Repositories and their branches', choices: true, items: repos.map((r) => ({ label: repoBranch(r), icon: 'fork_right', onClick: pick(r) })) }).open(document.querySelector('#sb-branches'));
   }
@@ -40,20 +39,20 @@
   const paintTerminal = () => document.querySelector('#sb-terminal')?.setOpen(!!shellShown());
 
   function paintBar(force) {
-    const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length > BRANCHES ? repos.length : 0;
+    const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], [repo] = repos, more = repos.length > 1 ? repos.length : 0;
     const items = { folder: S.st?.cwd && root.Files.shortPath(S.st.cwd, S.info?.home), folderPath: S.st?.cwd,
-      branch: more ? [] : repos.map(repoBranch), more, pulls: PULLS, terminal: { show: Shortcuts.say('Show the terminal', 'terminal'), hide: Shortcuts.say('Hide the terminal', 'terminal') },
-      ...limitsOf(S.team?.usage), errors: S.errors || 0 };
+      branch: repo && !more ? repoBranch(repo) : '', more, pulls: PULLS, terminal: { show: Shortcuts.say('Show the terminal', 'terminal'), hide: Shortcuts.say('Hide the terminal', 'terminal') },
+      ...limitsOf(S.team?.usage), errors: S.errors || 0, blocking: S.blocking || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key && !force) return;
     bar.dataset.key = key;
-    const actions = { branches: () => branchMenu(repos), folder: () => Folders.menu(document.querySelector('#sb-folder'), { side: 'above', align: 'start' }),
-      terminal: () => Promise.resolve(toggleTerminal()).finally(paintTerminal), pulls: () => (PULLS.length === 1 ? openLink(PULLS[0].url) : pullMenu()), errors: () => Panel.show('problems'),
-      ...Object.fromEntries(repos.map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
+    const actions = { branch: () => pick(repo)(), branches: () => branchMenu(repos), folder: () => Folders.menu(document.querySelector('#sb-folder'), { side: 'above', align: 'start' }),
+      terminal: () => Promise.resolve(toggleTerminal()).finally(paintTerminal), pulls: () => (PULLS.length === 1 ? openLink(PULLS[0].url) : pullMenu()), errors: () => Panel.show('problems'), blocking: () => openFindings() };
     const made = M3.statusBar({ ...items, terminal: { ...items.terminal, open: !!S.layout && !!shellShown() }, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
     made.querySelector('.flex-1').after(document.querySelector('#sb-file-facts'), ...PINNED.values());
-    made.append(document.querySelector('#status'), bellEl());
+    made.querySelector('[data-item="terminal"]').before(document.querySelector('#status'));
+    made.append(bellEl());
     bar.className = made.className;
     bar.replaceChildren(...made.childNodes);
   }

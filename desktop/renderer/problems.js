@@ -9,8 +9,8 @@ function paintProblems() {
   PROBLEMS.list = !M ? [] : monaco.editor.getModelMarkers({}).filter((m) => m.resource.scheme === 'file' && m.severity >= M.Warning)
     .map((m) => ({ path: m.resource.path.slice(1), line: m.startLineNumber, col: m.startColumn, message: m.message, error: m.severity === M.Error }))
     .sort((a, b) => b.error - a.error || a.path.localeCompare(b.path) || a.line - b.line);
-  const errors = PROBLEMS.list.filter((p) => p.error).length + (typeof commentRows === 'function' ? commentRows().filter((c) => c.error).length : 0);
-  S.errors = errors;
+  S.errors = PROBLEMS.list.filter((p) => p.error).length;
+  S.blocking = typeof commentRows === 'function' ? commentRows().filter((c) => c.error).length : 0;
   Statusbar.paintBar();
   S.filesTree?.problems(errorsIn);
   Tabs.paint();

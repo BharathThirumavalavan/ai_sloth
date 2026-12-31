@@ -41,7 +41,8 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 | Chat menu | The menu at the left of the message box, and on each session in the side bar, opens the chat's Progress and its terminal |
 | Removing a task | It no longer hangs at "working on it…" after a task on a very large folder was opened; such a folder is also ready many times faster. Remove task is always in the menu: on the open task it says to open another one first |
 | Review comments | Every review comment has a reply field and two buttons, also one a session wrote: Fix asks the session named beside it, at first the one that wrote the comment, and is off with the reason under it while that session can't change code. Resolve comment settles it. Close without fixing and Delete are in its … menu, and the arrow folds it. Review comments has the same buttons |
-| Terminal button | An icon in the bottom bar, filled while the terminal is open; pointing at it says whether a click shows or hides the terminal |
+| Terminal button | An icon in the bottom bar beside the bell, filled while the terminal is open; pointing at it says whether a click shows or hides the terminal |
+| Bottom bar | With several repositories, one button says how many branches there are and a click lists them, so nothing is pushed off the screen. Blocking review comments have a count of their own, and a click opens them; the errors are only those in open files |
 
 ## 1.1.0-alpha.2 (25 Dec 2026)
 

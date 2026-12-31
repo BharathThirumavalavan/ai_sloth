@@ -65,20 +65,21 @@
     return el;
   }
 
-  function statusBar({ folder, folderPath = folder, branch, more = 0, pulls = [], terminal, session, week, errors, onClick } = {}) {
+  function statusBar({ folder, folderPath = folder, branch, more = 0, pulls = [], terminal, session, week, errors, blocking, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     const [pull] = pulls;
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
       folder && tooltip(item('folder', `Folder: ${folderPath}. Change folder`, [icon('folder_open', { size: 14 }), cutPath(folder)]), folderPath),
-      [branch || []].flat().map((b, i) => item(i ? `branch-${i}` : 'branch', `Branch: ${b}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: b, text: b })])),
+      branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: branch, text: branch })]),
       more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
       pulls.length === 1 && item('pulls', `Pull request ${pullWords(pull)}: open it`, [icon('merge', { size: 14 }), [`#${pull.number}`, pullState(pull)].filter(Boolean).join(' ')], 'link'),
       pulls.length > 1 && item('pulls', `${pulls.length} pull requests: show them`, [icon('merge', { size: 14 }), `${pulls.length} pull requests`], 'link'),
-      terminal && terminalButton(terminal, onClick),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
-      errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));
+      errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'),
+      blocking > 0 && item('blocking', `${count(blocking, 'blocking comment')}: show the review comments`, [icon('rate_review', { size: 14, cls: 'text-fail-icon' }), count(blocking, 'blocking comment')], 'errors'),
+      terminal && terminalButton(terminal, onClick));
   }
 
   const mono = (text, cls = '') => h('span', { class: `font-mono text-code ${cls}`, text });
