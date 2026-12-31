@@ -37,18 +37,20 @@
     M3.menu({ label: 'Pull requests', choices: true, items: PULLS.map((p) => ({ label: M3.pullWords(p), icon: 'merge', onClick: () => openLink(p.url) })) }).open(document.querySelector('#sb-pulls'));
   }
 
+  const paintTerminal = () => document.querySelector('#sb-terminal')?.setOpen(!!shellShown());
+
   function paintBar(force) {
     const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length > BRANCHES ? repos.length : 0;
     const items = { folder: S.st?.cwd && root.Files.shortPath(S.st.cwd, S.info?.home), folderPath: S.st?.cwd,
-      branch: more ? [] : repos.map(repoBranch), more, pulls: PULLS, terminal: Shortcuts.say('Terminal', 'terminal'),
+      branch: more ? [] : repos.map(repoBranch), more, pulls: PULLS, terminal: { show: Shortcuts.say('Show the terminal', 'terminal'), hide: Shortcuts.say('Hide the terminal', 'terminal') },
       ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key && !force) return;
     bar.dataset.key = key;
     const actions = { branches: () => branchMenu(repos), folder: () => Folders.menu(document.querySelector('#sb-folder'), { side: 'above', align: 'start' }),
-      terminal: toggleTerminal, pulls: () => (PULLS.length === 1 ? openLink(PULLS[0].url) : pullMenu()), errors: () => Panel.show('problems'),
+      terminal: () => Promise.resolve(toggleTerminal()).finally(paintTerminal), pulls: () => (PULLS.length === 1 ? openLink(PULLS[0].url) : pullMenu()), errors: () => Panel.show('problems'),
       ...Object.fromEntries(repos.map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
-    const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
+    const made = M3.statusBar({ ...items, terminal: { ...items.terminal, open: !!S.layout && !!shellShown() }, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
     made.querySelector('.flex-1').after(document.querySelector('#sb-file-facts'), ...PINNED.values());
     made.append(document.querySelector('#status'), bellEl());
@@ -168,7 +170,7 @@
     paintMessages();
   }
 
-  const api = { paintBar, readPulls, kept, restore, remember, settled, toggleMessages, desktop, pin, unpin };
+  const api = { paintBar, paintTerminal, readPulls, kept, restore, remember, settled, toggleMessages, desktop, pin, unpin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;

@@ -52,13 +52,22 @@ function openingSteps(step, T, kit) {
     await T.js('if (S.layout.panelOpen) Panel.toggle(false)');
     await T.until('the button', `!!document.querySelector('#sb-terminal')`);
     assert.equal(await kit.onScreen('#sb-terminal'), true, 'whole on screen');
-    assert.equal(await T.js(`return document.querySelector('#sb-terminal').getAttribute('aria-label')`), 'Terminal (ctrl+`)');
+    const button = () => T.js(`const b = document.querySelector('#sb-terminal'); return [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]`);
+    assert.deepEqual(await button(), ['terminal', 'Show the terminal (ctrl+`)', 'false'], 'only the icon');
+    await T.shot('w112-terminal-closed');
     await T.click('#sb-terminal');
     await T.until('a terminal', `S.layout.panelOpen && (Panel.shown() || '').startsWith('term:')`, 8000);
+    assert.deepEqual(await button(), ['terminal', 'Hide the terminal (ctrl+`)', 'true'], 'it shows the terminal is open');
+    assert.equal(await kit.onScreen('#sb-terminal'), true, 'whole on screen while open');
     await T.shot('w112-terminal-button');
     const name = await T.js('return Panel.shown()');
+    await T.js(`Panel.show('problems')`);
+    assert.equal((await button())[2], 'false', 'another panel tab is not the terminal');
+    await T.js(`Panel.show('${name}'); Statusbar.paintBar(true)`);
+    assert.equal((await button())[2], 'true', 'kept when the bar repaints');
     await T.click('#sb-terminal');
     await T.until('hidden', '!S.layout.panelOpen');
+    assert.equal((await button())[2], 'false');
     await T.js(`closeShell('${name.slice('term:'.length)}'); Panel.toggle(false)`);
   });
 
@@ -247,7 +256,7 @@ function shortcutSteps(step, T, kit) {
     try {
       await press('terminal', 'k', ['control', 'alt']);
       await T.until('changed', `${button('terminal')}.textContent.includes('ctrl+alt+k')`);
-      assert.equal(await T.js(`return document.querySelector('#sb-terminal').getAttribute('aria-label')`), 'Terminal (ctrl+alt+k)');
+      assert.equal(await T.js(`return document.querySelector('#sb-terminal').getAttribute('aria-label')`), 'Show the terminal (ctrl+alt+k)');
       await press('sideBar', 'm', ['control', 'alt']);
       await T.until('the side bar\'s button says it', `document.querySelector('#side-toggle').getAttribute('aria-label') === 'Side bar (ctrl+alt+m)'`);
       await press('sideBar', 'c', ['control']);

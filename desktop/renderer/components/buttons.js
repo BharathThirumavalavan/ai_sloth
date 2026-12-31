@@ -35,18 +35,19 @@
     tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', plain: 'border-0 bg-primary-container text-on-primary-container', disabled: FILLED_DISABLED },
     outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface', disabled: 'disabled:border-on-surface/12' },
     quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', disabled: 'disabled:border-on-surface/12' },
+    bar: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', disabled: 'disabled:border-on-surface/12', box: 'h-5 w-8', selected: 'rounded-extra-small' },
   };
-  function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, badge, onClick } = {}) {
+  function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = variant === 'bar' ? 20 : 28, disabled, badge, onClick } = {}) {
     const look = ICON_BUTTON[variant];
     const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : size >= 28 ? 18 : 16 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 36 ? 'h-9 w-10' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
+      class: `${BASE} ${look.box ? look.box : size >= 48 ? 'size-12' : size >= 36 ? 'h-9 w-10' : size >= 32 ? 'size-8' : size >= 28 ? 'size-7' : 'size-5'} ${look.disabled}` }, glyph,
     badge && h('span', { class: 'pointer-events-none absolute -right-0.5 -top-0.5 flex' }, badge));
     let painted = '';
     const paint = (on) => {
       const picked = toggle && on;
-      const classes = `${toggle ? (on ? look.on : look.off) : (look.plain || look.off)} ${picked ? SHAPE.selected : SHAPE.rest}`;
+      const classes = `${toggle ? (on ? look.on : look.off) : (look.plain || look.off)} ${picked ? look.selected || SHAPE.selected : SHAPE.rest}`;
       if (painted) el.classList.remove(...painted.split(' '));
       el.classList.add(...classes.split(' '));
       painted = classes;

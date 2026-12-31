@@ -28,6 +28,7 @@ const Panel = (() => {
     $('#main').classList.toggle('panel-max', l.panelOpen && l.panelMax);
     $('#panel-max')?.set({ icon: l.panelMax ? 'expand_more' : 'expand_less', label: l.panelMax ? 'Restore the panel size' : 'Maximise the panel' });
     $('#panel-toggle').setAttribute('aria-pressed', String(l.panelOpen));
+    Statusbar.paintTerminal();
     document.documentElement.style.setProperty('--panel-h', `${l.panelHeight}px`);
     keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => [...list.map((t) => M3.pressMorph(h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === shown), 'data-panel': t.id, ...(t.drag && { draggable: 'true' }),
       class: `panel-tab state-layer relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-primary-container aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container${t === shown ? ' on' : ''}` },
